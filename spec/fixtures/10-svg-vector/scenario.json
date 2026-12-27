@@ -1,0 +1,8 @@
+{
+  "programId": "fixture-10-svg-vector",
+  "generation": 1,
+  "expectedMode": "static",
+  "expectedRequiredPrimitives": ["svg"],
+  "expectedNodeTypes": ["card", "title", "svg"],
+  "expectedMarkdownContains": ["### Pipeline Status", "![Pipeline diagram]"]
+}

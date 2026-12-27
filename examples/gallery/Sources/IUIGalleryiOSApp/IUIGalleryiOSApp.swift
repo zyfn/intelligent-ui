@@ -1,0 +1,356 @@
+#if os(iOS)
+#if canImport(GalleryShared)
+import GalleryShared
+#endif
+import IntelligentUIComponents
+import IntelligentUICore
+import SwiftUI
+
+@main
+struct IUIGalleryiOSApp: App {
+    @State private var preferences = GalleryPreferences()
+    private let catalogResult: Result<GalleryCatalog, Error>
+
+    init() {
+        do {
+            self.catalogResult = .success(try GalleryCatalogLoader.load())
+        } catch {
+            self.catalogResult = .failure(error)
+        }
+    }
+
+    var body: some Scene {
+        WindowGroup {
+            Group {
+                switch catalogResult {
+                case let .success(catalog):
+                    GalleryiOSHomeView(catalog: catalog, preferences: preferences)
+                case let .failure(error):
+                    ContentUnavailableView(
+                        "Catalog Unavailable",
+                        systemImage: "exclamationmark.triangle",
+                        description: Text(error.localizedDescription)
+                    )
+                }
+            }
+            .preferredColorScheme(preferences.colorScheme)
+            .dynamicTypeSize(preferences.dynamicTypePreset.dynamicTypeSize)
+        }
+    }
+}
+
+public struct GalleryiOSHomeView: View {
+    public let catalog: GalleryCatalog
+    @Bindable public var preferences: GalleryPreferences
+
+    @State private var activeTab: Int = 0 // 0 = Scenarios, 1 = Components
+    @State private var searchText = ""
+
+    public init(catalog: GalleryCatalog, preferences: GalleryPreferences) {
+        self.catalog = catalog
+        self.preferences = preferences
+    }
+
+    private var query: String {
+        searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
+    public var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    coverageHeaderCard
+                        .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                }
+
+                if activeTab == 0 {
+                    scenarioSections
+                } else {
+                    componentSections
+                }
+            }
+            .listStyle(.insetGrouped)
+            .navigationTitle(preferences.isEnglish ? "IUIGallery" : "IUIGallery 展廊")
+            .searchable(
+                text: $searchText,
+                prompt: preferences.isEnglish ? "Search scenes or primitives..." : "搜索场景或原语…"
+            )
+            .toolbar {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button {
+                        preferences.isDarkMode.toggle()
+                    } label: {
+                        Image(systemName: preferences.isDarkMode ? "sun.max.fill" : "moon.fill")
+                    }
+                    Button {
+                        preferences.isEnglish.toggle()
+                    } label: {
+                        Text(preferences.isEnglish ? "中文" : "EN")
+                            .font(.subheadline.weight(.semibold))
+                    }
+                    Menu {
+                        ForEach(GalleryDynamicTypePreset.allCases) { preset in
+                            Button {
+                                preferences.dynamicTypePreset = preset
+                            } label: {
+                                if preferences.dynamicTypePreset == preset {
+                                    Label("Dynamic Type \(preset.rawValue)", systemImage: "checkmark")
+                                } else {
+                                    Text("Dynamic Type \(preset.rawValue)")
+                                }
+                            }
+                        }
+                    } label: {
+                        Text(preferences.dynamicTypePreset.rawValue)
+                            .font(.caption.weight(.bold))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 3)
+                            .background(Color.secondary.opacity(0.14), in: Capsule())
+                    }
+                }
+            }
+        }
+    }
+
+    private var coverageHeaderCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Label(
+                    "\(catalog.coveredPrimitives.count)/\(PrimitiveTag.allCases.count) Primitives · \(catalog.items.count) Scenes",
+                    systemImage: "checkmark.seal.fill"
+                )
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(preferences.isDarkMode ? Color(red: 0.051, green: 0.051, blue: 0.051) : Color.white)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(
+                    preferences.isDarkMode ? Color(red: 0.957, green: 0.957, blue: 0.961) : Color(red: 0.094, green: 0.094, blue: 0.106),
+                    in: Capsule()
+                )
+                Spacer()
+            }
+
+            Picker("Mode", selection: $activeTab) {
+                Text(preferences.isEnglish ? "Scenes (\(catalog.items.count))" : "场景库 (\(catalog.items.count))").tag(0)
+                Text(preferences.isEnglish ? "Primitives (\(catalog.components.count))" : "组件库 (\(catalog.components.count))").tag(1)
+            }
+            .pickerStyle(.segmented)
+        }
+        .padding(14)
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    @ViewBuilder
+    private var scenarioSections: some View {
+        ForEach(catalog.sections) { section in
+            let items = catalog.items(in: section.id).filter { item in
+                guard !query.isEmpty else { return true }
+                return item.id.lowercased().contains(query)
+                    || item.titleZh.lowercased().contains(query)
+                    || item.titleEn.lowercased().contains(query)
+                    || item.primitives.contains { $0.lowercased().contains(query) }
+            }
+            if !items.isEmpty {
+                Section(section.localizedTitle(isEnglish: preferences.isEnglish)) {
+                    ForEach(items) { item in
+                        NavigationLink {
+                            GalleryiOSDetailView(item: item, catalog: catalog, preferences: preferences)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 5) {
+                                HStack(spacing: 8) {
+                                    Text(item.indexBadge)
+                                        .font(.caption.monospacedDigit().weight(.bold))
+                                        .foregroundStyle(.secondary)
+                                    Text(item.localizedTitle(isEnglish: preferences.isEnglish))
+                                        .font(.body.weight(.semibold))
+                                        .lineLimit(1)
+                                    Spacer()
+                                    Text(item.modeBadge(for: item.payload))
+                                        .font(.caption2.weight(.medium))
+                                        .foregroundStyle(.secondary)
+                                        .padding(.horizontal, 7)
+                                        .padding(.vertical, 2)
+                                        .background(Color.primary.opacity(0.06), in: Capsule())
+                                }
+                                Text(item.localizedSubtitle(isEnglish: preferences.isEnglish))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(2)
+                            }
+                            .padding(.vertical, 2)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var componentSections: some View {
+        ForEach(catalog.componentGroups(), id: \.id) { group in
+            let comps = group.items.filter { comp in
+                guard !query.isEmpty else { return true }
+                return comp.tag.lowercased().contains(query)
+                    || comp.jsxName.lowercased().contains(query)
+                    || comp.titleZh.lowercased().contains(query)
+                    || comp.titleEn.lowercased().contains(query)
+            }
+            if !comps.isEmpty {
+                Section(preferences.isEnglish ? group.titleEn : group.titleZh) {
+                    ForEach(comps) { comp in
+                        NavigationLink {
+                            GalleryiOSComponentDetailView(component: comp, catalog: catalog, preferences: preferences)
+                        } label: {
+                            HStack {
+                                Text(comp.jsxName)
+                                    .font(.body.weight(.semibold))
+                                Spacer()
+                                Text(comp.localizedTitle(isEnglish: preferences.isEnglish))
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct GalleryiOSDetailView: View {
+    let item: GalleryItem
+    let catalog: GalleryCatalog
+    @Bindable var preferences: GalleryPreferences
+
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @StateObject private var engine = GallerySceneEngine()
+    @State private var useEvolvedV2 = false
+
+    private var activePayload: UIProgramPayload {
+        (useEvolvedV2 ? item.evolvedPayload : nil) ?? item.payload
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                if item.supportsMacroEvolutionToggle, item.evolvedPayload != nil {
+                    Picker("Version", selection: $useEvolvedV2) {
+                        Text(preferences.isEnglish ? "v1 Inline" : "v1 服务端内联").tag(false)
+                        Text(preferences.isEnglish ? "v2 Prebundled" : "v2 客户端预置").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                }
+
+                let config = IntelligentUIRenderConfig(
+                    theme: .standard,
+                    strings: preferences.strings,
+                    imageLoader: GalleryDemoImageLoader.shared,
+                    mediaUrlPolicy: DefaultMediaUrlPolicy(allowExternalMedia: true),
+                    enabledExtendedPrimitives: item.enabledExtendedPrimitives,
+                    onCallback: { [weak engine] cbId, args in
+                        Task { @MainActor in engine?.dispatchCallback(callbackId: cbId, args: args) }
+                    },
+                    onAction: { [weak engine] action in
+                        Task { @MainActor in engine?.recordAction(action) }
+                    }
+                )
+                IntelligentUISurfaceView(store: engine.store, fallbackMarkdown: engine.fallbackMarkdown, config: config)
+            }
+            .padding(16)
+        }
+        .background(
+            (preferences.isDarkMode
+                ? Color(red: 0.067, green: 0.067, blue: 0.075)
+                : Color.white).ignoresSafeArea()
+        )
+        .navigationTitle(item.localizedTitle(isEnglish: preferences.isEnglish))
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { sync() }
+        .onChange(of: useEvolvedV2) { _, _ in sync() }
+        .onChange(of: preferences.isDarkMode) { _, _ in updateContext() }
+        .onChange(of: preferences.isEnglish) { _, _ in updateContext() }
+        .onDisappear { engine.teardown() }
+    }
+
+    private func sync() {
+        engine.mountPrecompiled(
+            payload: activePayload,
+            contextKey: "\(item.id)::\(useEvolvedV2 ? "v2" : "v1")",
+            enabledExtended: item.enabledExtendedPrimitives,
+            hostContext: preferences.hostContext(breakpointOverride: horizontalSizeClass == .regular ? .regular : .compact),
+            catalog: catalog
+        )
+    }
+
+    private func updateContext() {
+        engine.updateHostContextIfNeeded(
+            preferences.hostContext(breakpointOverride: horizontalSizeClass == .regular ? .regular : .compact)
+        )
+    }
+}
+
+private struct GalleryiOSComponentDetailView: View {
+    let component: GalleryComponentDoc
+    let catalog: GalleryCatalog
+    @Bindable var preferences: GalleryPreferences
+
+    @StateObject private var engine = GallerySceneEngine()
+    @State private var presetIndex = 0
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text(component.localizedSummary(isEnglish: preferences.isEnglish))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+
+                if component.presets.count > 1 {
+                    Picker("Preset", selection: $presetIndex) {
+                        ForEach(Array(component.presets.enumerated()), id: \.element.id) { idx, preset in
+                            Text(preset.localizedLabel(isEnglish: preferences.isEnglish)).tag(idx)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                }
+
+                let config = IntelligentUIRenderConfig(
+                    theme: .standard,
+                    strings: preferences.strings,
+                    imageLoader: GalleryDemoImageLoader.shared,
+                    mediaUrlPolicy: DefaultMediaUrlPolicy(allowExternalMedia: true),
+                    enabledExtendedPrimitives: component.enabledExtendedPrimitives,
+                    onCallback: { [weak engine] cbId, args in
+                        Task { @MainActor in engine?.dispatchCallback(callbackId: cbId, args: args) }
+                    },
+                    onAction: { [weak engine] action in
+                        Task { @MainActor in engine?.recordAction(action) }
+                    }
+                )
+                IntelligentUISurfaceView(store: engine.store, fallbackMarkdown: engine.fallbackMarkdown, config: config)
+            }
+            .padding(16)
+        }
+        .navigationTitle("\(component.jsxName) · \(component.localizedTitle(isEnglish: preferences.isEnglish))")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { sync() }
+        .onChange(of: presetIndex) { _, _ in sync() }
+        .onDisappear { engine.teardown() }
+    }
+
+    private func sync() {
+        guard !component.presets.isEmpty else { return }
+        let idx = min(max(0, presetIndex), component.presets.count - 1)
+        let preset = component.presets[idx]
+        engine.mountPrecompiled(
+            payload: preset.payload,
+            contextKey: "ios-comp::\(component.tag)::\(preset.id)",
+            enabledExtended: component.enabledExtendedPrimitives,
+            hostContext: preferences.hostContext(breakpointOverride: .compact),
+            catalog: catalog,
+            preserveOnSameKey: false
+        )
+    }
+}
+#endif

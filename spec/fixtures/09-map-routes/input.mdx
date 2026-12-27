@@ -1,0 +1,20 @@
+<Map
+  center={[37.7749, -122.4194]}
+  zoom={13}
+  crs="wgs84"
+  markers={[
+    { id: "p1", lat: 37.7897, lng: -122.3972, title: "Transit Hub", subtitle: "Start", group: "Loop" },
+    { id: "p2", lat: 37.7955, lng: -122.3937, title: "Waterfront Plaza", subtitle: "Finish", group: "Loop" }
+  ]}
+  routes={[
+    {
+      mode: "walking",
+      group: "Loop",
+      color: "#2563EB",
+      points: [
+        [37.7897, -122.3972],
+        [37.7955, -122.3937]
+      ]
+    }
+  ]}
+/>

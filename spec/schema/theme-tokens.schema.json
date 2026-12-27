@@ -1,0 +1,209 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://intelligent-ui.dev/spec/v1/theme-tokens.schema.json",
+  "title": "IntelligentUI ThemeTokens",
+  "description": "Platform-agnostic visual design token contract shared by native and web renderers, with WCAG AA light and dark defaults.",
+  "type": "object",
+  "required": [
+    "spacing",
+    "radii",
+    "typography",
+    "colors",
+    "chartPalette"
+  ],
+  "properties": {
+    "spacing": {
+      "type": "object",
+      "required": [
+        "unit",
+        "verticalDefault",
+        "beforeTitleDefault",
+        "afterTitleDefault",
+        "afterTitleToText",
+        "beforeTextDefault",
+        "textToText",
+        "beforeButtonDefault",
+        "buttonToButton",
+        "afterMediaDefault",
+        "afterMediaInGridToTypography",
+        "aroundVerticalDivider",
+        "horizontalDefault",
+        "controlToControl",
+        "ghostOrIconToSame",
+        "aroundHorizontalDivider",
+        "cardDefaultPadding",
+        "cardSoftPadding",
+        "cardClearPadding"
+      ],
+      "properties": {
+        "unit": { "type": "number", "default": 4 },
+        "verticalDefault": { "type": "number", "default": 8 },
+        "beforeTitleDefault": { "type": "number", "default": 18 },
+        "afterTitleDefault": { "type": "number", "default": 16 },
+        "afterTitleToText": { "type": "number", "default": 8 },
+        "beforeTextDefault": { "type": "number", "default": 12 },
+        "textToText": { "type": "number", "default": 0 },
+        "beforeButtonDefault": { "type": "number", "default": 12 },
+        "buttonToButton": { "type": "number", "default": 8 },
+        "afterMediaDefault": { "type": "number", "default": 16 },
+        "afterMediaInGridToTypography": { "type": "number", "default": 8 },
+        "aroundVerticalDivider": { "type": "number", "default": 16 },
+        "horizontalDefault": { "type": "number", "default": 8 },
+        "controlToControl": { "type": "number", "default": 6 },
+        "ghostOrIconToSame": { "type": "number", "default": 2 },
+        "aroundHorizontalDivider": { "type": "number", "default": 12 },
+        "cardDefaultPadding": { "type": "number", "default": 16 },
+        "cardSoftPadding": { "type": "number", "default": 12 },
+        "cardClearPadding": { "type": "number", "default": 0 }
+      }
+    },
+    "radii": {
+      "type": "object",
+      "required": ["sm", "md", "lg", "xl", "card", "media", "table"],
+      "properties": {
+        "sm": { "type": "number", "default": 6 },
+        "md": { "type": "number", "default": 10 },
+        "lg": { "type": "number", "default": 14 },
+        "xl": { "type": "number", "default": 16 },
+        "card": { "type": "number", "default": 20 },
+        "media": { "type": "number", "default": 12 },
+        "table": { "type": "number", "default": 20 }
+      }
+    },
+    "typography": {
+      "type": "object",
+      "required": [
+        "title1Size",
+        "title2Size",
+        "title3Size",
+        "bodySize",
+        "captionSize",
+        "microSize",
+        "numberSmSize",
+        "numberMdSize",
+        "numberLgSize"
+      ],
+      "properties": {
+        "title1Size": { "type": "number", "default": 20.5 },
+        "title2Size": { "type": "number", "default": 18.5 },
+        "title3Size": { "type": "number", "default": 16.5 },
+        "bodySize": { "type": "number", "default": 16 },
+        "captionSize": { "type": "number", "default": 13.5 },
+        "microSize": { "type": "number", "default": 12 },
+        "numberSmSize": { "type": "number", "default": 14 },
+        "numberMdSize": { "type": "number", "default": 21 },
+        "numberLgSize": { "type": "number", "default": 28 },
+        "displayNumberFontFamily": { "type": ["string", "null"] },
+        "bodyFontFamily": { "type": ["string", "null"] },
+        "titleFontFamily": { "type": ["string", "null"] }
+      }
+    },
+    "colors": {
+      "type": "object",
+      "required": [
+        "accentColor",
+        "onAccentColor",
+        "dangerColor",
+        "successColor",
+        "warningColor",
+        "infoColor",
+        "discoveryColor",
+        "highlightColor",
+        "cardSurface",
+        "cardSoftSurface",
+        "cardBorder",
+        "separatorColor",
+        "tableHeaderSurface",
+        "tableGridColor",
+        "cardShadowOpacity"
+      ],
+      "properties": {
+        "accentColor": { "$ref": "#/$defs/color" },
+        "onAccentColor": { "$ref": "#/$defs/color" },
+        "dangerColor": { "$ref": "#/$defs/color" },
+        "successColor": { "$ref": "#/$defs/color" },
+        "warningColor": { "$ref": "#/$defs/color" },
+        "infoColor": { "$ref": "#/$defs/color" },
+        "discoveryColor": { "$ref": "#/$defs/color" },
+        "highlightColor": { "$ref": "#/$defs/color" },
+        "cardSurface": { "$ref": "#/$defs/color" },
+        "cardSoftSurface": { "$ref": "#/$defs/color" },
+        "cardBorder": { "$ref": "#/$defs/color" },
+        "separatorColor": { "$ref": "#/$defs/color" },
+        "tableHeaderSurface": { "$ref": "#/$defs/color" },
+        "tableGridColor": { "$ref": "#/$defs/color" },
+        "cardShadowOpacity": { "type": "number", "minimum": 0, "maximum": 1 },
+        "textPrimary": { "oneOf": [{ "$ref": "#/$defs/color" }, { "type": "null" }] },
+        "textSecondary": { "oneOf": [{ "$ref": "#/$defs/color" }, { "type": "null" }] },
+        "textTertiary": { "oneOf": [{ "$ref": "#/$defs/color" }, { "type": "null" }] },
+        "linkColor": { "oneOf": [{ "$ref": "#/$defs/color" }, { "type": "null" }] }
+      }
+    },
+    "chartPalette": {
+      "type": "array",
+      "minItems": 4,
+      "items": { "$ref": "#/$defs/color" }
+    }
+  },
+  "$defs": {
+    "color": {
+      "oneOf": [
+        { "type": "string", "description": "CSS hex or rgba(...) string." },
+        {
+          "type": "object",
+          "required": ["r", "g", "b"],
+          "properties": {
+            "r": { "type": "number", "minimum": 0, "maximum": 1 },
+            "g": { "type": "number", "minimum": 0, "maximum": 1 },
+            "b": { "type": "number", "minimum": 0, "maximum": 1 },
+            "a": { "type": "number", "minimum": 0, "maximum": 1, "default": 1 }
+          }
+        }
+      ]
+    }
+  },
+  "presets": {
+    "light": {
+      "accentColor": "#0D0D0D",
+      "onAccentColor": "#FFFFFF",
+      "infoColor": "#0265DC",
+      "linkColor": "#0265DC",
+      "successColor": "#008040",
+      "warningColor": "#B25000",
+      "dangerColor": "#D92D20",
+      "discoveryColor": "#6D28D9",
+      "highlightColor": "#C2410C",
+      "cardSurface": "#FFFFFF",
+      "cardSoftSurface": "#F7F7F8",
+      "cardBorder": "rgba(0, 0, 0, 0.08)",
+      "separatorColor": "rgba(0, 0, 0, 0.08)",
+      "tableHeaderSurface": "#F9F9FA",
+      "tableGridColor": "rgba(0, 0, 0, 0.07)",
+      "textPrimary": "#0D0D0D",
+      "textSecondary": "#5D5D5D",
+      "textTertiary": "#8F8F8F",
+      "chartPalette": ["#2563EB", "#EA580C", "#059669", "#7C3AED", "#DB2777", "#0891B2"]
+    },
+    "dark": {
+      "accentColor": "#F5F5F7",
+      "onAccentColor": "#0D0D0D",
+      "infoColor": "#4DA3FF",
+      "linkColor": "#60A5FA",
+      "successColor": "#34D399",
+      "warningColor": "#FBBF24",
+      "dangerColor": "#F87171",
+      "discoveryColor": "#A78BFA",
+      "highlightColor": "#FB923C",
+      "cardSurface": "#1C1C1E",
+      "cardSoftSurface": "#27272A",
+      "cardBorder": "rgba(255, 255, 255, 0.10)",
+      "separatorColor": "rgba(255, 255, 255, 0.11)",
+      "tableHeaderSurface": "#232326",
+      "tableGridColor": "rgba(255, 255, 255, 0.09)",
+      "textPrimary": "#F4F4F5",
+      "textSecondary": "#A1A1AA",
+      "textTertiary": "#71717A",
+      "chartPalette": ["#60A5FA", "#FB923C", "#34D399", "#A78BFA", "#F472B6", "#22D3EE"]
+    }
+  }
+}

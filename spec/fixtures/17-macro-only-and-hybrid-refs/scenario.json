@@ -1,0 +1,13 @@
+{
+  "programId": "fixture-17-macro-only-and-hybrid-refs",
+  "generation": 1,
+  "expectedMode": "interactive",
+  "macroOnlyRejections": [
+    "<Row grow={true}><Text>A</Text></Row>",
+    "<Col grow={true}><Text>A</Text></Col>",
+    "<Icon name=\"circle\" size=\"xs\" />",
+    "<Image src=\"https://example.com/a.jpg\" size=\"thumb\" />",
+    "<Button label=\"Next\" iconEnd=\"arrow-right\" />",
+    "<Button variant=\"elevated\" label=\"Next\" />"
+  ]
+}

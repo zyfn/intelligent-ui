@@ -1,0 +1,356 @@
+import Foundation
+
+public struct VirtualElementNode: Sendable, Equatable {
+    public let id: Int
+    public let type: String
+    public var props: [String: PropValue]
+    public var children: [Int]
+    public var parentId: Int?
+
+    public init(
+        id: Int,
+        type: String,
+        props: [String: PropValue] = [:],
+        children: [Int] = [],
+        parentId: Int? = nil
+    ) {
+        self.id = id
+        self.type = type
+        self.props = props
+        self.children = children
+        self.parentId = parentId
+    }
+}
+
+public struct VirtualTextNode: Sendable, Equatable {
+    public let id: Int
+    public var text: String
+    public var parentId: Int?
+
+    public init(id: Int, text: String, parentId: Int? = nil) {
+        self.id = id
+        self.text = text
+        self.parentId = parentId
+    }
+}
+
+public enum VirtualNode: Sendable, Equatable {
+    case element(VirtualElementNode)
+    case text(VirtualTextNode)
+
+    public var id: Int {
+        switch self {
+        case let .element(e): return e.id
+        case let .text(t): return t.id
+        }
+    }
+
+    public var parentId: Int? {
+        get {
+            switch self {
+            case let .element(e): return e.parentId
+            case let .text(t): return t.parentId
+            }
+        }
+        set {
+            switch self {
+            case var .element(e):
+                e.parentId = newValue
+                self = .element(e)
+            case var .text(t):
+                t.parentId = newValue
+                self = .text(t)
+            }
+        }
+    }
+}
+
+/// Stale-While-Error rendering state machine:
+/// Keeps the last valid tree on screen during transient streaming errors;
+/// only falls back to `fallbackMarkdown` if no valid tree exists or a fatal error occurs.
+public struct RenderSurfaceState: Sendable, Equatable {
+    public var lastError: SandboxError?
+    public var isFatal: Bool
+    public var nodeErrors: [NodeErrorRecord]
+
+    public init(lastError: SandboxError? = nil, isFatal: Bool = false, nodeErrors: [NodeErrorRecord] = []) {
+        self.lastError = lastError
+        self.isFatal = isFatal
+        self.nodeErrors = nodeErrors
+    }
+
+    public func shouldFallbackToMarkdown(hasValidTree: Bool) -> Bool {
+        if isFatal { return true }
+        if lastError != nil && !hasValidTree { return true }
+        return false
+    }
+}
+
+public struct VirtualNodeStore: Sendable, Equatable {
+    private var nodes: [Int: VirtualNode] = [:]
+    public private(set) var rootIds: [Int] = []
+    public private(set) var generation: Int = -1
+    public private(set) var surfaceState = RenderSurfaceState()
+
+    public init() {}
+
+    public var nodeCount: Int { nodes.count }
+    public var hasValidTree: Bool { !rootIds.isEmpty }
+
+    public func node(for id: Int) -> VirtualNode? {
+        nodes[id]
+    }
+
+    public func element(for id: Int) -> VirtualElementNode? {
+        guard case let .element(e)? = nodes[id] else { return nil }
+        return e
+    }
+
+    public mutating func reset() {
+        nodes.removeAll()
+        rootIds.removeAll()
+        generation = -1
+        surfaceState = RenderSurfaceState()
+    }
+
+    public mutating func recordError(_ error: SandboxError, fatal: Bool = false) {
+        surfaceState.lastError = error
+        if fatal || error.code == WidgetStateLimits.stepLimitErrorCode {
+            surfaceState.isFatal = true
+        }
+    }
+
+    public mutating func recordNodeErrors(_ errors: [NodeErrorRecord]) {
+        surfaceState.nodeErrors = errors
+    }
+
+    /// Applies incremental ops. Returns `false` if `generation` is stale and dropped.
+    @discardableResult
+    public mutating func apply(_ ops: [PatchOp], generation: Int) -> Bool {
+        if generation < self.generation {
+            return false
+        }
+        self.generation = generation
+        surfaceState.lastError = nil
+        surfaceState.isFatal = false
+
+        for op in ops {
+            switch op {
+            case let .createElement(id, type):
+                nodes[id] = .element(VirtualElementNode(id: id, type: type))
+
+            case let .createText(id, text):
+                nodes[id] = .text(VirtualTextNode(id: id, text: text))
+
+            case let .destroyNode(id):
+                destroySubtree(id: id)
+
+            case let .moveNode(id, parentId, index):
+                guard var node = nodes[id] else { continue }
+                detachFromParent(node)
+                node.parentId = parentId
+                nodes[id] = node
+                if parentId == 0 {
+                    let clamped = max(0, min(index, rootIds.count))
+                    rootIds.insert(id, at: clamped)
+                } else if case var .element(parent)? = nodes[parentId] {
+                    let clamped = max(0, min(index, parent.children.count))
+                    parent.children.insert(id, at: clamped)
+                    nodes[parentId] = .element(parent)
+                }
+
+            case let .setProp(id, name, value):
+                guard case var .element(el)? = nodes[id] else { continue }
+                if value == .null {
+                    el.props.removeValue(forKey: name)
+                } else {
+                    el.props[name] = value
+                }
+                nodes[id] = .element(el)
+
+            case let .setText(id, text):
+                guard case var .text(t)? = nodes[id] else { continue }
+                t.text = text
+                nodes[id] = .text(t)
+            }
+        }
+        return true
+    }
+
+    private mutating func detachFromParent(_ node: VirtualNode) {
+        guard let parentId = node.parentId else { return }
+        if parentId == 0 {
+            if let idx = rootIds.firstIndex(of: node.id) {
+                rootIds.remove(at: idx)
+            }
+        } else if case var .element(parent)? = nodes[parentId] {
+            if let idx = parent.children.firstIndex(of: node.id) {
+                parent.children.remove(at: idx)
+                nodes[parentId] = .element(parent)
+            }
+        }
+    }
+
+    private mutating func destroySubtree(id: Int) {
+        guard let node = nodes[id] else { return }
+        detachFromParent(node)
+        if case let .element(el) = node {
+            for childId in el.children {
+                destroySubtree(id: childId)
+            }
+        }
+        nodes.removeValue(forKey: id)
+    }
+
+    public func findElements(ofType type: String) -> [VirtualElementNode] {
+        var out: [VirtualElementNode] = []
+        for id in nodes.keys.sorted() {
+            if case let .element(el)? = nodes[id], el.type == type {
+                out.append(el)
+            }
+        }
+        return out
+    }
+
+    public func collectPlainText(nodeId: Int) -> String {
+        guard let node = nodes[nodeId] else { return "" }
+        switch node {
+        case let .text(t):
+            return t.text
+        case let .element(el):
+            if el.type == "math" {
+                return el.props["value"]?.stringValue ?? ""
+            }
+            return el.children.map { collectPlainText(nodeId: $0) }.joined()
+        }
+    }
+
+    /// Live copy semantics: exports the current interactive tree state to clean Markdown.
+    public func exportMarkdown() -> String {
+        rootIds
+            .map { renderMarkdown(nodeId: $0) }
+            .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            .joined(separator: "\n\n")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func renderMarkdown(nodeId: Int) -> String {
+        guard let node = nodes[nodeId] else { return "" }
+        switch node {
+        case let .text(t):
+            return t.text
+        case let .element(el):
+            let semantics = PrimitiveRegistry.copySemantics(for: el.type)
+            func childParts() -> [String] {
+                el.children
+                    .map { renderMarkdown(nodeId: $0) }
+                    .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            }
+
+            switch semantics {
+            case .omit:
+                return ""
+            case .inlineJoin, .transparent:
+                return childParts().joined(separator: " ")
+            case .blockJoin:
+                return childParts().joined(separator: "\n\n")
+            case .heading:
+                let rawLevel = el.props["level"]?.intValue ?? 2
+                let level = max(1, min(3, rawLevel))
+                let text = childParts().joined().trimmingCharacters(in: .whitespacesAndNewlines)
+                return text.isEmpty ? "" : "\(String(repeating: "#", count: level)) \(text)"
+            case .text:
+                let text = childParts().joined().trimmingCharacters(in: .whitespacesAndNewlines)
+                if text.isEmpty { return "" }
+                if el.props["strong"]?.boolValue == true { return "**\(text)**" }
+                if el.props["italic"]?.boolValue == true { return "*\(text)*" }
+                return text
+            case .badge:
+                let text = childParts().joined().trimmingCharacters(in: .whitespacesAndNewlines)
+                return text.isEmpty ? "" : "[\(text)]"
+            case .markdownRaw:
+                let raw = el.props["children"]?.stringValue ?? childParts().joined()
+                return raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            case .labelOmitDecorative:
+                let label = el.props["label"]?.stringValue ?? childParts().joined()
+                return label.trimmingCharacters(in: .whitespacesAndNewlines)
+            case .inputValue:
+                let value = el.props["value"]?.stringValue ?? el.props["defaultValue"]?.stringValue ?? ""
+                return value.trimmingCharacters(in: .whitespacesAndNewlines)
+            case .checkboxTask:
+                let checked = el.props["checked"]?.boolValue ?? (el.props["defaultChecked"]?.boolValue ?? false)
+                let label = (el.props["label"]?.stringValue ?? childParts().joined())
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                return "- [\(checked ? "x" : " ")] \(label)"
+            case .selectedOption:
+                let val = el.props["value"]?.stringValue ?? el.props["defaultValue"]?.stringValue ?? ""
+                if val.isEmpty { return "" }
+                if let options = el.props["options"]?.arrayValue {
+                    for opt in options {
+                        if let obj = opt.objectValue,
+                           obj["value"]?.stringValue == val,
+                           let label = obj["label"]?.stringValue {
+                            return label
+                        }
+                    }
+                }
+                return val
+            case .sliderValue:
+                if let val = el.props["value"] ?? el.props["defaultValue"] {
+                    return val.displayString
+                }
+                return ""
+            case .markdownTable:
+                guard let cols = el.props["columns"]?.arrayValue else { return "" }
+                let parsedCols: [(key: String, label: String)] = cols.compactMap { col in
+                    guard let obj = col.objectValue, let key = obj["key"]?.stringValue, !key.isEmpty else {
+                        return nil
+                    }
+                    let label = obj["label"]?.stringValue ?? key
+                    return (key, label)
+                }
+                guard !parsedCols.isEmpty else { return "" }
+                var lines: [String] = [
+                    "| " + parsedCols.map(\.label).joined(separator: " | ") + " |",
+                    "| " + parsedCols.map { _ in "---" }.joined(separator: " | ") + " |",
+                ]
+                if let rows = el.props["rows"]?.arrayValue {
+                    for row in rows {
+                        guard let obj = row.objectValue else { continue }
+                        let cells = parsedCols.map { col in
+                            obj[col.key]?.displayString ?? ""
+                        }
+                        lines.append("| " + cells.joined(separator: " | ") + " |")
+                    }
+                }
+                return lines.joined(separator: "\n")
+            case .imageAlt:
+                let alt = el.props["alt"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                return alt.isEmpty ? "" : "![\(alt)]"
+            case .chartSummary:
+                if let series = el.props["series"]?.arrayValue {
+                    let labels = series.compactMap { s -> String? in
+                        guard let obj = s.objectValue else { return nil }
+                        return obj["label"]?.stringValue ?? obj["dataKey"]?.stringValue
+                    }
+                    if !labels.isEmpty {
+                        return "Chart: " + labels.joined(separator: ", ")
+                    }
+                }
+                return "Chart"
+            case .mapMarkers:
+                guard let markers = el.props["markers"]?.arrayValue else { return "" }
+                return markers.compactMap { m -> String? in
+                    guard let title = m.objectValue?["title"]?.stringValue, !title.isEmpty else { return nil }
+                    return "- \(title)"
+                }.joined(separator: "\n")
+            case .mathRaw:
+                let value = el.props["value"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                if value.isEmpty { return "" }
+                return el.props["block"]?.boolValue == true ? "$$\n\(value)\n$$" : "$\(value)$"
+            case .htmlTitle:
+                return el.props["title"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            }
+        }
+    }
+}

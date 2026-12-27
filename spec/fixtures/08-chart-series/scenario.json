@@ -1,0 +1,8 @@
+{
+  "programId": "fixture-08-chart-series",
+  "generation": 1,
+  "expectedMode": "static",
+  "expectedRequiredPrimitives": ["chart"],
+  "expectedNodeTypes": ["chart"],
+  "expectedMarkdownContains": ["Chart: Revenue, Margin %"]
+}

@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "programId": "fixture-05-loop-abort",
+  "generation": 1,
+  "body": {
+    "mode": "interactive",
+    "code": "const { signal, computed, batch, effect, useState, useAppData, useAction, theme, breakpoint, constants } = DIL;\nconst trigger = signal(0, \"trigger\");\nDIL.render(() => {\n  if (++__budget.steps > 50000) __budget.abort();\n  const compute = () => {\n    if (++__budget.steps > 50000) __budget.abort();\n    let n = 0;\n    for (let i = 0; i < 1000000; i++) {\n      if (++__budget.steps > 50000) __budget.abort();\n      n += i;\n    }\n    return n;\n  };\n  return DIL.jsx(\"card\", null, DIL.jsx(\"text\", null, String(compute())));\n});\n"
+  },
+  "fallbackMarkdown": "Safe fallback after execution limit."
+}

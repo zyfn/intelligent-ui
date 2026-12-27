@@ -1,0 +1,8 @@
+{
+  "programId": "fixture-09-map-routes",
+  "generation": 1,
+  "expectedMode": "static",
+  "expectedRequiredPrimitives": ["map"],
+  "expectedNodeTypes": ["map"],
+  "expectedMarkdownContains": ["- Transit Hub", "- Waterfront Plaza"]
+}

@@ -1,0 +1,729 @@
+{
+  "version": 1,
+  "coreCount": 30,
+  "extendedCount": 5,
+  "totalCount": 35,
+  "forbiddenProps": [
+    "gap",
+    "padding",
+    "paddingTop",
+    "paddingBottom",
+    "paddingLeft",
+    "paddingRight",
+    "margin",
+    "density",
+    "fontSize",
+    "lineHeight",
+    "width",
+    "height",
+    "size",
+    "style",
+    "className"
+  ],
+  "semanticSizeEnumPrimitives": [
+    "icon",
+    "image"
+  ],
+  "autoSpacing": {
+    "unitPt": 4,
+    "vertical": {
+      "default": 8,
+      "beforeTitleDefault": 18,
+      "afterTitleDefault": 16,
+      "afterTitleToText": 8,
+      "beforeTextDefault": 12,
+      "textToText": 0,
+      "beforeButtonDefault": 12,
+      "buttonToButton": 8,
+      "afterMediaDefault": 16,
+      "afterMediaInGridToTypography": 8,
+      "aroundDivider": 16
+    },
+    "horizontal": {
+      "default": 8,
+      "controlToControl": 6,
+      "ghostOrIconToSame": 2,
+      "aroundDivider": 12
+    },
+    "cardPadding": {
+      "default": 16,
+      "soft": 12,
+      "clear": 0
+    }
+  },
+  "svgAllowedTags": [
+    "path",
+    "circle",
+    "rect",
+    "line",
+    "polyline",
+    "polygon",
+    "g",
+    "text"
+  ],
+  "iconAllowlist": [
+    "arrow-right",
+    "arrow-left",
+    "arrow-up",
+    "arrow-down",
+    "bus",
+    "calendar",
+    "car",
+    "check",
+    "check-circle",
+    "chevron-down",
+    "chevron-left",
+    "chevron-right",
+    "chevron-up",
+    "circle",
+    "clock",
+    "close",
+    "copy",
+    "external-link",
+    "filter",
+    "flame",
+    "globe",
+    "heart",
+    "info",
+    "link",
+    "list",
+    "location",
+    "mail",
+    "map-pin",
+    "menu",
+    "minus",
+    "more",
+    "phone",
+    "plane",
+    "plus",
+    "refresh",
+    "search",
+    "settings",
+    "share",
+    "ship",
+    "sparkles",
+    "star",
+    "tag",
+    "train",
+    "trash",
+    "trending-up",
+    "user",
+    "warning"
+  ],
+  "primitives": [
+    {
+      "tag": "row",
+      "jsxName": "Row",
+      "tier": "core",
+      "category": "layout",
+      "copySemantics": "inline_join",
+      "macroOnlyProps": ["grow"],
+      "props": {
+        "align": { "type": "enum", "values": ["start", "center", "end", "stretch", "baseline"] },
+        "justify": { "type": "enum", "values": ["start", "center", "end", "between", "around", "evenly"] },
+        "wrap": { "type": "enum", "values": ["nowrap", "wrap"] },
+        "grow": { "type": "boolean" },
+        "surface": { "type": "enum", "values": ["clear", "subtle", "elevated"] },
+        "radius": { "type": "enum", "values": ["none", "sm", "md", "lg", "xl", "full"] },
+        "clip": { "type": "boolean" }
+      }
+    },
+    {
+      "tag": "col",
+      "jsxName": "Col",
+      "tier": "core",
+      "category": "layout",
+      "copySemantics": "block_join",
+      "macroOnlyProps": ["grow"],
+      "props": {
+        "align": { "type": "enum", "values": ["start", "center", "end", "stretch"] },
+        "justify": { "type": "enum", "values": ["start", "center", "end", "between", "around", "evenly"] },
+        "wrap": { "type": "enum", "values": ["nowrap", "wrap"] },
+        "grow": { "type": "boolean" },
+        "surface": { "type": "enum", "values": ["clear", "subtle", "elevated"] },
+        "radius": { "type": "enum", "values": ["none", "sm", "md", "lg", "xl", "full"] },
+        "clip": { "type": "boolean" }
+      }
+    },
+    {
+      "tag": "stack",
+      "jsxName": "Stack",
+      "tier": "core",
+      "category": "layout",
+      "copySemantics": "block_join",
+      "props": {
+        "block": { "type": "boolean" }
+      }
+    },
+    {
+      "tag": "stack-item",
+      "jsxName": "StackItem",
+      "tier": "core",
+      "category": "layout",
+      "copySemantics": "transparent",
+      "props": {
+        "placement": {
+          "type": "enum",
+          "values": [
+            "top-start", "top-center", "top-end",
+            "center-start", "center-center", "center-end",
+            "bottom-start", "bottom-center", "bottom-end"
+          ]
+        },
+        "decorative": { "type": "boolean" }
+      }
+    },
+    {
+      "tag": "spacer",
+      "jsxName": "Spacer",
+      "tier": "core",
+      "category": "layout",
+      "copySemantics": "omit",
+      "props": {}
+    },
+    {
+      "tag": "card",
+      "jsxName": "Card",
+      "tier": "core",
+      "category": "layout",
+      "copySemantics": "block_join",
+      "props": {
+        "variant": { "type": "enum", "values": ["default", "soft", "clear"] }
+      }
+    },
+    {
+      "tag": "grid",
+      "jsxName": "Grid",
+      "tier": "core",
+      "category": "layout",
+      "copySemantics": "block_join",
+      "props": {
+        "columns": { "type": "enum", "values": ["sm", "md", "lg"] }
+      }
+    },
+    {
+      "tag": "carousel",
+      "jsxName": "Carousel",
+      "tier": "core",
+      "category": "layout",
+      "copySemantics": "block_join",
+      "props": {
+        "activeIndex": { "type": "number" },
+        "snap": { "type": "enum", "values": ["proximity", "mandatory"] },
+        "snapAlign": { "type": "enum", "values": ["start", "center", "end"] },
+        "onChange": { "type": "callback", "payload": "number" }
+      }
+    },
+    {
+      "tag": "table",
+      "jsxName": "Table",
+      "tier": "core",
+      "category": "layout",
+      "copySemantics": "markdown_table",
+      "props": {
+        "columns": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["key", "label"],
+            "properties": {
+              "key": { "type": "string" },
+              "label": { "type": "string" },
+              "align": { "type": "enum", "values": ["start", "center", "end"] }
+            }
+          }
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": { "type": ["string", "number", "boolean", "null"] }
+          }
+        },
+        "dividers": { "type": "boolean" },
+        "stickyHeader": { "type": "boolean" },
+        "emptyLabel": { "type": "string" }
+      }
+    },
+    {
+      "tag": "divider",
+      "jsxName": "Divider",
+      "tier": "core",
+      "category": "layout",
+      "copySemantics": "omit",
+      "props": {
+        "orientation": { "type": "enum", "values": ["horizontal", "vertical"] },
+        "variant": { "type": "enum", "values": ["solid", "dashed"] }
+      }
+    },
+    {
+      "tag": "title",
+      "jsxName": "Title",
+      "tier": "core",
+      "category": "typography",
+      "copySemantics": "heading",
+      "props": {
+        "level": { "type": "enum", "values": [1, 2, 3] },
+        "maxLines": { "type": "number" },
+        "truncate": { "type": "boolean" },
+        "tabularNums": { "type": "boolean" },
+        "textAlign": { "type": "enum", "values": ["start", "center", "end"] }
+      }
+    },
+    {
+      "tag": "text",
+      "jsxName": "Text",
+      "tier": "core",
+      "category": "typography",
+      "copySemantics": "text",
+      "props": {
+        "variant": { "type": "enum", "values": ["body", "caption", "micro", "number-sm", "number-md", "number-lg"] },
+        "color": { "type": "enum", "values": ["default", "secondary", "tertiary", "success", "warning", "danger", "info", "highlight"] },
+        "weight": { "type": "enum", "values": ["normal", "medium", "semibold", "bold"] },
+        "strong": { "type": "boolean" },
+        "italic": { "type": "boolean" },
+        "strikethrough": { "type": "boolean" },
+        "maxLines": { "type": "number" },
+        "minLines": { "type": "number" },
+        "truncate": { "type": "boolean" },
+        "textAlign": { "type": "enum", "values": ["start", "center", "end"] },
+        "tabularNums": { "type": "boolean" }
+      }
+    },
+    {
+      "tag": "badge",
+      "jsxName": "Badge",
+      "tier": "core",
+      "category": "typography",
+      "copySemantics": "badge",
+      "props": {
+        "color": { "type": "enum", "values": ["secondary", "success", "danger", "warning", "info", "discovery"] },
+        "variant": { "type": "enum", "values": ["soft", "solid"] },
+        "pill": { "type": "boolean" }
+      }
+    },
+    {
+      "tag": "markdown",
+      "jsxName": "Markdown",
+      "tier": "core",
+      "category": "typography",
+      "copySemantics": "markdown_raw",
+      "props": {
+        "children": { "type": "string" }
+      }
+    },
+    {
+      "tag": "button",
+      "jsxName": "Button",
+      "tier": "core",
+      "category": "interactive",
+      "copySemantics": "label_omit_decorative",
+      "macroOnlyProps": ["iconEnd"],
+      "macroOnlyEnumValues": {
+        "variant": ["elevated"]
+      },
+      "props": {
+        "variant": { "type": "enum", "values": ["solid", "soft", "outline", "ghost", "elevated"] },
+        "color": { "type": "enum", "values": ["primary", "secondary", "danger"] },
+        "pill": { "type": "boolean" },
+        "block": { "type": "boolean" },
+        "label": { "type": "string" },
+        "iconEnd": { "type": "string" },
+        "disabled": { "type": "boolean" },
+        "loading": { "type": "boolean" },
+        "action": { "type": "object", "$ref": "./actions.schema.json" },
+        "onClick": { "type": "callback", "payload": "void" }
+      }
+    },
+    {
+      "tag": "pressable",
+      "jsxName": "Pressable",
+      "tier": "core",
+      "category": "interactive",
+      "copySemantics": "transparent",
+      "props": {
+        "action": { "type": "object", "$ref": "./actions.schema.json" },
+        "onClick": { "type": "callback", "payload": "void" },
+        "disabled": { "type": "boolean" },
+        "ariaLabel": { "type": "string" }
+      }
+    },
+    {
+      "tag": "input",
+      "jsxName": "Input",
+      "tier": "core",
+      "category": "interactive",
+      "copySemantics": "input_value",
+      "props": {
+        "value": { "type": "string" },
+        "defaultValue": { "type": "string" },
+        "placeholder": { "type": "string" },
+        "inputType": { "type": "enum", "values": ["text", "number", "email"] },
+        "invalid": { "type": "boolean" },
+        "disabled": { "type": "boolean" },
+        "onChange": { "type": "callback", "payload": "string" }
+      }
+    },
+    {
+      "tag": "textarea",
+      "jsxName": "Textarea",
+      "tier": "core",
+      "category": "interactive",
+      "copySemantics": "input_value",
+      "props": {
+        "value": { "type": "string" },
+        "defaultValue": { "type": "string" },
+        "placeholder": { "type": "string" },
+        "rows": { "type": "number" },
+        "maxRows": { "type": "number" },
+        "autoResize": { "type": "boolean" },
+        "invalid": { "type": "boolean" },
+        "disabled": { "type": "boolean" },
+        "onChange": { "type": "callback", "payload": "string" }
+      }
+    },
+    {
+      "tag": "checkbox",
+      "jsxName": "Checkbox",
+      "tier": "core",
+      "category": "interactive",
+      "copySemantics": "checkbox_task",
+      "props": {
+        "checked": { "type": "boolean" },
+        "defaultChecked": { "type": "boolean" },
+        "label": { "type": "string" },
+        "lineThrough": { "type": "boolean" },
+        "disabled": { "type": "boolean" },
+        "onChange": { "type": "callback", "payload": "boolean" }
+      }
+    },
+    {
+      "tag": "radio-group",
+      "jsxName": "RadioGroup",
+      "tier": "core",
+      "category": "interactive",
+      "copySemantics": "selected_option",
+      "props": {
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["value", "label"],
+            "properties": {
+              "value": { "type": "string" },
+              "label": { "type": "string" },
+              "disabled": { "type": "boolean" }
+            }
+          }
+        },
+        "direction": { "type": "enum", "values": ["row", "col"] },
+        "value": { "type": "string" },
+        "defaultValue": { "type": "string" },
+        "disabled": { "type": "boolean" },
+        "onChange": { "type": "callback", "payload": "string" }
+      }
+    },
+    {
+      "tag": "tabs",
+      "jsxName": "Tabs",
+      "tier": "core",
+      "category": "interactive",
+      "copySemantics": "selected_option",
+      "props": {
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["value", "label"],
+            "properties": {
+              "value": { "type": "string" },
+              "label": { "type": "string" },
+              "disabled": { "type": "boolean" }
+            }
+          }
+        },
+        "value": { "type": "string" },
+        "defaultValue": { "type": "string" },
+        "block": { "type": "boolean" },
+        "disabled": { "type": "boolean" },
+        "onChange": { "type": "callback", "payload": "string" }
+      }
+    },
+    {
+      "tag": "select",
+      "jsxName": "Select",
+      "tier": "core",
+      "category": "interactive",
+      "copySemantics": "selected_option",
+      "props": {
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["value", "label"],
+            "properties": {
+              "value": { "type": "string" },
+              "label": { "type": "string" },
+              "disabled": { "type": "boolean" }
+            }
+          }
+        },
+        "value": { "type": "string" },
+        "defaultValue": { "type": "string" },
+        "placeholder": { "type": "string" },
+        "clearable": { "type": "boolean" },
+        "searchable": { "type": "boolean" },
+        "disabled": { "type": "boolean" },
+        "onChange": { "type": "callback", "payload": "string" }
+      }
+    },
+    {
+      "tag": "slider",
+      "jsxName": "Slider",
+      "tier": "core",
+      "category": "interactive",
+      "copySemantics": "slider_value",
+      "props": {
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "step": { "type": "number" },
+        "marks": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              { "type": "number" },
+              { "type": "string" },
+              {
+                "type": "object",
+                "required": ["value"],
+                "properties": {
+                  "value": { "type": "number" },
+                  "label": { "type": "string" }
+                }
+              }
+            ]
+          }
+        },
+        "value": { "type": "number" },
+        "defaultValue": { "type": "number" },
+        "disabled": { "type": "boolean" },
+        "onChange": { "type": "callback", "payload": "number" }
+      }
+    },
+    {
+      "tag": "date-picker",
+      "jsxName": "DatePicker",
+      "tier": "core",
+      "category": "interactive",
+      "copySemantics": "input_value",
+      "props": {
+        "value": { "type": "string" },
+        "defaultValue": { "type": "string" },
+        "min": { "type": "string" },
+        "max": { "type": "string" },
+        "placeholder": { "type": "string" },
+        "clearable": { "type": "boolean" },
+        "disabled": { "type": "boolean" },
+        "onChange": { "type": "callback", "payload": "string" }
+      }
+    },
+    {
+      "tag": "image",
+      "jsxName": "Image",
+      "tier": "core",
+      "category": "media_overlay",
+      "copySemantics": "image_alt",
+      "macroOnlyProps": ["size"],
+      "props": {
+        "src": { "type": "string" },
+        "alt": { "type": "string" },
+        "size": { "type": "enum", "values": ["thumb", "sm", "md", "lg", "full"] },
+        "aspectRatio": { "type": "number" },
+        "fit": { "type": "enum", "values": ["cover", "contain"] },
+        "radius": { "type": "enum", "values": ["none", "sm", "md", "lg", "xl", "full"] },
+        "fallback": { "type": "string" },
+        "hideOnFailure": { "type": "boolean" }
+      }
+    },
+    {
+      "tag": "icon",
+      "jsxName": "Icon",
+      "tier": "core",
+      "category": "media_overlay",
+      "copySemantics": "omit",
+      "macroOnlyProps": ["size"],
+      "props": {
+        "name": { "type": "string" },
+        "size": { "type": "enum", "values": ["xs", "sm", "md", "lg"] },
+        "color": { "type": "enum", "values": ["default", "secondary", "tertiary", "success", "warning", "danger", "info"] }
+      }
+    },
+    {
+      "tag": "loading",
+      "jsxName": "Loading",
+      "tier": "core",
+      "category": "media_overlay",
+      "copySemantics": "omit",
+      "props": {
+        "variant": { "type": "enum", "values": ["skeleton", "spinner"] },
+        "label": { "type": "string" }
+      }
+    },
+    {
+      "tag": "popover",
+      "jsxName": "Popover",
+      "tier": "core",
+      "category": "media_overlay",
+      "copySemantics": "transparent",
+      "props": {
+        "open": { "type": "boolean" },
+        "onOpenChange": { "type": "callback", "payload": "boolean" }
+      }
+    },
+    {
+      "tag": "popover-trigger",
+      "jsxName": "PopoverTrigger",
+      "tier": "core",
+      "category": "media_overlay",
+      "copySemantics": "transparent",
+      "props": {
+        "ariaLabel": { "type": "string" }
+      }
+    },
+    {
+      "tag": "popover-content",
+      "jsxName": "PopoverContent",
+      "tier": "core",
+      "category": "media_overlay",
+      "copySemantics": "block_join",
+      "props": {
+        "side": { "type": "enum", "values": ["top", "right", "bottom", "left"] }
+      }
+    },
+    {
+      "tag": "chart",
+      "jsxName": "Chart",
+      "tier": "extended",
+      "category": "extended",
+      "copySemantics": "chart_summary",
+      "props": {
+        "data": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": { "type": ["string", "number", "null"] }
+          }
+        },
+        "xAxis": { "type": "string" },
+        "series": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["type", "dataKey"],
+            "properties": {
+              "type": { "type": "enum", "values": ["line", "bar", "area", "pie"] },
+              "dataKey": { "type": "string" },
+              "label": { "type": "string" },
+              "color": { "type": "string" }
+            }
+          }
+        },
+        "showValues": { "type": "boolean" },
+        "valuePrefix": { "type": "string" },
+        "valueSuffix": { "type": "string" }
+      }
+    },
+    {
+      "tag": "map",
+      "jsxName": "Map",
+      "tier": "extended",
+      "category": "extended",
+      "copySemantics": "map_markers",
+      "props": {
+        "markers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "lat", "lng", "title"],
+            "properties": {
+              "id": { "type": "string" },
+              "lat": { "type": "number" },
+              "lng": { "type": "number" },
+              "title": { "type": "string" },
+              "subtitle": { "type": "string" },
+              "group": { "type": "string" },
+              "image": { "type": "string" },
+              "url": { "type": "string" }
+            }
+          }
+        },
+        "routes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "points": {
+                "type": "array",
+                "items": { "type": "array", "prefixItems": [{ "type": "number" }, { "type": "number" }] }
+              },
+              "mode": { "type": "enum", "values": ["walking", "driving", "line"] },
+              "group": { "type": "string" },
+              "color": { "type": "string" }
+            }
+          }
+        },
+        "center": {
+          "type": "array",
+          "prefixItems": [{ "type": "number" }, { "type": "number" }]
+        },
+        "zoom": { "type": "number" },
+        "crs": { "type": "enum", "values": ["gcj02", "wgs84"] },
+        "onMarkerClick": { "type": "callback", "payload": "string" }
+      }
+    },
+    {
+      "tag": "svg",
+      "jsxName": "Svg",
+      "tier": "extended",
+      "category": "extended",
+      "copySemantics": "image_alt",
+      "props": {
+        "viewBox": { "type": "string" },
+        "alt": { "type": "string" },
+        "elements": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["tag"],
+            "properties": {
+              "tag": { "type": "enum", "values": ["path", "circle", "rect", "line", "polyline", "polygon", "g", "text"] }
+            }
+          }
+        }
+      }
+    },
+    {
+      "tag": "math",
+      "jsxName": "Math",
+      "tier": "extended",
+      "category": "extended",
+      "copySemantics": "math_raw",
+      "props": {
+        "value": { "type": "string" },
+        "block": { "type": "boolean" }
+      }
+    },
+    {
+      "tag": "html-view",
+      "jsxName": "HtmlView",
+      "tier": "extended",
+      "category": "extended",
+      "copySemantics": "html_title",
+      "defaultEnabled": false,
+      "props": {
+        "html": { "type": "string" },
+        "title": { "type": "string" }
+      }
+    }
+  ]
+}

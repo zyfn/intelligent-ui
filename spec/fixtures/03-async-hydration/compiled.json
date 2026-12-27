@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "programId": "fixture-03-async-hydration",
+  "generation": 1,
+  "body": {
+    "mode": "interactive",
+    "code": "const { signal, computed, batch, effect, useState, useAppData, useAction, theme, breakpoint, locale, constants } = DIL;\nDIL.render(() => {\n  if (++__budget.steps > 50000) __budget.abort();\n  const quotes = useAppData(\"quotes\");\n  return DIL.jsx(\"card\", {\n    \"variant\": \"default\"\n  }, DIL.jsx(\"title\", {\n    \"level\": 2\n  }, \"Live Quotes\"), quotes.status === \"pending\" ? DIL.jsx(\"loading\", {\n    \"variant\": \"skeleton\",\n    \"label\": \"Loading live quotes...\"\n  }) : quotes.status === \"failed\" ? DIL.jsx(\"col\", null, DIL.jsx(\"badge\", {\n    \"color\": \"danger\",\n    \"variant\": \"solid\"\n  }, \"Unavailable\"), DIL.jsx(\"text\", {\n    \"color\": \"secondary\"\n  }, \"Error: \" + quotes.code)) : DIL.jsx(\"table\", {\n    \"columns\": [{\n      key: \"provider\",\n      label: \"Provider\"\n    }, {\n      key: \"price\",\n      label: \"Price\",\n      align: \"end\"\n    }],\n    \"rows\": quotes.state.rows,\n    \"dividers\": true\n  }));\n});\n"
+  },
+  "asyncData": {
+    "quotes": {
+      "status": "pending"
+    }
+  },
+  "fallbackMarkdown": "## Live Quotes\n\nLive quotes are currently unavailable."
+}

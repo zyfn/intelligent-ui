@@ -1,0 +1,23 @@
+{
+  "name": "@intelligent-ui/sandbox-runtime",
+  "version": "0.1.0",
+  "description": "Hardened single-file ES2020 reactive sandbox runtime and virtual tree reconciler for intelligent-ui.",
+  "license": "MIT",
+  "type": "module",
+  "files": [
+    "dist",
+    "dist-ts"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist-ts/index.d.ts",
+      "default": "./dist-ts/index.js"
+    }
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs && tsc -b"
+  },
+  "dependencies": {
+    "@intelligent-ui/protocol": "^0.1.0"
+  }
+}

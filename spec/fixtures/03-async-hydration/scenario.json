@@ -1,0 +1,55 @@
+{
+  "programId": "fixture-03-async-hydration",
+  "generation": 1,
+  "fallbackMarkdown": "## Live Quotes\n\nLive quotes are currently unavailable.",
+  "phases": [
+    {
+      "name": "pending",
+      "asyncData": {
+        "quotes": { "status": "pending" }
+      },
+      "expectNodeTypes": ["card", "title", "loading"],
+      "forbidNodeTypes": ["table", "badge"],
+      "expectedMarkdown": "## Live Quotes"
+    },
+    {
+      "name": "resolved",
+      "asyncData": {
+        "quotes": {
+          "status": "resolved",
+          "state": {
+            "rows": [
+              { "provider": "Direct", "price": "420" },
+              { "provider": "Flex", "price": "490" }
+            ]
+          }
+        }
+      },
+      "expectNodeTypes": ["card", "title", "table"],
+      "forbidNodeTypes": ["loading", "badge"],
+      "expectedMarkdownContains": [
+        "## Live Quotes",
+        "| Provider | Price |",
+        "| Direct | 420 |",
+        "| Flex | 490 |"
+      ]
+    },
+    {
+      "name": "failed",
+      "asyncData": {
+        "quotes": {
+          "status": "failed",
+          "code": "tool_failed",
+          "retryable": true
+        }
+      },
+      "expectNodeTypes": ["card", "title", "badge", "text"],
+      "forbidNodeTypes": ["loading", "table"],
+      "expectedMarkdownContains": [
+        "## Live Quotes",
+        "[Unavailable]",
+        "Error: tool_failed"
+      ]
+    }
+  ]
+}

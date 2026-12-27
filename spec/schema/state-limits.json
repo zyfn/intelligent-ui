@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "statePersistence": {
+    "maxBytes": 8192,
+    "maxDepth": 8,
+    "maxKeys": 128,
+    "forbidLoneSurrogates": true,
+    "plainObjectsOnly": true,
+    "forbidAccessors": true,
+    "forbidNonFiniteNumbers": true,
+    "signalStorageKey": "mdx-signals"
+  },
+  "execution": {
+    "maxSteps": 50000,
+    "stepLimitErrorCode": "STEP_LIMIT_EXCEEDED",
+    "watchdogTimeoutMs": 5000,
+    "defaultLruContexts": 32,
+    "maxCompositeInlineBytes": 8192
+  },
+  "realmHardening": {
+    "blockedFunctionConstructors": [
+      "Function",
+      "AsyncFunction",
+      "GeneratorFunction",
+      "AsyncGeneratorFunction"
+    ],
+    "frozenBuiltins": [
+      "Object",
+      "Array",
+      "String",
+      "Number",
+      "Boolean",
+      "Symbol",
+      "BigInt",
+      "Date",
+      "RegExp",
+      "Error",
+      "TypeError",
+      "RangeError",
+      "SyntaxError",
+      "ReferenceError",
+      "URIError",
+      "EvalError",
+      "AggregateError",
+      "Map",
+      "Set",
+      "WeakMap",
+      "WeakSet",
+      "Promise",
+      "Proxy",
+      "Reflect",
+      "JSON",
+      "Math",
+      "Intl",
+      "ArrayBuffer",
+      "DataView",
+      "Int8Array",
+      "Uint8Array",
+      "Int32Array",
+      "Float64Array"
+    ]
+  },
+  "actions": {
+    "maxFallbackDepth": 8,
+    "forbidCycles": true,
+    "gestureRequiredActionTypes": [
+      "open_url",
+      "request_permission",
+      "share",
+      "voice_input",
+      "payment"
+    ]
+  }
+}

@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://intelligent-ui.dev/spec/v1/actions.schema.json",
+  "title": "IntelligentUI ActionEnvelope",
+  "description": "Declarative and sandbox-emitted host action contract with bounded fallback chains and user-gesture enforcement.",
+  "type": "object",
+  "required": ["type"],
+  "additionalProperties": false,
+  "properties": {
+    "type": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Action identifier. Built-in standard types include open_url, open_citation, continue_conversation, copy_text, share, request_permission, voice_input, and payment; host applications may define additional namespaced types."
+    },
+    "handler": {
+      "type": "string",
+      "description": "Optional host-side handler routing key."
+    },
+    "payload": {
+      "type": "object",
+      "description": "Structured JSON-serializable action payload."
+    },
+    "fallbackAction": {
+      "$ref": "#",
+      "description": "Optional fallback action if the host does not support this action type. Max chain depth is 8; cycles are strictly forbidden."
+    }
+  },
+  "builtInActionTypes": {
+    "open_url": {
+      "gestureRequired": true,
+      "payload": { "url": "string (http/https or host-relative path)" }
+    },
+    "open_citation": {
+      "gestureRequired": false,
+      "payload": { "index": "string" }
+    },
+    "continue_conversation": {
+      "gestureRequired": false,
+      "payload": { "message": "string" }
+    },
+    "copy_text": {
+      "gestureRequired": false,
+      "payload": { "text": "string" }
+    },
+    "share": {
+      "gestureRequired": true,
+      "payload": { "title": "string?", "text": "string?", "url": "string?" }
+    },
+    "request_permission": {
+      "gestureRequired": true,
+      "payload": { "permission": "string" }
+    },
+    "voice_input": {
+      "gestureRequired": true,
+      "payload": {}
+    },
+    "payment": {
+      "gestureRequired": true,
+      "payload": {}
+    }
+  },
+  "constraints": {
+    "maxFallbackDepth": 8,
+    "forbidCycles": true,
+    "gestureRequiredActionTypes": [
+      "open_url",
+      "request_permission",
+      "share",
+      "voice_input",
+      "payment"
+    ]
+  }
+}

@@ -1,0 +1,139 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://intelligent-ui.dev/spec/v1/sandbox-rpc.schema.json",
+  "title": "IntelligentUI Sandbox JSON-RPC Protocol",
+  "description": "Wire contract for globalThis.__IUI_SANDBOX__.handleMessage(jsonString) shared across JavaScriptCore, Web, and QuickJS hosts.",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": ["method", "contextId", "code"],
+      "properties": {
+        "method": { "const": "mount" },
+        "contextId": { "type": "string", "minLength": 1 },
+        "code": { "type": "string" },
+        "constants": { "type": "object" },
+        "asyncData": { "type": "object" },
+        "savedState": { "type": "object" },
+        "hostContext": { "$ref": "#/$defs/HostContext" }
+      }
+    },
+    {
+      "type": "object",
+      "required": ["method", "contextId", "generation", "code"],
+      "properties": {
+        "method": { "const": "updateGeneration" },
+        "contextId": { "type": "string", "minLength": 1 },
+        "generation": { "type": "integer", "minimum": 0 },
+        "code": { "type": "string" },
+        "constants": { "type": "object" },
+        "hostContext": { "$ref": "#/$defs/HostContext" }
+      }
+    },
+    {
+      "type": "object",
+      "required": ["method", "contextId", "asyncData"],
+      "properties": {
+        "method": { "const": "updateAsyncData" },
+        "contextId": { "type": "string", "minLength": 1 },
+        "asyncData": { "type": "object" }
+      }
+    },
+    {
+      "type": "object",
+      "required": ["method", "contextId", "hostContext"],
+      "properties": {
+        "method": { "const": "updateHostContext" },
+        "contextId": { "type": "string", "minLength": 1 },
+        "hostContext": { "$ref": "#/$defs/PartialHostContext" }
+      }
+    },
+    {
+      "type": "object",
+      "required": ["method", "contextId", "callbackId"],
+      "properties": {
+        "method": { "const": "dispatchCallback" },
+        "contextId": { "type": "string", "minLength": 1 },
+        "callbackId": { "type": "integer", "minimum": 1 },
+        "args": { "type": "array" },
+        "isUserInteraction": { "type": "boolean", "default": true }
+      }
+    },
+    {
+      "type": "object",
+      "required": ["method", "contextId"],
+      "properties": {
+        "method": { "const": "unmount" },
+        "contextId": { "type": "string", "minLength": 1 }
+      }
+    },
+    {
+      "type": "object",
+      "required": ["method"],
+      "properties": {
+        "method": { "const": "getContextCount" }
+      }
+    },
+    {
+      "type": "object",
+      "required": ["method", "contextId"],
+      "properties": {
+        "method": { "const": "inspectState" },
+        "contextId": { "type": "string", "minLength": 1 }
+      }
+    },
+    {
+      "type": "object",
+      "required": ["method"],
+      "properties": {
+        "method": { "const": "hardenReport" }
+      }
+    }
+  ],
+  "$defs": {
+    "HostContext": {
+      "type": "object",
+      "required": ["theme", "breakpoint"],
+      "properties": {
+        "theme": { "enum": ["light", "dark"] },
+        "breakpoint": { "enum": ["compact", "regular", "expanded"] },
+        "locale": { "type": "string", "default": "en-US" }
+      }
+    },
+    "PartialHostContext": {
+      "type": "object",
+      "properties": {
+        "theme": { "enum": ["light", "dark"] },
+        "breakpoint": { "enum": ["compact", "regular", "expanded"] },
+        "locale": { "type": "string" }
+      }
+    },
+    "SandboxStepResult": {
+      "type": "object",
+      "required": ["ops"],
+      "properties": {
+        "ops": { "type": "array", "items": { "$ref": "./patch-ops.schema.json" } },
+        "stateSnapshot": { "type": "object" },
+        "emittedActions": { "type": "array", "items": { "$ref": "./actions.schema.json" } },
+        "error": {
+          "type": "object",
+          "required": ["code", "message"],
+          "properties": {
+            "code": { "type": "string" },
+            "message": { "type": "string" }
+          }
+        },
+        "nodeErrors": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["component", "message"],
+            "properties": {
+              "component": { "type": "string" },
+              "message": { "type": "string" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

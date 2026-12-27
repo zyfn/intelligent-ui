@@ -1,0 +1,736 @@
+import { Parser } from "acorn";
+import jsx from "acorn-jsx";
+import {
+  FORBIDDEN_PROPS,
+  resolvePrimitiveTag,
+  SVG_ALLOWED_TAGS,
+} from "@intelligent-ui/protocol";
+
+export interface SourceLocation {
+  readonly line: number;
+  readonly column: number;
+}
+
+export class CompilerError extends Error {
+  readonly code: string;
+  readonly line?: number;
+  readonly column?: number;
+
+  constructor(code: string, message: string, loc?: SourceLocation) {
+    const suffix = loc ? ` (line ${loc.line}, col ${loc.column})` : "";
+    super(`${message}${suffix}`);
+    this.name = "CompilerError";
+    this.code = code;
+    if (loc) {
+      this.line = loc.line;
+      this.column = loc.column;
+    }
+  }
+}
+
+export interface AstNode {
+  type: string;
+  start?: number;
+  end?: number;
+  loc?: {
+    start?: SourceLocation;
+    end?: SourceLocation;
+  };
+  [key: string]: unknown;
+}
+
+function locOf(node: AstNode | null | undefined): SourceLocation | undefined {
+  const start = node?.loc?.start;
+  if (start && typeof start.line === "number" && typeof start.column === "number") {
+    return { line: start.line, column: start.column };
+  }
+  return undefined;
+}
+
+const JsxParser = Parser.extend(jsx());
+
+const FORBIDDEN_IDENTIFIERS: ReadonlySet<string> = new Set([
+  "eval",
+  "Function",
+  "AsyncFunction",
+  "GeneratorFunction",
+  "AsyncGeneratorFunction",
+  "require",
+  "module",
+  "exports",
+  "process",
+  "global",
+  "globalThis",
+  "window",
+  "self",
+  "document",
+  "fetch",
+  "XMLHttpRequest",
+  "WebSocket",
+  "Worker",
+  "SharedWorker",
+  "Proxy",
+  "Reflect",
+  "setTimeout",
+  "setInterval",
+  "setImmediate",
+  "queueMicrotask",
+  "localStorage",
+  "sessionStorage",
+  "indexedDB",
+  "navigator",
+  "location",
+  "__IUI_SANDBOX__",
+  "__budget",
+]);
+
+const FORBIDDEN_PROPERTIES: ReadonlySet<string> = new Set([
+  "__proto__",
+  "prototype",
+  "constructor",
+]);
+
+const FORBIDDEN_NODE_TYPES: ReadonlySet<string> = new Set([
+  "ImportDeclaration",
+  "ImportExpression",
+  "ExportAllDeclaration",
+  "WhileStatement",
+  "DoWhileStatement",
+  "WithStatement",
+  "DebuggerStatement",
+  "LabeledStatement",
+  "ClassDeclaration",
+  "ClassExpression",
+  "ThisExpression",
+  "Super",
+  "MetaProperty",
+  "AwaitExpression",
+  "YieldExpression",
+]);
+
+const RUNTIME_INTERACTIVE_IDENTIFIERS: ReadonlySet<string> = new Set([
+  "signal",
+  "computed",
+  "batch",
+  "effect",
+  "useState",
+  "useAppData",
+  "useAction",
+  "theme",
+  "breakpoint",
+  "locale",
+  "constants",
+]);
+
+export interface CompositePropSpec {
+  readonly type?: string;
+  readonly required?: boolean;
+  readonly description?: string;
+}
+
+export interface GuardOptions {
+  readonly allowHtmlView?: boolean;
+  readonly registeredComposites?: ReadonlySet<string>;
+  readonly compositeProps?: Readonly<Record<string, Readonly<Record<string, CompositePropSpec>>>>;
+  /**
+   * When true, validates a host-registered composite macro body: permits `macroOnlyProps` and
+   * `macroOnlyEnumValues` while still enforcing the 35-primitive allowlist, enums, and security rules.
+   * Defaults to `false` (strict LLM-authored MDX).
+   */
+  readonly trustedMacro?: boolean;
+  /** Optional macro name attached to diagnostics for pinpoint host macro error reporting. */
+  readonly macroName?: string;
+  /** Optional column offset on line 1 subtracted from reported locations (used for wrapped macro sources). */
+  readonly line1ColumnOffset?: number;
+  /**
+   * When true, harmless disallowed/layout props (e.g. `gap`, `padding`, `size`, `style`) and
+   * macro-only props on valid whitelisted primitives are stripped from the AST after security-checking
+   * their values, preserving renderer-owned spacing without discarding the entire card.
+   * Defaults to `false` (strict rejection).
+   */
+  readonly stripDisallowedProps?: boolean;
+}
+
+export interface AstGuardReport {
+  readonly requiredPrimitives: readonly string[];
+  readonly usedComposites: readonly string[];
+  readonly isInteractive: boolean;
+  readonly exportedSignalNames: readonly string[];
+}
+
+const STATEMENT_CONTINUATION_KEYWORDS: ReadonlySet<string> = new Set([
+  "return",
+  "throw",
+  "case",
+  "typeof",
+  "void",
+  "delete",
+  "in",
+  "instanceof",
+  "new",
+  "of",
+  "else",
+  "do",
+  "export",
+  "const",
+  "let",
+  "var",
+]);
+
+/**
+ * In Restricted MDX, LLMs frequently omit trailing semicolons before the root JSX element
+ * (e.g. `const items = [...]\n\n<Card>`). JavaScript ASI does NOT insert a semicolon before `<`
+ * because `<` can start a relational expression (`[...] < Card`).
+ *
+ * This deterministic lexer inserts `;` at depth-0 statement boundaries immediately before a
+ * line-leading JSX opening tag (`<TagName` or `<>`) when the preceding token ended a complete
+ * value/expression.
+ */
+export function normalizeRestrictedMdxBoundaries(source: string): {
+  readonly code: string;
+  readonly firstJsxRootPos: number;
+} {
+  const len = source.length;
+  let i = 0;
+  let parenDepth = 0;
+  let bracketDepth = 0;
+  let braceDepth = 0;
+  const templateBraceStack: number[] = [];
+
+  type LastToken = "none" | "value" | "operator";
+  let lastToken: LastToken = "none";
+  let lastNonWsEnd = -1;
+  let sawNewlineSinceToken = false;
+  const insertPositions: number[] = [];
+  let firstJsxRootPos = -1;
+
+  const isIdentStart = (ch: string) => /[A-Za-z_$]/.test(ch);
+  const isIdentPart = (ch: string) => /[A-Za-z0-9_$]/.test(ch);
+
+  const looksLikeJsxRootStart = (pos: number): boolean => {
+    if (source[pos] !== "<") return false;
+    if (source[pos + 1] === ">") return true;
+    const rest = source.slice(pos + 1);
+    return /^[A-Za-z][A-Za-z0-9_-]*(?=[\s/>]|$)/.test(rest);
+  };
+
+  while (i < len) {
+    const ch = source[i]!;
+    const next = source[i + 1] ?? "";
+
+    // Whitespace
+    if (ch === " " || ch === "\t" || ch === "\r") {
+      i += 1;
+      continue;
+    }
+    if (ch === "\n") {
+      sawNewlineSinceToken = true;
+      i += 1;
+      continue;
+    }
+
+    // Comments
+    if (ch === "/" && next === "/") {
+      i += 2;
+      while (i < len && source[i] !== "\n") i += 1;
+      continue;
+    }
+    if (ch === "/" && next === "*") {
+      i += 2;
+      while (i < len && !(source[i] === "*" && source[i + 1] === "/")) {
+        if (source[i] === "\n") sawNewlineSinceToken = true;
+        i += 1;
+      }
+      i = Math.min(len, i + 2);
+      continue;
+    }
+
+    // Depth-0 statement boundary right before the first top-level JSX root
+    if (
+      ch === "<" &&
+      (sawNewlineSinceToken || lastToken === "none") &&
+      parenDepth === 0 &&
+      bracketDepth === 0 &&
+      braceDepth === 0 &&
+      templateBraceStack.length === 0 &&
+      looksLikeJsxRootStart(i)
+    ) {
+      firstJsxRootPos = i;
+      if (lastToken === "value" && lastNonWsEnd >= 0) {
+        insertPositions.push(lastNonWsEnd);
+      }
+      // Once we reach the root JSX element, the rest of the file is JSX; never inject inside JSX children.
+      break;
+    }
+
+    sawNewlineSinceToken = false;
+
+    // String literals
+    if (ch === "'" || ch === '"') {
+      const quote = ch;
+      i += 1;
+      while (i < len && source[i] !== quote) {
+        if (source[i] === "\\") i += 2;
+        else i += 1;
+      }
+      i = Math.min(len, i + 1);
+      lastToken = "value";
+      lastNonWsEnd = i;
+      continue;
+    }
+
+    // Template literals (supports nested `${ ... }`)
+    if (ch === "`") {
+      i += 1;
+      while (i < len) {
+        if (source[i] === "\\") {
+          i += 2;
+          continue;
+        }
+        if (source[i] === "`") {
+          i += 1;
+          lastToken = "value";
+          lastNonWsEnd = i;
+          break;
+        }
+        if (source[i] === "$" && source[i + 1] === "{") {
+          i += 2;
+          templateBraceStack.push(braceDepth);
+          braceDepth += 1;
+          lastToken = "operator";
+          lastNonWsEnd = i;
+          break;
+        }
+        i += 1;
+      }
+      continue;
+    }
+
+    // Resume template literal after closing `}` of `${ ... }`
+    if (
+      ch === "}" &&
+      templateBraceStack.length > 0 &&
+      braceDepth - 1 === templateBraceStack[templateBraceStack.length - 1]
+    ) {
+      braceDepth -= 1;
+      templateBraceStack.pop();
+      i += 1;
+      while (i < len) {
+        if (source[i] === "\\") {
+          i += 2;
+          continue;
+        }
+        if (source[i] === "`") {
+          i += 1;
+          lastToken = "value";
+          lastNonWsEnd = i;
+          break;
+        }
+        if (source[i] === "$" && source[i + 1] === "{") {
+          i += 2;
+          templateBraceStack.push(braceDepth);
+          braceDepth += 1;
+          lastToken = "operator";
+          lastNonWsEnd = i;
+          break;
+        }
+        i += 1;
+      }
+      continue;
+    }
+
+    // Identifiers / keywords
+    if (isIdentStart(ch)) {
+      const start = i;
+      i += 1;
+      while (i < len && isIdentPart(source[i]!)) i += 1;
+      const word = source.slice(start, i);
+      lastToken = STATEMENT_CONTINUATION_KEYWORDS.has(word) ? "operator" : "value";
+      lastNonWsEnd = i;
+      continue;
+    }
+
+    // Numbers
+    if (/[0-9]/.test(ch)) {
+      i += 1;
+      while (i < len && /[0-9a-zA-Z._]/.test(source[i]!)) i += 1;
+      lastToken = "value";
+      lastNonWsEnd = i;
+      continue;
+    }
+
+    // Delimiters
+    if (ch === "(") {
+      parenDepth += 1;
+      lastToken = "operator";
+      i += 1;
+      lastNonWsEnd = i;
+      continue;
+    }
+    if (ch === ")") {
+      parenDepth = Math.max(0, parenDepth - 1);
+      lastToken = "value";
+      i += 1;
+      lastNonWsEnd = i;
+      continue;
+    }
+    if (ch === "[") {
+      bracketDepth += 1;
+      lastToken = "operator";
+      i += 1;
+      lastNonWsEnd = i;
+      continue;
+    }
+    if (ch === "]") {
+      bracketDepth = Math.max(0, bracketDepth - 1);
+      lastToken = "value";
+      i += 1;
+      lastNonWsEnd = i;
+      continue;
+    }
+    if (ch === "{") {
+      braceDepth += 1;
+      lastToken = "operator";
+      i += 1;
+      lastNonWsEnd = i;
+      continue;
+    }
+    if (ch === "}") {
+      braceDepth = Math.max(0, braceDepth - 1);
+      lastToken = "value";
+      i += 1;
+      lastNonWsEnd = i;
+      continue;
+    }
+
+    // Arrow `=>`
+    if (ch === "=" && next === ">") {
+      lastToken = "operator";
+      i += 2;
+      lastNonWsEnd = i;
+      continue;
+    }
+
+    // Any other punctuation/operator
+    lastToken = "operator";
+    i += 1;
+    lastNonWsEnd = i;
+  }
+
+  if (insertPositions.length === 0) {
+    return { code: source, firstJsxRootPos };
+  }
+  let out = "";
+  let prev = 0;
+  for (const pos of insertPositions) {
+    out += source.slice(prev, pos) + ";";
+    prev = pos;
+  }
+  out += source.slice(prev);
+  const adjustedRootPos = firstJsxRootPos >= 0 ? firstJsxRootPos + insertPositions.length : -1;
+  return { code: out, firstJsxRootPos: adjustedRootPos };
+}
+
+export function insertTopLevelJsxSemicolons(source: string): string {
+  return normalizeRestrictedMdxBoundaries(source).code;
+}
+
+export function parseRestrictedMdx(source: string): AstNode {
+  const { code: normalized, firstJsxRootPos } = normalizeRestrictedMdxBoundaries(source);
+  const extractErrLoc = (err: unknown): SourceLocation | undefined => {
+    const loc = (err as { loc?: { line?: unknown; column?: unknown } })?.loc;
+    if (loc && typeof loc.line === "number" && typeof loc.column === "number") {
+      return { line: loc.line, column: loc.column };
+    }
+    return undefined;
+  };
+  try {
+    return JsxParser.parse(normalized, {
+      ecmaVersion: 2022,
+      sourceType: "module",
+      allowReturnOutsideFunction: true,
+      locations: true,
+    }) as unknown as AstNode;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (msg.includes("Adjacent JSX elements") && firstJsxRootPos >= 0) {
+      const wrapped =
+        normalized.slice(0, firstJsxRootPos) + "<>\n" + normalized.slice(firstJsxRootPos) + "\n</>";
+      try {
+        return JsxParser.parse(wrapped, {
+          ecmaVersion: 2022,
+          sourceType: "module",
+          allowReturnOutsideFunction: true,
+          locations: true,
+        }) as unknown as AstNode;
+      } catch (wrapErr) {
+        const wrapMsg = wrapErr instanceof Error ? wrapErr.message : String(wrapErr);
+        throw new CompilerError("PARSE_ERROR", `Failed to parse restricted MDX: ${wrapMsg}`, extractErrLoc(wrapErr));
+      }
+    }
+    throw new CompilerError("PARSE_ERROR", `Failed to parse restricted MDX: ${msg}`, extractErrLoc(err));
+  }
+}
+
+function collectStaticEnumLiterals(valueNode: AstNode | null | undefined): Array<string | number> {
+  if (!valueNode) return [];
+  if (valueNode.type === "Literal") {
+    if (typeof valueNode.value === "string" || typeof valueNode.value === "number") {
+      return [valueNode.value];
+    }
+    return [];
+  }
+  if (valueNode.type === "JSXExpressionContainer") {
+    return collectStaticEnumLiterals(valueNode.expression as AstNode);
+  }
+  if (valueNode.type === "ConditionalExpression") {
+    return [
+      ...collectStaticEnumLiterals(valueNode.consequent as AstNode),
+      ...collectStaticEnumLiterals(valueNode.alternate as AstNode),
+    ];
+  }
+  return [];
+}
+
+export function validateAst(program: AstNode, options: GuardOptions = {}): AstGuardReport {
+  const requiredExtended = new Set<string>();
+  const usedComposites = new Set<string>();
+  const exportedSignalNames: string[] = [];
+  let isInteractive = false;
+  const isTrustedMacro = options.trustedMacro === true;
+  const colOffset = options.line1ColumnOffset ?? 0;
+
+  const makeError = (code: string, message: string, node?: AstNode | null): CompilerError => {
+    const rawLoc = locOf(node);
+    const adjustedLoc =
+      rawLoc && rawLoc.line === 1 && colOffset > 0
+        ? { line: 1, column: Math.max(0, rawLoc.column - colOffset) }
+        : rawLoc;
+    const prefix = options.macroName ? `Macro "<${options.macroName}>": ` : "";
+    return new CompilerError(code, `${prefix}${message}`, adjustedLoc);
+  };
+
+  const visit = (node: AstNode | null | undefined, insideSvg: boolean): void => {
+    if (!node || typeof node !== "object") return;
+
+    if (FORBIDDEN_NODE_TYPES.has(node.type)) {
+      throw makeError("FORBIDDEN_SYNTAX", `Syntax "${node.type}" is forbidden in intelligent-ui MDX`, node);
+    }
+
+    if (
+      (node.type === "FunctionDeclaration" ||
+        node.type === "FunctionExpression" ||
+        node.type === "ArrowFunctionExpression") &&
+      (node.async === true || node.generator === true)
+    ) {
+      throw makeError("FORBIDDEN_SYNTAX", "Async and generator functions are forbidden", node);
+    }
+
+    if (node.type === "ExportNamedDeclaration") {
+      const decl = node.declaration as AstNode | null;
+      if (!decl || (decl.type !== "VariableDeclaration" && decl.type !== "FunctionDeclaration")) {
+        throw makeError("FORBIDDEN_SYNTAX", "Only `export const ...` or `export function ...` declarations are permitted", node);
+      }
+      if (decl.type === "VariableDeclaration") {
+        if (decl.kind !== "const") {
+          throw makeError("FORBIDDEN_SYNTAX", "Exported bindings must use `const`", decl);
+        }
+        const declarations = (decl.declarations as AstNode[]) ?? [];
+        for (const d of declarations) {
+          const id = d.id as AstNode;
+          const init = d.init as AstNode | null;
+          if (!id || id.type !== "Identifier") {
+            throw makeError("FORBIDDEN_SYNTAX", "Exported bindings must use a simple identifier", d);
+          }
+          const callee = init?.type === "CallExpression" ? (init.callee as AstNode) : null;
+          if (callee && callee.type === "Identifier" && (callee.name === "signal" || callee.name === "computed")) {
+            exportedSignalNames.push(String(id.name));
+            isInteractive = true;
+          }
+        }
+      }
+    }
+
+    if (node.type === "Identifier") {
+      const name = String(node.name);
+      if (FORBIDDEN_IDENTIFIERS.has(name)) {
+        throw makeError("FORBIDDEN_IDENTIFIER", `Identifier "${name}" is forbidden in sandboxed MDX`, node);
+      }
+      if (RUNTIME_INTERACTIVE_IDENTIFIERS.has(name)) {
+        isInteractive = true;
+      }
+    }
+
+    if (node.type === "MemberExpression") {
+      const prop = node.property as AstNode;
+      if (node.computed === false && prop?.type === "Identifier" && FORBIDDEN_PROPERTIES.has(String(prop.name))) {
+        throw makeError("FORBIDDEN_IDENTIFIER", `Property access ".${String(prop.name)}" is forbidden in sandboxed MDX`, node);
+      }
+      if (
+        node.computed === true &&
+        prop?.type === "Literal" &&
+        typeof prop.value === "string" &&
+        FORBIDDEN_PROPERTIES.has(prop.value)
+      ) {
+        throw makeError("FORBIDDEN_IDENTIFIER", `Computed property access ["${prop.value}"] is forbidden in sandboxed MDX`, node);
+      }
+    }
+
+    if (node.type === "JSXElement") {
+      const opening = node.openingElement as AstNode;
+      const nameNode = opening.name as AstNode;
+      if (nameNode.type !== "JSXIdentifier") {
+        throw makeError("FORBIDDEN_SYNTAX", "Namespaced or member JSX tags are not allowed", opening);
+      }
+      const rawTag = String(nameNode.name);
+      let nextInsideSvg = insideSvg;
+
+      if (insideSvg && SVG_ALLOWED_TAGS.has(rawTag)) {
+        // Allowed SVG geometry child inside <Svg>
+      } else if (options.registeredComposites?.has(rawTag)) {
+        usedComposites.add(rawTag);
+        const propSpecs = options.compositeProps?.[rawTag];
+        if (propSpecs) {
+          const present = new Set<string>();
+          for (const attr of (opening.attributes as AstNode[]) ?? []) {
+            if (attr.type === "JSXSpreadAttribute") {
+              throw makeError("FORBIDDEN_SYNTAX", "JSX spread attributes ({...props}) are forbidden", attr);
+            }
+            present.add(String((attr.name as AstNode).name));
+          }
+          for (const [propKey, propSpec] of Object.entries(propSpecs)) {
+            if (propSpec.required === true && !present.has(propKey)) {
+              throw makeError("MISSING_REQUIRED_PROP", `Composite "<${rawTag}>" is missing required prop "${propKey}".`, opening);
+            }
+          }
+        }
+      } else {
+        const spec = resolvePrimitiveTag(rawTag);
+        if (!spec) {
+          throw makeError(
+            "UNKNOWN_PRIMITIVE",
+            `Unknown or disallowed JSX tag "<${rawTag}>". Only the 30 Core + 5 Extended primitives are allowed.`,
+            opening
+          );
+        }
+        if (spec.tag === "html-view" && options.allowHtmlView !== true) {
+          throw makeError("FORBIDDEN_PRIMITIVE", `<HtmlView> is disabled by default and requires explicit host opt-in`, opening);
+        }
+        if (spec.tier === "extended") {
+          requiredExtended.add(spec.tag);
+        }
+        if (spec.tag === "svg") {
+          nextInsideSvg = true;
+        }
+
+        const allowedSet = new Set(spec.allowedProps);
+        const macroOnlyPropSet = new Set(spec.macroOnlyProps ?? []);
+        const attrs = (opening.attributes as AstNode[]) ?? [];
+        const keptAttrs: AstNode[] = [];
+        for (const attr of attrs) {
+          if (attr.type === "JSXSpreadAttribute") {
+            throw makeError("FORBIDDEN_SYNTAX", "JSX spread attributes ({...props}) are forbidden", attr);
+          }
+          const attrNameNode = attr.name as AstNode;
+          const propName = String(attrNameNode.name);
+          const isAllowed = allowedSet.has(propName);
+          const isMacroOnlyProp = !isTrustedMacro && macroOnlyPropSet.has(propName);
+          const isForbiddenLayout = !isAllowed && FORBIDDEN_PROPS.has(propName);
+
+          if (!isAllowed || isMacroOnlyProp) {
+            if (options.stripDisallowedProps === true && !propName.startsWith("on")) {
+              if (attr.value) visit(attr.value as AstNode, nextInsideSvg);
+              continue;
+            }
+            if (isMacroOnlyProp) {
+              throw makeError(
+                "MACRO_ONLY_PROP",
+                `Prop "${propName}" on <${rawTag}> is reserved for host-registered macros and cannot be emitted directly by LLM output.`,
+                attr
+              );
+            }
+            if (isForbiddenLayout) {
+              throw makeError(
+                "FORBIDDEN_PROP",
+                `Prop "${propName}" on <${rawTag}> is forbidden; layout spacing and sizing are renderer-owned.`,
+                attr
+              );
+            }
+            throw makeError("UNKNOWN_PROP", `Prop "${propName}" is not allowed on primitive "${spec.tag}".`, attr);
+          }
+
+          const allowedEnum = spec.enumProps?.[propName];
+          const macroOnlyEnumVals = !isTrustedMacro ? spec.macroOnlyEnumValues?.[propName] : undefined;
+          let strippedMacroOnlyEnum = false;
+          if (allowedEnum && attr.value) {
+            const staticVals = collectStaticEnumLiterals(attr.value as AstNode);
+            for (const sv of staticVals) {
+              if (!allowedEnum.includes(sv)) {
+                throw makeError(
+                  "INVALID_PROP_VALUE",
+                  `Invalid value ${JSON.stringify(sv)} for prop "${propName}" on <${rawTag}>. Allowed: ${allowedEnum.join(", ")}.`,
+                  attr
+                );
+              }
+              if (macroOnlyEnumVals && macroOnlyEnumVals.includes(sv)) {
+                if (options.stripDisallowedProps === true) {
+                  if (attr.value) visit(attr.value as AstNode, nextInsideSvg);
+                  strippedMacroOnlyEnum = true;
+                  break;
+                }
+                throw makeError(
+                  "MACRO_ONLY_PROP",
+                  `Value ${JSON.stringify(sv)} for prop "${propName}" on <${rawTag}> is reserved for host-registered macros.`,
+                  attr
+                );
+              }
+            }
+          }
+          if (strippedMacroOnlyEnum) continue;
+
+          if (propName.startsWith("on")) {
+            isInteractive = true;
+          }
+          keptAttrs.push(attr);
+        }
+        if (options.stripDisallowedProps === true && keptAttrs.length !== attrs.length) {
+          opening.attributes = keptAttrs;
+        }
+      }
+
+      // Visit attributes and children with updated insideSvg context
+      for (const attr of (opening.attributes as AstNode[]) ?? []) {
+        if (attr.value) visit(attr.value as AstNode, nextInsideSvg);
+      }
+      for (const child of (node.children as AstNode[]) ?? []) {
+        visit(child, nextInsideSvg);
+      }
+      return;
+    }
+
+    // Walk all child AST nodes generically
+    for (const [key, val] of Object.entries(node)) {
+      if (key === "type" || key === "start" || key === "end" || key === "loc") continue;
+      if (node.type === "MemberExpression" && key === "property" && node.computed === false) continue;
+      if (node.type === "Property" && key === "key" && node.computed === false) continue;
+      if (Array.isArray(val)) {
+        for (const item of val) {
+          if (item && typeof item === "object" && "type" in item) {
+            visit(item as AstNode, insideSvg);
+          }
+        }
+      } else if (val && typeof val === "object" && "type" in val) {
+        visit(val as AstNode, insideSvg);
+      }
+    }
+  };
+
+  visit(program, false);
+
+  return {
+    requiredPrimitives: [...requiredExtended].sort(),
+    usedComposites: [...usedComposites].sort(),
+    isInteractive,
+    exportedSignalNames,
+  };
+}

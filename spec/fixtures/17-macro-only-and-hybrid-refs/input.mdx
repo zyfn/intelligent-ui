@@ -1,0 +1,7 @@
+export const active = signal(true);
+
+<ShowcaseCard
+  title={active.value ? "Active Plan" : "Paused Plan"}
+  imageUrl="https://example.com/plan.jpg"
+  ctaLabel="View details"
+/>

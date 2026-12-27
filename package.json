@@ -1,0 +1,31 @@
+{
+  "name": "intelligent-ui",
+  "version": "0.1.0",
+  "description": "Two-tier declarative generative UI infrastructure: 35 pure semantic primitives, server-inlined MDX macros, and a hardened cross-platform sandbox runtime.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "build:runtime": "node packages/sandbox-runtime/scripts/build.mjs",
+    "build": "npm run build:runtime && npm run typecheck",
+    "typecheck": "tsc -b packages/protocol packages/compiler packages/sandbox-runtime packages/web",
+    "test:ts": "node --test packages/protocol/test/*.test.ts packages/sandbox-runtime/test/*.test.ts packages/compiler/test/*.test.ts packages/web/test/*.test.ts",
+    "test:swift": "swift test",
+    "gallery:build": "node examples/gallery/scripts/build-compiler-bundle.mjs && node examples/gallery/scripts/build-catalog.mjs",
+    "gallery": "npm run gallery:build && swift run --package-path examples/gallery IUIGallery",
+    "gallery:export": "node examples/gallery/scripts/export-gallery.mjs",
+    "check:architecture": "node scripts/check-architecture.mjs",
+    "verify": "node scripts/verify.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.3"
+  }
+}

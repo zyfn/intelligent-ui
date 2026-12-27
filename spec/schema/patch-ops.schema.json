@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://intelligent-ui.dev/spec/patch-ops.schema.json",
+  "title": "IntelligentUIPatchOps",
+  "description": "6 flat incremental tree mutation operations and callback handle encoding between JS sandbox and native host.",
+  "type": "object",
+  "required": ["ops"],
+  "additionalProperties": false,
+  "properties": {
+    "ops": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/PatchOp" }
+    }
+  },
+  "$defs": {
+    "NodeId": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "ParentId": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "CallbackHandle": {
+      "type": "object",
+      "required": ["$cb"],
+      "additionalProperties": false,
+      "properties": {
+        "$cb": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "PropValue": {
+      "oneOf": [
+        { "type": "null" },
+        { "type": "boolean" },
+        { "type": "number" },
+        { "type": "string" },
+        { "$ref": "#/$defs/CallbackHandle" },
+        {
+          "type": "array",
+          "items": { "$ref": "#/$defs/PropValue" }
+        },
+        {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/PropValue" }
+        }
+      ]
+    },
+    "CreateElementOp": {
+      "type": "array",
+      "prefixItems": [
+        { "const": 1 },
+        { "$ref": "#/$defs/NodeId" },
+        { "type": "string", "minLength": 1 }
+      ],
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "CreateTextOp": {
+      "type": "array",
+      "prefixItems": [
+        { "const": 2 },
+        { "$ref": "#/$defs/NodeId" },
+        { "type": "string" }
+      ],
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "DestroyNodeOp": {
+      "type": "array",
+      "prefixItems": [
+        { "const": 3 },
+        { "$ref": "#/$defs/NodeId" }
+      ],
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "MoveNodeOp": {
+      "type": "array",
+      "prefixItems": [
+        { "const": 4 },
+        { "$ref": "#/$defs/NodeId" },
+        { "$ref": "#/$defs/ParentId" },
+        { "type": "integer", "minimum": 0 }
+      ],
+      "minItems": 4,
+      "maxItems": 4
+    },
+    "SetPropOp": {
+      "type": "array",
+      "prefixItems": [
+        { "const": 5 },
+        { "$ref": "#/$defs/NodeId" },
+        { "type": "string", "minLength": 1 },
+        { "$ref": "#/$defs/PropValue" }
+      ],
+      "minItems": 4,
+      "maxItems": 4
+    },
+    "SetTextOp": {
+      "type": "array",
+      "prefixItems": [
+        { "const": 6 },
+        { "$ref": "#/$defs/NodeId" },
+        { "type": "string" }
+      ],
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "PatchOp": {
+      "oneOf": [
+        { "$ref": "#/$defs/CreateElementOp" },
+        { "$ref": "#/$defs/CreateTextOp" },
+        { "$ref": "#/$defs/DestroyNodeOp" },
+        { "$ref": "#/$defs/MoveNodeOp" },
+        { "$ref": "#/$defs/SetPropOp" },
+        { "$ref": "#/$defs/SetTextOp" }
+      ]
+    }
+  }
+}

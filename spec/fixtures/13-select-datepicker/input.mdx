@@ -1,0 +1,24 @@
+export const region = signal("us-west");
+export const startDate = signal("2026-06-15");
+
+<Card variant="default">
+  <Select
+    options={[
+      { value: "us-west", label: "US West" },
+      { value: "eu-central", label: "EU Central" }
+    ]}
+    value={region.value}
+    placeholder="Choose region"
+    clearable={true}
+    searchable={true}
+    onChange={(v) => region.set(v)}
+  />
+  <DatePicker
+    value={startDate.value}
+    min="2026-01-01"
+    max="2026-12-31"
+    clearable={true}
+    onChange={(v) => startDate.set(v)}
+  />
+  <Text>{"Selected: " + region.value + " @ " + startDate.value}</Text>
+</Card>

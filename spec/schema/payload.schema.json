@@ -1,0 +1,176 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://intelligent-ui.dev/spec/payload.schema.json",
+  "title": "UIProgramPayload",
+  "description": "Single cross-platform wire contract emitted by the server compiler and consumed identically across native and web clients.",
+  "type": "object",
+  "required": [
+    "version",
+    "programId",
+    "generation",
+    "body",
+    "fallbackMarkdown"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "programId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "generation": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "body": {
+      "$ref": "#/$defs/UIProgramBody"
+    },
+    "asyncData": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/AsyncDataEnvelope"
+      }
+    },
+    "requiredPrimitives": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    },
+    "fallbackMarkdown": {
+      "type": "string"
+    }
+  },
+  "$defs": {
+    "ComponentRef": {
+      "type": "object",
+      "required": ["hash"],
+      "additionalProperties": false,
+      "properties": {
+        "hash": {
+          "type": "string",
+          "pattern": "^(sha256:)?[a-f0-9]{64}$",
+          "description": "SHA-256 content digest of the macro source (hex or sha256:-prefixed hex)."
+        },
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "description": "Optional remote fetch URL for CDN-hosted macros; omitted for pre-bundled or hash-cached hits."
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Optional semantic version of the host macro."
+        },
+        "resolution": {
+          "type": "string",
+          "enum": ["exact-hash", "client-latest"],
+          "default": "exact-hash",
+          "description": "exact-hash verifies SHA-256 strictly; client-latest allows upgraded pre-bundled client macros to render historical messages."
+        }
+      }
+    },
+    "ClientMacroCapabilities": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cachedHashes": {
+          "oneOf": [
+            { "type": "array", "items": { "type": "string" } },
+            { "type": "object", "additionalProperties": { "type": "string" } }
+          ]
+        },
+        "prebundledMacros": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "supportsRemoteRefs": {
+          "type": "boolean",
+          "default": false
+        },
+        "maxInlineBytes": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 8192
+        }
+      }
+    },
+    "UIProgramBody": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["mode", "code"],
+          "additionalProperties": false,
+          "properties": {
+            "mode": { "const": "interactive" },
+            "code": { "type": "string", "minLength": 1 },
+            "constants": {
+              "type": "object",
+              "additionalProperties": true
+            },
+            "componentRefs": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/ComponentRef"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["mode", "ops"],
+          "additionalProperties": false,
+          "properties": {
+            "mode": { "const": "static" },
+            "ops": {
+              "type": "array",
+              "items": { "$ref": "patch-ops.schema.json#/$defs/PatchOp" }
+            }
+          }
+        }
+      ]
+    },
+    "AsyncDataEnvelope": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["status"],
+          "additionalProperties": false,
+          "properties": {
+            "status": { "const": "pending" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["status", "state"],
+          "additionalProperties": false,
+          "properties": {
+            "status": { "const": "resolved" },
+            "state": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["status", "code", "retryable"],
+          "additionalProperties": false,
+          "properties": {
+            "status": { "const": "failed" },
+            "code": {
+              "type": "string",
+              "enum": ["tool_failed", "unavailable", "invalid_result"]
+            },
+            "retryable": { "type": "boolean" }
+          }
+        }
+      ]
+    }
+  }
+}

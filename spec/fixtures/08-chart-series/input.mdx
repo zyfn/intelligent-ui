@@ -1,0 +1,15 @@
+<Chart
+  data={[
+    { quarter: "Q1", revenue: 120, margin: 22 },
+    { quarter: "Q2", revenue: 165, margin: 26 },
+    { quarter: "Q3", revenue: 190, margin: 29 }
+  ]}
+  xAxis="quarter"
+  series={[
+    { type: "bar", dataKey: "revenue", label: "Revenue" },
+    { type: "line", dataKey: "margin", label: "Margin %" }
+  ]}
+  showValues={true}
+  valuePrefix="$"
+  valueSuffix="k"
+/>

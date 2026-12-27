@@ -1,0 +1,14 @@
+node_modules/
+.build/
+.swiftpm/
+*.tsbuildinfo
+.DS_Store
+packages/*/dist-ts/
+android/.gradle/
+android/*/build/
+examples/gallery/.output/
+examples/gallery/.build/
+examples/gallery/.derived-macos/
+DerivedData/
+xcuserdata/
+*.xcuserstate

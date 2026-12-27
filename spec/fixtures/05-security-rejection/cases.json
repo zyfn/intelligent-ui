@@ -1,0 +1,78 @@
+{
+  "compilerRejections": [
+    {
+      "id": "forbid-import",
+      "mdx": "import fs from \"fs\";\n<Card><Text>hi</Text></Card>",
+      "expectedErrorCode": "FORBIDDEN_SYNTAX"
+    },
+    {
+      "id": "forbid-require",
+      "mdx": "const x = require(\"fs\");\n<Card><Text>{String(x)}</Text></Card>",
+      "expectedErrorCode": "FORBIDDEN_IDENTIFIER"
+    },
+    {
+      "id": "forbid-eval",
+      "mdx": "const x = eval(\"1+1\");\n<Card><Text>{String(x)}</Text></Card>",
+      "expectedErrorCode": "FORBIDDEN_IDENTIFIER"
+    },
+    {
+      "id": "forbid-function-ctor",
+      "mdx": "const f = new Function(\"return 1\");\n<Card><Text>{String(f())}</Text></Card>",
+      "expectedErrorCode": "FORBIDDEN_IDENTIFIER"
+    },
+    {
+      "id": "forbid-while-loop",
+      "mdx": "let i = 0; while (i < 5) { i++; }\n<Card><Text>{String(i)}</Text></Card>",
+      "expectedErrorCode": "FORBIDDEN_SYNTAX"
+    },
+    {
+      "id": "forbid-proxy",
+      "mdx": "const p = new Proxy({}, {});\n<Card><Text>{String(p)}</Text></Card>",
+      "expectedErrorCode": "FORBIDDEN_IDENTIFIER"
+    },
+    {
+      "id": "forbid-fetch",
+      "mdx": "const r = fetch(\"https://example.invalid\");\n<Card><Text>{String(r)}</Text></Card>",
+      "expectedErrorCode": "FORBIDDEN_IDENTIFIER"
+    },
+    {
+      "id": "forbid-raw-html-div",
+      "mdx": "<div><Text>nope</Text></div>",
+      "expectedErrorCode": "UNKNOWN_PRIMITIVE"
+    },
+    {
+      "id": "forbid-raw-html-script",
+      "mdx": "<Card><script>alert(1)</script></Card>",
+      "expectedErrorCode": "UNKNOWN_PRIMITIVE"
+    },
+    {
+      "id": "forbid-gap-prop",
+      "mdx": "<Col gap={16}><Text>no gap</Text></Col>",
+      "expectedErrorCode": "FORBIDDEN_PROP"
+    },
+    {
+      "id": "forbid-button-size",
+      "mdx": "<Button size=\"lg\" label=\"Click\" />",
+      "expectedErrorCode": "FORBIDDEN_PROP"
+    },
+    {
+      "id": "forbid-inline-style",
+      "mdx": "<Card style={{ padding: 20 }}><Text>no style</Text></Card>",
+      "expectedErrorCode": "FORBIDDEN_PROP"
+    },
+    {
+      "id": "forbid-flow-primitive",
+      "mdx": "<Flow><Badge>a</Badge></Flow>",
+      "expectedErrorCode": "UNKNOWN_PRIMITIVE"
+    },
+    {
+      "id": "forbid-switch-primitive",
+      "mdx": "<Switch checked={true} />",
+      "expectedErrorCode": "UNKNOWN_PRIMITIVE"
+    }
+  ],
+  "runtimeRejections": {
+    "infiniteLoopMdx": "export const trigger = signal(0);\nconst compute = () => {\n  let n = 0;\n  for (let i = 0; i < 1000000; i++) {\n    n += i;\n  }\n  return n;\n};\n<Card><Text>{String(compute())}</Text></Card>",
+    "expectedStepErrorCode": "STEP_LIMIT_EXCEEDED"
+  }
+}

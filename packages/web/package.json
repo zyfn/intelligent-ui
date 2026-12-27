@@ -1,0 +1,23 @@
+{
+  "name": "@intelligent-ui/web",
+  "version": "0.1.0",
+  "description": "Framework-agnostic Web VNode/HTML5 renderer and session controller for intelligent-ui's 35 semantic primitives.",
+  "license": "MIT",
+  "type": "module",
+  "files": [
+    "dist-ts"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist-ts/index.d.ts",
+      "default": "./dist-ts/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "dependencies": {
+    "@intelligent-ui/protocol": "^0.1.0",
+    "@intelligent-ui/sandbox-runtime": "^0.1.0"
+  }
+}

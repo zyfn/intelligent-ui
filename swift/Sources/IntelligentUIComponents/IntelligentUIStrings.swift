@@ -1,0 +1,99 @@
+import Foundation
+
+/// Localizable UI chrome strings for `IntelligentUIComponents`.
+///
+/// Defaults to `.chinese` (`.default`), ships a built-in `.english` preset,
+/// and supports full memberwise overrides for any host language.
+public struct IntelligentUIStrings: Sendable, Equatable {
+    public var tableHorizontalScrollHintTemplate: String
+    public var mapClose: String
+    public var mapFitAll: String
+    public var mapExpand: String
+    public var mapAllGroups: String
+    public var mapFilterGroups: String
+    public var mapPlacesList: String
+    public var chartLeftAxis: String
+    public var chartRightAxis: String
+    public var chartNoData: String
+    public var selectPlaceholder: String
+    public var selectSearchPlaceholder: String
+    public var selectClear: String
+    public var selectDone: String
+    public var dateClear: String
+    public var imageUnavailable: String
+    public var buttonLoading: String
+    public var checked: String
+    public var unchecked: String
+
+    public init(
+        tableHorizontalScrollHintTemplate: String = "左右滑动查看完整表格（共 {count} 列）",
+        mapClose: String = "关闭地图",
+        mapFitAll: String = "显示全部地点",
+        mapExpand: String = "展开地图",
+        mapAllGroups: String = "全部",
+        mapFilterGroups: String = "筛选地点分组",
+        mapPlacesList: String = "地点列表",
+        chartLeftAxis: String = "左轴",
+        chartRightAxis: String = "右轴",
+        chartNoData: String = "暂无图表数据",
+        selectPlaceholder: String = "请选择…",
+        selectSearchPlaceholder: String = "搜索选项…",
+        selectClear: String = "清除",
+        selectDone: String = "完成",
+        dateClear: String = "清除日期",
+        imageUnavailable: String = "图片暂不可用",
+        buttonLoading: String = "加载中",
+        checked: String = "已勾选",
+        unchecked: String = "未勾选"
+    ) {
+        self.tableHorizontalScrollHintTemplate = tableHorizontalScrollHintTemplate
+        self.mapClose = mapClose
+        self.mapFitAll = mapFitAll
+        self.mapExpand = mapExpand
+        self.mapAllGroups = mapAllGroups
+        self.mapFilterGroups = mapFilterGroups
+        self.mapPlacesList = mapPlacesList
+        self.chartLeftAxis = chartLeftAxis
+        self.chartRightAxis = chartRightAxis
+        self.chartNoData = chartNoData
+        self.selectPlaceholder = selectPlaceholder
+        self.selectSearchPlaceholder = selectSearchPlaceholder
+        self.selectClear = selectClear
+        self.selectDone = selectDone
+        self.dateClear = dateClear
+        self.imageUnavailable = imageUnavailable
+        self.buttonLoading = buttonLoading
+        self.checked = checked
+        self.unchecked = unchecked
+    }
+
+    public static let chinese = IntelligentUIStrings()
+
+    public static let english = IntelligentUIStrings(
+        tableHorizontalScrollHintTemplate: "Swipe horizontally to view all {count} columns",
+        mapClose: "Close map",
+        mapFitAll: "Fit all places",
+        mapExpand: "Expand map",
+        mapAllGroups: "All",
+        mapFilterGroups: "Filter groups",
+        mapPlacesList: "Places",
+        chartLeftAxis: "Left axis",
+        chartRightAxis: "Right axis",
+        chartNoData: "No chart data",
+        selectPlaceholder: "Select...",
+        selectSearchPlaceholder: "Search...",
+        selectClear: "Clear",
+        selectDone: "Done",
+        dateClear: "Clear date",
+        imageUnavailable: "Image unavailable",
+        buttonLoading: "Loading",
+        checked: "Checked",
+        unchecked: "Unchecked"
+    )
+
+    public static let `default` = chinese
+
+    public func tableScrollHint(columns: Int) -> String {
+        tableHorizontalScrollHintTemplate.replacingOccurrences(of: "{count}", with: "\(columns)")
+    }
+}

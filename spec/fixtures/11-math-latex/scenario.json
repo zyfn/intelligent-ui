@@ -1,0 +1,8 @@
+{
+  "programId": "fixture-11-math-latex",
+  "generation": 1,
+  "expectedMode": "static",
+  "expectedRequiredPrimitives": ["math"],
+  "expectedNodeTypes": ["math"],
+  "expectedMarkdownContains": ["$E = mc^2$", "\\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}"]
+}

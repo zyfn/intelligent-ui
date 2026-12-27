@@ -1,0 +1,12 @@
+{
+  "programId": "fixture-06-markdown-blockquote",
+  "generation": 1,
+  "expectedMode": "static",
+  "expectedNodeTypes": ["card", "title", "markdown"],
+  "expectedMarkdownContains": [
+    "## Release Notes",
+    "> Note: standard CommonMark blockquotes preserve paragraph structure.",
+    "> **Tip**: citations and links work inside quotes too.",
+    "- Deterministic compilation"
+  ]
+}

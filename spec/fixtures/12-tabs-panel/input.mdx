@@ -1,0 +1,18 @@
+export const activeTab = signal("overview");
+
+<Card variant="default">
+  <Tabs
+    block={true}
+    options={[
+      { value: "overview", label: "Overview" },
+      { value: "metrics", label: "Metrics" }
+    ]}
+    value={activeTab.value}
+    onChange={(v) => activeTab.set(v)}
+  />
+  {activeTab.value === "overview" ? (
+    <Text>Overview panel content</Text>
+  ) : (
+    <Text>Metrics panel content</Text>
+  )}
+</Card>
