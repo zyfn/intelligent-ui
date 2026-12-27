@@ -31,7 +31,7 @@ public struct MarkdownBlockContentView: View {
         let blocks = parseBlocks(raw)
         if blocks.count == 1, case let .paragraph(single) = blocks[0] {
             inlineMarkdownText(single, size: CGFloat(active.tokens.bodySize), config: active)
-                .lineSpacing(6.5)
+                .lineSpacing(4.5)
                 .frame(maxWidth: .infinity, alignment: .leading)
         } else {
             VStack(alignment: .leading, spacing: 0) {
@@ -48,21 +48,21 @@ public struct MarkdownBlockContentView: View {
     private func blockTopGap(previous: BlockItem, current: BlockItem) -> CGFloat {
         switch current {
         case let .heading(level, _):
-            return level <= 2 ? 22 : 18
+            return level <= 2 ? 18 : 14
         case .rule:
-            return 18
+            return 14
         case .table, .codeBlock, .displayMath:
-            return 16
+            return 12
         case .quote:
-            return 16
+            return 12
         default:
             if case .heading = previous {
-                return 8
+                return 6
             }
             if case .rule = previous {
-                return 18
+                return 14
             }
-            return 18
+            return 12
         }
     }
 
@@ -88,10 +88,10 @@ public struct MarkdownBlockContentView: View {
             .accessibilityAddTraits(.isHeader)
         case let .paragraph(text):
             inlineMarkdownText(text, size: CGFloat(config.tokens.bodySize), config: config)
-                .lineSpacing(6.5)
+                .lineSpacing(4.5)
                 .frame(maxWidth: .infinity, alignment: .leading)
         case let .bulletList(items):
-            VStack(alignment: .leading, spacing: 13.5) {
+            VStack(alignment: .leading, spacing: 8) {
                 ForEach(Array(items.enumerated()), id: \.offset) { _, body in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         SwiftUI.Text("\u{2022}")
@@ -99,13 +99,13 @@ public struct MarkdownBlockContentView: View {
                             .foregroundStyle(config.tokens.semanticForegroundColor(for: "default").opacity(0.75))
                             .frame(minWidth: 14, alignment: .center)
                         inlineMarkdownText(body, size: CGFloat(config.tokens.bodySize), config: config)
-                            .lineSpacing(6)
+                            .lineSpacing(4.5)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
             }
         case let .orderedList(items):
-            VStack(alignment: .leading, spacing: 13.5) {
+            VStack(alignment: .leading, spacing: 8) {
                 ForEach(Array(items.enumerated()), id: \.offset) { _, item in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         SwiftUI.Text(item.marker)
@@ -114,7 +114,7 @@ public struct MarkdownBlockContentView: View {
                             .foregroundStyle(config.tokens.semanticForegroundColor(for: "default"))
                             .frame(minWidth: 18, alignment: .trailing)
                         inlineMarkdownText(item.text, size: CGFloat(config.tokens.bodySize), config: config)
-                            .lineSpacing(6)
+                            .lineSpacing(4.5)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
@@ -131,7 +131,7 @@ public struct MarkdownBlockContentView: View {
                     config: config
                 )
                 .foregroundStyle(config.tokens.semanticForegroundColor(for: "secondary"))
-                .lineSpacing(5.5)
+                .lineSpacing(4.5)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .fixedSize(horizontal: false, vertical: true)

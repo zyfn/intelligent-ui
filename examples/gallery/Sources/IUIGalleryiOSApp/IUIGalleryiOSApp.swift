@@ -43,7 +43,7 @@ public struct GalleryiOSHomeView: View {
     public let catalog: GalleryCatalog
     @Bindable public var preferences: GalleryPreferences
 
-    @State private var activeTab: Int = 0 // 0 = Scenarios, 1 = Components
+    @State private var activeTab: Int = 0 // 0 = Scenes, 1 = Primitives, 2 = Macros
     @State private var searchText = ""
 
     public init(catalog: GalleryCatalog, preferences: GalleryPreferences) {
@@ -67,15 +67,17 @@ public struct GalleryiOSHomeView: View {
 
                 if activeTab == 0 {
                     scenarioSections
+                } else if activeTab == 1 {
+                    docSections(groups: catalog.componentGroups())
                 } else {
-                    componentSections
+                    docSections(groups: catalog.macroGroups())
                 }
             }
             .listStyle(.insetGrouped)
             .navigationTitle(preferences.isEnglish ? "IUIGallery" : "IUIGallery 展廊")
             .searchable(
                 text: $searchText,
-                prompt: preferences.isEnglish ? "Search scenes or primitives..." : "搜索场景或原语…"
+                prompt: preferences.isEnglish ? "Search scenes, primitives, or macros..." : "搜索场景、原语或宏组件…"
             )
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
@@ -118,7 +120,7 @@ public struct GalleryiOSHomeView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Label(
-                    "\(catalog.coveredPrimitives.count)/\(PrimitiveTag.allCases.count) Primitives · \(catalog.items.count) Scenes",
+                    "\(catalog.coveredPrimitives.count) Primitives · \(catalog.macros.count) Macros · \(catalog.items.count) Scenes",
                     systemImage: "checkmark.seal.fill"
                 )
                 .font(.caption.weight(.semibold))
@@ -133,8 +135,9 @@ public struct GalleryiOSHomeView: View {
             }
 
             Picker("Mode", selection: $activeTab) {
-                Text(preferences.isEnglish ? "Scenes (\(catalog.items.count))" : "场景库 (\(catalog.items.count))").tag(0)
-                Text(preferences.isEnglish ? "Primitives (\(catalog.components.count))" : "组件库 (\(catalog.components.count))").tag(1)
+                Text(preferences.isEnglish ? "Scenes" : "场景库").tag(0)
+                Text(preferences.isEnglish ? "Primitives" : "原语库").tag(1)
+                Text(preferences.isEnglish ? "Macros" : "宏组件").tag(2)
             }
             .pickerStyle(.segmented)
         }
@@ -188,8 +191,10 @@ public struct GalleryiOSHomeView: View {
     }
 
     @ViewBuilder
-    private var componentSections: some View {
-        ForEach(catalog.componentGroups(), id: \.id) { group in
+    private func docSections(
+        groups: [(id: String, titleZh: String, titleEn: String, items: [GalleryComponentDoc])]
+    ) -> some View {
+        ForEach(groups, id: \.id) { group in
             let comps = group.items.filter { comp in
                 guard !query.isEmpty else { return true }
                 return comp.tag.lowercased().contains(query)
@@ -262,7 +267,7 @@ private struct GalleryiOSDetailView: View {
         }
         .background(
             (preferences.isDarkMode
-                ? Color(red: 0.067, green: 0.067, blue: 0.075)
+                ? Color(red: 0.1294, green: 0.1294, blue: 0.1294)
                 : Color.white).ignoresSafeArea()
         )
         .navigationTitle(item.localizedTitle(isEnglish: preferences.isEnglish))
@@ -332,10 +337,17 @@ private struct GalleryiOSComponentDetailView: View {
             }
             .padding(16)
         }
+        .background(
+            (preferences.isDarkMode
+                ? Color(red: 0.1294, green: 0.1294, blue: 0.1294)
+                : Color.white).ignoresSafeArea()
+        )
         .navigationTitle("\(component.jsxName) · \(component.localizedTitle(isEnglish: preferences.isEnglish))")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { sync() }
         .onChange(of: presetIndex) { _, _ in sync() }
+        .onChange(of: preferences.isDarkMode) { _, _ in updateContext() }
+        .onChange(of: preferences.isEnglish) { _, _ in updateContext() }
         .onDisappear { engine.teardown() }
     }
 
@@ -351,6 +363,10 @@ private struct GalleryiOSComponentDetailView: View {
             catalog: catalog,
             preserveOnSameKey: false
         )
+    }
+
+    private func updateContext() {
+        engine.updateHostContextIfNeeded(preferences.hostContext(breakpointOverride: .compact))
     }
 }
 #endif

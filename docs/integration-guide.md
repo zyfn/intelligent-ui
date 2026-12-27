@@ -218,15 +218,32 @@ struct AssistantSurfaceView: View {
 
 ---
 
-## 3. Interactive Workbench & Visual Review Workflow
+## 3. Try the Full-Stack Assistant (`IUIChat`) in 30 Seconds
 
-### Native macOS 3-Pane Desktop Workbench (`IUIGallery`)
+Run the standalone zero-dependency full-stack AI Personal Assistant (`examples/chat-agent/server.mjs`) with persistent sessions, model catalog, 4 zero-key public tools, built-in Web Chat UI, and native iOS/macOS app:
+
+```bash
+npm run build
+npm run agent
+# Web App: http://127.0.0.1:8787
+# Standalone Native iOS & macOS App: open examples/chat-agent/apple/IUIChat.xcodeproj
+# Build iOS Simulator target via CLI: npm run agent:ios
+```
+
+- Works out of the box in **Zero-Key Demo Mode** (real chunked MDX + Tool Activity Pills compiled every ~150 ms through `@intelligent-ui/compiler` and persisted under `examples/chat-agent/.data/sessions/`), and switches seamlessly to **Live LLM** or **Local Ollama** via `examples/chat-agent/.env` or the in-memory Settings popover.
+- Verify all REST/SSE endpoints, persistence, 4 tools, and 7 macros with `npm run test:agent`.
+
+---
+
+## 4. Interactive Workbench & Visual Review Workflow
+
+### Native macOS 3-Pane UI Component & Macro Studio (`IUIGallery`)
 
 ```bash
 npm run gallery
 ```
 
-Builds the embedded pure-ES2020 JavaScriptCore compiler bundle (`examples/gallery/Resources/compiler-bundle.js`) and Schema v2 catalog (`examples/gallery/Resources/gallery-catalog.json` — 35 primitives / 73 presets + 20 scenarios + Design Spec), then launches the native macOS 14+ 3-pane workbench (`swift run --package-path examples/gallery IUIGallery`) with live `⌘↩` in-process MDX compilation, progressive streaming playback (`▶ Play`), Light/Dark `updateHostContext`, EN/ZH switching, and `#18` v1 → v2 macro evolution toggle.
+Builds the embedded pure-ES2020 JavaScriptCore compiler bundle (`examples/gallery/Resources/compiler-bundle.js`) and Schema v2 catalog (`examples/gallery/Resources/gallery-catalog.json` — 35 primitives / 73 presets + 7 Tier-2 composite macros + 20 scenarios + Design Spec), then launches the pure standalone, zero-backend macOS 14+ 3-pane studio (`swift run --package-path examples/gallery IUIGallery`, completely independent from `IUIChat`) with `Scenes (20)`, `Primitives (35)`, `Macros (7)`, `Design Spec`, live `⌘↩` in-process MDX compilation, progressive streaming playback (`▶ Play`), Light/Dark `updateHostContext`, EN/ZH switching, and `#18` v1 → v2 macro evolution toggle.
 
 ### Universal Xcode Project (macOS + iOS Simulator)
 

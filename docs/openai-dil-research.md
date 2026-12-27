@@ -112,7 +112,7 @@ Consistent generative UI depends on keeping raw CSS/spacing knobs out of model p
 | Vertical (`Col` / `Card`) | Default sibling gap | `8 pt` |
 | Vertical | Before `Title` | `18 pt` |
 | Vertical | `Title` → `Text` / `Title` → other | `8 pt` / `16 pt` |
-| Vertical | Before `Text` / `Text` → `Text` | `12 pt` / `0 pt` |
+| Vertical | Before `Text` / `Text` → `Text` | `12 pt` / `4 pt` |
 | Vertical | Before `Button` / `Button` → `Button` | `12 pt` / `8 pt` |
 | Vertical | After `Image` or `Map` (in `Grid` before typography) | `16 pt` (`8 pt`) |
 | Vertical | Around `Divider` | `16 pt` |

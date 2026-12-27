@@ -1,0 +1,498 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		C10000050000000000000001 /* ChatModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000040000000000000001 /* ChatModels.swift */; };
+		C10000050000000000000002 /* ChatAPIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000040000000000000002 /* ChatAPIClient.swift */; };
+		C10000050000000000000003 /* ChatImageLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000040000000000000003 /* ChatImageLoader.swift */; };
+		C10000050000000000000004 /* ChatViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000040000000000000004 /* ChatViewModel.swift */; };
+		C10000050000000000000005 /* ChatMessageSurfaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000040000000000000005 /* ChatMessageSurfaceView.swift */; };
+		C10000050000000000000006 /* ChatComposerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000040000000000000006 /* ChatComposerView.swift */; };
+		C10000050000000000000007 /* SessionSidebarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000040000000000000007 /* SessionSidebarView.swift */; };
+		C10000050000000000000008 /* ConnectionSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000040000000000000008 /* ConnectionSettingsView.swift */; };
+		C10000050000000000000009 /* ChatRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000040000000000000009 /* ChatRootView.swift */; };
+		C1000005000000000000000A /* IUIChatApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1000004000000000000000A /* IUIChatApp.swift */; };
+		C10000050000000000000011 /* ChatModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000040000000000000001 /* ChatModels.swift */; };
+		C10000050000000000000012 /* ChatAPIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000040000000000000002 /* ChatAPIClient.swift */; };
+		C10000050000000000000013 /* ChatImageLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000040000000000000003 /* ChatImageLoader.swift */; };
+		C10000050000000000000014 /* ChatViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000040000000000000004 /* ChatViewModel.swift */; };
+		C10000050000000000000015 /* ChatMessageSurfaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000040000000000000005 /* ChatMessageSurfaceView.swift */; };
+		C10000050000000000000016 /* ChatComposerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000040000000000000006 /* ChatComposerView.swift */; };
+		C10000050000000000000017 /* SessionSidebarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000040000000000000007 /* SessionSidebarView.swift */; };
+		C10000050000000000000018 /* ConnectionSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000040000000000000008 /* ConnectionSettingsView.swift */; };
+		C10000050000000000000019 /* ChatRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000040000000000000009 /* ChatRootView.swift */; };
+		C1000005000000000000001A /* IUIChatMacApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1000004000000000000000B /* IUIChatMacApp.swift */; };
+		C10000080000000000000001 /* IntelligentUICore in Frameworks */ = {isa = PBXBuildFile; productRef = C10000070000000000000001 /* IntelligentUICore */; };
+		C10000080000000000000002 /* IntelligentUISandbox in Frameworks */ = {isa = PBXBuildFile; productRef = C10000070000000000000002 /* IntelligentUISandbox */; };
+		C10000080000000000000003 /* IntelligentUIComponents in Frameworks */ = {isa = PBXBuildFile; productRef = C10000070000000000000003 /* IntelligentUIComponents */; };
+		C10000080000000000000004 /* IntelligentUICore in Frameworks */ = {isa = PBXBuildFile; productRef = C10000070000000000000004 /* IntelligentUICore */; };
+		C10000080000000000000005 /* IntelligentUISandbox in Frameworks */ = {isa = PBXBuildFile; productRef = C10000070000000000000005 /* IntelligentUISandbox */; };
+		C10000080000000000000006 /* IntelligentUIComponents in Frameworks */ = {isa = PBXBuildFile; productRef = C10000070000000000000006 /* IntelligentUIComponents */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		C10000030000000000000001 /* IUIChat.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = IUIChat.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		C10000030000000000000002 /* IUIChatMac.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = IUIChatMac.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		C10000040000000000000001 /* ChatModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatModels.swift; sourceTree = "<group>"; };
+		C10000040000000000000002 /* ChatAPIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatAPIClient.swift; sourceTree = "<group>"; };
+		C10000040000000000000003 /* ChatImageLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatImageLoader.swift; sourceTree = "<group>"; };
+		C10000040000000000000004 /* ChatViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatViewModel.swift; sourceTree = "<group>"; };
+		C10000040000000000000005 /* ChatMessageSurfaceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatMessageSurfaceView.swift; sourceTree = "<group>"; };
+		C10000040000000000000006 /* ChatComposerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatComposerView.swift; sourceTree = "<group>"; };
+		C10000040000000000000007 /* SessionSidebarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionSidebarView.swift; sourceTree = "<group>"; };
+		C10000040000000000000008 /* ConnectionSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionSettingsView.swift; sourceTree = "<group>"; };
+		C10000040000000000000009 /* ChatRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatRootView.swift; sourceTree = "<group>"; };
+		C1000004000000000000000A /* IUIChatApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IUIChatApp.swift; sourceTree = "<group>"; };
+		C1000004000000000000000B /* IUIChatMacApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IUIChatMacApp.swift; sourceTree = "<group>"; };
+		C1000004000000000000000C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		C1000004000000000000000D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		C10000110000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C10000080000000000000001 /* IntelligentUICore in Frameworks */,
+				C10000080000000000000002 /* IntelligentUISandbox in Frameworks */,
+				C10000080000000000000003 /* IntelligentUIComponents in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C10000110000000000000002 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C10000080000000000000004 /* IntelligentUICore in Frameworks */,
+				C10000080000000000000005 /* IntelligentUISandbox in Frameworks */,
+				C10000080000000000000006 /* IntelligentUIComponents in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		C10000020000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				C10000020000000000000002 /* Sources */,
+				C10000020000000000000006 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		C10000020000000000000002 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				C10000020000000000000003 /* IUIChatShared */,
+				C10000020000000000000004 /* IUIChatApp */,
+				C10000020000000000000005 /* IUIChatMacApp */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		C10000020000000000000003 /* IUIChatShared */ = {
+			isa = PBXGroup;
+			children = (
+				C10000040000000000000001 /* ChatModels.swift */,
+				C10000040000000000000002 /* ChatAPIClient.swift */,
+				C10000040000000000000003 /* ChatImageLoader.swift */,
+				C10000040000000000000004 /* ChatViewModel.swift */,
+				C10000040000000000000005 /* ChatMessageSurfaceView.swift */,
+				C10000040000000000000006 /* ChatComposerView.swift */,
+				C10000040000000000000007 /* SessionSidebarView.swift */,
+				C10000040000000000000008 /* ConnectionSettingsView.swift */,
+				C10000040000000000000009 /* ChatRootView.swift */,
+			);
+			path = IUIChatShared;
+			sourceTree = "<group>";
+		};
+		C10000020000000000000004 /* IUIChatApp */ = {
+			isa = PBXGroup;
+			children = (
+				C1000004000000000000000A /* IUIChatApp.swift */,
+				C1000004000000000000000C /* Info.plist */,
+			);
+			path = IUIChatApp;
+			sourceTree = "<group>";
+		};
+		C10000020000000000000005 /* IUIChatMacApp */ = {
+			isa = PBXGroup;
+			children = (
+				C1000004000000000000000B /* IUIChatMacApp.swift */,
+				C1000004000000000000000D /* Info.plist */,
+			);
+			path = IUIChatMacApp;
+			sourceTree = "<group>";
+		};
+		C10000020000000000000006 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				C10000030000000000000001 /* IUIChat.app */,
+				C10000030000000000000002 /* IUIChatMac.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		C10000090000000000000001 /* IUIChat */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C10000140000000000000002 /* Build configuration list for PBXNativeTarget "IUIChat" */;
+			buildPhases = (
+				C10000120000000000000001 /* Sources */,
+				C10000110000000000000001 /* Frameworks */,
+				C10000130000000000000001 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = IUIChat;
+			packageProductDependencies = (
+				C10000070000000000000001 /* IntelligentUICore */,
+				C10000070000000000000002 /* IntelligentUISandbox */,
+				C10000070000000000000003 /* IntelligentUIComponents */,
+			);
+			productName = IUIChat;
+			productReference = C10000030000000000000001 /* IUIChat.app */;
+			productType = "com.apple.product-type.application";
+		};
+		C10000090000000000000002 /* IUIChatMac */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C10000140000000000000003 /* Build configuration list for PBXNativeTarget "IUIChatMac" */;
+			buildPhases = (
+				C10000120000000000000002 /* Sources */,
+				C10000110000000000000002 /* Frameworks */,
+				C10000130000000000000002 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = IUIChatMac;
+			packageProductDependencies = (
+				C10000070000000000000004 /* IntelligentUICore */,
+				C10000070000000000000005 /* IntelligentUISandbox */,
+				C10000070000000000000006 /* IntelligentUIComponents */,
+			);
+			productName = IUIChatMac;
+			productReference = C10000030000000000000002 /* IUIChatMac.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		C10000010000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					C10000090000000000000001 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+					C10000090000000000000002 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+				};
+			};
+			buildConfigurationList = C10000140000000000000001 /* Build configuration list for PBXProject "IUIChat" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = C10000020000000000000001;
+			packageReferences = (
+				C10000060000000000000001 /* XCLocalSwiftPackageReference "../../.." */,
+			);
+			productRefGroup = C10000020000000000000006 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				C10000090000000000000001 /* IUIChat */,
+				C10000090000000000000002 /* IUIChatMac */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		C10000130000000000000001 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C10000130000000000000002 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		C10000120000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C10000050000000000000001 /* ChatModels.swift in Sources */,
+				C10000050000000000000002 /* ChatAPIClient.swift in Sources */,
+				C10000050000000000000003 /* ChatImageLoader.swift in Sources */,
+				C10000050000000000000004 /* ChatViewModel.swift in Sources */,
+				C10000050000000000000005 /* ChatMessageSurfaceView.swift in Sources */,
+				C10000050000000000000006 /* ChatComposerView.swift in Sources */,
+				C10000050000000000000007 /* SessionSidebarView.swift in Sources */,
+				C10000050000000000000008 /* ConnectionSettingsView.swift in Sources */,
+				C10000050000000000000009 /* ChatRootView.swift in Sources */,
+				C1000005000000000000000A /* IUIChatApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C10000120000000000000002 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C10000050000000000000011 /* ChatModels.swift in Sources */,
+				C10000050000000000000012 /* ChatAPIClient.swift in Sources */,
+				C10000050000000000000013 /* ChatImageLoader.swift in Sources */,
+				C10000050000000000000014 /* ChatViewModel.swift in Sources */,
+				C10000050000000000000015 /* ChatMessageSurfaceView.swift in Sources */,
+				C10000050000000000000016 /* ChatComposerView.swift in Sources */,
+				C10000050000000000000017 /* SessionSidebarView.swift in Sources */,
+				C10000050000000000000018 /* ConnectionSettingsView.swift in Sources */,
+				C10000050000000000000019 /* ChatRootView.swift in Sources */,
+				C1000005000000000000001A /* IUIChatMacApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		C10000150000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		C10000150000000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				MTL_FAST_MATH = YES;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
+				SWIFT_VERSION = 6.0;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		C10000150000000000000003 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGNING_ALLOWED = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Sources/IUIChatApp/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.intelligentui.chat;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		C10000150000000000000004 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGNING_ALLOWED = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Sources/IUIChatApp/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.intelligentui.chat;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		C10000150000000000000005 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Sources/IUIChatMacApp/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.intelligentui.chat.mac;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SUPPORTED_PLATFORMS = macosx;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+			};
+			name = Debug;
+		};
+		C10000150000000000000006 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Sources/IUIChatMacApp/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.intelligentui.chat.mac;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SUPPORTED_PLATFORMS = macosx;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		C10000140000000000000001 /* Build configuration list for PBXProject "IUIChat" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C10000150000000000000001 /* Debug */,
+				C10000150000000000000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C10000140000000000000002 /* Build configuration list for PBXNativeTarget "IUIChat" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C10000150000000000000003 /* Debug */,
+				C10000150000000000000004 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C10000140000000000000003 /* Build configuration list for PBXNativeTarget "IUIChatMac" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C10000150000000000000005 /* Debug */,
+				C10000150000000000000006 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		C10000060000000000000001 /* XCLocalSwiftPackageReference "../../.." */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../../..;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		C10000070000000000000001 /* IntelligentUICore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C10000060000000000000001 /* XCLocalSwiftPackageReference "../../.." */;
+			productName = IntelligentUICore;
+		};
+		C10000070000000000000002 /* IntelligentUISandbox */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C10000060000000000000001 /* XCLocalSwiftPackageReference "../../.." */;
+			productName = IntelligentUISandbox;
+		};
+		C10000070000000000000003 /* IntelligentUIComponents */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C10000060000000000000001 /* XCLocalSwiftPackageReference "../../.." */;
+			productName = IntelligentUIComponents;
+		};
+		C10000070000000000000004 /* IntelligentUICore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C10000060000000000000001 /* XCLocalSwiftPackageReference "../../.." */;
+			productName = IntelligentUICore;
+		};
+		C10000070000000000000005 /* IntelligentUISandbox */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C10000060000000000000001 /* XCLocalSwiftPackageReference "../../.." */;
+			productName = IntelligentUISandbox;
+		};
+		C10000070000000000000006 /* IntelligentUIComponents */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C10000060000000000000001 /* XCLocalSwiftPackageReference "../../.." */;
+			productName = IntelligentUIComponents;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = C10000010000000000000001 /* Project object */;
+}

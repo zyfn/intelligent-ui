@@ -34,6 +34,7 @@ final class IUIGallerySnapshotTests: XCTestCase {
         let catalog = try GalleryCatalogLoader.load(from: .main)
         XCTAssertEqual(catalog.coveredPrimitives.count, 35, "Catalog must cover all 35 canonical primitives")
         XCTAssertEqual(catalog.components.count, 35, "Catalog must expose all 35 component docs")
+        XCTAssertEqual(catalog.macros.count, 7, "Catalog must expose all 7 Tier-2 extension macros")
         XCTAssertEqual(catalog.items.count, 20, "Catalog must contain all 20 showcase scenes")
 
         let envDir = ProcessInfo.processInfo.environment["GALLERY_SNAPSHOT_DIR"]?

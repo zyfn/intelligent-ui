@@ -6,6 +6,9 @@
  * directly into `examples/gallery/Resources/compiler-bundle.js` for Apple JavaScriptCore.
  */
 import { defineComposite } from "../../../packages/compiler/dist-ts/index.js";
+import { CANONICAL_MACROS } from "./canonical-macros.mjs";
+
+export { CANONICAL_MACROS };
 
 export const MEDIA = {
   lamp: "https://gallery.intelligent-ui.local/media/lamp-top",
@@ -19,6 +22,8 @@ export const MEDIA = {
 };
 
 export const DEMO_COMPOSITES = {
+  ...CANONICAL_MACROS,
+
   DemoPrice: defineComposite({
     version: "1.0.0",
     description: "Formatted price block matching production typography: currency/whole/fraction inline composition, strikethrough original, promotion line, and subtext.",

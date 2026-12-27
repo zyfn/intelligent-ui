@@ -9,6 +9,8 @@ import SwiftUI
 public struct CanvasStageView: View {
     public let title: String
     public let sidebarMode: GallerySidebarMode
+    public let primitiveCount: Int
+    public let macroCount: Int
     public let selectedComponent: GalleryComponentDoc?
     @Binding public var selectedPresetIndex: Int
     public let selectedScene: GalleryItem?
@@ -22,7 +24,7 @@ public struct CanvasStageView: View {
 
     private var responseCanvasBackground: Color {
         preferences.isDarkMode
-            ? Color(red: 0.067, green: 0.067, blue: 0.075)
+            ? Color(red: 0.1294, green: 0.1294, blue: 0.1294)
             : Color.white
     }
 
@@ -240,7 +242,7 @@ public struct CanvasStageView: View {
 
     @ViewBuilder
     private var canvasSubBar: some View {
-        let hasPresets = sidebarMode == .components && (selectedComponent?.presets.count ?? 0) > 1
+        let hasPresets = (sidebarMode == .components || sidebarMode == .macros) && (selectedComponent?.presets.count ?? 0) > 1
         let hasEvolution = sidebarMode == .scenes
             && (selectedScene?.supportsMacroEvolutionToggle == true)
             && (selectedScene?.evolvedPayload != nil)
@@ -405,7 +407,11 @@ public struct CanvasStageView: View {
 
             Spacer(minLength: 8)
 
-            Text(preferences.isEnglish ? "Standard · 35 primitives" : "Standard · 35 个原语")
+            Text(
+                preferences.isEnglish
+                    ? "Standard · \(primitiveCount) primitives · \(macroCount) macros"
+                    : "Standard · \(primitiveCount) 原语 · \(macroCount) 宏组件"
+            )
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
         }

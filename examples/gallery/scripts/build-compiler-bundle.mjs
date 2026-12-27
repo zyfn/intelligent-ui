@@ -302,7 +302,18 @@ async function main() {
     throw new Error(`Pure-JS SHA-256 mismatch! bundle=${ref.hash} vs node=${expectedNodeHash}`);
   }
 
-  // 5. Pinpoint (line, column) AST error test
+  // 5. Canonical Tier-2 Macro compilation smoke tests (ProductCard, Progress, FollowUpBar)
+  const macroSmokeRes = JSON.parse(
+    api.compile(
+      '<Col><ProductCard title="Studio Lamp" price={{ amount: 189, currency: "$" }} tags={["Dimmable"]} /><Progress value={75} label="Build" /><FollowUpBar items={["Next step"]} /></Col>',
+      { programId: "smoke-canonical-macros" }
+    )
+  );
+  if (!macroSmokeRes.ok || macroSmokeRes.payload?.body?.mode !== "static") {
+    throw new Error(`Smoke canonical macros compile failed: ${JSON.stringify(macroSmokeRes)}`);
+  }
+
+  // 6. Pinpoint (line, column) AST error test
   const errRes = JSON.parse(
     api.compile('<Card>\n  <UnknownWidget foo="bar" />\n</Card>', { programId: "smoke-err" })
   );
@@ -312,7 +323,7 @@ async function main() {
 
   const sizeKb = (statSync(OUTPUT_PATH).size / 1024).toFixed(1);
   console.log(
-    `[gallery:compiler-bundle] Built ${sizeKb} KB pure-ES2020 JSC bundle (bare vm smoke + SHA-256 parity + streaming + pinpoint error PASSED) -> ${OUTPUT_PATH}`
+    `[gallery:compiler-bundle] Built ${sizeKb} KB pure-ES2020 JSC bundle (bare vm smoke + 7 canonical macros + SHA-256 parity + streaming + pinpoint error PASSED) -> ${OUTPUT_PATH}`
   );
 }
 

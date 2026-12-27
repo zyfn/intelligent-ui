@@ -2,13 +2,15 @@
 /**
  * Compiles the full IUIGallery Schema v2 catalog:
  *  - All 35 canonical primitives (`components`, 4 groups: 9 + 7 + 14 + 5) with 2–3 curated presets each
+ *  - All 7 canonical Tier-2 Composite Extension Macros (`macros`) with 2–3 curated presets each
  *  - All 20 rich end-to-end scenarios (`items`, 6 sections) + Tier-2 macros + v1→v2 evolution
  *  - Machine-readable `designSpec` metadata sourced directly from `spec/schema/*.json`
  *
  * Writes `examples/gallery/Resources/gallery-catalog.json` and mechanically asserts:
  *  - Exactly 35/35 primitives in `components` matching `@intelligent-ui/protocol` `PRIMITIVES` 1:1
+ *  - Exactly 7/7 canonical Tier-2 macros in `macros` matching `CANONICAL_MACROS` 1:1
  *  - Exactly 35/35 primitives emitted across the 20 scenarios (`coveredPrimitives`)
- *  - Every preset, scene payload, evolved payload, and prebundled v2 macro validates & mounts cleanly
+ *  - Every preset, macro preset, scene payload, evolved payload, and prebundled v2 macro validates & mounts cleanly
  *  - Zero product-specific terms leak into the generated JSON
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -23,11 +25,13 @@ import {
 import { compileMdx } from "../../../packages/compiler/dist-ts/index.js";
 import { createSandboxHost } from "../../../packages/sandbox-runtime/dist-ts/index.js";
 import {
+  CANONICAL_MACROS,
   DEMO_COMPOSITES,
   MEDIA,
   SHOWCASE_PROMO_V2_DEF,
 } from "./gallery-macros.mjs";
 import { COMPONENT_GROUPS, COMPONENT_SPECS } from "./component-specs.mjs";
+import { MACRO_GROUP, MACRO_SPECS } from "./macro-specs.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const GALLERY_ROOT = resolve(__dirname, "..");
@@ -1488,6 +1492,81 @@ function main() {
     );
   }
 
+  // 1b. Compile all 7 canonical Tier-2 Composite Extension Macros (`macros`)
+  const canonicalMacroNames = new Set(Object.keys(CANONICAL_MACROS));
+  const seenMacroTags = new Set();
+  const macros = [];
+  let totalMacroPresets = 0;
+
+  for (const spec of MACRO_SPECS) {
+    if (!canonicalMacroNames.has(spec.tag)) {
+      throw new Error(`Unknown canonical macro in MACRO_SPECS: "${spec.tag}"`);
+    }
+    if (seenMacroTags.has(spec.tag)) {
+      throw new Error(`Duplicate canonical macro in MACRO_SPECS: "${spec.tag}"`);
+    }
+    seenMacroTags.add(spec.tag);
+
+    if (!Array.isArray(spec.presets) || spec.presets.length < 2) {
+      throw new Error(`Macro "${spec.tag}" must have at least 2 curated presets`);
+    }
+
+    const compiledPresets = [];
+    for (const preset of spec.presets) {
+      const mdx = preset.mdx.trim();
+      if (!mdx.includes(`<${spec.tag}`)) {
+        throw new Error(`Macro preset "${spec.tag}/${preset.id}" must invoke <${spec.tag}>`);
+      }
+      const { payload } = compileMdx(mdx, {
+        programId: `macro-${spec.tag.toLowerCase()}-${preset.id}`,
+        fallbackMarkdown: `${spec.jsxName} (${preset.labelEn})`,
+        composites: DEMO_COMPOSITES,
+        validateInitialRender: true,
+        autoGenerateFallbackMarkdown: true,
+      });
+      parseUIProgramPayload(payload);
+      const emittedTags = evaluatePayloadPrimitives(payload);
+      if (emittedTags.size === 0) {
+        throw new Error(`Macro preset "${spec.tag}/${preset.id}" rendered zero primitive nodes`);
+      }
+      compiledPresets.push({
+        id: preset.id,
+        labelZh: preset.labelZh,
+        labelEn: preset.labelEn,
+        mdx,
+        payload,
+      });
+      totalMacroPresets++;
+    }
+
+    macros.push({
+      tag: spec.tag,
+      jsxName: spec.jsxName,
+      tier: "macro",
+      groupId: MACRO_GROUP.id,
+      groupTitleZh: MACRO_GROUP.titleZh,
+      groupTitleEn: MACRO_GROUP.titleEn,
+      titleZh: spec.titleZh,
+      titleEn: spec.titleEn,
+      signature: spec.signature,
+      summaryZh: spec.summaryZh,
+      summaryEn: spec.summaryEn,
+      allowedProps: [...(spec.allowedProps ?? [])],
+      enumProps: stringifyEnumMap(spec.enumProps),
+      macroOnlyProps: [],
+      macroOnlyEnumValues: {},
+      enableHtmlView: false,
+      presets: compiledPresets,
+    });
+  }
+
+  const missingMacros = [...canonicalMacroNames].filter((n) => !seenMacroTags.has(n)).sort();
+  if (missingMacros.length > 0 || macros.length !== 7) {
+    throw new Error(
+      `Macro library must cover all 7 canonical Tier-2 macros 1:1! count=${macros.length}, missing=[${missingMacros.join(", ")}]`
+    );
+  }
+
   // 2. Compile all 20 rich end-to-end scenarios (`items`)
   const globalCovered = new Set();
   const items = [];
@@ -1566,6 +1645,7 @@ function main() {
     coveredPrimitives: [...globalCovered].sort(),
     componentGroups: COMPONENT_GROUPS,
     components,
+    macros,
     sections: SECTIONS,
     prebundledMacros,
     items,
@@ -1605,7 +1685,7 @@ function main() {
     (g) => `${g.id}=${components.filter((c) => c.groupId === g.id).length}`
   ).join(", ");
   console.log(
-    `[gallery:catalog] Schema v2 written: ${components.length}/35 components (${groupSummary}, ${totalPresets} presets) + ${items.length} scenes (${staticCount} static, ${interactiveCount} interactive, 35/35 covered) -> ${OUTPUT_PATH}`
+    `[gallery:catalog] Schema v2 written: ${components.length}/35 components (${groupSummary}, ${totalPresets} presets) + ${macros.length}/7 macros (${totalMacroPresets} presets) + ${items.length} scenes (${staticCount} static, ${interactiveCount} interactive, 35/35 covered) -> ${OUTPUT_PATH}`
   );
 }
 

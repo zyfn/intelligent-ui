@@ -19,6 +19,7 @@ struct AutoSpacedVStack: View {
                 let prevType: String = idx == 0 ? "text" : nodeType(childIds[idx - 1])
                 let nextType: String = nodeType(childId)
                 let topGap: CGFloat = idx == 0 ? 0 : resolvedVerticalGap(
+                    prevId: childIds[idx - 1],
                     currId: childId,
                     prevType: prevType,
                     nextType: nextType
@@ -36,6 +37,7 @@ struct AutoSpacedVStack: View {
     }
 
     private func resolvedVerticalGap(
+        prevId: Int,
         currId: Int,
         prevType: String,
         nextType: String
@@ -44,6 +46,10 @@ struct AutoSpacedVStack: View {
            currEl.type == "divider",
            currEl.props["orientation"]?.stringValue == "vertical" {
             return 4
+        }
+        if (isGhostLinkRow(prevId) && (nextType == "divider" || isGhostLinkRow(currId)))
+            || (isGhostLinkRow(currId) && prevType == "divider") {
+            return 0
         }
         let base = CGFloat(
             AutoSpacingResolver.verticalSpacing(
@@ -65,6 +71,13 @@ struct AutoSpacedVStack: View {
             return 5
         }
         return min(base, 10)
+    }
+
+    private func isGhostLinkRow(_ id: Int) -> Bool {
+        guard let el = store.element(for: id), el.type == "button" else { return false }
+        return el.props["variant"]?.stringValue == "ghost"
+            && el.props["block"]?.boolValue == true
+            && el.props["iconEnd"]?.stringValue != nil
     }
 
     private func nodeType(_ id: Int) -> String {

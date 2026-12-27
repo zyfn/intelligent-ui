@@ -8,7 +8,9 @@ android/.gradle/
 android/*/build/
 examples/gallery/.output/
 examples/gallery/.build/
-examples/gallery/.derived-macos/
+examples/chat-agent/.env
+examples/chat-agent/.data/
+.derived*/
 DerivedData/
 xcuserdata/
 *.xcuserstate

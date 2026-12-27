@@ -3,20 +3,29 @@ import GalleryShared
 import IntelligentUICore
 import Testing
 
-@Test("GalleryCatalogLoader decodes real Schema v2 catalog with 35 components and 20 scenes")
+@Test("GalleryCatalogLoader decodes real Schema v2 catalog with 35 primitives, 7 macros, and 20 scenes")
 func galleryCatalogDecodesRealSchemaV2() throws {
     let catalog = try GalleryCatalogLoader.load()
     #expect(catalog.schemaVersion == 2)
     #expect(catalog.coveredPrimitives.count == 35)
     #expect(catalog.components.count == 35)
+    #expect(catalog.macros.count == 7)
     #expect(catalog.items.count == 20)
     #expect(catalog.prebundledMacros["ShowcasePromoCard"] != nil)
     #expect(catalog.componentGroups().count == 4)
+    #expect(!catalog.macroGroups().isEmpty)
 
     let colDoc = try #require(catalog.components.first { $0.tag == "col" })
     #expect(colDoc.jsxName == "Col")
     #expect(colDoc.presets.count >= 2)
     #expect(colDoc.macroOnlyProps.contains("grow"))
+
+    let expectedMacros = Set(["ProductCard", "TransportCard", "Price", "Timeline", "WeatherCard", "Progress", "FollowUpBar"])
+    let actualMacros = Set(catalog.macros.map(\.jsxName))
+    #expect(actualMacros == expectedMacros)
+    for macro in catalog.macros {
+        #expect(!macro.presets.isEmpty, "Macro \(macro.jsxName) must expose at least one preset")
+    }
 }
 
 @Test("GalleryLiveCompiler compiles MDX in-process via JavaScriptCore including streaming and MACRO_ONLY_PROP errors")
@@ -83,5 +92,28 @@ func galleryDemoImageLoaderOfflineArtworks() async throws {
     let missingURL = try #require(URL(string: "https://gallery.intelligent-ui.local/media/missing"))
     await #expect(throws: Error.self) {
         _ = try await GalleryDemoImageLoader.shared.loadImageData(from: missingURL)
+    }
+}
+
+@Test("GalleryLiveCompiler compiles canonical Tier-2 extension macros in-process via JavaScriptCore")
+func galleryLiveCompilerCompilesCanonicalMacros() async throws {
+    let catalog = try GalleryCatalogLoader.load()
+    #expect(catalog.macros.count == 7)
+
+    for macro in catalog.macros {
+        let firstPreset = try #require(macro.presets.first)
+        let compiled = await GalleryLiveCompiler.shared.compile(
+            mdx: firstPreset.mdx,
+            programId: "test-macro-\(macro.tag)",
+            generation: 1
+        )
+        switch compiled {
+        case let .success(ok):
+            if case let .staticOps(ops) = ok.payload.body {
+                #expect(!ops.isEmpty, "Expected rendered ops for macro \(macro.jsxName)")
+            }
+        case let .failure(err):
+            Issue.record("Failed to live-compile macro \(macro.jsxName): \(err.formattedDiagnostic)")
+        }
     }
 }

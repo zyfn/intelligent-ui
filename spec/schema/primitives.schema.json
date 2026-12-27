@@ -32,7 +32,7 @@
       "afterTitleDefault": 16,
       "afterTitleToText": 8,
       "beforeTextDefault": 12,
-      "textToText": 0,
+      "textToText": 4,
       "beforeButtonDefault": 12,
       "buttonToButton": 8,
       "afterMediaDefault": 16,

@@ -55,19 +55,32 @@ public struct InspectorPaneView: View {
 
     @ViewBuilder
     private var usageSection: some View {
+        let isDocMode = sidebarMode == .components || sidebarMode == .macros
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Image(systemName: "chevron.down")
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(.secondary)
                 Text(
-                    sidebarMode == .components
-                        ? (preferences.isEnglish ? "Usage" : "组件用法")
-                        : (preferences.isEnglish ? "Scenario" : "场景说明")
+                    sidebarMode == .macros
+                        ? (preferences.isEnglish ? "Macro Usage" : "宏组件用法")
+                        : (sidebarMode == .components
+                            ? (preferences.isEnglish ? "Usage" : "组件用法")
+                            : (preferences.isEnglish ? "Scenario" : "场景说明"))
                 )
                 .font(.system(size: 12, weight: .semibold))
                 Spacer()
-                if sidebarMode == .components, let comp = selectedComponent, !comp.macroOnlyProps.isEmpty || !comp.macroOnlyEnumValues.isEmpty {
+                if sidebarMode == .macros {
+                    Text("Tier-2 Macro")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 6.5)
+                        .padding(.vertical, 2)
+                        .background(Color.primary.opacity(0.06), in: Capsule())
+                        .overlay {
+                            Capsule().strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.5)
+                        }
+                } else if sidebarMode == .components, let comp = selectedComponent, !comp.macroOnlyProps.isEmpty || !comp.macroOnlyEnumValues.isEmpty {
                     Text("Macro-Only")
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(.secondary)
@@ -80,7 +93,7 @@ public struct InspectorPaneView: View {
                 }
             }
 
-            if sidebarMode == .components, let comp = selectedComponent {
+            if isDocMode, let comp = selectedComponent {
                 Text(comp.signature)
                     .font(.system(size: 11, design: .monospaced))
                     .foregroundStyle(.primary)

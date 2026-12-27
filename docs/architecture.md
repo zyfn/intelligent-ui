@@ -151,7 +151,7 @@ All safety bounds are codified in `spec/schema/state-limits.json`, `spec/schema/
 
 Layout spacing is governed deterministically by `AutoSpacingResolver` (4pt base grid):
 
-- **Vertical (`Col` / `Card`)**: default `8pt`; before `Title` `18pt`; `Title -> Text` `8pt`; `Title -> other` `16pt`; before `Text` `12pt`; `Text -> Text` `0pt`; before `Button` `12pt`; `Button -> Button` `8pt`; after `Image`/`Map` `16pt` (`8pt` inside `Grid` before typography); around `Divider` `16pt`.
+- **Vertical (`Col` / `Card`)**: default `8pt`; before `Title` `18pt`; `Title -> Text` `8pt`; `Title -> other` `16pt`; before `Text` `12pt`; `Text -> Text` `4pt`; before `Button` `12pt`; `Button -> Button` `8pt`; after `Image`/`Map` `16pt` (`8pt` inside `Grid` before typography); around `Divider` `16pt`.
 - **Horizontal (`Row`)**: default `8pt`; control-to-control `6pt`; ghost button / icon to same `2pt`; around `Divider` `12pt`.
 - **Card padding**: `default` `16pt`, `soft` `12pt`, `clear` `0pt`.
 
@@ -165,7 +165,7 @@ Layout spacing is governed deterministically by `AutoSpacingResolver` (4pt base 
 
 ### Adaptive Theming, Localization & Optimistic Controls
 
-- **Adaptive Tokens (`ThemeTokens`)**: Built-in monochrome-first `ThemeTokens.light` (`#0D0D0D` primary ink, `#FFFFFF` / `#F7F7F8` surfaces) and `ThemeTokens.dark` (`#F4F4F5` primary ink, `#1C1C1E` / `#27272A` surfaces) paired with WCAG AA semantic status tones (`info`, `success`, `warning`, `danger`, `discovery`) and `@ScaledMetric` Dynamic Type support.
+- **Adaptive Tokens (`ThemeTokens`)**: Built-in monochrome-first `ThemeTokens.light` (`#0D0D0D` primary ink, `#FFFFFF` / `#F5F5F7` surfaces) and `ThemeTokens.dark` (`#F4F4F5` primary ink, `#262629` / `#2F2F33` surfaces) paired with WCAG AA semantic status tones (`info`, `success`, `warning`, `danger`, `discovery`) and `@ScaledMetric` Dynamic Type support.
 - **Live Host Context (`updateHostContext`)**: Host theme, breakpoint, and locale updates propagate into reactive `theme.value`, `breakpoint.value`, and `locale.value` signals **without resetting live user signals**.
 - **Localization (`IntelligentUIStrings`)**: Single localization source of truth with built-in `.chinese` (default), `.english`, and full host override support.
 - **Optimistic Controls (`OptimisticControlState`)**: Interactive inputs (`Slider`, `Input`, `Textarea`, `Checkbox`, `RadioGroup`, `Tabs`, `Select`, `DatePicker`) apply local edits immediately and gate async sandbox echoes to eliminate slider snap-back and cursor jumps.

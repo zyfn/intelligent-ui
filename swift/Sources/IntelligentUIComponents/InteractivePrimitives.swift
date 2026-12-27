@@ -121,6 +121,33 @@ struct ButtonPrimitiveView: View {
                         .allowsHitTesting(false)
                 }
                 .contentShape(shape)
+            } else if variant == "ghost" && block && iconEndSymbol != nil {
+                HStack(spacing: 10) {
+                    if loading {
+                        ProgressView()
+                            .controlSize(.small)
+                            .tint(nonSolidForeground)
+                    }
+                    SwiftUI.Text(label)
+                        .font(.system(
+                            size: CGFloat(max(13.5, config.tokens.bodySize - 0.5)),
+                            weight: .regular
+                        ))
+                        .multilineTextAlignment(.leading)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 8)
+                    if let iconEndSymbol {
+                        Image(systemName: iconEndSymbol)
+                            .font(.system(size: 12.5, weight: .medium))
+                            .foregroundStyle(config.tokens.semanticForegroundColor(for: "tertiary"))
+                    }
+                }
+                .padding(.horizontal, 2)
+                .padding(.vertical, 10)
+                .frame(maxWidth: .infinity, minHeight: 38, alignment: .leading)
+                .foregroundStyle(nonSolidForeground)
+                .contentShape(Rectangle())
             } else {
                 HStack(spacing: 6) {
                     if loading {
@@ -589,7 +616,7 @@ struct RadioGroupPrimitiveView: View {
                     Circle()
                         .strokeBorder(
                             selected ? config.tokens.accentColor.swiftUIColor : unselectedStroke,
-                            lineWidth: selected ? 5.5 : 1.5
+                            lineWidth: selected ? 5.0 : 1.5
                         )
                 }
         }

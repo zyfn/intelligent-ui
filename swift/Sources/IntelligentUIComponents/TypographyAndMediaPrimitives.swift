@@ -87,7 +87,7 @@ struct TextPrimitiveView: View {
                 )
             }
         }
-        .lineSpacing(variant == "body" ? 5.2 : (variant == "caption" ? 3.5 : 2))
+        .lineSpacing(variant == "body" ? 4.5 : (variant == "caption" ? 3.0 : 2))
         .lineLimit(truncate ? (maxLines ?? 1) : (maxLines ?? (hasDisplayNumber ? 1 : nil)))
         .minimumScaleFactor(hasDisplayNumber ? 0.65 : 1.0)
         .multilineTextAlignment(textAlign)
@@ -625,17 +625,15 @@ struct IconPrimitiveView: View {
         let ptSize = Self.pointSize(for: sizeToken)
         if PrimitiveRegistry.iconAllowlist.contains(name), let sfSymbol = Self.sfSymbolName(for: name) {
             let color = config.tokens.semanticForegroundColor(for: element.props["color"]?.stringValue)
-            if name == "circle" {
-                let lineWidth: CGFloat = sizeToken == "xs" ? 1.5 : 2
-                let ring = Circle()
-                    .strokeBorder(color, lineWidth: lineWidth)
-                    .frame(width: ptSize, height: ptSize)
+            if name == "circle", sizeToken == "xs" {
+                Circle()
+                    .fill(color)
+                    .frame(width: 6, height: 6)
+                    .frame(width: 12, height: max(12, CGFloat(config.tokens.bodySize) * 1.15))
+            } else if name == "circle" {
+                let ring = Circle().strokeBorder(color, lineWidth: 2).frame(width: ptSize, height: ptSize)
                 if sizeToken == "sm" {
-                    ring.frame(
-                        width: max(14, ptSize),
-                        height: max(14, CGFloat(config.tokens.bodySize) * 1.25),
-                        alignment: .center
-                    )
+                    ring.frame(width: max(14, ptSize), height: max(14, CGFloat(config.tokens.bodySize) * 1.25))
                 } else {
                     ring
                 }

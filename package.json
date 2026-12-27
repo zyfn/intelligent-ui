@@ -20,6 +20,9 @@
     "gallery:build": "node examples/gallery/scripts/build-compiler-bundle.mjs && node examples/gallery/scripts/build-catalog.mjs",
     "gallery": "npm run gallery:build && swift run --package-path examples/gallery IUIGallery",
     "gallery:export": "node examples/gallery/scripts/export-gallery.mjs",
+    "agent": "node examples/chat-agent/server.mjs",
+    "agent:ios": "xcodebuild -project examples/chat-agent/apple/IUIChat.xcodeproj -scheme IUIChat -configuration Debug -destination \"generic/platform=iOS Simulator\" -derivedDataPath examples/chat-agent/apple/.derived ARCHS=arm64 ONLY_ACTIVE_ARCH=YES build",
+    "test:agent": "node --test examples/chat-agent/test/agent.test.mjs",
     "check:architecture": "node scripts/check-architecture.mjs",
     "verify": "node scripts/verify.mjs"
   },
@@ -27,5 +30,8 @@
     "@types/node": "^22.0.0",
     "esbuild": "^0.28.2",
     "typescript": "^5.9.3"
+  },
+  "dependencies": {
+    "@fly-ai/flyai-cli": "1.0.16"
   }
 }

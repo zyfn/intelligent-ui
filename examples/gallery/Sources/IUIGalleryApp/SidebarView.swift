@@ -10,11 +10,21 @@ public struct SidebarView: View {
     @Binding public var sidebarMode: GallerySidebarMode
     @Binding public var searchText: String
     @Binding public var selectedComponentTag: String
+    @Binding public var selectedMacroTag: String
     @Binding public var selectedSceneId: String
     @Binding public var selectedSpecSection: DesignSpecSection
 
     private var query: String {
         searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
+    private var searchPlaceholder: String {
+        switch sidebarMode {
+        case .components: return preferences.isEnglish ? "Search primitives" : "搜索原语"
+        case .macros: return preferences.isEnglish ? "Search macros" : "搜索宏组件"
+        case .scenes: return preferences.isEnglish ? "Search scenes" : "搜索场景"
+        case .designSpec: return ""
+        }
     }
 
     public var body: some View {
@@ -25,7 +35,7 @@ public struct SidebarView: View {
                 Text("IUIGallery")
                     .font(.system(size: 14.5, weight: .bold))
                 Spacer()
-                Text("35")
+                Text(catalog.macros.isEmpty ? "\(catalog.components.count)" : "\(catalog.components.count)+\(catalog.macros.count)")
                     .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 6)
@@ -36,7 +46,7 @@ public struct SidebarView: View {
             .padding(.horizontal, 14)
             .padding(.bottom, 12)
 
-            // 3 Top Navigation Tabs
+            // 4 Top Navigation Tabs
             VStack(spacing: 3) {
                 sidebarModeButton(
                     mode: .scenes,
@@ -47,8 +57,14 @@ public struct SidebarView: View {
                 sidebarModeButton(
                     mode: .components,
                     icon: "cube",
-                    title: preferences.isEnglish ? "Primitives" : "组件库",
+                    title: preferences.isEnglish ? "Primitives" : "原语库",
                     count: "\(catalog.components.count)"
+                )
+                sidebarModeButton(
+                    mode: .macros,
+                    icon: "puzzlepiece.extension",
+                    title: preferences.isEnglish ? "Macros" : "宏组件",
+                    count: "\(catalog.macros.count)"
                 )
                 sidebarModeButton(
                     mode: .designSpec,
@@ -60,18 +76,13 @@ public struct SidebarView: View {
             .padding(.horizontal, 10)
             .padding(.bottom, 10)
 
-            // Search Field (shown for scenes & components)
+            // Search Field (shown for scenes, primitives & macros)
             if sidebarMode != .designSpec {
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
-                    TextField(
-                        sidebarMode == .components
-                            ? (preferences.isEnglish ? "Search primitives" : "搜索组件")
-                            : (preferences.isEnglish ? "Search scenes" : "搜索场景"),
-                        text: $searchText
-                    )
+                    TextField(searchPlaceholder, text: $searchText)
                     .textFieldStyle(.plain)
                     .font(.system(size: 12.5))
 
@@ -103,7 +114,9 @@ public struct SidebarView: View {
                 LazyVStack(alignment: .leading, spacing: 14) {
                     switch sidebarMode {
                     case .components:
-                        componentsList
+                        groupedDocsList(groups: catalog.componentGroups(), selectedTag: $selectedComponentTag)
+                    case .macros:
+                        groupedDocsList(groups: catalog.macroGroups(), selectedTag: $selectedMacroTag)
                     case .scenes:
                         scenesList
                     case .designSpec:
@@ -116,8 +129,8 @@ public struct SidebarView: View {
         }
         .background(
             preferences.isDarkMode
-                ? Color(red: 0.110, green: 0.110, blue: 0.118)
-                : Color(red: 0.969, green: 0.969, blue: 0.973)
+                ? Color(red: 0.0902, green: 0.0902, blue: 0.0902)
+                : Color(red: 0.9686, green: 0.9686, blue: 0.9725)
         )
     }
 
@@ -160,8 +173,11 @@ public struct SidebarView: View {
     }
 
     @ViewBuilder
-    private var componentsList: some View {
-        ForEach(catalog.componentGroups(), id: \.id) { group in
+    private func groupedDocsList(
+        groups: [(id: String, titleZh: String, titleEn: String, items: [GalleryComponentDoc])],
+        selectedTag: Binding<String>
+    ) -> some View {
+        ForEach(groups, id: \.id) { group in
             let filtered = group.items.filter { comp in
                 guard !query.isEmpty else { return true }
                 return comp.tag.lowercased().contains(query)
@@ -184,9 +200,9 @@ public struct SidebarView: View {
                     .padding(.bottom, 3)
 
                     ForEach(filtered) { comp in
-                        let selected = selectedComponentTag == comp.tag
+                        let selected = selectedTag.wrappedValue == comp.tag
                         Button {
-                            selectedComponentTag = comp.tag
+                            selectedTag.wrappedValue = comp.tag
                         } label: {
                             HStack(spacing: 6) {
                                 Text(comp.jsxName)

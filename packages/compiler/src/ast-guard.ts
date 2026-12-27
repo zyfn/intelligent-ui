@@ -151,11 +151,20 @@ export interface GuardOptions {
   readonly stripDisallowedProps?: boolean;
 }
 
+export interface CompilerDiagnostic {
+  readonly severity: "warning";
+  readonly code: string;
+  readonly message: string;
+  readonly line?: number;
+  readonly column?: number;
+}
+
 export interface AstGuardReport {
   readonly requiredPrimitives: readonly string[];
   readonly usedComposites: readonly string[];
   readonly isInteractive: boolean;
   readonly exportedSignalNames: readonly string[];
+  readonly diagnostics?: readonly CompilerDiagnostic[];
 }
 
 const STATEMENT_CONTINUATION_KEYWORDS: ReadonlySet<string> = new Set([
@@ -472,21 +481,26 @@ export function parseRestrictedMdx(source: string): AstNode {
   }
 }
 
-function collectStaticEnumLiterals(valueNode: AstNode | null | undefined): Array<string | number> {
+const DIRECTION_ENUM_SYNONYMS: Readonly<Record<string, string>> = {
+  horizontal: "row",
+  vertical: "col",
+};
+
+function collectStaticEnumLiteralNodes(valueNode: AstNode | null | undefined): AstNode[] {
   if (!valueNode) return [];
   if (valueNode.type === "Literal") {
     if (typeof valueNode.value === "string" || typeof valueNode.value === "number") {
-      return [valueNode.value];
+      return [valueNode];
     }
     return [];
   }
   if (valueNode.type === "JSXExpressionContainer") {
-    return collectStaticEnumLiterals(valueNode.expression as AstNode);
+    return collectStaticEnumLiteralNodes(valueNode.expression as AstNode);
   }
   if (valueNode.type === "ConditionalExpression") {
     return [
-      ...collectStaticEnumLiterals(valueNode.consequent as AstNode),
-      ...collectStaticEnumLiterals(valueNode.alternate as AstNode),
+      ...collectStaticEnumLiteralNodes(valueNode.consequent as AstNode),
+      ...collectStaticEnumLiteralNodes(valueNode.alternate as AstNode),
     ];
   }
   return [];
@@ -496,18 +510,31 @@ export function validateAst(program: AstNode, options: GuardOptions = {}): AstGu
   const requiredExtended = new Set<string>();
   const usedComposites = new Set<string>();
   const exportedSignalNames: string[] = [];
+  const diagnostics: CompilerDiagnostic[] = [];
   let isInteractive = false;
   const isTrustedMacro = options.trustedMacro === true;
   const colOffset = options.line1ColumnOffset ?? 0;
 
-  const makeError = (code: string, message: string, node?: AstNode | null): CompilerError => {
+  const adjustedLocOf = (node?: AstNode | null): SourceLocation | undefined => {
     const rawLoc = locOf(node);
-    const adjustedLoc =
-      rawLoc && rawLoc.line === 1 && colOffset > 0
-        ? { line: 1, column: Math.max(0, rawLoc.column - colOffset) }
-        : rawLoc;
+    return rawLoc && rawLoc.line === 1 && colOffset > 0
+      ? { line: 1, column: Math.max(0, rawLoc.column - colOffset) }
+      : rawLoc;
+  };
+
+  const makeError = (code: string, message: string, node?: AstNode | null): CompilerError => {
     const prefix = options.macroName ? `Macro "<${options.macroName}>": ` : "";
-    return new CompilerError(code, `${prefix}${message}`, adjustedLoc);
+    return new CompilerError(code, `${prefix}${message}`, adjustedLocOf(node));
+  };
+
+  const pushWarning = (code: string, message: string, node?: AstNode | null): void => {
+    const loc = adjustedLocOf(node);
+    diagnostics.push({
+      severity: "warning",
+      code,
+      message,
+      ...(loc ? { line: loc.line, column: loc.column } : {}),
+    });
   };
 
   const visit = (node: AstNode | null | undefined, insideSvg: boolean): void => {
@@ -661,11 +688,36 @@ export function validateAst(program: AstNode, options: GuardOptions = {}): AstGu
 
           const allowedEnum = spec.enumProps?.[propName];
           const macroOnlyEnumVals = !isTrustedMacro ? spec.macroOnlyEnumValues?.[propName] : undefined;
-          let strippedMacroOnlyEnum = false;
+          let strippedEnumAttr = false;
           if (allowedEnum && attr.value) {
-            const staticVals = collectStaticEnumLiterals(attr.value as AstNode);
-            for (const sv of staticVals) {
+            const literalNodes = collectStaticEnumLiteralNodes(attr.value as AstNode);
+            for (const litNode of literalNodes) {
+              const sv = litNode.value as string | number;
               if (!allowedEnum.includes(sv)) {
+                if (options.stripDisallowedProps === true) {
+                  const mapped =
+                    propName === "direction" && typeof sv === "string"
+                      ? DIRECTION_ENUM_SYNONYMS[sv.toLowerCase()]
+                      : undefined;
+                  if (mapped && allowedEnum.includes(mapped)) {
+                    litNode.value = mapped;
+                    litNode.raw = JSON.stringify(mapped);
+                    pushWarning(
+                      "NORMALIZED_PROP_VALUE",
+                      `Normalized prop "${propName}" value ${JSON.stringify(sv)} to ${JSON.stringify(mapped)} on <${rawTag}>.`,
+                      attr
+                    );
+                    continue;
+                  }
+                  if (attr.value) visit(attr.value as AstNode, nextInsideSvg);
+                  pushWarning(
+                    "DROPPED_INVALID_ENUM_PROP",
+                    `Dropped invalid value ${JSON.stringify(sv)} for prop "${propName}" on <${rawTag}> (allowed: ${allowedEnum.join(", ")}).`,
+                    attr
+                  );
+                  strippedEnumAttr = true;
+                  break;
+                }
                 throw makeError(
                   "INVALID_PROP_VALUE",
                   `Invalid value ${JSON.stringify(sv)} for prop "${propName}" on <${rawTag}>. Allowed: ${allowedEnum.join(", ")}.`,
@@ -675,7 +727,7 @@ export function validateAst(program: AstNode, options: GuardOptions = {}): AstGu
               if (macroOnlyEnumVals && macroOnlyEnumVals.includes(sv)) {
                 if (options.stripDisallowedProps === true) {
                   if (attr.value) visit(attr.value as AstNode, nextInsideSvg);
-                  strippedMacroOnlyEnum = true;
+                  strippedEnumAttr = true;
                   break;
                 }
                 throw makeError(
@@ -686,7 +738,7 @@ export function validateAst(program: AstNode, options: GuardOptions = {}): AstGu
               }
             }
           }
-          if (strippedMacroOnlyEnum) continue;
+          if (strippedEnumAttr) continue;
 
           if (propName.startsWith("on")) {
             isInteractive = true;
@@ -732,5 +784,6 @@ export function validateAst(program: AstNode, options: GuardOptions = {}): AstGu
     usedComposites: [...usedComposites].sort(),
     isInteractive,
     exportedSignalNames,
+    ...(diagnostics.length > 0 ? { diagnostics } : {}),
   };
 }

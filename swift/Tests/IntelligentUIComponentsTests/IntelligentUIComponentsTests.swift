@@ -373,11 +373,38 @@ func parityUpgradesUnitCoverage() async throws {
     let chartView = ChartPrimitiveView(element: chartStore.element(for: 1)!, config: IntelligentUIRenderConfig())
     _ = chartView.body
 
-    // 7. Width-aware X-axis striding
+    // 7. Width-aware X-axis striding, category label compaction, and dense 7-bar angling
     let dates = ["06-27", "07-15", "08-10", "09-05", "10-01", "10-25", "11-18", "12-05", "12-26"]
     let strided = ChartPrimitiveView.stridedXAxisLabels(dates)
     #expect(strided.count <= 5)
     #expect(strided.first == "06-27")
+
+    #expect(ChartPrimitiveView.compactCategoryLabel("西湖香格里拉大酒店", categoryCount: 7) == "西湖香格里…")
+    #expect(ChartPrimitiveView.compactCategoryLabel("雅谷泉山庄", categoryCount: 7) == "雅谷泉山庄")
+    #expect(ChartPrimitiveView.compactCategoryLabel("Architectural Lamp", categoryCount: 3) == "Archite…")
+    #expect(ChartPrimitiveView.compactCategoryLabel("Hotel", categoryCount: 3) == "Hotel")
+
+    let sevenHotels = [
+        "西湖香格里拉大酒店",
+        "千禧度假酒店",
+        "西子湖四季酒店",
+        "雅谷泉山庄",
+        "西湖国宾馆",
+        "九溪云栖亲子民宿",
+        "梅家坞山居酒店",
+    ]
+    let densePlan = ChartPrimitiveView.resolvedXAxisPlan(sevenHotels, plotWidth: 264)
+    #expect(densePlan.ticks.count == 7)
+    #expect(densePlan.angled == true)
+
+    let shortMonths = ["May", "Jun", "Jul", "Aug", "Sep", "Oct"]
+    let compactPlan = ChartPrimitiveView.resolvedXAxisPlan(shortMonths, plotWidth: 264)
+    #expect(compactPlan.ticks.count == 6)
+    #expect(compactPlan.angled == false)
+
+    let denseDatesPlan = ChartPrimitiveView.resolvedXAxisPlan(dates, plotWidth: 264)
+    #expect(denseDatesPlan.ticks.count <= 5)
+    #expect(denseDatesPlan.angled == false)
 
     // 8. Empty Tabs renders safely without stray track chrome
     var emptyTabsStore = VirtualNodeStore()
@@ -646,4 +673,67 @@ func stackPrimitiveHugsBaseContentWithoutGreedyExpansion() throws {
     #expect(StackItemPrimitiveView.horizontalAlignment(for: "top-start") == .leading)
     #expect(StackItemPrimitiveView.horizontalAlignment(for: "bottom-end") == .trailing)
     #expect(StackItemPrimitiveView.horizontalAlignment(for: "center-center") == .center)
+}
+
+@Test("Flagship visual craft tokens, hairline ghost rows, solid xs milestone dot, and table column width floor")
+@MainActor
+func flagshipVisualCraftTokensAndPrimitives() throws {
+    // 1. Synced Light & velvety Dark theme tokens
+    let light = ThemeTokens.default
+    let dark = ThemeTokens.dark
+    #expect(light.bodySize == 15)
+    #expect(light.title1Size == 20)
+    #expect(light.title2Size == 17.5)
+    #expect(light.radiusCard == 16)
+    #expect(light.radiusTable == 12)
+    #expect(light.spacing.textToText == 4)
+    #expect(abs(light.cardShadowOpacity - 0.03) < 0.001)
+    #expect(abs(dark.cardSurface.r - 0.1490) < 0.002)
+    #expect(abs(dark.cardSoftSurface.r - 0.1843) < 0.002)
+    #expect(abs(dark.tableHeaderSurface.r - 0.1765) < 0.002)
+    #expect(abs(dark.cardBorder.a - 0.09) < 0.002)
+
+    // 2. Hairline-separated full-width ghost link rows (FollowUpBar pattern) stay compact with 0 extra divider gap
+    var store = VirtualNodeStore()
+    store.apply([
+        .createElement(id: 1, type: "col"),
+        .setProp(id: 1, name: "align", value: .string("stretch")),
+        .moveNode(id: 1, parentId: 0, index: 0),
+        .createElement(id: 2, type: "divider"),
+        .moveNode(id: 2, parentId: 1, index: 0),
+        .createElement(id: 3, type: "button"),
+        .setProp(id: 3, name: "variant", value: .string("ghost")),
+        .setProp(id: 3, name: "color", value: .string("secondary")),
+        .setProp(id: 3, name: "block", value: .bool(true)),
+        .setProp(id: 3, name: "iconEnd", value: .string("arrow-right")),
+        .setProp(id: 3, name: "label", value: .string("Compare weekend options")),
+        .moveNode(id: 3, parentId: 1, index: 1),
+        .createElement(id: 4, type: "divider"),
+        .moveNode(id: 4, parentId: 1, index: 2),
+        .createElement(id: 5, type: "button"),
+        .setProp(id: 5, name: "variant", value: .string("ghost")),
+        .setProp(id: 5, name: "color", value: .string("secondary")),
+        .setProp(id: 5, name: "block", value: .bool(true)),
+        .setProp(id: 5, name: "iconEnd", value: .string("arrow-right")),
+        .setProp(id: 5, name: "label", value: .string("Add local transit passes")),
+        .moveNode(id: 5, parentId: 1, index: 3),
+        .createElement(id: 6, type: "icon"),
+        .setProp(id: 6, name: "name", value: .string("circle")),
+        .setProp(id: 6, name: "size", value: .string("xs")),
+        .moveNode(id: 6, parentId: 1, index: 4),
+    ], generation: 1)
+
+    let box = MeasuredSizeBox()
+    let colEl = try #require(store.element(for: 1))
+    let probe = ProposalProbeLayout(targetProposal: ProposedViewSize(width: 350, height: nil), box: box)
+        .callAsFunction {
+            ColPrimitiveView(store: store, element: colEl, config: IntelligentUIRenderConfig())
+        }
+    let renderer = ImageRenderer(content: probe)
+    _ = renderer.cgImage
+    // Two hairline ghost rows + xs dot must stay compact (not inflated by 16pt divider gaps).
+    #expect(box.value.height > 80 && box.value.height < 130)
+
+    // 3. Icon(circle, xs) maps to compact 6pt dot pointSize.
+    #expect(IconPrimitiveView.pointSize(for: "xs") == 6)
 }

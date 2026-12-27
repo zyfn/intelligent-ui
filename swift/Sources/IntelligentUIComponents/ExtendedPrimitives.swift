@@ -69,7 +69,8 @@ struct ChartPrimitiveView: View {
             return 1
         }()
         let seriesExtremaIds = Self.extremaPointIds(in: points)
-        let xTickValues = Self.stridedXAxisLabels(orderedX)
+        let effectivePlotWidth = max(220, (chartWidth > 0 ? chartWidth : 310) - 48)
+        let xAxisPlan = Self.resolvedXAxisPlan(orderedX, plotWidth: effectivePlotWidth)
         let tightYDomain = Self.tightLineAreaDomain(seriesList: seriesList, points: points)
         let paletteColors = resolvedPalette()
 
@@ -121,8 +122,13 @@ struct ChartPrimitiveView: View {
                         )
                     }
                 }
-                dualAxisChart(xAxis: xAxis, points: points, dual: dual, xTickValues: xTickValues)
+                dualAxisChart(xAxis: xAxis, points: points, dual: dual, xAxisPlan: xAxisPlan)
                     .chartXSelection(value: $selectedX)
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { w in
+                if w.isFinite && w > 0 && abs(w - chartWidth) > 0.5 {
+                    chartWidth = w
+                }
             }
             .accessibilityElement(children: .contain)
             .accessibilityLabel(chartAccessibilitySummary(seriesList: seriesList, pointCount: orderedX.count))
@@ -244,17 +250,18 @@ struct ChartPrimitiveView: View {
                         }
                     }
                     .chartXAxis {
-                        AxisMarks(values: xTickValues) { _ in
-                            AxisValueLabel(centered: true, collisionResolution: .greedy)
-                                .font(.system(size: categoryCount >= 8 ? 10 : 11))
-                                .foregroundStyle(config.tokens.semanticForegroundColor(for: "secondary"))
-                        }
+                        categoricalXAxisMarks(plan: xAxisPlan, totalCategories: categoryCount)
                     }
                     .chartPlotStyle { plot in
                         plot.padding(.horizontal, 6)
                     }
                     .chartXSelection(value: $selectedX)
-                    .frame(height: 212)
+                    .frame(height: xAxisPlan.angled ? 244 : 212)
+                }
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { w in
+                if w.isFinite && w > 0 && abs(w - chartWidth) > 0.5 {
+                    chartWidth = w
                 }
             }
             .accessibilityElement(children: .contain)
@@ -493,7 +500,37 @@ struct ChartPrimitiveView: View {
         return out
     }
 
-    static func stridedXAxisLabels(_ orderedX: [String], plotWidth: CGFloat = 264) -> [String] {
+    struct XAxisLabelPlan: Equatable {
+        let ticks: [String]
+        let angled: Bool
+    }
+
+    nonisolated static func compactCategoryLabel(_ raw: String, maxCount: Int) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard maxCount >= 2, trimmed.count > maxCount else { return trimmed }
+        return String(trimmed.prefix(maxCount - 1)) + "…"
+    }
+
+    nonisolated static func compactCategoryLabel(_ raw: String, categoryCount: Int) -> String {
+        let limit = categoryCount >= 5 ? 6 : 8
+        return compactCategoryLabel(raw, maxCount: limit)
+    }
+
+    nonisolated static func resolvedXAxisPlan(_ orderedX: [String], plotWidth: CGFloat = 264) -> XAxisLabelPlan {
+        guard !orderedX.isEmpty else { return XAxisLabelPlan(ticks: [], angled: false) }
+        if orderedX.count > 8 {
+            return XAxisLabelPlan(ticks: stridedXAxisLabels(orderedX, plotWidth: plotWidth), angled: false)
+        }
+        let compacted = orderedX.map { compactCategoryLabel($0, categoryCount: orderedX.count) }
+        let totalHorizontalWidth = compacted.reduce(0.0) { acc, label in
+            let units = label.unicodeScalars.reduce(0.0) { $0 + ($1.value > 0x7F ? 1.8 : 1.0) }
+            return acc + max(24.0, units * 6.4 + 10.0)
+        }
+        let needsAngling = orderedX.count >= 4 && totalHorizontalWidth > Double(plotWidth)
+        return XAxisLabelPlan(ticks: orderedX, angled: needsAngling)
+    }
+
+    nonisolated static func stridedXAxisLabels(_ orderedX: [String], plotWidth: CGFloat = 264) -> [String] {
         guard orderedX.count > 3 else { return orderedX }
         let avgUnits = orderedX.reduce(0.0) { acc, label in
             let units = label.unicodeScalars.reduce(0.0) { $0 + ($1.value > 0x7F ? 1.8 : 1.0) }
@@ -508,6 +545,35 @@ struct ChartPrimitiveView: View {
             out.append(label)
         }
         return out
+    }
+
+    @AxisContentBuilder
+    private func categoricalXAxisMarks(plan: XAxisLabelPlan, totalCategories: Int) -> some AxisContent {
+        AxisMarks(values: plan.ticks) { value in
+            if let raw = value.as(String.self) {
+                let display = Self.compactCategoryLabel(raw, categoryCount: totalCategories)
+                if plan.angled {
+                    AxisValueLabel(centered: true, anchor: .top, collisionResolution: .disabled) {
+                        SwiftUI.Text(display)
+                            .font(.system(size: 9.5))
+                            .foregroundStyle(config.tokens.semanticForegroundColor(for: "secondary"))
+                            .lineLimit(1)
+                            .fixedSize()
+                            .rotationEffect(.degrees(-35), anchor: .topTrailing)
+                            .frame(width: 14, height: 42, alignment: .topTrailing)
+                            .offset(x: 4, y: 2)
+                    }
+                } else {
+                    AxisValueLabel(centered: true, collisionResolution: totalCategories <= 8 ? .disabled : .greedy) {
+                        SwiftUI.Text(display)
+                            .font(.system(size: totalCategories >= 7 ? 10 : 11))
+                            .foregroundStyle(config.tokens.semanticForegroundColor(for: "secondary"))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                    }
+                }
+            }
+        }
     }
 
     private static func tightLineAreaDomain(seriesList: [SeriesSpec], points: [DataPoint]) -> ClosedRange<Double>? {
@@ -526,7 +592,7 @@ struct ChartPrimitiveView: View {
         return lo...hi
     }
 
-    private func dualAxisChart(xAxis: String, points: [DataPoint], dual: DualScaleConfig, xTickValues: [String]) -> some View {
+    private func dualAxisChart(xAxis: String, points: [DataPoint], dual: DualScaleConfig, xAxisPlan: XAxisLabelPlan) -> some View {
         let primaryPoints = points.filter { $0.seriesId == dual.primary.id }
         let secondaryPoints = points.filter { $0.seriesId == dual.secondary.id }
         let scale = dual.primaryCeil / max(dual.secondaryCeil, 0.0001)
@@ -629,13 +695,9 @@ struct ChartPrimitiveView: View {
             }
         }
         .chartXAxis {
-            AxisMarks(values: xTickValues) { _ in
-                AxisValueLabel()
-                    .font(.system(size: xTickValues.count >= 5 ? 10 : 11))
-                    .foregroundStyle(config.tokens.semanticForegroundColor(for: "secondary"))
-            }
+            categoricalXAxisMarks(plan: xAxisPlan, totalCategories: xAxisPlan.ticks.count)
         }
-        .frame(height: 216)
+        .frame(height: xAxisPlan.angled ? 248 : 216)
     }
 
     private func computeDualScale(seriesList: [SeriesSpec], points: [DataPoint]) -> DualScaleConfig? {

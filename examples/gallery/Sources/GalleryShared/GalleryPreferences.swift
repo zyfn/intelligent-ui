@@ -8,6 +8,7 @@ import SwiftUI
 public enum GallerySidebarMode: String, CaseIterable, Sendable, Identifiable {
     case scenes
     case components
+    case macros
     case designSpec
 
     public var id: String { rawValue }

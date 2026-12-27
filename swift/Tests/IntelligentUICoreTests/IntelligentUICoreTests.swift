@@ -147,7 +147,7 @@ func autoSpacingMatrix() {
     #expect(AutoSpacingResolver.verticalSpacing(previousType: "title", nextType: "card") == 16)
     #expect(AutoSpacingResolver.verticalSpacing(previousType: "title", nextType: "text") == 8)
     #expect(AutoSpacingResolver.verticalSpacing(previousType: "card", nextType: "text") == 12)
-    #expect(AutoSpacingResolver.verticalSpacing(previousType: "text", nextType: "text") == 0)
+    #expect(AutoSpacingResolver.verticalSpacing(previousType: "text", nextType: "text") == 4)
     #expect(AutoSpacingResolver.verticalSpacing(previousType: "text", nextType: "button") == 12)
     #expect(AutoSpacingResolver.verticalSpacing(previousType: "button", nextType: "button") == 8)
     #expect(AutoSpacingResolver.verticalSpacing(previousType: "image", nextType: "text", inGrid: false) == 16)

@@ -8,7 +8,13 @@ import {
   type UIProgramPayload,
 } from "@intelligent-ui/protocol";
 import { createSandboxHost } from "@intelligent-ui/sandbox-runtime";
-import { CompilerError, parseRestrictedMdx, validateAst, type AstNode } from "./ast-guard.js";
+import {
+  CompilerError,
+  parseRestrictedMdx,
+  validateAst,
+  type AstNode,
+  type CompilerDiagnostic,
+} from "./ast-guard.js";
 import {
   extractCompositePropsMap,
   resolveComposites,
@@ -38,6 +44,7 @@ export interface CompileOptions {
 export interface CompileOutput {
   readonly payload: UIProgramPayload;
   readonly wasAutoClosed: boolean;
+  readonly diagnostics?: readonly CompilerDiagnostic[];
 }
 
 function cleanJsxText(raw: string): string | null {
@@ -771,6 +778,7 @@ export function compileMdx(source: string, options: CompileOptions): CompileOutp
     }
     return {
       wasAutoClosed,
+      ...(guardReport.diagnostics?.length ? { diagnostics: guardReport.diagnostics } : {}),
       payload: {
         version: 1,
         programId: options.programId,
@@ -815,6 +823,7 @@ export function compileMdx(source: string, options: CompileOptions): CompileOutp
 
   return {
     wasAutoClosed,
+    ...(guardReport.diagnostics?.length ? { diagnostics: guardReport.diagnostics } : {}),
     payload: {
       version: 1,
       programId: options.programId,

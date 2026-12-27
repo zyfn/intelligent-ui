@@ -56,6 +56,7 @@ public struct WorkbenchRootView: View {
     @State private var sidebarMode: GallerySidebarMode = .components
     @State private var searchText = ""
     @State private var selectedComponentTag: String
+    @State private var selectedMacroTag: String
     @State private var selectedPresetIndex = 0
     @State private var selectedSceneId: String
     @State private var useEvolvedV2 = false
@@ -72,8 +73,10 @@ public struct WorkbenchRootView: View {
         self.preferences = preferences
         let defaultTag = catalog.components.first(where: { $0.tag == "col" })?.tag
             ?? catalog.components.first?.tag ?? "col"
+        let defaultMacro = catalog.macros.first?.tag ?? "product-card"
         let defaultScene = catalog.items.first?.id ?? "01-surfaces-layout"
         _selectedComponentTag = State(initialValue: defaultTag)
+        _selectedMacroTag = State(initialValue: defaultMacro)
         _selectedSceneId = State(initialValue: defaultScene)
     }
 
@@ -81,8 +84,20 @@ public struct WorkbenchRootView: View {
         catalog.components.first(where: { $0.tag == selectedComponentTag }) ?? catalog.components.first
     }
 
+    private var selectedMacro: GalleryComponentDoc? {
+        catalog.macros.first(where: { $0.tag == selectedMacroTag }) ?? catalog.macros.first
+    }
+
+    private var activeComponentDoc: GalleryComponentDoc? {
+        switch sidebarMode {
+        case .components: return selectedComponent
+        case .macros: return selectedMacro
+        case .scenes, .designSpec: return nil
+        }
+    }
+
     private var selectedPreset: GalleryComponentPreset? {
-        guard let comp = selectedComponent, !comp.presets.isEmpty else { return nil }
+        guard let comp = activeComponentDoc, !comp.presets.isEmpty else { return nil }
         let idx = min(max(0, selectedPresetIndex), comp.presets.count - 1)
         return comp.presets[idx]
     }
@@ -93,8 +108,8 @@ public struct WorkbenchRootView: View {
 
     private var activeAllowHtmlView: Bool {
         switch sidebarMode {
-        case .components:
-            return selectedComponent?.enableHtmlView ?? false
+        case .components, .macros:
+            return activeComponentDoc?.enableHtmlView ?? false
         case .scenes:
             return selectedScene?.enableHtmlView ?? false
         case .designSpec:
@@ -104,8 +119,8 @@ public struct WorkbenchRootView: View {
 
     private var activeEnabledExtended: Set<PrimitiveTag> {
         switch sidebarMode {
-        case .components:
-            return selectedComponent?.enabledExtendedPrimitives ?? PrimitiveRegistry.defaultEnabledExtendedTags
+        case .components, .macros:
+            return activeComponentDoc?.enabledExtendedPrimitives ?? PrimitiveRegistry.defaultEnabledExtendedTags
         case .scenes:
             return selectedScene?.enabledExtendedPrimitives ?? PrimitiveRegistry.defaultEnabledExtendedTags
         case .designSpec:
@@ -118,6 +133,9 @@ public struct WorkbenchRootView: View {
         case .components:
             let presetId = selectedPreset?.id ?? "default"
             return "comp::\(selectedComponentTag)::\(presetId)"
+        case .macros:
+            let presetId = selectedPreset?.id ?? "default"
+            return "macro::\(selectedMacroTag)::\(presetId)"
         case .scenes:
             return "scene::\(selectedSceneId)::\(useEvolvedV2 ? "v2" : "v1")"
         case .designSpec:
@@ -127,8 +145,8 @@ public struct WorkbenchRootView: View {
 
     private var stageTitle: String {
         switch sidebarMode {
-        case .components:
-            guard let comp = selectedComponent else { return "IUIGallery" }
+        case .components, .macros:
+            guard let comp = activeComponentDoc else { return "IUIGallery" }
             return "\(comp.jsxName) · \(comp.localizedTitle(isEnglish: preferences.isEnglish))"
         case .scenes:
             guard let scene = selectedScene else { return "IUIGallery" }
@@ -146,6 +164,7 @@ public struct WorkbenchRootView: View {
                 sidebarMode: $sidebarMode,
                 searchText: $searchText,
                 selectedComponentTag: $selectedComponentTag,
+                selectedMacroTag: $selectedMacroTag,
                 selectedSceneId: $selectedSceneId,
                 selectedSpecSection: $selectedSpecSection
             )
@@ -163,7 +182,9 @@ public struct WorkbenchRootView: View {
                 CanvasStageView(
                     title: stageTitle,
                     sidebarMode: sidebarMode,
-                    selectedComponent: selectedComponent,
+                    primitiveCount: catalog.components.count,
+                    macroCount: catalog.macros.count,
+                    selectedComponent: activeComponentDoc,
                     selectedPresetIndex: $selectedPresetIndex,
                     selectedScene: selectedScene,
                     useEvolvedV2: $useEvolvedV2,
@@ -186,7 +207,7 @@ public struct WorkbenchRootView: View {
 
                     InspectorPaneView(
                         sidebarMode: sidebarMode,
-                        selectedComponent: selectedComponent,
+                        selectedComponent: activeComponentDoc,
                         selectedScene: selectedScene,
                         preferences: preferences,
                         engine: engine,
@@ -207,10 +228,15 @@ public struct WorkbenchRootView: View {
             scheduleSnapshotCaptureIfRequested()
         }
         .onChange(of: sidebarMode) { _, _ in
+            selectedPresetIndex = 0
             useEvolvedV2 = false
             syncSelectionToEngine(resetEditor: true)
         }
         .onChange(of: selectedComponentTag) { _, _ in
+            selectedPresetIndex = 0
+            syncSelectionToEngine(resetEditor: true)
+        }
+        .onChange(of: selectedMacroTag) { _, _ in
             selectedPresetIndex = 0
             syncSelectionToEngine(resetEditor: true)
         }
@@ -269,7 +295,8 @@ public struct WorkbenchRootView: View {
         if let tab = env["IUI_GALLERY_INITIAL_TAB"]?.lowercased() {
             switch tab {
             case "scenes": sidebarMode = .scenes
-            case "components": sidebarMode = .components
+            case "components", "primitives": sidebarMode = .components
+            case "macros": sidebarMode = .macros
             case "design", "designspec": sidebarMode = .designSpec
             default: break
             }
@@ -278,6 +305,9 @@ public struct WorkbenchRootView: View {
             if sidebarMode == .components,
                let match = catalog.components.first(where: { $0.tag.caseInsensitiveCompare(id) == .orderedSame || $0.jsxName.caseInsensitiveCompare(id) == .orderedSame }) {
                 selectedComponentTag = match.tag
+            } else if sidebarMode == .macros,
+                      let match = catalog.macros.first(where: { $0.tag.caseInsensitiveCompare(id) == .orderedSame || $0.jsxName.caseInsensitiveCompare(id) == .orderedSame }) {
+                selectedMacroTag = match.tag
             } else if sidebarMode == .scenes,
                       let match = catalog.items.first(where: { $0.id == id || $0.id.hasPrefix("\(id)-") }) {
                 selectedSceneId = match.id
@@ -351,7 +381,7 @@ public struct WorkbenchRootView: View {
 
     private func syncSelectionToEngine(resetEditor: Bool) {
         switch sidebarMode {
-        case .components:
+        case .components, .macros:
             guard let preset = selectedPreset else { return }
             if resetEditor {
                 originalMdx = preset.mdx

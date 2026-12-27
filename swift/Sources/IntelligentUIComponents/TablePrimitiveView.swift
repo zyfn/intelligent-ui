@@ -34,7 +34,7 @@ struct TablePrimitiveView: View {
             || (columns.count == 6 && !fitsSixColInBubble)
             || (columns.count == 5 && !fitsCompactFiveCol)
         let isDenseMultiCol = fitsCompactFiveCol || fitsSixColInBubble
-        let hPad: CGFloat = fitsSixColInBubble ? 6.5 : (isDenseMultiCol ? 8 : (columns.count == 4 ? 10 : 12))
+        let hPad: CGFloat = fitsSixColInBubble ? 6.5 : (isDenseMultiCol ? 8 : 11)
         let colSpacing: CGFloat = fitsSixColInBubble ? 4.5 : (isDenseMultiCol ? 6 : (columns.count == 4 ? 8 : 10))
         let weights = computeColumnWeights(columns: columns, rows: rawRows)
         let scrollWidths = needsHorizontalScroll ? computeScrollableWidths(columns: columns, rows: rawRows) : [:]
@@ -118,28 +118,19 @@ struct TablePrimitiveView: View {
     ) -> some View {
         let headerSize = CGFloat(compact ? config.tokens.captionSize - 1.2 : config.tokens.captionSize - 0.3)
         let bodySize = CGFloat(compact ? config.tokens.captionSize - 0.8 : config.tokens.captionSize + 0.3)
-        let rowVPad: CGFloat = compact ? 8.5 : 9.5
+        let rowVPad: CGFloat = compact ? 7.5 : 8
 
         let headerView = VStack(spacing: 0) {
             if !columns.isEmpty {
                 ProportionalTableRowLayout(weights: weights, spacing: colSpacing) {
-                    ForEach(Array(columns.enumerated()), id: \.element.id) { colIdx, col in
+                    ForEach(Array(columns.enumerated()), id: \.element.id) { _, col in
                         formattedCellText(col.label, size: headerSize)
                             .font(.system(size: headerSize, weight: .semibold))
-                            .foregroundStyle(config.tokens.semanticForegroundColor(for: "default"))
+                            .foregroundStyle(config.tokens.semanticForegroundColor(for: "secondary"))
                             .multilineTextAlignment(col.textAlign)
                             .lineSpacing(2)
                             .padding(.vertical, rowVPad)
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: Alignment(horizontal: col.align.horizontal, vertical: .top))
-                            .overlay(alignment: .trailing) {
-                                if dividers && colIdx < columns.count - 1 {
-                                    Rectangle()
-                                        .fill(config.tokens.tableGridColor.swiftUIColor)
-                                        .frame(width: 0.5)
-                                        .offset(x: colSpacing / 2)
-                                        .allowsHitTesting(false)
-                                }
-                            }
                     }
                 }
                 .padding(.horizontal, hPad)
@@ -163,7 +154,7 @@ struct TablePrimitiveView: View {
             } else {
                 ForEach(rows) { row in
                     ProportionalTableRowLayout(weights: weights, spacing: colSpacing) {
-                        ForEach(Array(columns.enumerated()), id: \.element.id) { colIdx, col in
+                        ForEach(Array(columns.enumerated()), id: \.element.id) { _, col in
                             formattedCellText(row.values[col.key]?.displayString ?? "", size: bodySize)
                                 .font(.system(size: bodySize))
                                 .foregroundStyle(config.tokens.semanticForegroundColor(for: "default"))
@@ -172,15 +163,6 @@ struct TablePrimitiveView: View {
                                 .lineSpacing(2.5)
                                 .padding(.vertical, rowVPad)
                                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: Alignment(horizontal: col.align.horizontal, vertical: .top))
-                                .overlay(alignment: .trailing) {
-                                    if dividers && colIdx < columns.count - 1 {
-                                        Rectangle()
-                                            .fill(config.tokens.tableGridColor.swiftUIColor)
-                                            .frame(width: 0.5)
-                                            .offset(x: colSpacing / 2)
-                                            .allowsHitTesting(false)
-                                    }
-                                }
                         }
                     }
                     .padding(.horizontal, hPad)
@@ -226,25 +208,16 @@ struct TablePrimitiveView: View {
         let headerView = VStack(alignment: .leading, spacing: 0) {
             if !columns.isEmpty {
                 HStack(alignment: .top, spacing: colSpacing) {
-                    ForEach(Array(columns.enumerated()), id: \.element.id) { colIdx, col in
+                    ForEach(Array(columns.enumerated()), id: \.element.id) { _, col in
                         formattedCellText(col.label, size: headerSize)
                             .font(.system(size: headerSize, weight: .semibold))
-                            .foregroundStyle(config.tokens.semanticForegroundColor(for: "default"))
+                            .foregroundStyle(config.tokens.semanticForegroundColor(for: "secondary"))
                             .multilineTextAlignment(col.textAlign)
                             .lineSpacing(2)
                             .fixedSize(horizontal: false, vertical: true)
-                            .padding(.vertical, 9)
+                            .padding(.vertical, 8)
                             .frame(width: fixedWidths[col.id], alignment: col.align)
                             .frame(maxHeight: .infinity, alignment: Alignment(horizontal: col.align.horizontal, vertical: .top))
-                            .overlay(alignment: .trailing) {
-                                if dividers && colIdx < columns.count - 1 {
-                                    Rectangle()
-                                        .fill(config.tokens.tableGridColor.swiftUIColor)
-                                        .frame(width: 0.5)
-                                        .offset(x: colSpacing / 2)
-                                        .allowsHitTesting(false)
-                                }
-                            }
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true)
@@ -269,7 +242,7 @@ struct TablePrimitiveView: View {
             } else {
                 ForEach(rows) { row in
                     HStack(alignment: .top, spacing: colSpacing) {
-                        ForEach(Array(columns.enumerated()), id: \.element.id) { colIdx, col in
+                        ForEach(Array(columns.enumerated()), id: \.element.id) { _, col in
                             formattedCellText(row.values[col.key]?.displayString ?? "", size: bodySize)
                                 .font(.system(size: bodySize))
                                 .foregroundStyle(config.tokens.semanticForegroundColor(for: "default"))
@@ -277,18 +250,9 @@ struct TablePrimitiveView: View {
                                 .multilineTextAlignment(col.textAlign)
                                 .lineSpacing(2.5)
                                 .fixedSize(horizontal: false, vertical: true)
-                                .padding(.vertical, 9)
+                                .padding(.vertical, 8)
                                 .frame(width: fixedWidths[col.id], alignment: col.align)
                                 .frame(maxHeight: .infinity, alignment: Alignment(horizontal: col.align.horizontal, vertical: .top))
-                                .overlay(alignment: .trailing) {
-                                    if dividers && colIdx < columns.count - 1 {
-                                        Rectangle()
-                                            .fill(config.tokens.tableGridColor.swiftUIColor)
-                                            .frame(width: 0.5)
-                                            .offset(x: colSpacing / 2)
-                                            .allowsHitTesting(false)
-                                    }
-                                }
                         }
                     }
                     .fixedSize(horizontal: false, vertical: true)
@@ -454,10 +418,15 @@ private struct ProportionalTableRowLayout: Layout {
 
         var locked = Array(repeating: false, count: count)
         var remaining = available
-        for idx in 0..<count where raw[idx] < minShare {
-            raw[idx] = minShare
-            locked[idx] = true
-            remaining -= minShare
+        for idx in 0..<count {
+            let floorWidth: CGFloat = (idx == 0 && count <= 4 && available >= 220)
+                ? max(minShare, min(74, available * 0.32))
+                : minShare
+            if raw[idx] < floorWidth {
+                raw[idx] = floorWidth
+                locked[idx] = true
+                remaining -= floorWidth
+            }
         }
         let unlockedWeightSum = (0..<count).reduce(CGFloat(0)) { acc, idx in
             locked[idx] ? acc : acc + activeWeights[idx]

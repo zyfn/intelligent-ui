@@ -24,11 +24,12 @@ public struct GalleryCatalog: Codable, Sendable, Equatable {
     public let sections: [GallerySection]
     public let prebundledMacros: [String: GalleryPrebundledMacro]
     public let components: [GalleryComponentDoc]
+    public let macros: [GalleryComponentDoc]
     public let items: [GalleryItem]
     public let designSpec: GalleryDesignSpec?
 
     private enum CodingKeys: String, CodingKey {
-        case schemaVersion, coveredPrimitives, sections, prebundledMacros, components, items, designSpec
+        case schemaVersion, coveredPrimitives, sections, prebundledMacros, components, macros, items, designSpec
     }
 
     public init(from decoder: Decoder) throws {
@@ -38,6 +39,7 @@ public struct GalleryCatalog: Codable, Sendable, Equatable {
         self.sections = try c.decodeIfPresent([GallerySection].self, forKey: .sections) ?? []
         self.prebundledMacros = try c.decodeIfPresent([String: GalleryPrebundledMacro].self, forKey: .prebundledMacros) ?? [:]
         self.components = try c.decodeIfPresent([GalleryComponentDoc].self, forKey: .components) ?? []
+        self.macros = try c.decodeIfPresent([GalleryComponentDoc].self, forKey: .macros) ?? []
         self.items = try c.decodeIfPresent([GalleryItem].self, forKey: .items) ?? []
         self.designSpec = try? c.decodeIfPresent(GalleryDesignSpec.self, forKey: .designSpec)
     }
@@ -47,16 +49,24 @@ public struct GalleryCatalog: Codable, Sendable, Equatable {
     }
 
     public func componentGroups() -> [(id: String, titleZh: String, titleEn: String, items: [GalleryComponentDoc])] {
+        groupDocs(components)
+    }
+
+    public func macroGroups() -> [(id: String, titleZh: String, titleEn: String, items: [GalleryComponentDoc])] {
+        groupDocs(macros)
+    }
+
+    private func groupDocs(_ docs: [GalleryComponentDoc]) -> [(id: String, titleZh: String, titleEn: String, items: [GalleryComponentDoc])] {
         var order: [String] = []
         var titles: [String: (String, String)] = [:]
         var buckets: [String: [GalleryComponentDoc]] = [:]
-        for comp in components {
-            if buckets[comp.groupId] == nil {
-                order.append(comp.groupId)
-                titles[comp.groupId] = (comp.groupTitleZh, comp.groupTitleEn)
-                buckets[comp.groupId] = []
+        for doc in docs {
+            if buckets[doc.groupId] == nil {
+                order.append(doc.groupId)
+                titles[doc.groupId] = (doc.groupTitleZh, doc.groupTitleEn)
+                buckets[doc.groupId] = []
             }
-            buckets[comp.groupId]?.append(comp)
+            buckets[doc.groupId]?.append(doc)
         }
         return order.compactMap { gid in
             guard let t = titles[gid], let list = buckets[gid] else { return nil }

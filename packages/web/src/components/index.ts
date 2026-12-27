@@ -400,6 +400,7 @@ export function renderStoreToVNode<TNode>(
         const iconEnd = str(el.props.iconEnd);
         const tint = colorName === "danger" ? tokens.dangerColor : colorName === "secondary" ? tokens.textSecondary : tokens.accentColor;
         const isElevated = variant === "elevated";
+        const isBlockGhost = variant === "ghost" && bool(el.props.block);
         const cb = isCallbackHandle(el.props.onClick) ? el.props.onClick.$cb : undefined;
         const declAction = parseDeclarativeAction(el.props.action);
         const endGlyph = iconEnd === "arrow-right" ? "→" : iconEnd === "chevron-right" ? "›" : iconEnd ? "•" : "";
@@ -419,21 +420,23 @@ export function renderStoreToVNode<TNode>(
             style: {
               display: "inline-flex",
               alignItems: "center",
-              gap: iconEnd ? "6px" : undefined,
-              padding: isElevated ? "9px 16px" : "7px 14px",
+              justifyContent: isBlockGhost ? "space-between" : "center",
+              textAlign: isBlockGhost ? "left" : "center",
+              gap: iconEnd ? "8px" : undefined,
+              padding: isBlockGhost ? "10px 2px" : isElevated ? "9px 16px" : "7px 14px",
               borderRadius: bool(el.props.pill) ? "999px" : `${tokens.radiusMedium}px`,
               border: isElevated ? `0.5px solid ${tokens.cardBorder}` : variant === "outline" ? `1px solid ${tint}` : "none",
               background: isElevated ? tokens.cardSurface : variant === "solid" ? tint : variant === "soft" ? `${tint}22` : "transparent",
               boxShadow: isElevated ? "0 1px 4px rgba(0,0,0,0.06)" : undefined,
-              color: isElevated ? tokens.textPrimary : variant === "solid" ? tokens.onAccentColor : tint,
-              fontWeight: 500,
+              color: isBlockGhost ? tokens.textPrimary : isElevated ? tokens.textPrimary : variant === "solid" ? tokens.onAccentColor : tint,
+              fontWeight: isBlockGhost ? 400 : 500,
               fontSize: `${Math.max(13, tokens.captionSize + 1)}px`,
               width: bool(el.props.block) ? "100%" : undefined,
               cursor: "pointer",
             },
           },
           label,
-          endGlyph ? h("span", { "aria-hidden": "true" }, endGlyph) : null
+          endGlyph ? h("span", { "aria-hidden": "true", style: isBlockGhost ? { color: tokens.textTertiary } : undefined }, endGlyph) : null
         );
       }
       case "pressable": {
@@ -621,7 +624,7 @@ export function renderStoreToVNode<TNode>(
               color: resolveSemanticColor(str(el.props.color) || undefined, tokens),
             },
           },
-          str(el.props.name) === "circle" ? "○" : "•"
+          str(el.props.name) === "circle" ? (iconSize === "xs" ? "●" : "○") : "•"
         );
       }
       case "loading":

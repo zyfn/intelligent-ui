@@ -796,3 +796,39 @@ $$
   assert.equal(rawBoldTextLeak, false, "Expected zero raw '**' leaked inside <text> nodes");
   assert.ok(mcStore.exportMarkdown().includes("$100 实际扣 $105"));
 });
+
+test("enum tolerance: strict mode rejects invalid enum, stripDisallowedProps normalizes direction & drops bad enum with warning", () => {
+  const badDirectionMdx = `<RadioGroup direction="horizontal" options={[{ value: "a", label: "A" }]} defaultValue="a" />`;
+  assert.throws(
+    () => compileMdx(badDirectionMdx, { programId: "enum-strict-dir", fallbackMarkdown: "x" }),
+    (err: unknown) => err instanceof CompilerError && err.code === "INVALID_PROP_VALUE"
+  );
+
+  const normalized = compileMdx(badDirectionMdx, {
+    programId: "enum-tolerant-dir",
+    fallbackMarkdown: "x",
+    stripDisallowedProps: true,
+  });
+  assert.equal(normalized.payload.body.mode, "static");
+  const dirStore = new VirtualNodeStore();
+  dirStore.apply(normalized.payload.body.ops, 1);
+  assert.equal(dirStore.findElementsByType("radio-group")[0]?.props.direction, "row");
+  assert.ok(normalized.diagnostics?.some((d) => d.severity === "warning" && d.code === "NORMALIZED_PROP_VALUE"));
+
+  const badVariantMdx = `<Card variant="floating"><Text color="neon">Hello</Text></Card>`;
+  assert.throws(
+    () => compileMdx(badVariantMdx, { programId: "enum-strict-var", fallbackMarkdown: "x" }),
+    (err: unknown) => err instanceof CompilerError && err.code === "INVALID_PROP_VALUE"
+  );
+  const dropped = compileMdx(badVariantMdx, {
+    programId: "enum-tolerant-var",
+    fallbackMarkdown: "x",
+    stripDisallowedProps: true,
+  });
+  assert.equal(dropped.payload.body.mode, "static");
+  const varStore = new VirtualNodeStore();
+  varStore.apply(dropped.payload.body.ops, 1);
+  assert.equal(varStore.findElementsByType("card")[0]?.props.variant, undefined);
+  assert.equal(varStore.findElementsByType("text")[0]?.props.color, undefined);
+  assert.equal(dropped.diagnostics?.filter((d) => d.code === "DROPPED_INVALID_ENUM_PROP").length, 2);
+});
