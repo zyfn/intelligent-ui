@@ -5,6 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { compileMdx } from "@intelligent-ui/compiler";
 import { VirtualNodeStore } from "@intelligent-ui/protocol";
+import { createSandboxHost } from "@intelligent-ui/sandbox-runtime";
 import { AGENT_COMPOSITES, AGENT_MACRO_NAMES } from "../composites.mjs";
 import { DEMO_SCENARIOS } from "../demo-scenarios.mjs";
 import { adaptFlyaiResult, createFlyaiExecutor, flyaiCommandArguments } from "../flyai-tools.mjs";
@@ -24,6 +25,16 @@ function parseSse(raw) {
     .split("\n")
     .filter((line) => line.startsWith("data: "))
     .map((line) => JSON.parse(line.slice(6)));
+}
+
+function renderPayloadToStore(payload) {
+  const host = createSandboxHost({ maxContexts: 1 });
+  const step = host.mount(payload.programId, payload.code, payload.constants, payload.asyncData);
+  host.unmount(payload.programId);
+  assert.equal(step.error, undefined, `Sandbox mount failed for ${payload.programId}: ${step.error?.message}`);
+  const store = new VirtualNodeStore();
+  store.apply(step.ops, payload.generation ?? 1);
+  return { store, ops: step.ops };
 }
 
 test("all 5 agent composite macros and all 4 demo scenarios compile cleanly", () => {
@@ -46,7 +57,7 @@ test("all 5 agent composite macros and all 4 demo scenarios compile cleanly", ()
       autoGenerateFallbackMarkdown: true,
     });
     assert.equal(payload.version, 1);
-    assert.equal(payload.body.mode, key === "budget" ? "interactive" : "static");
+    assert.ok(typeof payload.code === "string" && payload.code.length > 0);
     assert.ok(payload.fallbackMarkdown.length > 20);
   }
 });
@@ -223,8 +234,7 @@ test("regression guards: inline jsx unwrapping, WeatherCard single degree, Radio
     validateInitialRender: true,
     autoGenerateFallbackMarkdown: true,
   });
-  assert.equal(compiled.payload.body.mode, "interactive");
-  assert.ok(compiled.payload.body.code.includes('"row"'));
+  assert.ok(compiled.payload.code.includes('"row"'));
   assert.ok(compiled.diagnostics?.some((d) => d.code === "NORMALIZED_PROP_VALUE"));
 
   // 2. WeatherCard never produces double degree symbols ("0°C°" / "3°C°" / "22°°")
@@ -249,8 +259,8 @@ test("regression guards: inline jsx unwrapping, WeatherCard single degree, Radio
     validateInitialRender: true,
     autoGenerateFallbackMarkdown: true,
   });
-  assert.equal(weatherCompiled.payload.body.mode, "static");
-  const weatherText = JSON.stringify(weatherCompiled.payload.body.ops);
+  const { store: standaloneWeatherStore, ops: weatherOps } = renderPayloadToStore(weatherCompiled.payload);
+  const weatherText = JSON.stringify(weatherOps);
   assert.ok(weatherText.includes("0°C"));
   assert.ok(!weatherText.includes("°C°"), `Double degree detected in WeatherCard ops: ${weatherText}`);
   assert.ok(!weatherText.includes("°°"), `Double degree detected in WeatherCard ops: ${weatherText}`);
@@ -297,14 +307,13 @@ test("regression guards: inline jsx unwrapping, WeatherCard single degree, Radio
       validateInitialRender: true,
     }
   );
-  const hourlyStore = new VirtualNodeStore();
-  hourlyStore.apply(hourlyWeather.payload.body.ops, 1);
+  const { store: hourlyStore, ops: hourlyOps } = renderPayloadToStore(hourlyWeather.payload);
   const weatherCards = hourlyStore.findElementsByType("card");
   assert.equal(weatherCards.length, 1);
   assert.equal(weatherCards[0].props.variant, "clear", "WeatherCard must use borderless Card(variant='clear') for Theme sectionGap separation without a visible box");
   assert.ok(hourlyStore.findElementsByType("row").some((r) => r.props.scrollable === true));
   assert.equal(hourlyStore.findElementsByType("chart").length, 0, "WeatherCard should not duplicate strip data in a bottom chart");
-  const hourlyOpsJson = JSON.stringify(hourlyWeather.payload.body.ops);
+  const hourlyOpsJson = JSON.stringify(hourlyOps);
   assert.ok(hourlyOpsJson.includes("60%") && !hourlyOpsJson.includes("15%"), "Rain probability should show only when >= 20%");
 
   // 4. Visual craft polish: FollowUpBar hairline ghost rows, ProductCard max 3 tags, native Progress Extended primitive
@@ -321,9 +330,8 @@ test("regression guards: inline jsx unwrapping, WeatherCard single degree, Radio
     stripDisallowedProps: true,
     validateInitialRender: true,
   });
-  const polishStore = new VirtualNodeStore();
-  polishStore.apply(polishCompiled.payload.body.ops, 1);
-  const polishOpsJson = JSON.stringify(polishCompiled.payload.body.ops);
+  const { store: polishStore, ops: polishOps } = renderPayloadToStore(polishCompiled.payload);
+  const polishOpsJson = JSON.stringify(polishOps);
   assert.ok(polishOpsJson.includes("Handmade") && !polishOpsJson.includes("ExtraTag4"), "ProductCard should cap tags to <= 3");
   const progressNodes = polishStore.findElementsByType("progress");
   assert.equal(progressNodes.length, 1, "Progress should compile directly as native Extended primitive");
@@ -369,8 +377,7 @@ test("regression guards: inline jsx unwrapping, WeatherCard single degree, Radio
     stripDisallowedProps: true,
     validateInitialRender: true,
   });
-  const defectStore = new VirtualNodeStore();
-  defectStore.apply(defectCompiled.payload.body.ops, 1);
+  const { store: defectStore } = renderPayloadToStore(defectCompiled.payload);
   const iconNames = defectStore.findElementsByType("icon").map((ic) => ic.props.name);
   assert.ok(iconNames.includes("cloud-sun"), `Expected cloud-sun header icon for 晴到多云, got: ${iconNames}`);
   assert.ok(iconNames.includes("sun"), `Expected sun daily icon, got: ${iconNames}`);
@@ -393,8 +400,6 @@ test("regression guards: inline jsx unwrapping, WeatherCard single degree, Radio
     2,
     "WeatherCard must render flush without outer Card"
   );
-  const standaloneWeatherStore = new VirtualNodeStore();
-  standaloneWeatherStore.apply(weatherCompiled.payload.body.ops, 1);
   assert.equal(
     standaloneWeatherStore.findElementsByType("card").filter((c) => c.props.variant !== "clear").length,
     0,
@@ -494,7 +499,7 @@ test("full-stack REST/SSE sessions, tool events, disk reload persistence, abort 
   const doneEv = events.find((e) => e.type === "done");
   assert.equal(doneEv?.sessionId, sessionId);
   assert.equal(doneEv?.mode, "demo");
-  assert.equal(doneEv?.uiProgram?.body?.mode, "static");
+  assert.ok(typeof doneEv?.uiProgram?.code === "string" && doneEv.uiProgram.code.length > 0);
   assert.equal(doneEv?.toolEvents?.length, 1);
 
   // 4. Verify Session List, Detail, and Cold Disk Reload Persistence
@@ -506,7 +511,7 @@ test("full-stack REST/SSE sessions, tool events, disk reload persistence, abort 
 
   const detailRes = await (await fetch(`${base}/api/sessions/${sessionId}`)).json();
   assert.equal(detailRes.session.messages.length, 2);
-  assert.equal(detailRes.session.messages[1].uiProgram.body.mode, "static");
+  assert.ok(typeof detailRes.session.messages[1].uiProgram.code === "string" && detailRes.session.messages[1].uiProgram.code.length > 0);
   assert.equal(detailRes.session.messages[1].toolEvents[0].name, "search_places");
 
   const reloadedStore = new SessionStore(sessionsDir);
@@ -559,7 +564,7 @@ test("full-stack REST/SSE sessions, tool events, disk reload persistence, abort 
   });
   const budgetEvents = parseSse(await budgetRes.text());
   const budgetDone = budgetEvents.find((e) => e.type === "done");
-  assert.equal(budgetDone?.uiProgram?.body?.mode, "interactive");
+  assert.ok(typeof budgetDone?.uiProgram?.code === "string" && budgetDone.uiProgram.code.length > 0);
 
   const initialRender = await (await fetch(`${base}/api/render-html`, {
     method: "POST",

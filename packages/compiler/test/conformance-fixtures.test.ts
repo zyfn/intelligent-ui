@@ -117,6 +117,8 @@ test("Golden conformance fixtures 06–16 compile, validate, execute, and export
     "15-orthogonal-layout-buttons",
   ];
 
+  const call = bootIsolatedSandbox();
+
   for (const dir of staticFixtures) {
     const mdx = readFileSync(resolve(REPO_ROOT, "spec/fixtures", dir, "input.mdx"), "utf8");
     const sc = JSON.parse(readFileSync(resolve(REPO_ROOT, "spec/fixtures", dir, "scenario.json"), "utf8"));
@@ -128,13 +130,18 @@ test("Golden conformance fixtures 06–16 compile, validate, execute, and export
       composites: sc.usesShowcaseMacro ? SHOWCASE_MACROS : undefined,
     });
     parseUIProgramPayload(payload);
-    assert.equal(payload.body.mode, sc.expectedMode, `Fixture ${dir} mode`);
-    assert.equal(payload.body.mode, "static");
+    assert.ok(payload.code.length > 0, `Fixture ${dir} code`);
     if (sc.expectedRequiredPrimitives) {
       assert.deepEqual(payload.requiredPrimitives, sc.expectedRequiredPrimitives, `Fixture ${dir} requiredPrimitives`);
     }
+    const mounted = call({
+      method: "mount",
+      contextId: sc.programId,
+      code: payload.code,
+    });
+    assert.equal(mounted.error, undefined, `Fixture ${dir} mount failed: ${JSON.stringify(mounted.error)}`);
     const store = new VirtualNodeStore();
-    store.apply(payload.body.ops, payload.generation);
+    store.apply(mounted.ops, payload.generation);
     for (const tag of sc.expectedNodeTypes as string[]) {
       assert.ok(store.findElementsByType(tag).length > 0, `Fixture ${dir} expected <${tag}>`);
     }
@@ -150,7 +157,6 @@ test("Golden conformance fixtures 06–16 compile, validate, execute, and export
     "14-popover-overlay",
     "16-nested-macros-host-context",
   ];
-  const call = bootIsolatedSandbox();
 
   for (const dir of interactiveFixtures) {
     const mdx = readFileSync(resolve(REPO_ROOT, "spec/fixtures", dir, "input.mdx"), "utf8");
@@ -164,13 +170,13 @@ test("Golden conformance fixtures 06–16 compile, validate, execute, and export
       composites: dir === "16-nested-macros-host-context" ? NESTED_MACROS : undefined,
     });
     parseUIProgramPayload(payload);
-    assert.equal(payload.body.mode, "interactive", `Fixture ${dir} expected interactive`);
+    assert.ok(payload.code.length > 0, `Fixture ${dir} expected compiled code`);
 
     const store = new VirtualNodeStore();
     const mounted = call({
       method: "mount",
       contextId: sc.programId,
-      code: payload.body.code,
+      code: payload.code,
     });
     assert.equal(mounted.error, undefined, `Fixture ${dir} mount failed: ${JSON.stringify(mounted.error)}`);
     store.apply(mounted.ops, sc.generation);
@@ -236,8 +242,10 @@ test("Delta 2: two-level compiler visibility (LLM-strict rejects/strips macro-on
       fallbackMarkdown: "x",
       stripDisallowedProps: true,
     });
-    assert.equal(stripped.payload.body.mode, "static");
-    const serialized = JSON.stringify(stripped.payload.body.ops);
+    const call = bootIsolatedSandbox();
+    const mounted = call({ method: "mount", contextId: "llm-strip", code: stripped.payload.code });
+    assert.equal(mounted.error, undefined);
+    const serialized = JSON.stringify(mounted.ops);
     assert.equal(serialized.includes('"grow"'), false);
     assert.equal(serialized.includes('"scrollable"'), false);
     assert.equal(serialized.includes('"iconEnd"'), false);
@@ -301,11 +309,12 @@ test("Delta 2: two-level compiler visibility (LLM-strict rejects/strips macro-on
   );
 });
 
-test("Server macro compilation folds stateless macros, inlines interactive macros, and protects fenced streaming code", () => {
+test("Server macro compilation inlines macros into unified sandbox payloads and protects fenced streaming code", () => {
   const mdx17 = readFileSync(
     resolve(REPO_ROOT, "spec/fixtures/17-macro-only-visibility/input.mdx"),
     "utf8"
   );
+  const call = bootIsolatedSandbox();
 
   // Interactive macro inlines directly into step-guarded ES2020 code with zero client macro store
   const interactiveOut = compileMdx(mdx17, {
@@ -316,21 +325,20 @@ test("Server macro compilation folds stateless macros, inlines interactive macro
     autoGenerateFallbackMarkdown: true,
   });
   parseUIProgramPayload(interactiveOut.payload);
-  assert.equal(interactiveOut.payload.body.mode, "interactive");
-  assert.ok(interactiveOut.payload.body.code.includes("const ShowcaseCard ="));
+  assert.ok(interactiveOut.payload.code.includes("const ShowcaseCard ="));
   assert.ok(interactiveOut.payload.fallbackMarkdown.includes("Active Plan"));
 
-  // Stateless macro folds directly into zero-sandbox mode: "static" PatchOp[]
-  const staticOut = compileMdx(
-    '<ShowcaseCard title="Static Fold" imageUrl="https://example.com/a.jpg" ctaLabel="Go" />',
+  // Stateless macro compiles cleanly through the exact same single path
+  const statelessOut = compileMdx(
+    '<ShowcaseCard title="Stateless Macro" imageUrl="https://example.com/a.jpg" ctaLabel="Go" />',
     {
-      programId: "macro-static-fold",
-      fallbackMarkdown: "Static Fold",
+      programId: "macro-stateless",
+      fallbackMarkdown: "Stateless Macro",
       composites: SHOWCASE_MACROS,
     }
   );
-  parseUIProgramPayload(staticOut.payload);
-  assert.equal(staticOut.payload.body.mode, "static");
+  parseUIProgramPayload(statelessOut.payload);
+  assert.ok(statelessOut.payload.code.includes("const ShowcaseCard ="));
 
   // Host macros can use semantic Row/Col gap/padding/border tokens; raw pixel numbers fail even inside macros
   const macroTokensOut = compileMdx('<TokenBox title="Compact" />', {
@@ -352,9 +360,10 @@ test("Server macro compilation folds stateless macros, inlines interactive macro
       }),
     },
   });
-  assert.equal(macroTokensOut.payload.body.mode, "static");
+  const tokenMount = call({ method: "mount", contextId: "macro-layout-tokens", code: macroTokensOut.payload.code });
+  assert.equal(tokenMount.error, undefined);
   const tokenStore = new VirtualNodeStore();
-  tokenStore.apply(macroTokensOut.payload.body.ops, 1);
+  tokenStore.apply(tokenMount.ops, 1);
   assert.ok(tokenStore.exportMarkdown().includes("### Rules"));
   assert.ok(tokenStore.exportMarkdown().includes("Free cancellation"));
 

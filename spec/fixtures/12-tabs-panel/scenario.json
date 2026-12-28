@@ -1,13 +1,22 @@
 {
   "programId": "fixture-12-tabs-panel",
   "generation": 1,
-  "expectedMode": "interactive",
-  "expectedNodeTypes": ["card", "tabs", "text"],
-  "initialMarkdownContains": ["Overview panel content"],
+  "expectedNodeTypes": [
+    "card",
+    "tabs",
+    "text"
+  ],
+  "initialMarkdownContains": [
+    "Overview panel content"
+  ],
   "interaction": {
     "targetType": "tabs",
     "propName": "onChange",
-    "args": ["metrics"],
-    "expectedMarkdownContains": ["Metrics panel content"]
+    "args": [
+      "metrics"
+    ],
+    "expectedMarkdownContains": [
+      "Metrics panel content"
+    ]
   }
 }

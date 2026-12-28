@@ -1081,15 +1081,11 @@ function collectTagsFromStore(store) {
 
 function evaluatePayloadPrimitives(payload) {
   const store = new VirtualNodeStore();
-  if (payload.body.mode === "static") {
-    store.apply(payload.body.ops, payload.generation);
-    return collectTagsFromStore(store);
-  }
   const host = createSandboxHost({ maxContexts: 1 });
   const res = host.mount(
     `verify-${payload.programId}`,
-    payload.body.code,
-    payload.body.constants,
+    payload.code,
+    payload.constants,
     payload.asyncData
   );
   host.unmount(`verify-${payload.programId}`);
@@ -1507,13 +1503,11 @@ function main() {
   mkdirSync(dirname(OUTPUT_PATH), { recursive: true });
   writeFileSync(OUTPUT_PATH, json, "utf8");
 
-  const staticCount = items.filter((i) => i.payload.body.mode === "static").length;
-  const interactiveCount = items.length - staticCount;
   const groupSummary = COMPONENT_GROUPS.map(
     (g) => `${g.id}=${components.filter((c) => c.groupId === g.id).length}`
   ).join(", ");
   console.log(
-    `[gallery:catalog] Schema v2 written: ${components.length}/37 components (${groupSummary}, ${totalPresets} presets) + ${macros.length}/5 macros (${totalMacroPresets} presets) + ${items.length} scenes (${staticCount} static, ${interactiveCount} interactive, 37/37 covered) -> ${OUTPUT_PATH}`
+    `[gallery:catalog] Schema v2 written: ${components.length}/37 components (${groupSummary}, ${totalPresets} presets) + ${macros.length}/5 macros (${totalMacroPresets} presets) + ${items.length} scenes (37/37 covered, unified sandbox pipeline) -> ${OUTPUT_PATH}`
   );
 }
 

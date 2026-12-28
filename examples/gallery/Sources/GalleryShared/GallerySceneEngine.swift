@@ -17,7 +17,7 @@ public struct GalleryActionLogEntry: Identifiable, Sendable, Equatable {
 
 /// Shared cross-platform runtime controller powering both the macOS 3-pane workbench and iOS Gallery.
 ///
-/// Orchestrates zero-flicker static rendering, interactive `ProgramSessionController`,
+/// Orchestrates unified `ProgramSessionController` rendering with true incremental Tree Diff,
 /// live `updateHostContext`, in-process `GalleryLiveCompiler` (`⌘↩ 应用源码`), and progressive streaming playback.
 @MainActor
 public final class GallerySceneEngine: ObservableObject {
@@ -33,7 +33,6 @@ public final class GallerySceneEngine: ObservableObject {
 
     private var controller: ProgramSessionController?
     private var mountedContextKey: String?
-    private var isStaticPayload = false
     private var lastHostContext: HostContext?
     private var activeTask: Task<Void, Never>?
     private var streamingTask: Task<Void, Never>?
@@ -74,7 +73,7 @@ public final class GallerySceneEngine: ObservableObject {
     }
 
     public func updateHostContextIfNeeded(_ hostContext: HostContext) {
-        guard !isStaticPayload, let controller, lastHostContext != hostContext else { return }
+        guard let controller, lastHostContext != hostContext else { return }
         lastHostContext = hostContext
         Task { @MainActor [weak self] in
             guard let self else { return }
@@ -260,7 +259,6 @@ public final class GallerySceneEngine: ObservableObject {
         )
         if !missing.isEmpty {
             teardownController()
-            isStaticPayload = true
             var failed = VirtualNodeStore()
             failed.recordError(
                 SandboxError(
@@ -273,16 +271,6 @@ public final class GallerySceneEngine: ObservableObject {
             return
         }
 
-        if case let .staticOps(ops) = payload.body {
-            teardownController()
-            isStaticPayload = true
-            var next = VirtualNodeStore()
-            next.apply(ops, generation: payload.generation)
-            store = next
-            return
-        }
-
-        isStaticPayload = false
         if !reuseController {
             teardownController()
         }
@@ -323,17 +311,6 @@ public final class GallerySceneEngine: ObservableObject {
             return
         }
 
-        if case let .staticOps(ops) = payload.body {
-            isStaticPayload = true
-            var next = VirtualNodeStore()
-            next.apply(ops, generation: payload.generation)
-            withAnimation(.easeOut(duration: 0.14)) {
-                store = next
-            }
-            return
-        }
-
-        isStaticPayload = false
         let activeController: ProgramSessionController
         if let existing = controller {
             activeController = existing
@@ -369,12 +346,7 @@ public final class GallerySceneEngine: ObservableObject {
         if store.surfaceState.shouldFallbackToMarkdown(hasValidTree: store.hasValidTree) {
             return "fallback · markdown"
         }
-        switch payload.body {
-        case let .staticOps(ops):
-            return "static · \(ops.count) ops"
-        case .interactive:
-            return "interactive · JSC"
-        }
+        return "JSC · gen \(payload.generation)"
     }
 
     private static func briefValue(_ value: PropValue) -> String {

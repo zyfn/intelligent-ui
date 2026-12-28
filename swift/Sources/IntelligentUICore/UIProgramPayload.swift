@@ -49,52 +49,12 @@ public enum AsyncDataEnvelope: Sendable, Equatable, Codable {
     }
 }
 
-public enum UIProgramBody: Sendable, Equatable, Codable {
-    case interactive(
-        code: String,
-        constants: [String: PropValue]?
-    )
-    case staticOps(ops: [PatchOp])
-
-    private enum CodingKeys: String, CodingKey {
-        case mode, code, constants, ops
-    }
-
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        let mode = try container.decode(String.self, forKey: .mode)
-        switch mode {
-        case "interactive":
-            let code = try container.decode(String.self, forKey: .code)
-            let constants = try container.decodeIfPresent([String: PropValue].self, forKey: .constants)
-            self = .interactive(code: code, constants: constants)
-        case "static":
-            let ops = try container.decode([PatchOp].self, forKey: .ops)
-            self = .staticOps(ops: ops)
-        default:
-            throw DecodingError.dataCorruptedError(forKey: .mode, in: container, debugDescription: "Unknown mode \(mode)")
-        }
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        switch self {
-        case let .interactive(code, constants):
-            try container.encode("interactive", forKey: .mode)
-            try container.encode(code, forKey: .code)
-            try container.encodeIfPresent(constants, forKey: .constants)
-        case let .staticOps(ops):
-            try container.encode("static", forKey: .mode)
-            try container.encode(ops, forKey: .ops)
-        }
-    }
-}
-
 public struct UIProgramPayload: Sendable, Equatable, Codable {
     public let version: Int
     public let programId: String
     public let generation: Int
-    public let body: UIProgramBody
+    public let code: String
+    public let constants: [String: PropValue]?
     public let asyncData: [String: AsyncDataEnvelope]?
     public let requiredPrimitives: [String]?
     public let fallbackMarkdown: String
@@ -103,7 +63,8 @@ public struct UIProgramPayload: Sendable, Equatable, Codable {
         version: Int = 1,
         programId: String,
         generation: Int,
-        body: UIProgramBody,
+        code: String,
+        constants: [String: PropValue]? = nil,
         asyncData: [String: AsyncDataEnvelope]? = nil,
         requiredPrimitives: [String]? = nil,
         fallbackMarkdown: String
@@ -111,7 +72,8 @@ public struct UIProgramPayload: Sendable, Equatable, Codable {
         self.version = version
         self.programId = programId
         self.generation = generation
-        self.body = body
+        self.code = code
+        self.constants = constants
         self.asyncData = asyncData
         self.requiredPrimitives = requiredPrimitives
         self.fallbackMarkdown = fallbackMarkdown

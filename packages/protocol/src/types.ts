@@ -28,22 +28,12 @@ export type PatchOp =
   | readonly [5, number, string, PropValue] // SetProp(nodeId, propName, value)
   | readonly [6, number, string]; // SetText(nodeId, text)
 
-export type UIProgramBody =
-  | {
-      readonly mode: "interactive";
-      readonly code: string;
-      readonly constants?: Record<string, unknown>;
-    }
-  | {
-      readonly mode: "static";
-      readonly ops: readonly PatchOp[];
-    };
-
 export interface UIProgramPayload {
   readonly version: 1;
   readonly programId: string;
   readonly generation: number;
-  readonly body: UIProgramBody;
+  readonly code: string;
+  readonly constants?: Record<string, unknown>;
   readonly asyncData?: Record<string, AsyncDataEnvelope>;
   readonly requiredPrimitives?: readonly string[];
   readonly fallbackMarkdown: string;

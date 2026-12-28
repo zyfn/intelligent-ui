@@ -13,7 +13,7 @@ public actor ProgramSessionController {
     public private(set) var savedState: [String: PropValue]?
     public private(set) var emittedActions: [ActionEnvelope] = []
     public private(set) var lastAnomalies: [RenderAnomaly] = []
-    private var isInteractiveMounted = false
+    private var isMounted = false
 
     public init(
         contextId: String,
@@ -56,48 +56,35 @@ public actor ProgramSessionController {
             return store
         }
 
-        switch payload.body {
-        case let .staticOps(ops):
-            // Pure static mode: zero JavaScriptCore overhead!
-            if isInteractiveMounted {
-                await sandbox.unmount(contextId: contextId)
-                isInteractiveMounted = false
+        let result: SandboxStepResult
+        if isMounted {
+            result = await sandbox.updateGeneration(
+                contextId: contextId,
+                generation: payload.generation,
+                code: payload.code,
+                constants: payload.constants,
+                hostContext: hostContext
+            )
+        } else {
+            result = await sandbox.mount(
+                contextId: contextId,
+                code: payload.code,
+                constants: payload.constants,
+                asyncData: payload.asyncData,
+                savedState: savedState,
+                hostContext: hostContext
+            )
+            if result.error == nil {
+                isMounted = true
             }
-            store.reset()
-            store.apply(ops, generation: payload.generation)
-            return store
-
-        case let .interactive(code, constants):
-            let result: SandboxStepResult
-            if isInteractiveMounted {
-                result = await sandbox.updateGeneration(
-                    contextId: contextId,
-                    generation: payload.generation,
-                    code: code,
-                    constants: constants,
-                    hostContext: hostContext
-                )
-            } else {
-                result = await sandbox.mount(
-                    contextId: contextId,
-                    code: code,
-                    constants: constants,
-                    asyncData: payload.asyncData,
-                    savedState: savedState,
-                    hostContext: hostContext
-                )
-                if result.error == nil {
-                    isInteractiveMounted = true
-                }
-            }
-            applySandboxResult(result, generation: payload.generation)
-            return store
         }
+        applySandboxResult(result, generation: payload.generation)
+        return store
     }
 
     @discardableResult
     public func updateAsyncData(_ asyncData: [String: AsyncDataEnvelope]) async -> VirtualNodeStore {
-        guard isInteractiveMounted else { return store }
+        guard isMounted else { return store }
         let result = await sandbox.updateAsyncData(contextId: contextId, asyncData: asyncData)
         applySandboxResult(result, generation: max(0, store.generation))
         return store
@@ -105,7 +92,7 @@ public actor ProgramSessionController {
 
     @discardableResult
     public func updateHostContext(_ hostContext: HostContext) async -> VirtualNodeStore {
-        guard isInteractiveMounted else { return store }
+        guard isMounted else { return store }
         let result = await sandbox.updateHostContext(contextId: contextId, hostContext: hostContext)
         applySandboxResult(result, generation: max(0, store.generation))
         return store
@@ -117,7 +104,7 @@ public actor ProgramSessionController {
         args: [PropValue] = [],
         isUserInteraction: Bool = true
     ) async -> VirtualNodeStore {
-        guard isInteractiveMounted else { return store }
+        guard isMounted else { return store }
         let result = await sandbox.dispatchCallback(
             contextId: contextId,
             callbackId: callbackId,
@@ -130,7 +117,7 @@ public actor ProgramSessionController {
 
     /// Returns a clean, bounded copy of persisted `mdx-signals` state for bidirectional host loopback.
     public func exportStateSnapshot() async -> [String: PropValue] {
-        if isInteractiveMounted,
+        if isMounted,
            let liveSnapshot = await sandbox.exportStateSnapshot(contextId: contextId) {
             self.savedState = liveSnapshot
             return liveSnapshot
@@ -139,9 +126,9 @@ public actor ProgramSessionController {
     }
 
     public func unmount() async {
-        if isInteractiveMounted {
+        if isMounted {
             await sandbox.unmount(contextId: contextId)
-            isInteractiveMounted = false
+            isMounted = false
         }
     }
 

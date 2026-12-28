@@ -5,4 +5,5 @@ export * from "./step-guard.js";
 export * from "./composite-inliner.js";
 export * from "./quality-guard.js";
 export * from "./compile.js";
+export * from "./session.js";
 export * from "./prompt-generator.js";

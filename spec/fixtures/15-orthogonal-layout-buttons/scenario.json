@@ -1,8 +1,19 @@
 {
   "programId": "fixture-15-orthogonal-layout-buttons",
   "generation": 1,
-  "expectedMode": "static",
   "usesShowcaseMacro": true,
-  "expectedNodeTypes": ["card", "row", "image", "col", "title", "icon", "divider", "button"],
-  "expectedMarkdownContains": ["### Modular Lamp", "Compare options"]
+  "expectedNodeTypes": [
+    "card",
+    "row",
+    "image",
+    "col",
+    "title",
+    "icon",
+    "divider",
+    "button"
+  ],
+  "expectedMarkdownContains": [
+    "### Modular Lamp",
+    "Compare options"
+  ]
 }

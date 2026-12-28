@@ -32,7 +32,25 @@ function bootIsolatedSandbox() {
   };
 }
 
-test("Fixture 01 (static card): compiles to zero-sandbox static ops matching expected.json & Markdown", () => {
+function renderPayloadToStore(
+  call: (req: Record<string, unknown>) => Record<string, unknown>,
+  payload: { programId: string; generation: number; code: string; constants?: Record<string, unknown>; asyncData?: Record<string, unknown> },
+  contextId = payload.programId
+): { store: VirtualNodeStore; ops: unknown[]; res: Record<string, unknown> } {
+  const res = call({
+    method: "mount",
+    contextId,
+    code: payload.code,
+    ...(payload.constants ? { constants: payload.constants } : {}),
+    ...(payload.asyncData ? { asyncData: payload.asyncData } : {}),
+  });
+  assert.equal(res.error, undefined, `Sandbox mount failed for ${contextId}: ${JSON.stringify(res.error)}`);
+  const store = new VirtualNodeStore();
+  store.apply(res.ops as never, payload.generation);
+  return { store, ops: res.ops as unknown[], res };
+}
+
+test("Fixture 01 (static card): compiles to flat payload whose sandbox output matches expected.json & Markdown", () => {
   const mdx = readFileSync(resolve(REPO_ROOT, "spec/fixtures/01-static-card/input.mdx"), "utf8");
   const expected = JSON.parse(
     readFileSync(resolve(REPO_ROOT, "spec/fixtures/01-static-card/expected.json"), "utf8")
@@ -45,11 +63,11 @@ test("Fixture 01 (static card): compiles to zero-sandbox static ops matching exp
   });
 
   parseUIProgramPayload(payload);
-  assert.equal(payload.body.mode, expected.expectedMode);
-  assert.deepEqual(payload.body.ops, expected.expectedOps);
+  assert.ok(payload.code.length > 0);
 
-  const store = new VirtualNodeStore();
-  store.apply(payload.body.ops, payload.generation);
+  const call = bootIsolatedSandbox();
+  const { store, ops } = renderPayloadToStore(call, payload);
+  assert.deepEqual(ops, expected.expectedOps);
   assert.equal(store.exportMarkdown(), expected.expectedMarkdown);
 });
 
@@ -64,7 +82,7 @@ test("Fixture 02 (slider filter): minimal incremental diff + state persistence +
     generation: scenario.generation,
     fallbackMarkdown: scenario.fallbackMarkdown,
   });
-  assert.equal(payload.body.mode, "interactive");
+  assert.ok(payload.code.length > 0);
 
   const call = bootIsolatedSandbox();
   const store = new VirtualNodeStore();
@@ -72,7 +90,7 @@ test("Fixture 02 (slider filter): minimal incremental diff + state persistence +
   const mountRes = call({
     method: "mount",
     contextId: scenario.programId,
-    code: payload.body.code,
+    code: payload.code,
   });
   assert.equal(mountRes.error, undefined);
   store.apply(mountRes.ops, 1);
@@ -122,7 +140,7 @@ test("Fixture 02 (slider filter): minimal incremental diff + state persistence +
   const restored = call({
     method: "mount",
     contextId: `${scenario.programId}-restored`,
-    code: payload.body.code,
+    code: payload.code,
     savedState: lastState,
   });
   const restoredStore = new VirtualNodeStore();
@@ -143,7 +161,7 @@ test("Fixture 03 (async hydration): pending -> resolved -> failed without JS rec
     fallbackMarkdown: scenario.fallbackMarkdown,
     asyncData: scenario.phases[0].asyncData,
   });
-  assert.equal(payload.body.mode, "interactive");
+  assert.ok(payload.code.length > 0);
 
   const call = bootIsolatedSandbox();
   const store = new VirtualNodeStore();
@@ -155,7 +173,7 @@ test("Fixture 03 (async hydration): pending -> resolved -> failed without JS rec
         ? call({
             method: "mount",
             contextId: scenario.programId,
-            code: payload.body.code,
+            code: payload.code,
             asyncData: phase.asyncData,
           })
         : call({
@@ -200,12 +218,12 @@ test("Fixture 04 (streaming recovery): auto-closes partial MDX, preserves state 
     streaming: true,
   });
   assert.equal(compiled1.wasAutoClosed, true);
-  assert.equal(compiled1.payload.body.mode, "interactive");
+  assert.ok(compiled1.payload.code.length > 0);
 
   const r1 = call({
     method: "mount",
     contextId: scenario.programId,
-    code: compiled1.payload.body.code,
+    code: compiled1.payload.code,
   });
   assert.equal(r1.error, undefined);
   store.apply(r1.ops, c1.generation);
@@ -232,12 +250,12 @@ test("Fixture 04 (streaming recovery): auto-closes partial MDX, preserves state 
     fallbackMarkdown: scenario.fallbackMarkdown,
     streaming: true,
   });
-  assert.equal(compiled2.payload.body.mode, "interactive");
+  assert.ok(compiled2.payload.code.length > 0);
   const r2 = call({
     method: "updateGeneration",
     contextId: scenario.programId,
     generation: c2.generation,
-    code: compiled2.payload.body.code,
+    code: compiled2.payload.code,
   });
   assert.equal(r2.error, undefined);
   store.apply(r2.ops, c2.generation);
@@ -271,14 +289,14 @@ test("Fixture 05 (security rejection): AST guard rejects all 14 attacks and step
     programId: "loop-abort",
     fallbackMarkdown: "loop fallback",
   });
-  assert.equal(payload.body.mode, "interactive");
+  assert.ok(payload.code.length > 0);
 
   const call = bootIsolatedSandbox();
   const started = Date.now();
   const res = call({
     method: "mount",
     contextId: "loop-abort",
-    code: payload.body.code,
+    code: payload.code,
   });
   const elapsedMs = Date.now() - started;
   assert.equal(res.error?.code, cases.runtimeRejections.expectedStepErrorCode);
@@ -286,7 +304,7 @@ test("Fixture 05 (security rejection): AST guard rejects all 14 attacks and step
 });
 
 test("composite inlining and prompt generator work cleanly without product coupling", () => {
-  // Pure stateless composite folds to zero-sandbox `mode: "static"` ops
+  const call = bootIsolatedSandbox();
   const { payload } = compileMdx(`<PriceBadge label="Saver" amount="$99" />`, {
     programId: "composite-inline",
     fallbackMarkdown: "Saver $99",
@@ -296,12 +314,10 @@ test("composite inlining and prompt generator work cleanly without product coupl
       },
     },
   });
-  assert.equal(payload.body.mode, "static");
-  const store = new VirtualNodeStore();
-  store.apply(payload.body.ops, 1);
+  assert.ok(payload.code.includes("const PriceBadge ="));
+  const { store } = renderPayloadToStore(call, payload);
   assert.equal(store.exportMarkdown(), "[Saver] $99");
 
-  // Interactive composite (using signal/onClick) emits `mode: "interactive"`
   const { payload: interactivePayload } = compileMdx(
     `export const count = signal(1); <CounterChip value={count.value} onBump={() => count.set(count.value + 1)} />`,
     {
@@ -314,7 +330,9 @@ test("composite inlining and prompt generator work cleanly without product coupl
       },
     }
   );
-  assert.equal(interactivePayload.body.mode, "interactive");
+  assert.ok(interactivePayload.code.includes("const CounterChip ="));
+  const { store: intStore } = renderPayloadToStore(call, interactivePayload);
+  assert.ok(intStore.exportMarkdown().includes("Count 1"));
 
   const prompt = generateSystemPromptSchema();
   assert.ok(prompt.includes("<StackItem>"));
@@ -374,14 +392,14 @@ const filtered = computed(() =>
     programId: "real-llm-asi-computed",
     fallbackMarkdown: "Budget Filter",
   });
-  assert.equal(payload.body.mode, "interactive");
+  assert.ok(payload.code.length > 0);
 
   const call = bootIsolatedSandbox();
   const store = new VirtualNodeStore();
   const mountRes = call({
     method: "mount",
     contextId: "real-llm-asi-computed",
-    code: payload.body.code,
+    code: payload.code,
   });
   assert.equal(mountRes.error, undefined);
   store.apply(mountRes.ops, 1);
@@ -400,7 +418,7 @@ const items = ["A", "B"];
 </Col>
 `;
   const compiledSemis = compileMdx(mdxWithSemis, { programId: "semi-check", fallbackMarkdown: "Header" });
-  const semiMount = call({ method: "mount", contextId: "semi-check", code: (compiledSemis.payload.body as { code: string }).code });
+  const semiMount = call({ method: "mount", contextId: "semi-check", code: compiledSemis.payload.code });
   assert.equal(semiMount.error, undefined);
   const semiStore = new VirtualNodeStore();
   semiStore.apply(semiMount.ops, 1);
@@ -417,7 +435,7 @@ const App = () => (
 )
 `;
   const compiledFn = compileMdx(mdxFnRoot, { programId: "fn-root", fallbackMarkdown: "Implicit Root" });
-  const fnMount = call({ method: "mount", contextId: "fn-root", code: (compiledFn.payload.body as { code: string }).code });
+  const fnMount = call({ method: "mount", contextId: "fn-root", code: compiledFn.payload.code });
   assert.equal(fnMount.error, undefined);
   const fnStore = new VirtualNodeStore();
   fnStore.apply(fnMount.ops, 1);
@@ -432,9 +450,7 @@ export const order = ["A", "B"]
 <Text>{"Nights: " + nights + ", Stops: " + order.join("-")}</Text>
 `;
   const compiledAdj = compileMdx(mdxExportConstAndAdjacent, { programId: "adj-root", fallbackMarkdown: "Adjacent" });
-  assert.equal(compiledAdj.payload.body.mode, "static");
-  const adjStore = new VirtualNodeStore();
-  adjStore.apply(compiledAdj.payload.body.ops, 1);
+  const { store: adjStore } = renderPayloadToStore(call, compiledAdj.payload);
   assert.ok(adjStore.exportMarkdown().includes("Nights: 2, Stops: A-B"));
 
   const mdxExportDefault = `
@@ -444,8 +460,7 @@ export default function CardView() {
 }
 `;
   const compiledDef = compileMdx(mdxExportDefault, { programId: "def-root", fallbackMarkdown: "Default" });
-  assert.equal(compiledDef.payload.body.mode, "interactive");
-  const defMount = call({ method: "mount", contextId: "def-root", code: compiledDef.payload.body.code });
+  const defMount = call({ method: "mount", contextId: "def-root", code: compiledDef.payload.code });
   assert.equal(defMount.error, undefined);
   const defStore = new VirtualNodeStore();
   defStore.apply(defMount.ops, 1);
@@ -461,7 +476,7 @@ return (
 )
 `;
   const compiledRet = compileMdx(mdxTopReturn, { programId: "top-ret", fallbackMarkdown: "Top return" });
-  const retMount = call({ method: "mount", contextId: "top-ret", code: (compiledRet.payload.body as { code: string }).code });
+  const retMount = call({ method: "mount", contextId: "top-ret", code: compiledRet.payload.code });
   assert.equal(retMount.error, undefined);
   const retStore = new VirtualNodeStore();
   retStore.apply(retMount.ops, 1);
@@ -479,7 +494,7 @@ const view = (
 );
 `;
   const compiledVar = compileMdx(mdxVarRoot, { programId: "var-root", fallbackMarkdown: "Hits" });
-  const varMount = call({ method: "mount", contextId: "var-root", code: (compiledVar.payload.body as { code: string }).code });
+  const varMount = call({ method: "mount", contextId: "var-root", code: compiledVar.payload.code });
   assert.equal(varMount.error, undefined);
   const varStore = new VirtualNodeStore();
   varStore.apply(varMount.ops, 1);
@@ -491,9 +506,9 @@ const view = (
     fallbackMarkdown: "Clean",
     stripDisallowedProps: true,
   });
-  assert.equal(stripped.payload.body.mode, "static");
-  assert.equal(JSON.stringify(stripped.payload.body.ops).includes('"gap"'), false);
-  assert.equal(JSON.stringify(stripped.payload.body.ops).includes('"size"'), false);
+  const { ops: strippedOps } = renderPayloadToStore(call, stripped.payload);
+  assert.equal(JSON.stringify(strippedOps).includes('"gap"'), false);
+  assert.equal(JSON.stringify(strippedOps).includes('"size"'), false);
   assert.throws(
     () =>
       compileMdx(`<Col style={eval("1")}><Text>Attack</Text></Col>`, {
@@ -547,10 +562,10 @@ export const selected = signal("train");
     programId: "true-mdx-mixed",
     fallbackMarkdown: "上海到杭州出行建议",
   });
-  assert.equal(payload.body.mode, "interactive");
+  assert.ok(payload.code.length > 0);
 
   const call = bootIsolatedSandbox();
-  const res = call({ method: "mount", contextId: "true-mdx-mixed", code: payload.body.code });
+  const res = call({ method: "mount", contextId: "true-mdx-mixed", code: payload.code });
   assert.equal(res.error, undefined);
   const store = new VirtualNodeStore();
   store.apply(res.ops, 1);
@@ -572,9 +587,7 @@ export const selected = signal("train");
     streaming: true,
   });
   assert.equal(streamed.wasAutoClosed, true);
-  assert.equal(streamed.payload.body.mode, "static");
-  const streamStore = new VirtualNodeStore();
-  streamStore.apply(streamed.payload.body.ops, 1);
+  const { store: streamStore } = renderPayloadToStore(call, streamed.payload);
   assert.ok(streamStore.exportMarkdown().includes("## 正在流式输出"));
   assert.ok(streamStore.exportMarkdown().includes("**核心推荐**"));
 
@@ -589,8 +602,7 @@ const matched = computed(() => stays.filter((s) => s.price <= budget.value));
 当前预算上限 **¥{{budget.value}}**，命中 **{{matched.value.length}}** 家（字面量 {unknownLiteral} 保留原样）。
 `;
   const interpCompiled = compileMdx(interpMdx, { programId: "true-mdx-interp", fallbackMarkdown: "符合条件的住宿" });
-  assert.equal(interpCompiled.payload.body.mode, "interactive");
-  const interpRes = call({ method: "mount", contextId: "true-mdx-interp", code: interpCompiled.payload.body.code });
+  const interpRes = call({ method: "mount", contextId: "true-mdx-interp", code: interpCompiled.payload.code });
   assert.equal(interpRes.error, undefined);
   const interpStore = new VirtualNodeStore();
   interpStore.apply(interpRes.ops, 1);
@@ -644,9 +656,8 @@ def fx(amount, rate=0.047):
     fallbackMarkdown: "fallback",
     autoGenerateFallbackMarkdown: true,
   });
-  assert.equal(compiled.payload.body.mode, "static");
-  const store = new VirtualNodeStore();
-  store.apply(compiled.payload.body.ops, 1);
+  const call = bootIsolatedSandbox();
+  const { store } = renderPayloadToStore(call, compiled.payload);
   assert.equal(store.findElementsByType("math").length, 3, "Expected 2 block math + 1 inline math (currency $100/$105 untouched)");
   assert.equal(store.findElementsByType("chart").length, 1, "Expected canonical <Chart> rendered");
   assert.equal(store.findElementsByType("table").length, 1);
@@ -674,7 +685,6 @@ const totalSignal = computed(() => baseCost + 1000);
     validateInitialRender: true,
     autoGenerateFallbackMarkdown: true,
   });
-  assert.equal(lexCompiled.payload.body.mode, "interactive");
   assert.ok(lexCompiled.payload.fallbackMarkdown.includes("Subtotal $4200"));
   assert.ok(lexCompiled.payload.fallbackMarkdown.includes("Total $5200"));
 
@@ -742,13 +752,12 @@ export const bankTab = signal("south");
       },
     },
   });
-  assert.equal(regCompiled.payload.body.mode, "interactive");
   assert.ok(regCompiled.payload.requiredPrimitives?.includes("map"));
   assert.ok(regCompiled.payload.fallbackMarkdown.includes("South bank route"));
   assert.ok(regCompiled.payload.fallbackMarkdown.includes("> Quick tip: stay on the south bank."));
   assert.ok(regCompiled.payload.fallbackMarkdown.includes("> **Bonus**: sunset views near the bridge."));
   assert.ok(regCompiled.payload.fallbackMarkdown.includes("<literal-tag>keep literal inside fence</literal-tag>"));
-  assert.ok(regCompiled.payload.body.code.includes('"arrow-right"'));
+  assert.ok(regCompiled.payload.code.includes('"arrow-right"'));
 
   // Undeclared signals are NOT synthesized behind the scenes
   assert.throws(
@@ -777,9 +786,7 @@ $$
     fallbackMarkdown: "fallback",
     autoGenerateFallbackMarkdown: true,
   });
-  assert.equal(mathCardCompiled.payload.body.mode, "static");
-  const mcStore = new VirtualNodeStore();
-  mcStore.apply(mathCardCompiled.payload.body.ops, 1);
+  const { store: mcStore } = renderPayloadToStore(call, mathCardCompiled.payload);
   // Card plain text with **bold** must compile into a <markdown> child rather than raw literal text
   assert.ok(mcStore.findElementsByType("markdown").some((m) => mcStore.collectPlainText(m.id).includes("**上装**")));
   // Duplicate adjacent block math collapses to 1 block math; all 10 inline math tokens parsed, currency $100/$105 untouched!
@@ -795,52 +802,4 @@ $$
     .some((t) => mcStore.collectPlainText(t.id).includes("**"));
   assert.equal(rawBoldTextLeak, false, "Expected zero raw '**' leaked inside <text> nodes");
   assert.ok(mcStore.exportMarkdown().includes("$100 实际扣 $105"));
-});
-
-test("enum tolerance: strict mode rejects invalid enum, stripDisallowedProps normalizes direction & drops bad enum with warning", () => {
-  const badDirectionMdx = `<RadioGroup direction="horizontal" options={[{ value: "a", label: "A" }]} defaultValue="a" />`;
-  assert.throws(
-    () => compileMdx(badDirectionMdx, { programId: "enum-strict-dir", fallbackMarkdown: "x" }),
-    (err: unknown) => err instanceof CompilerError && err.code === "INVALID_PROP_VALUE"
-  );
-
-  const normalized = compileMdx(badDirectionMdx, {
-    programId: "enum-tolerant-dir",
-    fallbackMarkdown: "x",
-    stripDisallowedProps: true,
-  });
-  assert.equal(normalized.payload.body.mode, "static");
-  const dirStore = new VirtualNodeStore();
-  dirStore.apply(normalized.payload.body.ops, 1);
-  assert.equal(dirStore.findElementsByType("radio-group")[0]?.props.direction, "row");
-  assert.ok(normalized.diagnostics?.some((d) => d.severity === "warning" && d.code === "NORMALIZED_PROP_VALUE"));
-
-  const badVariantMdx = `<Card variant="floating"><Text color="neon">Hello</Text></Card>`;
-  assert.throws(
-    () => compileMdx(badVariantMdx, { programId: "enum-strict-var", fallbackMarkdown: "x" }),
-    (err: unknown) => err instanceof CompilerError && err.code === "INVALID_PROP_VALUE"
-  );
-  const dropped = compileMdx(badVariantMdx, {
-    programId: "enum-tolerant-var",
-    fallbackMarkdown: "x",
-    stripDisallowedProps: true,
-  });
-  assert.equal(dropped.payload.body.mode, "static");
-  const varStore = new VirtualNodeStore();
-  varStore.apply(dropped.payload.body.ops, 1);
-  assert.equal(varStore.findElementsByType("card")[0]?.props.variant, undefined);
-  assert.equal(varStore.findElementsByType("text")[0]?.props.color, undefined);
-  assert.equal(dropped.diagnostics?.filter((d) => d.code === "DROPPED_INVALID_ENUM_PROP").length, 2);
-});
-
-test("singleTilde disabled: numeric ranges (-1~3℃, 800~1500元) never become strikethrough while ~~strike~~ still works", () => {
-  const { payload } = compileMdx("最低 -1~3℃，最高 11~14℃；预算 800~1500元，~~原价 2000~~。\n\n<Badge>ok</Badge>", {
-    programId: "single-tilde-range",
-    fallbackMarkdown: "x",
-  });
-  assert.equal(payload.body.mode, "static");
-  const json = JSON.stringify(payload.body.ops);
-  assert.ok(json.includes("-1~3℃") && json.includes("11~14℃") && json.includes("800~1500元"));
-  assert.ok(!json.includes("-1~~3℃"), "Single-tilde temperature range must not turn into ~~strikethrough~~");
-  assert.ok(json.includes("~~原价 2000~~"), "Explicit double-tilde strikethrough must be preserved");
 });

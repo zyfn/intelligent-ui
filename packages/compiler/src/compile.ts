@@ -536,59 +536,21 @@ export function compileMdx(source: string, options: CompileOptions): CompileOutp
     "const { signal, computed, batch, effect, useState, useAppData, useAction, theme, breakpoint, locale, constants } = DIL;\n";
   const generatedCode = preamble + generate(finalProgramAst as never);
 
-  const hasDynamicInputs =
-    guardReport.isInteractive ||
-    compositeResult.isInteractive ||
-    (options.constants !== undefined && Object.keys(options.constants).length > 0) ||
-    (options.asyncData !== undefined && Object.keys(options.asyncData).length > 0);
-
   const failOnAnomaly = options.failOnRenderAnomaly ?? Boolean(options.validateInitialRender);
+  const shouldDryRun =
+    Boolean(options.validateInitialRender && !options.streaming) ||
+    Boolean(options.autoGenerateFallbackMarkdown);
 
-  if (!hasDynamicInputs) {
-    // Pure static card: evaluate once on the server and emit zero-sandbox `mode: "static"` ops!
-    const evaluator = createSandboxHost({ maxContexts: 1, maxSteps });
-    const result = evaluator.mount("static-eval", generatedCode);
-    evaluator.unmount("static-eval");
-    if (result.error) {
-      throw new CompilerError(result.error.code, result.error.message);
-    }
-    let resolvedFallback = options.fallbackMarkdown;
-    if ((options.validateInitialRender && !options.streaming) || options.autoGenerateFallbackMarkdown) {
-      const quality = evaluateRenderedTreeQuality(result.ops, {
-        failOnRenderAnomaly: Boolean(options.validateInitialRender && !options.streaming && failOnAnomaly),
-        autoGenerateFallbackMarkdown: Boolean(options.autoGenerateFallbackMarkdown),
-        extraTagNames: [...registeredComposites],
-      });
-      collectedDiagnostics.push(...quality.diagnostics);
-      if (quality.exportedMarkdown) resolvedFallback = quality.exportedMarkdown;
-    }
-    return {
-      wasAutoClosed,
-      ...(collectedDiagnostics.length > 0 ? { diagnostics: collectedDiagnostics } : {}),
-      payload: {
-        version: 1,
-        programId: options.programId,
-        generation: options.generation ?? 1,
-        body: {
-          mode: "static",
-          ops: result.ops,
-        },
-        ...(requiredPrimitives.length > 0 ? { requiredPrimitives } : {}),
-        fallbackMarkdown: resolvedFallback,
-      },
-    };
-  }
-
-  let resolvedInteractiveFallback = options.fallbackMarkdown;
-  if (options.validateInitialRender && !options.streaming) {
+  let resolvedFallback = options.fallbackMarkdown;
+  if (shouldDryRun) {
     const evaluator = createSandboxHost({ maxContexts: 1, maxSteps });
     const dryRun = evaluator.mount(
-      "interactive-dry-run",
+      "compile-dry-run",
       generatedCode,
       options.constants,
       options.asyncData
     );
-    evaluator.unmount("interactive-dry-run");
+    evaluator.unmount("compile-dry-run");
     if (dryRun.error) {
       throw new CompilerError(dryRun.error.code, dryRun.error.message);
     }
@@ -600,12 +562,12 @@ export function compileMdx(source: string, options: CompileOptions): CompileOutp
       );
     }
     const quality = evaluateRenderedTreeQuality(dryRun.ops, {
-      failOnRenderAnomaly: failOnAnomaly,
+      failOnRenderAnomaly: Boolean(options.validateInitialRender && !options.streaming && failOnAnomaly),
       autoGenerateFallbackMarkdown: Boolean(options.autoGenerateFallbackMarkdown),
       extraTagNames: [...registeredComposites],
     });
     collectedDiagnostics.push(...quality.diagnostics);
-    if (quality.exportedMarkdown) resolvedInteractiveFallback = quality.exportedMarkdown;
+    if (quality.exportedMarkdown) resolvedFallback = quality.exportedMarkdown;
   }
 
   return {
@@ -615,21 +577,18 @@ export function compileMdx(source: string, options: CompileOptions): CompileOutp
       version: 1,
       programId: options.programId,
       generation: options.generation ?? 1,
-      body: {
-        mode: "interactive",
-        code: generatedCode,
-        ...(options.constants ? { constants: options.constants } : {}),
-      },
+      code: generatedCode,
+      ...(options.constants ? { constants: options.constants } : {}),
       ...(options.asyncData ? { asyncData: options.asyncData } : {}),
       ...(requiredPrimitives.length > 0 ? { requiredPrimitives } : {}),
-      fallbackMarkdown: resolvedInteractiveFallback,
+      fallbackMarkdown: resolvedFallback,
     },
   };
 }
 
 /**
  * Compiles Restricted MDX with 1 bounded self-repair round on syntax, guard, or render-anomaly
- * failure, falling back cleanly to a guaranteed-valid static Markdown payload if repair fails.
+ * failure, falling back cleanly to a guaranteed-valid Markdown payload if repair fails.
  */
 export async function compileWithRepair(
   mdx: string,

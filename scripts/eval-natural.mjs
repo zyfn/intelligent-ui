@@ -219,7 +219,7 @@ async function sendTurn(baseUrl, sessionId, content, context) {
 }
 
 function inspectPayload(uiProgram, rawContent = "") {
-  if (!uiProgram || !uiProgram.body) {
+  if (!uiProgram || typeof uiProgram.code !== "string" || uiProgram.code.length === 0) {
     const proseStore = new VirtualNodeStore();
     proseStore.apply(
       [
@@ -242,31 +242,27 @@ function inspectPayload(uiProgram, rawContent = "") {
     };
   }
   const store = new VirtualNodeStore();
-  if (uiProgram.body.mode === "static") {
-    store.apply(uiProgram.body.ops, uiProgram.generation ?? 1);
-  } else {
-    const host = createSandboxHost({ maxContexts: 1 });
-    const step = host.mount(
-      `eval-${uiProgram.programId}`,
-      uiProgram.body.code,
-      uiProgram.body.constants,
-      uiProgram.asyncData
-    );
-    host.unmount(`eval-${uiProgram.programId}`);
-    if (step.error) {
-      return {
-        compiled: false,
-        hasUi: false,
-        mode: "interactive-error",
-        tags: [],
-        hasCard: false,
-        hasFormControls: false,
-        anomalies: [{ nodeId: 0, value: step.error.message, pattern: "NaN" }],
-        runtimeError: step.error,
-      };
-    }
-    store.apply(step.ops, uiProgram.generation ?? 1);
+  const host = createSandboxHost({ maxContexts: 1 });
+  const step = host.mount(
+    `eval-${uiProgram.programId}`,
+    uiProgram.code,
+    uiProgram.constants,
+    uiProgram.asyncData
+  );
+  host.unmount(`eval-${uiProgram.programId}`);
+  if (step.error) {
+    return {
+      compiled: false,
+      hasUi: false,
+      mode: "runtime-error",
+      tags: [],
+      hasCard: false,
+      hasFormControls: false,
+      anomalies: [{ nodeId: 0, value: step.error.message, pattern: "NaN" }],
+      runtimeError: step.error,
+    };
   }
+  store.apply(step.ops, uiProgram.generation ?? 1);
 
   const tags = new Set();
   const walk = (id) => {
@@ -282,7 +278,7 @@ function inspectPayload(uiProgram, rawContent = "") {
   return {
     compiled: anomalies.length === 0,
     hasUi: true,
-    mode: uiProgram.body.mode,
+    mode: "ui",
     tags: tagList,
     hasCard: tagList.includes("card"),
     hasFormControls: tagList.some((t) => FORM_CONTROL_TAGS.has(t)),
@@ -311,7 +307,7 @@ function renderMarkdownReport(report) {
     `- **Pure-Prose Restraint Rate**: ${s.pureProsePassCount}/${s.pureProseCases} (${s.pureProseRestraintRate})`,
     `- **Macro Hit Rate (UI Cases)**: ${s.macroHitCount}/${s.uiCases} (${s.macroHitRate})`,
     `- **FollowUpBar Rate**: ${s.followUpCount}/${s.totalCases} (${s.followUpRate})`,
-    `- **Static Fast-Path Rate (Compiled UI)**: ${s.staticFastPathCount}/${s.compiledUiCases} (${s.staticFastPathRate})`,
+    `- **Compiled UI Rate (UI Cases)**: ${s.compiledUiCases}/${s.uiCases} (${s.compiledUiRate})`,
     `- **Stateful Loopback**: ${s.loopbackPassed ? "PASS" : "FAIL"}`,
     "",
     "| Case | Category | Session ID | Mode | Macros | Forms | FollowUp | Anomalies | Tools | Latency |",
@@ -441,8 +437,7 @@ async function main() {
   const uiCasesList = results.filter((r) => !r.expectPureProse);
   const macroHitCount = uiCasesList.filter((r) => r.macros.length > 0).length;
   const followUpCount = results.filter((r) => r.hasFollowUp).length;
-  const compiledUiList = results.filter((r) => r.mode === "static" || r.mode === "interactive");
-  const staticFastPathCount = compiledUiList.filter((r) => r.mode === "static").length;
+  const compiledUiList = results.filter((r) => r.hasUi && r.compiled);
 
   const pct = (n, d) => (d > 0 ? `${Math.round((n / d) * 100)}%` : "n/a");
   const numPct = (n, d) => (d > 0 ? Math.round((n / d) * 100) : null);
@@ -483,9 +478,8 @@ async function main() {
       followUpRate: pct(followUpCount, totalCases),
       followUpPct: numPct(followUpCount, totalCases),
       compiledUiCases: compiledUiList.length,
-      staticFastPathCount,
-      staticFastPathRate: pct(staticFastPathCount, compiledUiList.length),
-      staticFastPathPct: numPct(staticFastPathCount, compiledUiList.length),
+      compiledUiRate: pct(compiledUiList.length, uiCasesList.length),
+      compiledUiPct: numPct(compiledUiList.length, uiCasesList.length),
       loopbackPassed,
       sessionIds: results.map((r) => ({ id: r.id, sessionId: r.sessionId })),
     },

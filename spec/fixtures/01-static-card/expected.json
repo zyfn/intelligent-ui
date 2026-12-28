@@ -2,39 +2,177 @@
   "programId": "fixture-01-static-card",
   "generation": 1,
   "fallbackMarkdown": "## Weekend Plan\n\n2 Days · Confirmed\n\nStatic card rendered with zero sandbox overhead.",
-  "expectedMode": "static",
   "expectedRequiredPrimitives": [],
   "expectedOps": [
-    [1, 1, "card"],
-    [5, 1, "variant", "soft"],
-    [4, 1, 0, 0],
-    [1, 2, "title"],
-    [5, 2, "level", 2],
-    [4, 2, 1, 0],
-    [2, 3, "Weekend Plan"],
-    [4, 3, 2, 0],
-    [1, 4, "row"],
-    [5, 4, "wrap", "wrap"],
-    [4, 4, 1, 1],
-    [1, 5, "badge"],
-    [5, 5, "color", "info"],
-    [5, 5, "pill", true],
-    [4, 5, 4, 0],
-    [2, 6, "2 Days"],
-    [4, 6, 5, 0],
-    [1, 7, "badge"],
-    [5, 7, "color", "success"],
-    [5, 7, "variant", "soft"],
-    [4, 7, 4, 1],
-    [2, 8, "Confirmed"],
-    [4, 8, 7, 0],
-    [1, 9, "divider"],
-    [4, 9, 1, 2],
-    [1, 10, "text"],
-    [5, 10, "color", "secondary"],
-    [4, 10, 1, 3],
-    [2, 11, "Static card rendered with zero sandbox overhead."],
-    [4, 11, 10, 0]
+    [
+      1,
+      1,
+      "card"
+    ],
+    [
+      5,
+      1,
+      "variant",
+      "soft"
+    ],
+    [
+      4,
+      1,
+      0,
+      0
+    ],
+    [
+      1,
+      2,
+      "title"
+    ],
+    [
+      5,
+      2,
+      "level",
+      2
+    ],
+    [
+      4,
+      2,
+      1,
+      0
+    ],
+    [
+      2,
+      3,
+      "Weekend Plan"
+    ],
+    [
+      4,
+      3,
+      2,
+      0
+    ],
+    [
+      1,
+      4,
+      "row"
+    ],
+    [
+      5,
+      4,
+      "wrap",
+      "wrap"
+    ],
+    [
+      4,
+      4,
+      1,
+      1
+    ],
+    [
+      1,
+      5,
+      "badge"
+    ],
+    [
+      5,
+      5,
+      "color",
+      "info"
+    ],
+    [
+      5,
+      5,
+      "pill",
+      true
+    ],
+    [
+      4,
+      5,
+      4,
+      0
+    ],
+    [
+      2,
+      6,
+      "2 Days"
+    ],
+    [
+      4,
+      6,
+      5,
+      0
+    ],
+    [
+      1,
+      7,
+      "badge"
+    ],
+    [
+      5,
+      7,
+      "color",
+      "success"
+    ],
+    [
+      5,
+      7,
+      "variant",
+      "soft"
+    ],
+    [
+      4,
+      7,
+      4,
+      1
+    ],
+    [
+      2,
+      8,
+      "Confirmed"
+    ],
+    [
+      4,
+      8,
+      7,
+      0
+    ],
+    [
+      1,
+      9,
+      "divider"
+    ],
+    [
+      4,
+      9,
+      1,
+      2
+    ],
+    [
+      1,
+      10,
+      "text"
+    ],
+    [
+      5,
+      10,
+      "color",
+      "secondary"
+    ],
+    [
+      4,
+      10,
+      1,
+      3
+    ],
+    [
+      2,
+      11,
+      "Static card rendered with zero sandbox overhead."
+    ],
+    [
+      4,
+      11,
+      10,
+      0
+    ]
   ],
   "expectedMarkdown": "## Weekend Plan\n\n[2 Days] [Confirmed]\n\nStatic card rendered with zero sandbox overhead."
 }

@@ -3,7 +3,7 @@
 `intelligent-ui` is a cross-platform declarative generative UI infrastructure built around a **strict two-tier component model**:
 
 1. **Tier 1 — 37 Pure Native Semantic Primitives (`31 Core + 6 Extended`)**: domain-agnostic native primitives with renderer-owned contextual spacing, adaptive Light & Dark tokens, zero WebViews, and zero client-side business logic or AST heuristics.
-2. **Tier 2 — Server-Compiled Composite Macros (`defineComposite`)**: vertical domain components (product cards, transit tickets, pricing blocks, weather views, follow-up bars, interactive calculators) authored once on the server as pure JSX compositions over the 37 primitives—compiled down to zero-sandbox static `PatchOp[]` or inlined step-guarded ES2020, so clients only ever receive pure native primitives.
+2. **Tier 2 — Server-Compiled Composite Macros (`defineComposite`)**: vertical domain components (product cards, transit tickets, pricing blocks, weather views, follow-up bars, interactive calculators) authored once on the server as pure JSX compositions over the 37 primitives—compiled down into a single flat step-guarded ES2020 payload so clients only ever receive pure native primitives via incremental Tree Diff.
 
 ---
 
@@ -12,7 +12,7 @@
 ```text
 Assistant Restricted MDX (Markdown + 37 Primitives + Host Composite Macros)
         │
-        ▼  @intelligent-ui/compiler (server / embedded JSC)
+        ▼  @intelligent-ui/compiler (`createUISession` / `compileMdx`)
   ┌─────────────────────────────────────────────────────────────────────┐
   │ 1. Code-fence-aware streaming closure & CommonMark/GFM AST fusion   │
   │ 2. Two-level AST guard:                                             │
@@ -20,29 +20,28 @@ Assistant Restricted MDX (Markdown + 37 Primitives + Host Composite Macros)
   │    • Host macros (trustedMacro: true)-> full surface + (line, col)  │
   │ 3. Server macro compilation (topological AST validation & inlining) │
   │ 4. Deterministic step-budget instrumentation (50,000 steps / turn)  │
-  │ 5. Dual payload emission:                                           │
-  │    • mode: "static"      -> pre-evaluated PatchOp[] (0 JS on client)│
-  │    • mode: "interactive" -> step-guarded ES2020 program             │
+  │ 5. Single flat UIProgramPayload (zero static/interactive branching) │
   └─────────────────────────────────────────────────────────────────────┘
-        │  UIProgramPayload (JSON, monotonic generation)
+        │  UIProgramPayload (JSON: version, programId, generation, code, ...)
         ▼
-  ┌────────────────────────────────┐     6 PatchOps     ┌───────────────────────────────┐
-  │ Client Sandbox Layer           │ ─────────────────► │ Native Primitive Renderer     │
-  │ • Static fast-path (0 ms JS)   │                    │ • IntelligentUIComponents     │
-  │ • Singleton hardened ES2020 VM │ ◄── callbacks ──── │ • @intelligent-ui/web         │
+  ┌────────────────────────────────┐  Incremental 6-Op  ┌───────────────────────────────┐
+  │ Client Singleton Sandbox       │ ──── Tree Diff ──► │ Native Primitive Renderer     │
+  │ • Pre-warmed hardened ES2020   │                    │ • IntelligentUIComponents     │
+  │ • updateGeneration diffing     │ ◄── callbacks ──── │ • @intelligent-ui/web         │
   │ • Zero client macro store      │                    │ • 37 pure native primitives   │
   └────────────────────────────────┘                    └───────────────────────────────┘
 ```
 
-### Strict 3-Layer Client Separation
+### Strict 3-Layer Client Separation (+ Thin `IntelligentUI` Facade)
 
-Every client target enforces identical compile-time import boundaries (verified by `scripts/check-architecture.mjs`):
+Every client target enforces identical compile-time import boundaries (verified by `scripts/check-architecture.mjs`), with a thin top-level SwiftPM umbrella target (`IntelligentUI`) offering a 1-line `IntelligentUIView(payload:onAction:)` for turnkey app integration:
 
 | Layer | SwiftPM Target | Web Module | Android Module | Responsibility & Boundary |
 | --- | --- | --- | --- | --- |
-| **Core** | `IntelligentUICore` | `packages/web/src/core` | `:core` | Pure data layer: `UIProgramPayload`, 37-primitive SSOT metadata, 6-op `VirtualNodeStore`, `WidgetStateValidator`, `ThemeTokens`, `AutoSpacingResolver`, `ActionValidator`, `MediaUrlPolicy`, and live Markdown `copySemantics`. **Zero UI framework or JS engine imports.** |
+| **Core** | `IntelligentUICore` | `packages/web/src/core` | `:core` | Pure data layer: flat `UIProgramPayload`, 37-primitive SSOT metadata, 6-op `VirtualNodeStore`, `WidgetStateValidator`, `ThemeTokens`, `AutoSpacingResolver`, `ActionValidator`, `MediaUrlPolicy`, and live Markdown `copySemantics`. **Zero UI framework or JS engine imports.** |
 | **Sandbox** | `IntelligentUISandbox` | `packages/web/src/sandbox` | `:sandbox` | Singleton isolated JS runtime (`sandbox-runtime.js`), `ProgramSessionController`, watchdog timeout recycling, and `updateHostContext`. **Depends only on Core; zero UI imports.** |
 | **Components** | `IntelligentUIComponents` | `packages/web/src/components` | `:components` | Platform-native views for all 37 primitives, `OptimisticControlState`, `IntelligentUITheme`, `IntelligentUIStrings`, and `IntelligentUISurfaceView`. **Depends only on Core; zero JS engine imports.** |
+| **Facade (Apple)** | `IntelligentUI` | — | — | Thin SwiftUI umbrella re-exporting Core + Sandbox + Components and exposing 1-line `IntelligentUIView(payload:onAction:)`. |
 
 ---
 
@@ -87,11 +86,11 @@ At the same time, host engineers writing audited Tier-2 macros need a small set 
 
 ---
 
-## 4. Wire Protocol, Static Folding & Streaming Recovery
+## 4. Wire Protocol, Single-Path Execution & Streaming Recovery
 
 ### 6-Op Incremental Virtual Tree (`PatchOp`)
 
-All updates between the compiler/sandbox and the native UI layer flow through 6 compact operations defined in `spec/schema/patch-ops.schema.json`:
+All updates between the sandbox reconciler and the native UI layer flow through 6 compact operations defined in `spec/schema/patch-ops.schema.json`:
 
 | Op | Tuple | Semantics |
 | :-: | --- | --- |
@@ -102,10 +101,10 @@ All updates between the compiler/sandbox and the native UI layer flow through 6 
 | `5` | `[5, nodeId, propName, value]` | Set or delete prop (`{ "$cb": id }` binds a sandbox callback) |
 | `6` | `[6, nodeId, text]` | Update existing text leaf in place |
 
-### Dual Emission (`mode: "static"` vs `mode: "interactive"`)
+### Single Straight Execution Path (Zero Mode Branching)
 
-- **Static folding (`mode: "static"`)**: Whenever an MDX document and its inlined macros have no reactive signals, interactive callbacks, `constants`, or `asyncData`, `@intelligent-ui/compiler` evaluates the tree once on the server and emits a pre-evaluated `PatchOp[]`. Clients apply the ops directly to `VirtualNodeStore` with **0 ms JS execution and zero sandbox allocation**.
-- **Interactive programs (`mode: "interactive"`)**: Documents using `signal`, `computed`, `effect`, `useAppData`, `theme`/`breakpoint`/`locale`, or callbacks emit step-guarded ES2020 code executed inside the singleton sandbox, producing the exact same `PatchOp[]` over the 37 pure native primitives.
+- Every compiled `UIProgramPayload` is flat (`{ version: 1, programId, generation, code, constants?, asyncData?, requiredPrimitives?, fallbackMarkdown }`)—zero `body.mode` branching between stateless cards and interactive widgets.
+- Every frame executes in the client's pre-warmed singleton sandbox (~0.5–1 ms per render in Apple `JavaScriptCore`). Because every streaming frame calls `updateGeneration` against the live virtual tree, the reconciler **always** emits minimal incremental Tree Diff `PatchOp[]`—eliminating `store.reset()`, full-tree re-mounts, and UI flicker.
 
 ### Streaming & Stale-While-Error Resilience
 
@@ -133,12 +132,11 @@ All safety bounds are codified in `spec/schema/state-limits.json`, `spec/schema/
 
 ## 6. Server-Side Macro Compilation (Zero Client Releases)
 
-Every Tier-2 composite macro is registered on the server via `defineComposite(...)` and resolved into the 37 pure native primitives before reaching the client:
+Every Tier-2 composite macro is registered on the server via `defineComposite(...)`, topologically validated under `trustedMacro: true`, and inlined cleanly into the flat `UIProgramPayload.code` bundle:
 
-| Mode | Trigger | Macro Bandwidth | Client Resolution | Visual Updates |
-| --- | --- | --- | --- | --- |
-| **Server Static Fold** | Stateless macro (cards, tickets, weather, follow-ups) | 0 B JS (`PatchOp[]`) | Frame-0 native apply | Instant on server deploy (0 client release) |
-| **Server Interactive Inline** | Stateful macro using `signal` / `computed` / callbacks | Inlined in `body.code` | Singleton JSC / Web sandbox | Instant on server deploy (0 client release) |
+- **Zero client macro store**: clients never download or version domain macro registries.
+- **Zero App Store releases**: updating `ProductCard`, `TransportCard`, `WeatherCard`, or any host macro on the server immediately changes the layout across all iOS, macOS, and Web clients.
+- **100% incremental streaming**: macro outputs diff node-by-node across streaming generations inside the singleton sandbox, emitting only minimal 6-op `PatchOp[]` mutations over the 37 native primitives.
 
 ---
 

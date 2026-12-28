@@ -1,0 +1,91 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createUISession, defineComposite } from "@intelligent-ui/compiler";
+import { VirtualNodeStore } from "@intelligent-ui/protocol";
+import { createSandboxHost } from "@intelligent-ui/sandbox-runtime";
+
+test("createUISession handles 3-line streaming throttling, auto-close, incremental Tree Diff, and safe fallback", async () => {
+  let clock = 1000;
+  const ui = createUISession({
+    programId: "session-stream-1",
+    throttleMs: 150,
+    now: () => clock,
+  });
+
+  // First chunk compiles immediately (gen 1)
+  const p1 = ui.push('<Card variant="default"><Title level={2}>Streaming');
+  assert.ok(p1);
+  assert.equal(p1.generation, 1);
+
+  // Within throttle window -> returns null without burning generation
+  clock += 50;
+  assert.equal(ui.push(" Report</Title>"), null);
+  assert.equal(ui.generation, 1);
+
+  // After throttle window -> emits gen 2
+  clock += 150;
+  const p2 = ui.push("<Text>Live body</Text></Card>");
+  assert.ok(p2);
+  assert.equal(p2.generation, 2);
+
+  // Final compile emits gen 3 with validated initial render & auto-generated fallbackMarkdown
+  const finalPayload = ui.finish();
+  assert.ok(finalPayload);
+  assert.equal(finalPayload.generation, 3);
+  assert.ok(finalPayload.fallbackMarkdown.includes("Streaming Report"));
+  assert.ok(finalPayload.fallbackMarkdown.includes("Live body"));
+
+  // True incremental Tree Diff in sandbox: gen 1 -> gen 2 updates text without recreating root <card>
+  const host = createSandboxHost({ maxContexts: 2 });
+  const m1 = host.mount("session-stream-1", p1.code);
+  assert.equal(m1.error, undefined);
+  const m2 = host.updateGeneration("session-stream-1", p2.generation, p2.code);
+  assert.equal(m2.error, undefined);
+  assert.equal(
+    m2.ops.some((op) => op[0] === 1 && op[2] === "card"),
+    false,
+    "Expected incremental Tree Diff without recreating root <card>"
+  );
+  const store = new VirtualNodeStore();
+  store.apply(m1.ops, p1.generation);
+  store.apply(m2.ops, p2.generation);
+  assert.ok(store.exportMarkdown().includes("Streaming Report"));
+  assert.ok(store.exportMarkdown().includes("Live body"));
+
+  // onlyWhenRichUI skips plain prose and activates once a UI tag arrives
+  const selective = createUISession({
+    programId: "session-selective",
+    throttleMs: 0,
+    onlyWhenRichUI: true,
+    composites: {
+      InfoPill: defineComposite({ source: `(props) => <Badge>{String(props.label)}</Badge>` }),
+    },
+  });
+  assert.equal(selective.push("Just plain markdown prose."), null);
+  assert.equal(selective.finish(), null);
+
+  selective.reset();
+  const rich = selective.push('```mdx\n<InfoPill label="Ready" />\n```');
+  assert.ok(rich);
+  assert.equal(rich.generation, 1);
+
+  // Broken final output falls back safely to guaranteed-valid Markdown payload
+  const broken = createUISession({ programId: "session-fallback", throttleMs: 0 });
+  broken.push("<UnknownTag />");
+  const safe = broken.finish("Fallback summary");
+  assert.ok(safe);
+  const mSafe = host.mount("session-fallback", safe.code);
+  assert.equal(mSafe.error, undefined);
+  const safeStore = new VirtualNodeStore();
+  safeStore.apply(mSafe.ops, safe.generation);
+  assert.equal(safeStore.exportMarkdown(), "Fallback summary");
+
+  // finishWithRepair runs bounded 1-round repair cleanly
+  const repairSession = createUISession({ programId: "session-repair", throttleMs: 0 });
+  repairSession.push('<Card><Text>{"¥" + Number("bad")}</Text></Card>');
+  const repaired = await repairSession.finishWithRepair(async () => "<Card><Text>¥199</Text></Card>");
+  assert.ok(repaired);
+  assert.equal(repaired.repaired, true);
+  assert.equal(repaired.fellBackToMarkdown, false);
+  assert.ok(repaired.payload.fallbackMarkdown.includes("¥199"));
+});

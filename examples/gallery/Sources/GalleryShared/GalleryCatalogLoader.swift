@@ -188,12 +188,7 @@ public struct GalleryItem: Codable, Sendable, Equatable, Identifiable {
            ).isEmpty {
             return "Fallback"
         }
-        switch activePayload.body {
-        case .staticOps:
-            return "Static"
-        case .interactive:
-            return "Interactive"
-        }
+        return "gen \(activePayload.generation)"
     }
 }
 

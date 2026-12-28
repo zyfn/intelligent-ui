@@ -19,8 +19,8 @@ private final class ChatControllerCleanupBox: @unchecked Sendable {
 }
 
 /// Per-assistant-message runtime owning `ProgramSessionController` + `VirtualNodeStore`.
-/// Supports zero-flicker synchronous `.staticOps` restoration, stateful interactive streaming,
-/// live `updateHostContext`, and safe unmount on `deinit`.
+/// Runs every `UIProgramPayload` through the single unified sandbox with true incremental
+/// Tree Diff across streaming generations, live `updateHostContext`, and safe unmount on `deinit`.
 @MainActor
 public final class ChatMessageRuntime: ObservableObject {
     @Published public private(set) var store = VirtualNodeStore()
@@ -84,49 +84,37 @@ public final class ChatMessageRuntime: ObservableObject {
             return
         }
 
-        switch payload.body {
-        case let .staticOps(ops):
+        if !sameProgram && inFlightProgramId != payload.programId {
             teardown()
-            var next = VirtualNodeStore()
-            next.apply(ops, generation: payload.generation)
-            self.store = next
+        }
+        let activeController: ProgramSessionController
+        if let existing = controller {
+            activeController = existing
+        } else {
+            let created = ProgramSessionController(
+                contextId: contextId,
+                sandbox: .shared,
+                enabledExtended: enabled
+            )
+            controller = created
+            deliveredActionCount = 0
+            activeController = created
+        }
+
+        inFlightProgramId = payload.programId
+        inFlightGeneration = payload.generation
+        lastHostContext = hostContext
+
+        loadTask?.cancel()
+        loadTask = Task { @MainActor [weak self] in
+            let nextStore = await activeController.load(payload: payload, hostContext: hostContext)
+            guard let self, !Task.isCancelled else { return }
+            self.inFlightProgramId = nil
+            self.inFlightGeneration = nil
             self.mountedProgramId = payload.programId
             self.appliedGeneration = payload.generation
-            self.lastHostContext = hostContext
-
-        case .interactive:
-            if !sameProgram && inFlightProgramId != payload.programId {
-                teardown()
-            }
-            let activeController: ProgramSessionController
-            if let existing = controller {
-                activeController = existing
-            } else {
-                let created = ProgramSessionController(
-                    contextId: contextId,
-                    sandbox: .shared,
-                    enabledExtended: enabled
-                )
-                controller = created
-                deliveredActionCount = 0
-                activeController = created
-            }
-
-            inFlightProgramId = payload.programId
-            inFlightGeneration = payload.generation
-            lastHostContext = hostContext
-
-            loadTask?.cancel()
-            loadTask = Task { @MainActor [weak self] in
-                let nextStore = await activeController.load(payload: payload, hostContext: hostContext)
-                guard let self, !Task.isCancelled else { return }
-                self.inFlightProgramId = nil
-                self.inFlightGeneration = nil
-                self.mountedProgramId = payload.programId
-                self.appliedGeneration = payload.generation
-                self.store = nextStore
-                await self.drainActions(from: activeController)
-            }
+            self.store = nextStore
+            await self.drainActions(from: activeController)
         }
     }
 
@@ -291,7 +279,7 @@ public final class ChatViewModel: ObservableObject {
         defer { isLoading = false }
         do {
             let loaded = try await api.fetchSession(settings: settings, id: id)
-            preloadStaticRuntimes(for: loaded, hostContext: hostContext)
+            preloadRuntimes(for: loaded, hostContext: hostContext)
             activeSession = loaded
             if let modelId = loaded.modelId, !modelId.isEmpty {
                 selectedModelId = modelId
@@ -414,7 +402,7 @@ public final class ChatViewModel: ObservableObject {
             } catch is CancellationError {
                 if let sid = self.activeSession?.id,
                    let reloaded = try? await self.api.fetchSession(settings: settingsSnapshot, id: sid) {
-                    self.preloadStaticRuntimes(for: reloaded, hostContext: hostContext)
+                    self.preloadRuntimes(for: reloaded, hostContext: hostContext)
                     self.activeSession = reloaded
                     self.upsertSummary(reloaded.summary)
                 }
@@ -641,7 +629,7 @@ public final class ChatViewModel: ObservableObject {
         }
     }
 
-    private func preloadStaticRuntimes(for session: ChatSession, hostContext: HostContext) {
+    private func preloadRuntimes(for session: ChatSession, hostContext: HostContext) {
         for msg in session.messages where !msg.isUser {
             if let program = msg.uiProgram {
                 let rt = runtime(for: msg, hostContext: hostContext)

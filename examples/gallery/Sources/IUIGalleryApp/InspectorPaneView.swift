@@ -289,14 +289,12 @@ public struct InspectorPaneView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         payloadRow("Program ID", payload.programId)
                         payloadRow("Generation", "\(payload.generation)")
-                        payloadRow("Mode", engine.payloadModeSummary)
+                        payloadRow("Runtime", engine.payloadModeSummary)
                         payloadRow("Live Nodes", "\(engine.store.nodeCount)")
                         if let req = payload.requiredPrimitives, !req.isEmpty {
                             payloadRow("Required", req.joined(separator: ", "))
                         }
-                        if case let .interactive(code, _) = payload.body {
-                            payloadRow("JS Bytes", "\(code.utf8.count)")
-                        }
+                        payloadRow("JS Bytes", "\(payload.code.utf8.count)")
                     }
                     .padding(10)
                     .background(

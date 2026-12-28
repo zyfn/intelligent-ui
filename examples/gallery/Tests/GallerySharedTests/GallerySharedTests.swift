@@ -37,13 +37,9 @@ func galleryLiveCompilerEndToEnd() async throws {
     )
     switch staticRes {
     case let .success(ok):
-        if case let .staticOps(ops) = ok.payload.body {
-            #expect(!ops.isEmpty)
-        } else {
-            Issue.record("Expected staticOps payload for stateless MDX")
-        }
+        #expect(!ok.payload.code.isEmpty)
     case let .failure(err):
-        Issue.record("Expected static compile success, got \(err.formattedDiagnostic)")
+        Issue.record("Expected compile success, got \(err.formattedDiagnostic)")
     }
 
     // 2. Partial streaming MDX auto-closes cleanly
@@ -108,9 +104,7 @@ func galleryLiveCompilerCompilesCanonicalMacros() async throws {
         )
         switch compiled {
         case let .success(ok):
-            if case let .staticOps(ops) = ok.payload.body {
-                #expect(!ops.isEmpty, "Expected rendered ops for macro \(macro.jsxName)")
-            }
+            #expect(!ok.payload.code.isEmpty, "Expected compiled JS code for macro \(macro.jsxName)")
         case let .failure(err):
             Issue.record("Failed to live-compile macro \(macro.jsxName): \(err.formattedDiagnostic)")
         }

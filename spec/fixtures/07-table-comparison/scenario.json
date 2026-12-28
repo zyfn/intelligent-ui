@@ -1,8 +1,9 @@
 {
   "programId": "fixture-07-table-comparison",
   "generation": 1,
-  "expectedMode": "static",
-  "expectedNodeTypes": ["table"],
+  "expectedNodeTypes": [
+    "table"
+  ],
   "expectedMarkdownContains": [
     "| Plan | Seats | Monthly |",
     "| Starter | 5 | $29 |",

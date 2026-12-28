@@ -38,12 +38,12 @@ test("@intelligent-ui/web renders all 37 primitives safely and handles static fo
   assert.ok(html.includes('data-iui="progress"'));
   assert.ok(html.includes('data-iui="timeline"'));
 
-  // Declarative button action dispatches with ZERO sandbox on Web too
+  // Declarative button action dispatches cleanly on Web
   const { payload } = compileMdx(
     '<Card variant="default"><Title level={3}>Tea House</Title><Button label="Open" action={{ type: "open_url", payload: { url: "/api/redir/tea" } }} /></Card>',
     { programId: "web-static-1", fallbackMarkdown: "Tea House" }
   );
-  assert.equal(payload.body.mode, "static");
+  assert.ok(payload.code.length > 0);
   const ctrl = new WebProgramSessionController("web-static-1");
   await ctrl.load(payload);
 
@@ -68,7 +68,7 @@ test("@intelligent-ui/web renders all 37 primitives safely and handles static fo
     'export const n = signal(1);\n<Card><Text>{"Val " + n.value}</Text><Button label="Inc" onClick={() => n.set(n.value + 1)} /></Card>',
     { programId: "web-int-1", fallbackMarkdown: "Val 1" }
   );
-  assert.equal(interactive.body.mode, "interactive");
+  assert.ok(interactive.code.length > 0);
   const ctrl2 = new WebProgramSessionController("web-int-1");
   await ctrl2.load(interactive);
   assert.match(renderStoreToHtml(ctrl2.store), /Val 1/);
@@ -89,10 +89,9 @@ test("@intelligent-ui/web renders all 37 primitives safely and handles static fo
     </Col>`,
     { programId: "web-viz", fallbackMarkdown: "Viz" }
   );
-  const vizStore = new VirtualNodeStore();
-  assert.equal(vizPayload.body.mode, "static");
-  vizStore.apply(vizPayload.body.ops, 1);
-  const vizHtml = renderStoreToHtml(vizStore);
+  const vizCtrl = new WebProgramSessionController("web-viz");
+  await vizCtrl.load(vizPayload);
+  const vizHtml = renderStoreToHtml(vizCtrl.store);
   assert.ok(vizHtml.includes('data-orientation="horizontal"'));
   assert.ok(vizHtml.includes('data-stacked="true"'));
   assert.ok(vizHtml.includes('data-series-types="scatter"'));
@@ -114,10 +113,9 @@ test("@intelligent-ui/web renders all 37 primitives safely and handles static fo
       },
     },
   });
-  assert.equal(weatherMiniPayload.body.mode, "static");
-  const weatherMiniStore = new VirtualNodeStore();
-  weatherMiniStore.apply(weatherMiniPayload.body.ops, 1);
-  const weatherMiniHtml = renderStoreToHtml(weatherMiniStore);
+  const weatherMiniCtrl = new WebProgramSessionController("web-weather-mini");
+  await weatherMiniCtrl.load(weatherMiniPayload);
+  const weatherMiniHtml = renderStoreToHtml(weatherMiniCtrl.store);
   assert.ok(weatherMiniHtml.includes('data-scrollable="true"'));
 
   // Orthogonal macro-only primitive props compile cleanly inside a host macro and render on Web
@@ -142,10 +140,9 @@ test("@intelligent-ui/web renders all 37 primitives safely and handles static fo
       },
     }
   );
-  assert.equal(orthogonalPayload.body.mode, "static");
-  const orthoStore = new VirtualNodeStore();
-  orthoStore.apply(orthogonalPayload.body.ops, 1);
-  const orthoHtml = renderStoreToHtml(orthoStore);
+  const orthoCtrl = new WebProgramSessionController("web-orthogonal-props");
+  await orthoCtrl.load(orthogonalPayload);
+  const orthoHtml = renderStoreToHtml(orthoCtrl.store);
   assert.ok(orthoHtml.includes('data-variant="ghost"'));
   assert.ok(orthoHtml.includes('data-icon-end="arrow-right"'));
   assert.ok(orthoHtml.includes('data-size="thumb"'));
@@ -166,15 +163,15 @@ test("@intelligent-ui/web renders all 37 primitives safely and handles static fo
     '<Col><Text>Intro</Text><Card variant="default"><Text>Inside</Text></Card></Col>',
     { programId: "web-density", fallbackMarkdown: "Intro" }
   );
-  assert.equal(densityPayload.body.mode, "static");
-  const densityStore = new VirtualNodeStore();
-  densityStore.apply(densityPayload.body.ops, 1);
-  const compactHtml = renderStoreToHtml(densityStore, {
+  const densityCtrl = new WebProgramSessionController("web-density");
+  await densityCtrl.load(densityPayload);
+  const compactHtml = renderStoreToHtml(densityCtrl.store, {
     tokens: withWebSpacing(DEFAULT_WEB_THEME_TOKENS, COMPACT_WEB_SPACING),
   });
-  const relaxedHtml = renderStoreToHtml(densityStore, {
+  const relaxedHtml = renderStoreToHtml(densityCtrl.store, {
     tokens: withWebSpacing(DEFAULT_WEB_THEME_TOKENS, RELAXED_WEB_SPACING),
   });
+  assert.notEqual(compactHtml, relaxedHtml);
   const { payload: ptPayload } = compileMdx(
     `<Col>
       <Progress value={78} max={100} label="Parity" subtext="37 / 37 synced" />
@@ -183,10 +180,9 @@ test("@intelligent-ui/web renders all 37 primitives safely and handles static fo
     </Col>`,
     { programId: "web-progress-timeline", fallbackMarkdown: "Progress & Timeline" }
   );
-  assert.equal(ptPayload.body.mode, "static");
-  const ptStore = new VirtualNodeStore();
-  ptStore.apply(ptPayload.body.ops, 1);
-  const ptHtml = renderStoreToHtml(ptStore);
+  const ptCtrl = new WebProgramSessionController("web-progress-timeline");
+  await ptCtrl.load(ptPayload);
+  const ptHtml = renderStoreToHtml(ptCtrl.store);
   assert.ok(ptHtml.includes('data-iui="progress"') && ptHtml.includes("78%") && ptHtml.includes("37 / 37 synced"));
   assert.ok(ptHtml.includes('data-iui="collapsible"') && ptHtml.includes("<details") && ptHtml.includes("Expanded"));
   assert.ok(ptHtml.includes('data-iui="timeline"') && ptHtml.includes("Kickoff") && ptHtml.includes("09:00"));

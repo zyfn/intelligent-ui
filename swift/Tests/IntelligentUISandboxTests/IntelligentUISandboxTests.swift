@@ -225,7 +225,7 @@ func updateHostContextPreservesSignals() async throws {
     let payload = UIProgramPayload(
         programId: "host-ctx-test",
         generation: 1,
-        body: .interactive(code: code, constants: nil),
+        code: code,
         fallbackMarkdown: "fallback"
     )
     let sandbox = JavaScriptCoreSandbox(queueLabel: "test.hostctx")
@@ -264,7 +264,7 @@ func exportStateSnapshotAndAnomaliesInJSC() async throws {
     let payload = UIProgramPayload(
         programId: "state-loopback-test",
         generation: 1,
-        body: .interactive(code: code, constants: nil),
+        code: code,
         fallbackMarkdown: "Checklist fallback"
     )
     let sandbox = JavaScriptCoreSandbox(queueLabel: "test.loopback")

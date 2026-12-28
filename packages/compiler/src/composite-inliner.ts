@@ -64,9 +64,8 @@ export function extractCompositePropsMap(
 }
 
 /**
- * Validates and topologically inlines host-registered Tier-2 composite macros (`trustedMacro: true`).
- * Stateless compositions fold server-side into `mode: "static"` PatchOp[]; interactive widgets
- * inline cleanly into `mode: "interactive"` sandbox code — zero client macro store required.
+ * Validates and topologically inlines host-registered Tier-2 composite macros (`trustedMacro: true`)
+ * into the single unified sandbox bundle — zero client macro store required.
  */
 export function resolveComposites(
   usedComposites: readonly string[],

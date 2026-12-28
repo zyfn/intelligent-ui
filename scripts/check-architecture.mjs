@@ -614,6 +614,7 @@ function main() {
     }));
 
   const layers = {
+    swiftFacade: readLayer("swift/Sources/IntelligentUI", [".swift"]),
     swiftCore: readLayer("swift/Sources/IntelligentUICore", [".swift"]),
     swiftSandbox: readLayer("swift/Sources/IntelligentUISandbox", [".swift"]),
     swiftComponents: readLayer("swift/Sources/IntelligentUIComponents", [".swift"]),
@@ -622,7 +623,7 @@ function main() {
   };
   violations.push(...checkImportBoundaries(layers));
   violations.push(
-    ...checkNoHardcodedCjk([...layers.swiftCore, ...layers.swiftSandbox, ...layers.swiftComponents])
+    ...checkNoHardcodedCjk([...layers.swiftFacade, ...layers.swiftCore, ...layers.swiftSandbox, ...layers.swiftComponents])
   );
 
   // 3. Byte-exact sandbox-runtime.js hash check

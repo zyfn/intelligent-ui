@@ -1,13 +1,23 @@
 {
   "programId": "fixture-13-select-datepicker",
   "generation": 1,
-  "expectedMode": "interactive",
-  "expectedNodeTypes": ["card", "select", "date-picker", "text"],
-  "initialMarkdownContains": ["Selected: us-west @ 2026-06-15"],
+  "expectedNodeTypes": [
+    "card",
+    "select",
+    "date-picker",
+    "text"
+  ],
+  "initialMarkdownContains": [
+    "Selected: us-west @ 2026-06-15"
+  ],
   "interaction": {
     "targetType": "date-picker",
     "propName": "onChange",
-    "args": ["2026-07-01"],
-    "expectedMarkdownContains": ["Selected: us-west @ 2026-07-01"]
+    "args": [
+      "2026-07-01"
+    ],
+    "expectedMarkdownContains": [
+      "Selected: us-west @ 2026-07-01"
+    ]
   }
 }

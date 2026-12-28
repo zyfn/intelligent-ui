@@ -1,6 +1,6 @@
 # Integration Guide
 
-This guide walks through integrating `@intelligent-ui/compiler` on your backend and `IntelligentUICore` / `IntelligentUISandbox` / `IntelligentUIComponents` in a native Apple app, plus running the standalone interactive Workbench & visual review exporter.
+This guide walks through integrating `@intelligent-ui/compiler` on your backend (3 lines with `createUISession`) and `IntelligentUI` in a native Apple app (1 line with `IntelligentUIView`), plus running the standalone interactive Workbench & visual review exporter.
 
 ---
 
@@ -8,11 +8,11 @@ This guide walks through integrating `@intelligent-ui/compiler` on your backend 
 
 ### Step 1: Register Host Composite Macros
 
-Define reusable vertical domain cards once with `defineComposite(...)`. Host macros run under `trustedMacro: true`, unlocking orthogonal micro-layout props (`Row.grow`, `Row.scrollable`, `Col.grow`, `Icon.size`, `Image.size`, `Button.iconEnd`) while keeping those props hidden from raw LLM output:
+Define reusable vertical domain cards once with `defineComposite(...)`. Host macros run under `trustedMacro: true`, unlocking orthogonal micro-layout props (`Row.grow`, `Row.scrollable`, `Row/Col.gap`, `Row/Col.padding`, `Row/Col.border`, `Icon.size`, `Image.size`, `Button.iconEnd`) while keeping those props hidden from raw LLM output:
 
 ```ts
 import {
-  compileMdx,
+  createUISession,
   defineComposite,
   generateSystemPromptSchema,
   type CompositeRegistry,
@@ -91,44 +91,58 @@ const systemPrompt = generateSystemPromptSchema({
 });
 ```
 
-### Step 3: Compile Final & Streaming Assistant MDX
+### Step 3: Stream & Finalize Assistant MDX (3 Lines with `createUISession`)
 
 ```ts
-// Final turn compilation (validates initial render & auto-generates fallbackMarkdown)
-const { payload } = compileMdx(assistantMdx, {
+const ui = createUISession({
   programId: messageId,
-  generation: finalGeneration,
-  fallbackMarkdown: plainTextSummary,
   composites: hostMacros,
-  validateInitialRender: true,
-  autoGenerateFallbackMarkdown: true,
+  throttleMs: 150, // default ~150ms streaming ticks
 });
 
-// Streaming chunk compilation (code-fence-aware auto-closure)
-const { payload: partialPayload, wasAutoClosed } = compileMdx(partialMdx, {
-  programId: messageId,
-  generation: chunkIndex,
-  streaming: true,
-  fallbackMarkdown: partialMdx,
-  composites: hostMacros,
-});
+for await (const delta of llmStream) {
+  const payload = ui.push(delta); // auto-accumulates, unwraps fences, auto-closes, increments generation
+  if (payload) sendSSE({ type: "ui_program", payload });
+}
+
+const finalPayload = ui.finish(); // validates initial render + auto-generates fallbackMarkdown (safe fallback on error)
+if (finalPayload) sendSSE({ type: "ui_program", payload: finalPayload });
 ```
 
-- Stateless outputs automatically fold into `payload.body.mode === "static"` (`PatchOp[]`, 0 JS on client).
-- Reactive outputs emit `payload.body.mode === "interactive"` (step-guarded ES2020 run in the singleton sandbox).
-- Catch `CompilerError` (`code`, `message`, `line`, `column`) to log structured diagnostics and fall back cleanly to `fallbackMarkdown`.
+- Every emitted `UIProgramPayload` has the exact same flat shape (`{ version: 1, programId, generation, code, constants?, asyncData?, requiredPrimitives?, fallbackMarkdown }`)—no `static` vs `interactive` mode switching on either server or client.
+- Need 1-round bounded LLM self-repair on compile or `NaN`/anomaly errors? Call `await ui.finishWithRepair(repairFn)`.
+- For stateless single-shot compilation (e.g. batch jobs or previews), you can still call `compileMdx(source, options)` directly.
 
 ---
 
 ## 2. Apple Platform Integration (SwiftPM)
 
-Add the package to your Xcode project or `Package.swift` and import the 3 layers:
+Add the package to your Xcode project or `Package.swift` and link the umbrella **`IntelligentUI`** product:
 
-- `IntelligentUICore` — protocol models, `VirtualNodeStore`, `ThemeTokens`, `ActionEnvelope`, `MediaUrlPolicy`
-- `IntelligentUISandbox` — `ProgramSessionController`, `JavaScriptCoreSandbox`
-- `IntelligentUIComponents` — `IntelligentUISurfaceView`, `IntelligentUIRenderConfig`, `IntelligentUITheme`, `IntelligentUIStrings`, `IntelligentUIImageLoader`
+### 1-Line SwiftUI Integration (`IntelligentUIView`)
 
-### Minimal SwiftUI Surface Host
+```swift
+import IntelligentUI
+
+struct MessageCardView: View {
+    let payload: UIProgramPayload
+    let onAction: @MainActor (ActionEnvelope) -> Void
+
+    var body: some View {
+        IntelligentUIView(payload: payload, onAction: onAction)
+    }
+}
+```
+
+`IntelligentUIView` handles the entire lifecycle out of the box:
+- Pre-warmed singleton `JavaScriptCoreSandbox` execution (~0.5–1 ms per frame)
+- Monotonic `payload.generation` updates via `updateGeneration` (**100% true incremental Tree Diff**, zero flicker, preserved local `signal()` state)
+- Automatic Light/Dark, Dynamic Type, `horizontalSizeClass`, and `Locale` syncing via `updateHostContext`
+- Interactive callback routing (`onCallback`), optional live state snapshots (`onStateChange`), async tool hydration (`asyncData`), and deterministic sandbox unmount on disappear
+
+### Low-Level 3-Layer Control (Optional)
+
+If your app separates data, sandbox, and rendering across different modules, link the 3 pure layers independently (`IntelligentUICore`, `IntelligentUISandbox`, `IntelligentUIComponents`):
 
 ```swift
 import SwiftUI
@@ -136,26 +150,18 @@ import IntelligentUICore
 import IntelligentUISandbox
 import IntelligentUIComponents
 
-struct AssistantSurfaceView: View {
+struct CustomSurfaceView: View {
     @Environment(\.colorScheme) private var colorScheme
     let payload: UIProgramPayload
-    let imageLoader: any IntelligentUIImageLoader
     let onAction: @Sendable (ActionEnvelope) -> Void
 
     @State private var controller: ProgramSessionController
     @State private var store = VirtualNodeStore()
 
-    init(
-        payload: UIProgramPayload,
-        imageLoader: any IntelligentUIImageLoader = DefaultIntelligentUIImageLoader.shared,
-        onAction: @escaping @Sendable (ActionEnvelope) -> Void
-    ) {
+    init(payload: UIProgramPayload, onAction: @escaping @Sendable (ActionEnvelope) -> Void) {
         self.payload = payload
-        self.imageLoader = imageLoader
         self.onAction = onAction
-        _controller = State(
-            initialValue: ProgramSessionController(contextId: payload.programId)
-        )
+        _controller = State(initialValue: ProgramSessionController(contextId: payload.programId))
     }
 
     var body: some View {
@@ -165,12 +171,8 @@ struct AssistantSurfaceView: View {
             config: IntelligentUIRenderConfig(
                 theme: .standard,
                 strings: .default,
-                imageLoader: imageLoader,
-                mediaUrlPolicy: DefaultMediaUrlPolicy(allowExternalMedia: true),
-                onCallback: { callbackId, args in
-                    Task {
-                        store = await controller.dispatchCallback(callbackId: callbackId, args: args)
-                    }
+                onCallback: { id, args in
+                    Task { store = await controller.dispatchCallback(callbackId: id, args: args) }
                 },
                 onAction: onAction
             )

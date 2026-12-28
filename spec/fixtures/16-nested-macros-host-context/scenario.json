@@ -1,13 +1,22 @@
 {
   "programId": "fixture-16-nested-macros-host-context",
   "generation": 1,
-  "expectedMode": "interactive",
-  "expectedNodeTypes": ["card", "title", "row", "text"],
-  "initialMarkdownContains": ["### Live Context", "2 | light | compact | en-US"],
+  "expectedNodeTypes": [
+    "card",
+    "title",
+    "row",
+    "text"
+  ],
+  "initialMarkdownContains": [
+    "### Live Context",
+    "2 | light | compact | en-US"
+  ],
   "hostContextUpdate": {
     "theme": "dark",
     "breakpoint": "regular",
     "locale": "ja-JP"
   },
-  "updatedMarkdownContains": ["2 | dark | regular | ja-JP"]
+  "updatedMarkdownContains": [
+    "2 | dark | regular | ja-JP"
+  ]
 }

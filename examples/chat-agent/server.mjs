@@ -14,7 +14,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { compileMdx, compileWithRepair } from "@intelligent-ui/compiler";
+import { createUISession } from "@intelligent-ui/compiler";
 import { isCallbackHandle } from "@intelligent-ui/protocol";
 import {
   DARK_WEB_THEME_TOKENS,
@@ -30,7 +30,6 @@ import { renderDemoMediaSvg, renderPlaygroundHtml } from "./playground-html.mjs"
 import {
   buildRepairPrompt,
   formatContextForModel,
-  JSX_OR_SIGNAL_RE,
   sanitizeClientContext,
   SYSTEM_PROMPT,
   unwrapMdxFences,
@@ -65,27 +64,6 @@ function loadDotEnv(filePath) {
     if (key) out[key] = val;
   }
   return out;
-}
-
-function tryCompileMdx(text, { programId, generation, streaming }) {
-  const source = unwrapMdxFences(text);
-  if (!source || !JSX_OR_SIGNAL_RE.test(source)) return null;
-  try {
-    const { payload } = compileMdx(source, {
-      programId,
-      generation,
-      streaming,
-      fallbackMarkdown: source,
-      composites: AGENT_COMPOSITES,
-      stripDisallowedProps: true,
-      validateInitialRender: !streaming,
-      failOnRenderAnomaly: !streaming,
-      autoGenerateFallbackMarkdown: true,
-    });
-    return payload;
-  } catch {
-    return null;
-  }
 }
 
 function escapeHtml(raw) {
@@ -364,19 +342,25 @@ export function createAgentServer(options = {}) {
     }
 
     const programId = assistantMessageId || `chat-${randomUUID().slice(0, 8)}`;
-    let generation = 0;
-    let lastCompileAt = 0;
+    const uiSession = createUISession({
+      programId,
+      composites: AGENT_COMPOSITES,
+      throttleMs,
+      stripDisallowedProps: true,
+      validateInitialRender: true,
+      failOnRenderAnomaly: true,
+      autoGenerateFallbackMarkdown: true,
+      onlyWhenRichUI: true,
+      fallbackOnError: false,
+    });
     let accumulated = "";
     const toolEvents = [];
 
-    const emitProgressiveUi = () => {
-      const now = Date.now();
-      if (now - lastCompileAt < throttleMs) return;
-      const nextGen = generation + 1;
-      const compiled = tryCompileMdx(accumulated, { programId, generation: nextGen, streaming: true });
+    const pushDelta = (delta) => {
+      accumulated += delta;
+      sendEvent({ type: "text_delta", delta });
+      const compiled = uiSession.push(delta);
       if (compiled) {
-        generation = nextGen;
-        lastCompileAt = now;
         sendEvent({
           type: "ui_program",
           ...(assistantMessageId ? { messageId: assistantMessageId } : {}),
@@ -408,9 +392,7 @@ export function createAgentServer(options = {}) {
           const chunks = chunkMdxForStreaming(scenario.mdx);
           for (const chunk of chunks) {
             if (abortController.signal.aborted) break;
-            accumulated += chunk;
-            sendEvent({ type: "text_delta", delta: chunk });
-            emitProgressiveUi();
+            pushDelta(chunk);
             if (demoChunkDelayMs > 0) {
               await new Promise((r) => setTimeout(r, demoChunkDelayMs));
             }
@@ -446,11 +428,10 @@ export function createAgentServer(options = {}) {
           const turn = await readUpstreamSseTurn(upstream, (delta) => {
             if (resetOnFirstDelta) {
               accumulated = "";
+              uiSession.reset();
               resetOnFirstDelta = false;
             }
-            accumulated += delta;
-            sendEvent({ type: "text_delta", delta });
-            emitProgressiveUi();
+            pushDelta(delta);
           });
           if (turn.toolCalls.length === 0 || isFinalRound || abortController.signal.aborted) break;
 
@@ -497,54 +478,36 @@ export function createAgentServer(options = {}) {
         }
       }
 
-      const finalGen = generation + 1;
       let finalPayload = null;
-      const unwrappedFinal = unwrapMdxFences(accumulated);
-      if (unwrappedFinal && JSX_OR_SIGNAL_RE.test(unwrappedFinal)) {
-        if (execution.mode === "demo" || abortController.signal.aborted) {
-          finalPayload = tryCompileMdx(accumulated, {
-            programId,
-            generation: finalGen,
-            streaming: abortController.signal.aborted,
+      if (execution.mode === "demo") {
+        finalPayload = abortController.signal.aborted ? uiSession.lastPayload : uiSession.finish();
+      } else if (abortController.signal.aborted) {
+        finalPayload = uiSession.lastPayload;
+      } else {
+        let repairedSource = null;
+        const repairOutcome = await uiSession.finishWithRepair(async (diagnostics, previousMdx) => {
+          if (!liveConversation || abortController.signal.aborted) return null;
+          sendEvent({ type: "status", text: "Validating UI output…" });
+          const repairMessages = [
+            ...liveConversation,
+            { role: "assistant", content: previousMdx },
+            { role: "user", content: buildRepairPrompt(diagnostics, previousMdx) },
+          ];
+          const upstream = await callChatCompletionsStream({
+            apiKey: execution.apiKey,
+            baseUrl: execution.baseUrl,
+            model: execution.model,
+            messages: repairMessages,
+            tools: activeToolDefinitions,
+            toolChoice: "none",
+            signal: abortController.signal,
           });
-        } else {
-          let repairedSource = null;
-          const repairOutcome = await compileWithRepair(
-            unwrappedFinal,
-            {
-              programId,
-              generation: finalGen,
-              streaming: false,
-              fallbackMarkdown: unwrappedFinal,
-              composites: AGENT_COMPOSITES,
-              stripDisallowedProps: true,
-              validateInitialRender: true,
-              failOnRenderAnomaly: true,
-              autoGenerateFallbackMarkdown: true,
-            },
-            async (diagnostics, previousMdx) => {
-              if (!liveConversation || abortController.signal.aborted) return null;
-              sendEvent({ type: "status", text: "Validating UI output…" });
-              const repairMessages = [
-                ...liveConversation,
-                { role: "assistant", content: previousMdx },
-                { role: "user", content: buildRepairPrompt(diagnostics, previousMdx) },
-              ];
-              const upstream = await callChatCompletionsStream({
-                apiKey: execution.apiKey,
-                baseUrl: execution.baseUrl,
-                model: execution.model,
-                messages: repairMessages,
-                tools: activeToolDefinitions,
-                toolChoice: "none",
-                signal: abortController.signal,
-              });
-              const repairedTurn = await readUpstreamSseTurn(upstream, () => {});
-              const candidate = unwrapMdxFences(repairedTurn.content || "");
-              if (candidate) repairedSource = candidate;
-              return candidate || null;
-            }
-          );
+          const repairedTurn = await readUpstreamSseTurn(upstream, () => {});
+          const candidate = unwrapMdxFences(repairedTurn.content || "");
+          if (candidate) repairedSource = candidate;
+          return candidate || null;
+        });
+        if (repairOutcome) {
           if (repairOutcome.repaired && repairedSource) {
             accumulated = repairedSource;
           }
@@ -585,11 +548,7 @@ export function createAgentServer(options = {}) {
     } catch (error) {
       if (abortController.signal.aborted) {
         if (session && accumulated.trim()) {
-          const partialPayload = tryCompileMdx(accumulated, {
-            programId,
-            generation: generation + 1,
-            streaming: true,
-          });
+          const partialPayload = uiSession.lastPayload;
           await sessionStore.appendMessage(session, {
             id: programId,
             role: "assistant",

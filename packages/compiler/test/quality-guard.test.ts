@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { VirtualNodeStore } from "@intelligent-ui/protocol";
+import { createSandboxHost } from "@intelligent-ui/sandbox-runtime";
 import {
   CompilerError,
   closeStreamingMdx,
@@ -75,7 +77,7 @@ test("quality guard flags NON_SIGNAL_VALUE_ACCESS and scrubs RESIDUAL_TOOL_MARKU
       validateInitialRender: true,
     }
   );
-  assert.equal(scrubbed.payload.body.mode, "static");
+  assert.ok(scrubbed.payload.code.length > 0);
   assert.ok(
     scrubbed.diagnostics?.some((d) => d.code === "RESIDUAL_TOOL_MARKUP"),
     "Expected RESIDUAL_TOOL_MARKUP warning diagnostic"
@@ -131,7 +133,7 @@ test("compileWithRepair executes 1 bounded repair round and falls back cleanly o
   assert.equal(repairCalls, 1);
   assert.equal(repaired.repaired, true);
   assert.equal(repaired.fellBackToMarkdown, false);
-  assert.equal(repaired.payload.body.mode, "static");
+  assert.ok(repaired.payload.code.length > 0);
 
   let failCalls = 0;
   const fellBack = await compileWithRepair(
@@ -149,7 +151,7 @@ test("compileWithRepair executes 1 bounded repair round and falls back cleanly o
   assert.equal(failCalls, 1, "Must execute strictly 1 bounded repair round");
   assert.equal(fellBack.repaired, false);
   assert.equal(fellBack.fellBackToMarkdown, true);
-  assert.equal(fellBack.payload.body.mode, "static");
+  assert.ok(fellBack.payload.code.length > 0);
   assert.equal(fellBack.payload.fallbackMarkdown, "Safe markdown summary");
 });
 
@@ -162,7 +164,7 @@ test("chart primitive accepts orientation=horizontal, stacked=true, and scatter 
       validateInitialRender: true,
     }
   );
-  assert.equal(payload.body.mode, "static");
+  assert.ok(payload.code.length > 0);
   assert.ok(payload.requiredPrimitives?.includes("chart"));
 });
 
@@ -185,7 +187,7 @@ test("raw_jsx_leak catches malformed leaked JSX tags and triggers compileWithRep
     fallbackMarkdown: "Clean",
     validateInitialRender: true,
   });
-  assert.equal(docOut.payload.body.mode, "static");
+  assert.ok(docOut.payload.code.length > 0);
 
   // compileWithRepair automatically repairs a raw_jsx_leak typo in 1 shot
   let attempts = 0;
@@ -232,10 +234,11 @@ test("row.scrollable is a macroOnlyProp (rejected in raw LLM MDX, allowed in tru
       }),
     },
   });
-  assert.equal(macroCompiled.payload.body.mode, "static");
+  assert.ok(macroCompiled.payload.code.length > 0);
 });
 
 test("progressive partial-JSX streaming salvages rows, array items, and text props mid-tag without waiting for />", () => {
+  const host = createSandboxHost({ maxContexts: 1 });
   // 1. Table streams row-by-row as `rows={[ ...` arrives
   const partialTable = `<Table columns={[{ key: "city", label: "City" }, { key: "ms", label: "P50" }]} rows={[{ city: "Tokyo", ms: "14ms" }, { city: "Zurich", ms: "17ms" }, { city: "Syd`;
   const closedTable = closeStreamingMdx(partialTable);
@@ -247,8 +250,10 @@ test("progressive partial-JSX streaming salvages rows, array items, and text pro
     streaming: true,
     validateInitialRender: true,
   });
-  assert.equal(compiledTable.payload.body.mode, "static");
-  const tableOpsJson = JSON.stringify(compiledTable.payload.body.ops);
+  const tableMount = host.mount("stream-table-progressive", compiledTable.payload.code);
+  host.unmount("stream-table-progressive");
+  assert.equal(tableMount.error, undefined);
+  const tableOpsJson = JSON.stringify(tableMount.ops);
   assert.ok(tableOpsJson.includes("Tokyo") && tableOpsJson.includes("Zurich"), "Table must render already-streamed rows mid-tag");
 
   // 2. Host macro (Timeline) streams title, completed steps, AND partially-typed description live
@@ -273,8 +278,10 @@ test("progressive partial-JSX streaming salvages rows, array items, and text pro
     composites: { Timeline: timelineDef },
     validateInitialRender: true,
   });
-  assert.equal(compiledTimeline.payload.body.mode, "static");
-  const timelineOpsJson = JSON.stringify(compiledTimeline.payload.body.ops);
+  const timelineMount = host.mount("stream-timeline-progressive", compiledTimeline.payload.code);
+  host.unmount("stream-timeline-progressive");
+  assert.equal(timelineMount.error, undefined);
+  const timelineOpsJson = JSON.stringify(timelineMount.ops);
   assert.ok(timelineOpsJson.includes("Day 1 · Kyoto"));
   assert.ok(timelineOpsJson.includes("Kiyomizu-dera"));
   assert.ok(timelineOpsJson.includes("Ninenzaka"));
@@ -289,4 +296,57 @@ test("progressive partial-JSX streaming salvages rows, array items, and text pro
   const partialBadge = `<Card><Text>Hello</Text><Badge color="su`;
   const closedBadge = closeStreamingMdx(partialBadge);
   assert.ok(!closedBadge.closed.includes("<Badge"), "Partial container enum tag must stay trimmed until opening > closes");
+});
+
+test("enum tolerance: strict mode rejects invalid enum, stripDisallowedProps normalizes direction & drops bad enum with warning", () => {
+  const badDirectionMdx = `<RadioGroup direction="horizontal" options={[{ value: "a", label: "A" }]} defaultValue="a" />`;
+  assert.throws(
+    () => compileMdx(badDirectionMdx, { programId: "enum-strict-dir", fallbackMarkdown: "x" }),
+    (err: unknown) => err instanceof CompilerError && err.code === "INVALID_PROP_VALUE"
+  );
+
+  const host = createSandboxHost({ maxContexts: 2 });
+  const normalized = compileMdx(badDirectionMdx, {
+    programId: "enum-tolerant-dir",
+    fallbackMarkdown: "x",
+    stripDisallowedProps: true,
+  });
+  const normMount = host.mount("enum-tolerant-dir", normalized.payload.code);
+  assert.equal(normMount.error, undefined);
+  const dirStore = new VirtualNodeStore();
+  dirStore.apply(normMount.ops, 1);
+  assert.equal(dirStore.findElementsByType("radio-group")[0]?.props.direction, "row");
+  assert.ok(normalized.diagnostics?.some((d) => d.severity === "warning" && d.code === "NORMALIZED_PROP_VALUE"));
+
+  const badVariantMdx = `<Card variant="floating"><Text color="neon">Hello</Text></Card>`;
+  assert.throws(
+    () => compileMdx(badVariantMdx, { programId: "enum-strict-var", fallbackMarkdown: "x" }),
+    (err: unknown) => err instanceof CompilerError && err.code === "INVALID_PROP_VALUE"
+  );
+  const dropped = compileMdx(badVariantMdx, {
+    programId: "enum-tolerant-var",
+    fallbackMarkdown: "x",
+    stripDisallowedProps: true,
+  });
+  const dropMount = host.mount("enum-tolerant-var", dropped.payload.code);
+  assert.equal(dropMount.error, undefined);
+  const varStore = new VirtualNodeStore();
+  varStore.apply(dropMount.ops, 1);
+  assert.equal(varStore.findElementsByType("card")[0]?.props.variant, undefined);
+  assert.equal(varStore.findElementsByType("text")[0]?.props.color, undefined);
+  assert.equal(dropped.diagnostics?.filter((d) => d.code === "DROPPED_INVALID_ENUM_PROP").length, 2);
+});
+
+test("singleTilde disabled: numeric ranges (-1~3℃, 800~1500元) never become strikethrough while ~~strike~~ still works", () => {
+  const { payload } = compileMdx("最低 -1~3℃，最高 11~14℃；预算 800~1500元，~~原价 2000~~。\n\n<Badge>ok</Badge>", {
+    programId: "single-tilde-range",
+    fallbackMarkdown: "x",
+  });
+  const host = createSandboxHost({ maxContexts: 1 });
+  const mounted = host.mount("single-tilde-range", payload.code);
+  assert.equal(mounted.error, undefined);
+  const json = JSON.stringify(mounted.ops);
+  assert.ok(json.includes("-1~3℃") && json.includes("11~14℃") && json.includes("800~1500元"));
+  assert.ok(!json.includes("-1~~3℃"), "Single-tilde temperature range must not turn into ~~strikethrough~~");
+  assert.ok(json.includes("~~原价 2000~~"), "Explicit double-tilde strikethrough must be preserved");
 });

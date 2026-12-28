@@ -10,7 +10,7 @@ Compile streaming Restricted MDX into native, locally interactive **SwiftUI** & 
   <img src="https://img.shields.io/badge/Swift_6-iOS_17%2B_%7C_macOS_14%2B-27272A?style=flat-square" alt="Swift 6 iOS 17+ and macOS 14+" />
   <img src="https://img.shields.io/badge/TypeScript-Node_22%2B-3F3F46?style=flat-square" alt="TypeScript Node 22+" />
   <img src="https://img.shields.io/badge/Primitives-31_Core_%2B_6_Extended-52525B?style=flat-square" alt="37 Pure Native Primitives" />
-  <img src="https://img.shields.io/badge/Static_Path-0--JS_Frame--0-171717?style=flat-square" alt="Zero-JS Static Fold" />
+  <img src="https://img.shields.io/badge/Streaming-100%25_Incremental_Tree_Diff-171717?style=flat-square" alt="100% Incremental Tree Diff" />
   <img src="https://img.shields.io/badge/Sandbox-Hardened_ES2020-27272A?style=flat-square" alt="Hardened ES2020 Sandbox" />
 </p>
 
@@ -39,15 +39,15 @@ Generative UI teams usually hit a trilemma: **JSON schemas** break on rich layou
 `intelligent-ui` resolves the trilemma with a **strict two-tier architecture**:
 
 1. **Tier 1 — 37 Pure Native Semantic Primitives (`31 Core + 6 Extended`)**: ship once in native SwiftUI & Web with renderer-owned auto-spacing, adaptive WCAG AA Light/Dark tokens, Dynamic Type, zero WebViews, and zero business coupling.
-2. **Tier 2 — Server-Compiled Composite Macros (`defineComposite`)**: author vertical domain cards (`ProductCard`, `TransportCard`, `Price`, `WeatherCard`, `FollowUpBar`, calculators) once on the server as JSX compositions over the 37 primitives. Stateless outputs fold server-side into **zero-sandbox `mode: "static"` patches** (0 JS on client); stateful widgets inline cleanly and run inside a **single hardened ES2020 sandbox** with 60 fps local reactivity—so every client only ever receives pure native primitives (`PatchOp[]`).
+2. **Tier 2 — Server-Compiled Composite Macros (`defineComposite`)**: author vertical domain cards (`ProductCard`, `TransportCard`, `Price`, `WeatherCard`, `FollowUpBar`, calculators) once on the server as JSX compositions over the 37 primitives. Every compiled payload flows through a **single unified pipeline** (aligned 1:1 with OpenAI's DIL `model_dil_v2`—zero `static`/`interactive` mode branching) into one pre-warmed singleton ES2020 sandbox that computes **100% incremental Tree Diff `PatchOp[]`** on every streaming update and local interaction.
 
 | Dimension | `intelligent-ui` (Two-Tier DIL) | JSON-UI Schemas | HTML / WebView-in-Chat | Hardcoded Native Cards |
 | --- | --- | --- | --- | --- |
-| **Streaming Resilience** | Code-fence-aware MDX closure + Stale-While-Error tree retention | Brittle partial-JSON repair | Blank flashes & reflow jumps | Wait for full structured tool JSON |
+| **Streaming Resilience** | Code-fence-aware MDX closure + **100% incremental Tree Diff** + Stale-While-Error | Brittle partial-JSON repair | Blank flashes & reflow jumps | Wait for full structured tool JSON |
 | **Client Footprint** | **37 pure native primitives** (0 WebViews, 0 domain coupling) | Rigid schema per card type | Heavy WebView/iframe per bubble | Unbounded card sprawl per domain |
-| **Vertical Extensibility** | **Server-side macros** (static fold / interactive inline, 0 app releases) | Needs client schema updates | Server-driven HTML | App Store release for every card |
-| **Static Render Overhead** | **0 JS** — server folds stateless cards to 6-op `PatchOp[]` | Native parse | Full browser engine per card | Native |
-| **Local Interactivity** | **60 fps local signals** in singleton `JavaScriptCore` / Web runtime | Server roundtrip or custom glue | Isolated DOM per frame | Custom Swift/Kotlin per widget |
+| **Vertical Extensibility** | **Server-side macros** (0 app releases, 0 client macro store) | Needs client schema updates | Server-driven HTML | App Store release for every card |
+| **Integration Effort** | **3-line server (`createUISession`) + 1-line SwiftUI (`IntelligentUIView`)** | Boilerplate per card | Bridge + CSP + sizing glue | Custom Swift/Kotlin per card |
+| **Local Interactivity** | **60 fps local signals** in pre-warmed singleton `JavaScriptCore` / Web runtime | Server roundtrip or custom glue | Isolated DOM per frame | Custom Swift/Kotlin per widget |
 | **Security Sandbox** | **33 frozen built-ins**, 4 blocked `Function` ctors, 50k step budget, strict AST/enum guard | Schema allowlist only | Broad XSS / egress surface | Native code review |
 | **Native Fidelity** | **100% Native** — SwiftUI, MapKit, Swift Charts, Dynamic Type, VoiceOver | Partial | Non-native scroll, fonts, & gestures | Native |
 
@@ -142,14 +142,13 @@ flowchart LR
     direction TB
     PRE["1. Streaming Closer &amp; GFM AST Fusion"]
     GUARD["2. Two-Level AST &amp; Enum Guard<br/>(LLM-Strict / Trusted Macro)"]
-    MACRO["3. Server Macro Compilation<br/>(Static Fold / Interactive Inline)"]
+    MACRO["3. Macro Inline &amp; Step-Guard<br/>(Single Flat UIProgramPayload)"]
     PRE --> GUARD --> MACRO
   end
   MDX --> Server
-  MACRO -->|"mode: &quot;static&quot; (0 JS · 6-op PatchOp[])"| STORE["VirtualNodeStore<br/>(Monotonic Gen + Stale-While-Error)"]
-  MACRO -->|"mode: &quot;interactive&quot; (Step-Guarded ES2020)"| SBX["Hardened ES2020 Sandbox<br/>(Singleton JSC / Web)"]
-  SBX -->|"6-op PatchOp[] + Actions"| STORE
-  STORE --> SWIFT["IntelligentUIComponents<br/>(SwiftUI · MapKit · Swift Charts)"]
+  MACRO -->|"Flat Payload (code + generation)"| SBX["Pre-Warmed Singleton Sandbox<br/>(JavaScriptCore / Web)"]
+  SBX -->|"Minimal Incremental Tree Diff (6-op PatchOp[])"| STORE["VirtualNodeStore<br/>(Monotonic Gen + Stale-While-Error)"]
+  STORE --> SWIFT["IntelligentUIView / Components<br/>(SwiftUI · MapKit · Swift Charts)"]
   STORE --> WEB["@intelligent-ui/web<br/>(Framework-Agnostic VNode / HTML5)"]
 ```
 
@@ -169,140 +168,80 @@ Micro-layout knobs (`Row/Col.grow`, `Row/Col.gap`, `Row/Col.padding`, `Row/Col.b
 - **LLM-authored MDX** (`trustedMacro: false`): `generateSystemPromptSchema()` automatically hides macro-only knobs; strict compilation rejects them (`MACRO_ONLY_PROP`), while LLM-tolerant mode (`stripDisallowedProps: true`) cleanly strips or normalizes safe layout synonyms (e.g. `RadioGroup direction="horizontal"` → `"row"`) with structured warning diagnostics.
 - **Host-registered macros** (`defineComposite`): validated with `trustedMacro: true` and pinpoint `Macro "<Name>": ... (line X, col Y)` errors, giving host engineers full orthogonal layout control while preserving the 37-primitive security boundary.
 
-### Zero-Release Server Macro Compilation
+### Zero-Release Server Macro Compilation & Single Straight Pipeline
 
-Every Tier-2 macro lives on the server and compiles cleanly down to the 37 pure native primitives with **zero client macro store and zero App Store releases**:
+Aligned 1:1 with OpenAI DIL (`model_dil_v2`), there is **no `static` vs `interactive` mode branching**. Every Tier-2 macro lives on the server, inlines cleanly into a single flat `UIProgramPayload` (`{ version: 1, programId, generation, code, constants?, asyncData?, requiredPrimitives?, fallbackMarkdown }`), and executes inside the client's pre-warmed singleton sandbox (~0.5–1 ms per render in `JavaScriptCore`):
 
-1. **Static fold (`mode: "static"`)**: stateless macros evaluate once on the server into 6-op `PatchOp[]` — 0 ms JS and zero sandbox allocation on the client.
-2. **Interactive inline (`mode: "interactive"`)**: macros using reactive signals or callbacks inline cleanly into step-guarded ES2020 run in the singleton sandbox, outputting the exact same 6-op `PatchOp[]` over the 37 native primitives.
+- **100% True Incremental Tree Diff**: Every streaming generation updates in place via `updateGeneration` against the previous virtual tree—emitting only changed `PatchOp[]` tuples with zero `store.reset()`, zero flicker, and preserved local signals.
+- **Zero Client Releases**: Update any business card macro (`ProductCard`, `TransportCard`, `WeatherCard`, etc.) on the server and every iOS, macOS, and Web client renders the new layout immediately over the same 37 pure native primitives.
 
 ---
 
 ## Developer Integration
 
-### Server (`@intelligent-ui/compiler`)
+### Server — 3-Line Streaming Integration (`@intelligent-ui/compiler`)
 
 ```ts
-import {
-  compileMdx,
-  defineComposite,
-  generateSystemPromptSchema,
-  type CompositeRegistry,
-} from "@intelligent-ui/compiler";
+import { createUISession, defineComposite, generateSystemPromptSchema } from "@intelligent-ui/compiler";
 
-const hostMacros: CompositeRegistry = {
+// 1. Register optional server-side macros & inject prompt schema
+const composites = {
   MetricCard: defineComposite({
-    version: "1.0.0",
     description: "Compact KPI summary card",
-    props: {
-      title: { type: "string", required: true },
-      value: { type: "string", required: true },
-      delta: { type: "string" },
-    },
+    props: { title: { type: "string", required: true }, value: { type: "string", required: true } },
     source: `(props) => (
       <Card variant="default">
         <Text variant="caption" color="secondary">{String(props.title)}</Text>
-        <Row justify="between" align="baseline">
-          <Text variant="number-lg" tabularNums={true}>{String(props.value)}</Text>
-          {props.delta ? <Badge color="success" pill={true}>{String(props.delta)}</Badge> : null}
-        </Row>
+        <Text variant="number-lg" tabularNums={true}>{String(props.value)}</Text>
       </Card>
     )`,
   }),
 };
+const systemPrompt = generateSystemPromptSchema({ registeredComposites: composites });
 
-// 1. Deterministic prompt schema (auto-hides macro-only props)
-const systemPrompt = generateSystemPromptSchema({ registeredComposites: hostMacros });
-
-// 2. Compile assistant Restricted MDX (folds stateless cards to 0-JS static PatchOps)
-const { payload } = compileMdx(
-  `## Quarterly Overview\n\n<MetricCard title="Active Teams" value="1,284" delta="+14%" />`,
-  {
-    programId: "overview-1",
-    fallbackMarkdown: "Active Teams: 1,284 (+14%)",
-    composites: hostMacros,
-    stripDisallowedProps: true,
-    autoGenerateFallbackMarkdown: true,
-  }
-);
+// 2. Stream LLM tokens directly into a session (auto-throttles, auto-closes, increments generation)
+const ui = createUISession({ programId: messageId, composites });
+for await (const delta of llmStream) {
+  const payload = ui.push(delta);
+  if (payload) sendSSE({ type: "ui_program", payload });
+}
+const finalPayload = ui.finish(); // validates initial render + auto-generates fallbackMarkdown
+if (finalPayload) sendSSE({ type: "ui_program", payload: finalPayload });
 ```
 
-### Apple Platforms (SwiftPM · Swift 6)
+### Apple Platforms — 1-Line SwiftUI Integration (SwiftPM · Swift 6)
 
-Add this repository in Xcode or `Package.swift` and link `IntelligentUICore`, `IntelligentUISandbox`, and `IntelligentUIComponents`:
-
-```swift
-IntelligentUISurfaceView(
-    store: store,
-    fallbackMarkdown: payload.fallbackMarkdown,
-    config: IntelligentUIRenderConfig(
-        theme: .standard, // Adaptive WCAG AA Light & Dark tokens + @ScaledMetric Dynamic Type
-        strings: .default, // Built-in .chinese (default), .english, or custom override
-        imageLoader: DefaultIntelligentUIImageLoader.shared,
-        onCallback: { id, args in Task { store = await controller.dispatchCallback(callbackId: id, args: args) } },
-        onAction: onAction
-    )
-)
-```
-
-<details>
-<summary><strong>Full SwiftUI host view with streaming <code>load()</code> and live <code>updateHostContext()</code></strong></summary>
+Add this repository in Xcode or `Package.swift` and link the umbrella **`IntelligentUI`** product (or link `IntelligentUICore`, `IntelligentUISandbox`, and `IntelligentUIComponents` individually for custom architectures):
 
 ```swift
-import SwiftUI
-import IntelligentUICore
-import IntelligentUISandbox
-import IntelligentUIComponents
+import IntelligentUI
 
-struct GenerativeCardView: View {
-    @Environment(\.colorScheme) private var colorScheme
-    let payload: UIProgramPayload
-    let onAction: @Sendable (ActionEnvelope) -> Void
-
-    @State private var controller: ProgramSessionController
-    @State private var store = VirtualNodeStore()
-
-    init(
-        payload: UIProgramPayload,
-        onAction: @escaping @Sendable (ActionEnvelope) -> Void
-    ) {
-        self.payload = payload
-        self.onAction = onAction
-        _controller = State(
-            initialValue: ProgramSessionController(contextId: payload.programId)
-        )
-    }
-
-    var body: some View {
-        IntelligentUISurfaceView(
-            store: store,
-            fallbackMarkdown: payload.fallbackMarkdown,
-            config: IntelligentUIRenderConfig(
-                theme: .standard,
-                strings: .default,
-                imageLoader: DefaultIntelligentUIImageLoader.shared,
-                onCallback: { callbackId, args in
-                    Task { store = await controller.dispatchCallback(callbackId: callbackId, args: args) }
-                },
-                onAction: onAction
-            )
-        )
-        .task(id: payload.generation) {
-            store = await controller.load(
-                payload: payload,
-                hostContext: HostContext(theme: colorScheme == .dark ? .dark : .light)
-            )
-        }
-        .onChange(of: colorScheme) { _, scheme in
-            Task {
-                store = await controller.updateHostContext(
-                    HostContext(theme: scheme == .dark ? .dark : .light)
-                )
-            }
-        }
-    }
+IntelligentUIView(payload: payload) { action in
+    handleAction(action)
 }
 ```
+
+`IntelligentUIView` automatically manages the hardened `JavaScriptCoreSandbox` session, monotonic incremental Tree Diff updates across streaming `payload.generation` ticks, live Light/Dark/Locale `HostContext` updates without resetting signals, callback routing, and clean sandbox unmount on disappear.
+
+<details>
+<summary><strong>Advanced customization &amp; low-level 3-layer control</strong></summary>
+
+```swift
+IntelligentUIView(
+    payload: payload,
+    theme: .standard, // Adaptive WCAG AA Light & Dark tokens + @ScaledMetric Dynamic Type
+    strings: .default, // Built-in .chinese (default), .english, or custom override
+    imageLoader: DefaultIntelligentUIImageLoader.shared,
+    mediaUrlPolicy: DefaultMediaUrlPolicy(allowExternalMedia: true)
+) { action in
+    handleAction(action)
+}
+.onStateChange { signals in
+    saveWidgetState(signals)
+}
+```
+
+For apps that want direct actor-level control over `ProgramSessionController` and `VirtualNodeStore`, the 3 pure layers (`IntelligentUICore`, `IntelligentUISandbox`, `IntelligentUIComponents`) remain 100% decoupled and independently importable.
 
 </details>
 
@@ -320,7 +259,7 @@ struct GenerativeCardView: View {
 | [`packages/compiler/`](packages/compiler/) | `@intelligent-ui/compiler` — Restricted MDX compiler, `defineComposite`, two-level AST/enum guard, streaming closer, prompt generator |
 | [`packages/sandbox-runtime/`](packages/sandbox-runtime/) | `@intelligent-ui/sandbox-runtime` — hardened single-file ES2020 reactive runtime synced byte-for-byte to Swift |
 | [`packages/web/`](packages/web/) | `@intelligent-ui/web` — framework-agnostic VNode/HTML5 renderer and `WebProgramSessionController` covering all 37 primitives |
-| [`swift/`](swift/) | SwiftPM 3-layer native Apple package (`IntelligentUICore`, `IntelligentUISandbox`, `IntelligentUIComponents`, Swift 6 strict concurrency) |
+| [`swift/`](swift/) | SwiftPM 3-layer native Apple package (`IntelligentUICore`, `IntelligentUISandbox`, `IntelligentUIComponents`) + 1-line `IntelligentUI` facade (`IntelligentUIView`, Swift 6 strict concurrency) |
 | [`examples/shared/`](examples/shared/) | Shared canonical Tier-2 macro definitions (`Price`, `ProductCard`, `TransportCard`, `WeatherCard`, `FollowUpBar`) reused by Gallery & Chat Agent |
 | [`examples/chat-agent/`](examples/chat-agent/) | **`IUIChat`** — standalone full-stack personal assistant (Node.js server, Web UI, 4 zero-key + 4 optional FlyAI tools, universal iOS/macOS Xcode app) |
 | [`examples/gallery/`](examples/gallery/) | **`IUIGallery`** — pure standalone macOS 14+ 3-pane UI Component & Macro Studio & iOS 17+ showcase app (18 scenes, 37 primitives, 5 Tier-2 macros, Design Spec) |

@@ -194,12 +194,6 @@ final class IUIGallerySnapshotTests: XCTestCase {
             return (failed, payload.fallbackMarkdown)
         }
 
-        if case let .staticOps(ops) = payload.body {
-            var store = VirtualNodeStore()
-            store.apply(ops, generation: payload.generation)
-            return (store, payload.fallbackMarkdown)
-        }
-
         let controller = ProgramSessionController(
             contextId: "snapshot::\(item.id)::\(variant)",
             sandbox: .shared,

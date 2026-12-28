@@ -8,7 +8,7 @@
     "version",
     "programId",
     "generation",
-    "body",
+    "code",
     "fallbackMarkdown"
   ],
   "additionalProperties": false,
@@ -25,8 +25,13 @@
       "type": "integer",
       "minimum": 0
     },
-    "body": {
-      "$ref": "#/$defs/UIProgramBody"
+    "code": {
+      "type": "string",
+      "minLength": 1
+    },
+    "constants": {
+      "type": "object",
+      "additionalProperties": true
     },
     "asyncData": {
       "type": "object",
@@ -47,35 +52,6 @@
     }
   },
   "$defs": {
-    "UIProgramBody": {
-      "oneOf": [
-        {
-          "type": "object",
-          "required": ["mode", "code"],
-          "additionalProperties": false,
-          "properties": {
-            "mode": { "const": "interactive" },
-            "code": { "type": "string", "minLength": 1 },
-            "constants": {
-              "type": "object",
-              "additionalProperties": true
-            }
-          }
-        },
-        {
-          "type": "object",
-          "required": ["mode", "ops"],
-          "additionalProperties": false,
-          "properties": {
-            "mode": { "const": "static" },
-            "ops": {
-              "type": "array",
-              "items": { "$ref": "patch-ops.schema.json#/$defs/PatchOp" }
-            }
-          }
-        }
-      ]
-    },
     "AsyncDataEnvelope": {
       "oneOf": [
         {

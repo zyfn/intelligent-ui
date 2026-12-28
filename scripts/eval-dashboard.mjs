@@ -280,7 +280,7 @@ function renderScoreboard(runA, runB) {
     { label: "Pure-Prose Restraint", val: s.pureProseRestraintRate || "n/a", cur: s.pureProseRestraintPct, prev: b?.pureProseRestraintPct, lower: false },
     { label: "Macro Hit", val: s.macroHitRate || "n/a", cur: s.macroHitPct, prev: b?.macroHitPct, lower: false },
     { label: "FollowUp Rate", val: s.followUpRate || "n/a", cur: s.followUpPct, prev: b?.followUpPct, lower: true },
-    { label: "Static Fast-Path", val: s.staticFastPathRate || "n/a", cur: s.staticFastPathPct, prev: b?.staticFastPathPct, lower: false },
+    { label: "Compiled UI", val: s.compiledUiRate || s.staticFastPathRate || "n/a", cur: s.compiledUiPct ?? s.staticFastPathPct, prev: b?.compiledUiPct ?? b?.staticFastPathPct, lower: false },
     { label: "State Loopback", val: s.loopbackPassed ? "PASS" : "FAIL", cur: null, prev: null, lower: false }
   ];
   el("scoreboard").innerHTML = kpis.map((k) =>

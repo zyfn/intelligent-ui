@@ -1,6 +1,6 @@
 # Declarative Interface Language (DIL): Architectural Study & Alignment
 
-This document distills our architectural study of OpenAI's Declarative Interface Language (`model_dil_v2`) as observed in production desktop Web/Electron assets and Valdi mobile bridge registries, and transparently compares how `intelligent-ui` aligns with those engineering principles while eliminating legacy debt and adding zero-sandbox static folding and pure server-side macro compilation.
+This document distills our architectural study of OpenAI's Declarative Interface Language (`model_dil_v2`) as observed in production desktop Web/Electron assets and Valdi mobile bridge registries, and transparently compares how `intelligent-ui` aligns 1:1 with those engineering principles (single straight sandbox pipeline, 100% incremental Tree Diff, pure server-side macro compilation) while eliminating legacy debt.
 
 ---
 
@@ -135,8 +135,8 @@ Consistent generative UI depends on keeping raw CSS/spacing knobs out of model p
 | --- | --- | --- |
 | **Tier-1 Vocabulary** | 75–78 Web primitives + 98 Valdi entries (incl. v1 legacy) | **31 Core + 6 Extended = 37** zero-legacy pure native primitives (0 WebViews), machine-synced across spec, TS, and Swift |
 | **Tier-2 Macros** | 344 pre-bundled/lazy `.dil.tsx` app components | Open host-defined `defineComposite` macros with **two-level visibility** (`macroOnlyProps` hidden from LLM, open to host macros with `(line, col)` errors) |
-| **Stateless Card Fast-Path** | Executes every card inside sandbox worker | **Server static folding (`mode: "static"`)**: evaluates stateless trees on the server into `PatchOp[]` for **0 ms JS / zero-sandbox frame-0 native rendering** |
-| **Macro Distribution** | Local app chunks or server code | **100% server-side compilation**: stateless macros fold to `PatchOp[]`, interactive macros inline cleanly — zero client macro store, zero App Store releases |
+| **Execution Pipeline** | Single unified pipeline: every payload executes in pre-warmed sandbox worker and diffs into `PatchOp[]` | **1:1 aligned**: single flat `UIProgramPayload` (`code`, `constants`, `asyncData`, `requiredPrimitives`, `fallbackMarkdown`) executed in pre-warmed singleton sandbox for **100% incremental Tree Diff** on every streaming generation (zero `static`/`interactive` mode split) |
+| **Macro Distribution** | Local app chunks or server code | **100% server-side compilation**: every macro inlines cleanly into the unified payload — zero client macro store, zero App Store releases |
 | **Sandbox Hardening** | Cross-origin Worker / `hardenRealm` + 10s watchdog | Same 4 blocked function constructors + 33 frozen built-ins + watchdog VM recycling **plus deterministic 50,000-step AST instrumentation** for safe Apple `JavaScriptCore` termination |
 | **Wire Protocol** | `qS01` 8 binary opcodes + 13 value tags | 6 flat JSON `PatchOp` tuples + `{ "$cb": id }` (versioned envelope ready for binary encoding when needed) |
 | **Spacing & Aesthetics** | `auto-spacing` + exposed layout props | Strictly renderer-owned `auto-spacing` (`FORBIDDEN_PROPS` blocks raw `gap`/`padding`/`fontSize`/`style`), monochrome-first adaptive WCAG AA tokens, flat-first `<Card>` discipline |

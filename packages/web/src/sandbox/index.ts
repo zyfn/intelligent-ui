@@ -148,8 +148,8 @@ export class EmbeddedWebSandboxHost implements WebSandboxHostContract {
 }
 
 /**
- * Web session controller with synchronous frame-0 fast-path for `mode: "static"` payloads
- * and background sandbox execution for `mode: "interactive"` payloads.
+ * Web session controller running every compiled `UIProgramPayload` through a single unified
+ * sandbox path with automatic incremental Tree Diff (`PatchOp[]`) across streaming generations.
  */
 export class WebProgramSessionController {
   readonly store = new VirtualNodeStore();
@@ -163,21 +163,12 @@ export class WebProgramSessionController {
   }
 
   async load(payload: UIProgramPayload, savedState?: Record<string, unknown>): Promise<WebSandboxStepResult> {
-    if (payload.body.mode === "static") {
-      if (this.mounted) {
-        await this.sandbox.unmount(this.contextId);
-        this.mounted = false;
-      }
-      this.store.apply(payload.body.ops, payload.generation);
-      return { ops: payload.body.ops };
-    }
-
     const res = this.mounted
-      ? await this.sandbox.updateGeneration(this.contextId, payload.generation, payload.body.code, payload.body.constants)
+      ? await this.sandbox.updateGeneration(this.contextId, payload.generation, payload.code, payload.constants)
       : await this.sandbox.mount(
           this.contextId,
-          payload.body.code,
-          payload.body.constants,
+          payload.code,
+          payload.constants,
           payload.asyncData,
           savedState
         );

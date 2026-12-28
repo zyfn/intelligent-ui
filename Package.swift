@@ -8,11 +8,17 @@ let package = Package(
         .macOS(.v14)
     ],
     products: [
+        .library(name: "IntelligentUI", targets: ["IntelligentUI"]),
         .library(name: "IntelligentUICore", targets: ["IntelligentUICore"]),
         .library(name: "IntelligentUISandbox", targets: ["IntelligentUISandbox"]),
         .library(name: "IntelligentUIComponents", targets: ["IntelligentUIComponents"])
     ],
     targets: [
+        .target(
+            name: "IntelligentUI",
+            dependencies: ["IntelligentUICore", "IntelligentUISandbox", "IntelligentUIComponents"],
+            path: "swift/Sources/IntelligentUI"
+        ),
         .target(
             name: "IntelligentUICore",
             path: "swift/Sources/IntelligentUICore"
@@ -32,6 +38,11 @@ let package = Package(
             resources: [
                 .copy("Resources/WeatherIcons")
             ]
+        ),
+        .testTarget(
+            name: "IntelligentUITests",
+            dependencies: ["IntelligentUI"],
+            path: "swift/Tests/IntelligentUITests"
         ),
         .testTarget(
             name: "IntelligentUICoreTests",

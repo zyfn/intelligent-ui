@@ -132,13 +132,9 @@ function escapeHtml(text) {
 
 function buildPayloadSummary(payload) {
   if (!payload) return null;
-  const body = payload.body ?? {};
-  const isStatic = body.mode === "static";
-  const opsCount = isStatic && Array.isArray(body.ops) ? body.ops.length : 0;
-  const codeBytes = !isStatic && typeof body.code === "string" ? Buffer.byteLength(body.code, "utf8") : 0;
+  const codeBytes = typeof payload.code === "string" ? Buffer.byteLength(payload.code, "utf8") : 0;
   return {
-    mode: body.mode ?? "unknown",
-    opsCount,
+    generation: payload.generation ?? 1,
     codeBytes,
     requiredPrimitives: Array.isArray(payload.requiredPrimitives) ? payload.requiredPrimitives : [],
     fallbackPreview: String(payload.fallbackMarkdown ?? "").slice(0, 320),
@@ -149,8 +145,6 @@ function renderGalleryHtml(catalog, screenshotStatus) {
   const generatedAt = new Date().toISOString().replace("T", " ").slice(0, 19) + " UTC";
   const coveredCount = catalog.coveredPrimitives.length;
   const totalScenes = catalog.items.length;
-  const staticCount = catalog.items.filter((i) => i.payload?.body?.mode === "static").length;
-  const interactiveCount = totalScenes - staticCount;
 
   const clientData = {
     sections: catalog.sections,
@@ -376,7 +370,7 @@ function renderGalleryHtml(catalog, screenshotStatus) {
       <div class="stats">
         <span class="stat-pill ok">${coveredCount}/37 Primitives</span>
         <span class="stat-pill accent">${totalScenes} Scenes</span>
-        <span class="stat-pill">${staticCount} Static · ${interactiveCount} Interactive</span>
+        <span class="stat-pill">Unified JSC Diff</span>
         <span class="stat-pill">${escapeHtml(generatedAt)}</span>
       </div>
     </div>
@@ -505,8 +499,7 @@ function renderGalleryHtml(catalog, screenshotStatus) {
       const num = String(item.index).padStart(2, "0");
       const ps = item.payloadSummary;
       const badges = [];
-      if (ps.mode === "static") badges.push(\`<span class="badge static">static · \${ps.opsCount} ops · 0 JS</span>\`);
-      else badges.push(\`<span class="badge interactive">interactive · \${ps.codeBytes} B</span>\`);
+      badges.push(\`<span class="badge interactive">JSC · \${ps.codeBytes} B</span>\`);
       if (ps.requiredPrimitives.length > 0) badges.push(\`<span class="badge warn">requires: \${esc(ps.requiredPrimitives.join(", "))}</span>\`);
 
       const f = [];

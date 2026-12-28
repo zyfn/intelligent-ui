@@ -1,8 +1,11 @@
 {
   "programId": "fixture-06-markdown-blockquote",
   "generation": 1,
-  "expectedMode": "static",
-  "expectedNodeTypes": ["card", "title", "markdown"],
+  "expectedNodeTypes": [
+    "card",
+    "title",
+    "markdown"
+  ],
   "expectedMarkdownContains": [
     "## Release Notes",
     "> Note: standard CommonMark blockquotes preserve paragraph structure.",

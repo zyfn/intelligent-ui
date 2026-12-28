@@ -120,14 +120,14 @@ async function main() {
     throw new Error("compiler-bundle.js did not expose globalThis.__IUI_GALLERY_COMPILER__.compile");
   }
 
-  // 1. Static fold test
+  // 1. Stateless card compile test
   const staticRes = JSON.parse(
     api.compile('<Card variant="default"><Title level={2}>Hello Workbench</Title><Text>Zero Node deps</Text></Card>', {
       programId: "smoke-static",
     })
   );
-  if (!staticRes.ok || staticRes.payload?.body?.mode !== "static") {
-    throw new Error(`Smoke static compile failed: ${JSON.stringify(staticRes)}`);
+  if (!staticRes.ok || typeof staticRes.payload?.code !== "string" || staticRes.payload.code.length === 0) {
+    throw new Error(`Smoke stateless compile failed: ${JSON.stringify(staticRes)}`);
   }
 
   // 2. Interactive signals test
@@ -136,7 +136,7 @@ async function main() {
       programId: "smoke-interactive",
     })
   );
-  if (!interactiveRes.ok || interactiveRes.payload?.body?.mode !== "interactive") {
+  if (!interactiveRes.ok || typeof interactiveRes.payload?.code !== "string" || interactiveRes.payload.code.length === 0) {
     throw new Error(`Smoke interactive compile failed: ${JSON.stringify(interactiveRes)}`);
   }
 
@@ -158,7 +158,7 @@ async function main() {
       { programId: "smoke-canonical-macros" }
     )
   );
-  if (!macroSmokeRes.ok || macroSmokeRes.payload?.body?.mode !== "static") {
+  if (!macroSmokeRes.ok || typeof macroSmokeRes.payload?.code !== "string" || macroSmokeRes.payload.code.length === 0) {
     throw new Error(`Smoke canonical macros compile failed: ${JSON.stringify(macroSmokeRes)}`);
   }
 

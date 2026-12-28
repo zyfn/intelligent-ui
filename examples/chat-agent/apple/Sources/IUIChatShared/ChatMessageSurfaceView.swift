@@ -380,12 +380,7 @@ public struct ChatMessageSurfaceView: View {
 
     private var payloadSummaryLabel: String {
         guard let program = message.uiProgram else { return "" }
-        switch program.body {
-        case let .staticOps(ops):
-            return "static · \(ops.count) ops"
-        case .interactive:
-            return "interactive · gen \(program.generation)"
-        }
+        return "gen \(program.generation) · \(program.code.utf8.count) B"
     }
 
     private func plainMarkdownFallback(_ raw: String) -> some View {

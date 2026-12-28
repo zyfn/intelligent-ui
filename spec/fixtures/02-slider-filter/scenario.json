@@ -2,7 +2,6 @@
   "programId": "fixture-02-slider-filter",
   "generation": 1,
   "fallbackMarkdown": "## Budget Filter\n\nFilter options interactively by budget.",
-  "expectedMode": "interactive",
   "initial": {
     "summaryText": "Budget: 1200 (3 options)",
     "rowCount": 3,
@@ -12,7 +11,9 @@
     {
       "targetType": "slider",
       "propName": "onChange",
-      "args": [800],
+      "args": [
+        800
+      ],
       "expectedSummaryText": "Budget: 800 (2 options)",
       "expectedRowCount": 2,
       "expectedState": {
@@ -25,7 +26,9 @@
     {
       "targetType": "checkbox",
       "propName": "onChange",
-      "args": [true],
+      "args": [
+        true
+      ],
       "expectedSummaryText": "Budget: 800 (1 options)",
       "expectedRowCount": 1,
       "expectedMarkdownContains": [

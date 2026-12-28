@@ -1,4 +1,4 @@
-import type { ActionEnvelope, AsyncDataEnvelope, PatchOp, UIProgramPayload } from "./types.js";
+import type { ActionEnvelope, AsyncDataEnvelope, UIProgramPayload } from "./types.js";
 
 export const STATE_LIMITS = {
   maxBytes: 8192,
@@ -182,25 +182,6 @@ export function isGestureRequiredAction(actionType: string): boolean {
   return GESTURE_REQUIRED_ACTIONS.has(actionType);
 }
 
-function isPatchOp(value: unknown): value is PatchOp {
-  if (!Array.isArray(value) || value.length < 2 || typeof value[0] !== "number") return false;
-  const op = value[0];
-  if (op === 1) return value.length === 3 && typeof value[1] === "number" && typeof value[2] === "string";
-  if (op === 2) return value.length === 3 && typeof value[1] === "number" && typeof value[2] === "string";
-  if (op === 3) return value.length === 2 && typeof value[1] === "number";
-  if (op === 4) {
-    return (
-      value.length === 4 &&
-      typeof value[1] === "number" &&
-      typeof value[2] === "number" &&
-      typeof value[3] === "number"
-    );
-  }
-  if (op === 5) return value.length === 4 && typeof value[1] === "number" && typeof value[2] === "string";
-  if (op === 6) return value.length === 3 && typeof value[1] === "number" && typeof value[2] === "string";
-  return false;
-}
-
 function isAsyncDataEnvelope(value: unknown): value is AsyncDataEnvelope {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
   const obj = value as Record<string, unknown>;
@@ -230,20 +211,13 @@ export function parseUIProgramPayload(raw: unknown): UIProgramPayload {
   if (typeof obj.fallbackMarkdown !== "string") {
     throw new Error("UIProgramPayload.fallbackMarkdown must be a string");
   }
-  if (typeof obj.body !== "object" || obj.body === null || Array.isArray(obj.body)) {
-    throw new Error("UIProgramPayload.body must be an object");
+  if (typeof obj.code !== "string" || obj.code.length === 0) {
+    throw new Error("UIProgramPayload.code must be a non-empty string");
   }
-  const body = obj.body as Record<string, unknown>;
-  if (body.mode === "interactive") {
-    if (typeof body.code !== "string" || body.code.length === 0) {
-      throw new Error("Interactive body must provide non-empty code");
+  if (obj.constants !== undefined) {
+    if (typeof obj.constants !== "object" || obj.constants === null || Array.isArray(obj.constants)) {
+      throw new Error("UIProgramPayload.constants must be a dictionary");
     }
-  } else if (body.mode === "static") {
-    if (!Array.isArray(body.ops) || !body.ops.every(isPatchOp)) {
-      throw new Error("Static body must provide valid PatchOp[]");
-    }
-  } else {
-    throw new Error(`Unsupported body.mode: ${String(body.mode)}`);
   }
 
   if (obj.asyncData !== undefined) {

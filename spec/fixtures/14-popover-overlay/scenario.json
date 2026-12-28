@@ -1,7 +1,14 @@
 {
   "programId": "fixture-14-popover-overlay",
   "generation": 1,
-  "expectedMode": "interactive",
-  "expectedNodeTypes": ["popover", "popover-trigger", "popover-content", "button"],
-  "initialMarkdownContains": ["Details", "Additional contextual details"]
+  "expectedNodeTypes": [
+    "popover",
+    "popover-trigger",
+    "popover-content",
+    "button"
+  ],
+  "initialMarkdownContains": [
+    "Details",
+    "Additional contextual details"
+  ]
 }

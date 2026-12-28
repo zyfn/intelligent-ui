@@ -104,15 +104,15 @@ test("validateActionEnvelope detects fallback cycles and gesture requirements", 
   assert.equal(isGestureRequiredAction("copy_text"), false);
 });
 
-test("parseUIProgramPayload accepts valid static payload and rejects malformed ones", () => {
+test("parseUIProgramPayload accepts valid flat payload and rejects malformed ones", () => {
   const parsed = parseUIProgramPayload({
     version: 1,
     programId: "p1",
     generation: 1,
-    body: { mode: "static", ops: [[1, 1, "card"], [4, 1, 0, 0]] },
+    code: 'DIL.render(() => DIL.jsx("card", null));',
     fallbackMarkdown: "fallback",
   });
-  assert.equal(parsed.body.mode, "static");
+  assert.equal(parsed.code, 'DIL.render(() => DIL.jsx("card", null));');
 
   assert.throws(() => parseUIProgramPayload({ version: 2 }));
   assert.throws(() =>
@@ -120,7 +120,16 @@ test("parseUIProgramPayload accepts valid static payload and rejects malformed o
       version: 1,
       programId: "p1",
       generation: -1,
-      body: { mode: "static", ops: [] },
+      code: 'DIL.render(() => DIL.jsx("card", null));',
+      fallbackMarkdown: "",
+    })
+  );
+  assert.throws(() =>
+    parseUIProgramPayload({
+      version: 1,
+      programId: "p1",
+      generation: 1,
+      code: "",
       fallbackMarkdown: "",
     })
   );

@@ -300,15 +300,7 @@ export function buildMarkdownFallbackPayload(
     version: 1,
     programId,
     generation,
-    body: {
-      mode: "static",
-      ops: [
-        [1, 1, "markdown"],
-        [2, 2, safeText],
-        [4, 2, 1, 0],
-        [4, 1, 0, 0],
-      ],
-    },
+    code: `DIL.render(() => DIL.jsx("markdown", null, ${JSON.stringify(safeText)}));\n`,
     fallbackMarkdown: safeText,
   };
 }
