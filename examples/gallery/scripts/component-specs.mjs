@@ -1,12 +1,12 @@
 /**
- * All 35 canonical Intelligent UI primitive definitions & curated presets
- * for the IUIGallery workbench `Primitives (35)` library.
+ * All 37 canonical Intelligent UI primitive definitions & curated presets
+ * for the IUIGallery workbench `Primitives (37)` library.
  *
  * Design discipline:
  *  - Flat by default: non-entity primitives render directly on the response canvas without
  *    an outer `<Card>` wrapper. `<Card>` is reserved strictly for `<Card>` demos, peer items
  *    in `<Carousel>`/`<Grid>`, selectable entity cards, and recessed `variant="soft"` panels.
- *  - Crisp, idiomatic English documentation and presets across all 4 groups (9 + 7 + 14 + 5 = 35).
+ *  - Crisp, idiomatic English documentation and presets across all 4 groups (9 + 7 + 15 + 6 = 37).
  */
 import { MEDIA } from "./gallery-macros.mjs";
 
@@ -54,7 +54,7 @@ export const COMPONENT_SPECS = [
   <Title level={3}>Build Pipeline Summary</Title>
   <Col surface="subtle" radius="md">
     <Text variant="caption" color="secondary">Compiler Guard</Text>
-    <Text weight="semibold">35 semantic primitives validated with static folding</Text>
+    <Text weight="semibold">36 semantic primitives validated with static folding</Text>
   </Col>
   <Col surface="subtle" radius="md">
     <Text variant="caption" color="secondary">Cross-Platform Runtime</Text>
@@ -117,7 +117,7 @@ export const COMPONENT_SPECS = [
   <Row wrap="wrap">
     <Badge color="secondary" pill={true}>Static folding</Badge>
     <Badge color="secondary" pill={true}>Reactive signals</Badge>
-    <Badge color="secondary" pill={true}>Hybrid macros</Badge>
+    <Badge color="secondary" pill={true}>Server macros</Badge>
     <Badge color="secondary" pill={true}>Step budget</Badge>
     <Badge color="secondary" pill={true}>Adaptive theme</Badge>
     <Badge color="secondary" pill={true}>VoiceOver</Badge>
@@ -143,7 +143,7 @@ export const COMPONENT_SPECS = [
         mdx: `<Grid columns="sm">
   <Card variant="soft">
     <Text variant="micro" color="tertiary">Primitives</Text>
-    <Text variant="number-lg" tabularNums={true}>35</Text>
+    <Text variant="number-lg" tabularNums={true}>36</Text>
     <Badge color="secondary" pill={true}>Core + Ext</Badge>
   </Card>
   <Card variant="soft">
@@ -408,7 +408,7 @@ export const COMPONENT_SPECS = [
   <Divider orientation="vertical" />
   <Col align="center">
     <Text variant="micro" color="tertiary">Primitives</Text>
-    <Text variant="number-md" tabularNums={true}>35</Text>
+    <Text variant="number-md" tabularNums={true}>36</Text>
   </Col>
 </Row>`,
       },
@@ -606,7 +606,7 @@ Assistant prose preserves **native text selection**, inline \`compileMdx()\` sni
 
 > Standard CommonMark blockquotes render natively with a refined leading hairline and secondary ink—no custom callout component needed.
 
-- All 35 semantic primitives remain domain-agnostic [1].
+- All 36 semantic primitives remain domain-agnostic [1].
 - Stateless trees fold on the server into pure 6-op patches with zero sandbox cost [2].`,
       },
       {
@@ -672,7 +672,7 @@ const { payload } = compileMdx(source, { programId: "demo-1", fallbackMarkdown: 
     ]}
     rows={[
       { ver: "v1.7", date: "2026-12", notes: "Native desktop workbench" },
-      { ver: "v1.6", date: "2026-11", notes: "Hybrid macro distribution" },
+      { ver: "v1.6", date: "2026-11", notes: "Pure native Extended primitives" },
       { ver: "v1.5", date: "2026-10", notes: "Two-level compiler visibility" },
       { ver: "v1.4", date: "2026-09", notes: "updateHostContext RPC" },
       { ver: "v1.3", date: "2026-08", notes: "Dual-axis native charts" },
@@ -776,23 +776,23 @@ const { payload } = compileMdx(source, { programId: "demo-1", fallbackMarkdown: 
         mdx: `<Col>
   <Row align="center"><Icon name="check-circle" color="default" /><Text>SHA-256 runtime bundle verified</Text></Row>
   <Row align="center"><Icon name="info" color="secondary" /><Text>Adaptive Light and Dark tokens active</Text></Row>
-  <Row align="center"><Icon name="warning" color="secondary" /><Text>HtmlView remains disabled unless opted in</Text></Row>
+  <Row align="center"><Icon name="warning" color="secondary" /><Text>Step budget caps runaway loops deterministically</Text></Row>
 </Col>`,
       },
     ],
   },
 
   // =========================================================================
-  // 3. Interactive & Forms (14)
+  // 3. Interactive & Forms (15)
   // =========================================================================
   {
     tag: "button",
     groupId: "interactive-form",
     titleZh: "按钮",
     titleEn: "Action button",
-    signature: '<Button variant="solid|soft|outline|ghost" color="primary|secondary|danger" pill={false} block={false} loading={false} disabled={false} />',
-    summaryZh: "支持零沙箱声明式 ActionEnvelope 与沙箱 onClick 回调两种模式。在 Tier-2 宏内额外开放 variant=\"elevated\" 与 iconEnd。",
-    summaryEn: "Supports zero-sandbox declarative `ActionEnvelope` triggers and sandbox `onClick` callbacks. Unlocks `variant=\"elevated\"` and `iconEnd` inside Tier-2 host macros.",
+    signature: '<Button variant="solid|soft|outline|ghost" color="primary|secondary|danger" iconStart="..." pill={false} block={false} loading={false} disabled={false} />',
+    summaryZh: "支持零沙箱声明式 ActionEnvelope 与沙箱 onClick 回调两种模式，内置前置图标 iconStart；在 Tier-2 宏内额外开放尾部引导图标 iconEnd。",
+    summaryEn: "Supports zero-sandbox declarative `ActionEnvelope` triggers, sandbox `onClick` callbacks, and leading `iconStart` symbols. Unlocks trailing `iconEnd` inside Tier-2 host macros.",
     presets: [
       {
         id: "variants",
@@ -801,10 +801,10 @@ const { payload } = compileMdx(source, { programId: "demo-1", fallbackMarkdown: 
         mdx: `<Col>
   <Title level={3}>Button Variants</Title>
   <Row wrap="wrap">
-    <Button variant="solid" color="primary" label="Primary" action={{ type: "continue_conversation", text: "Primary action triggered" }} />
-    <Button variant="soft" color="secondary" label="Soft" action={{ type: "continue_conversation", text: "Soft action triggered" }} />
-    <Button variant="outline" color="primary" label="Outline" action={{ type: "continue_conversation", text: "Outline action triggered" }} />
-    <Button variant="ghost" color="secondary" label="Ghost" action={{ type: "continue_conversation", text: "Ghost action triggered" }} />
+    <Button variant="solid" color="primary" iconStart="sparkles" label="Primary" action={{ type: "continue_conversation", text: "Primary action triggered" }} />
+    <Button variant="soft" color="secondary" iconStart="copy" label="Soft" action={{ type: "continue_conversation", text: "Soft action triggered" }} />
+    <Button variant="outline" color="primary" iconStart="search" label="Outline" action={{ type: "continue_conversation", text: "Outline action triggered" }} />
+    <Button variant="ghost" color="secondary" iconStart="refresh" label="Ghost" action={{ type: "continue_conversation", text: "Ghost action triggered" }} />
     <Button variant="solid" color="danger" pill={true} label="Delete" action={{ type: "continue_conversation", text: "Destructive action confirmed" }} />
   </Row>
   <Divider />
@@ -865,12 +865,12 @@ const { payload } = compileMdx(source, { programId: "demo-1", fallbackMarkdown: 
       </Row>
     </Card>
   </Pressable>
-  <Pressable ariaLabel="Select Hybrid Negotiation" onClick={() => { selected.value = "balanced"; }}>
+  <Pressable ariaLabel="Select Interactive Sandbox" onClick={() => { selected.value = "balanced"; }}>
     <Card variant="default">
       <Row justify="between" align="center">
         <Col>
-          <Text weight="semibold">Hybrid Macro Negotiation</Text>
-          <Text variant="caption" color="secondary">Static fold or client-latest prebundle</Text>
+          <Text weight="semibold">Interactive Sandbox</Text>
+          <Text variant="caption" color="secondary">Reactive signals & step-guarded ES2020</Text>
         </Col>
         <Badge color="secondary" variant={selected.value === "balanced" ? "solid" : "soft"} pill={true}>
           {selected.value === "balanced" ? "Selected" : "Select"}
@@ -1010,7 +1010,7 @@ const done = computed(() => (a.value ? 1 : 0) + (b.value ? 1 : 0) + (c.value ? 1
     <Badge color="secondary" variant={done.value === 3 ? "solid" : "soft"} pill={true}>{done.value} / 3 done</Badge>
   </Row>
   <Col>
-    <Checkbox checked={a.value} onChange={(v) => { a.value = v; }} lineThrough={true} label="Architecture & 35-primitive sync gate passed" />
+    <Checkbox checked={a.value} onChange={(v) => { a.value = v; }} lineThrough={true} label="Architecture & 36-primitive sync gate passed" />
     <Checkbox checked={b.value} onChange={(v) => { b.value = v; }} lineThrough={true} label="Light & Dark visual snapshots verified" />
     <Checkbox checked={c.value} onChange={(v) => { c.value = v; }} lineThrough={true} label="Update changelog and release notes" />
   </Col>
@@ -1116,7 +1116,7 @@ const audit = signal(false);
   {tab.value === "overview" ? (
     <Card variant="soft">
       <Text weight="semibold">Two-Tier Architecture</Text>
-      <Text variant="caption" color="secondary">35 pure primitives plus host-registered macros with zero-sandbox static folding.</Text>
+      <Text variant="caption" color="secondary">36 pure primitives plus host-registered macros with zero-sandbox static folding.</Text>
     </Card>
   ) : tab.value === "security" ? (
     <Card variant="soft">
@@ -1348,7 +1348,7 @@ const end = signal("2026-10-18");
     <Loading variant="skeleton" label="Fetching remote metrics..." />
   ) : (
     <Card variant="soft">
-      <Text weight="semibold">Hydration Complete · 35 Primitives Ready</Text>
+      <Text weight="semibold">Hydration Complete · 36 Primitives Ready</Text>
       <Text variant="caption" color="secondary">P50 latency 14ms · Cache hit ratio 98.4%</Text>
     </Card>
   )}
@@ -1503,17 +1503,59 @@ const end = signal("2026-10-18");
     ],
   },
 
+  {
+    tag: "collapsible",
+    groupId: "interactive-form",
+    titleZh: "折叠展开",
+    titleEn: "Collapsible disclosure",
+    signature: '<Collapsible title="..." subtitle="..." defaultOpen={false} open={...} onOpenChange={(v) => ...}>...</Collapsible>',
+    summaryZh: "原生零 JS 折叠展开原语，默认无需沙箱即可本地平滑展开/收起规则说明、费用明细或 FAQ，并支持受控 open / onOpenChange。",
+    summaryEn: "Zero-JS native disclosure section for policies, fee breakdowns, and FAQs. Works locally in static mode via `defaultOpen`, and supports controlled `open` + `onOpenChange`.",
+    presets: [
+      {
+        id: "static-disclosure",
+        labelZh: "零 JS 静态折叠说明",
+        labelEn: "Zero-JS static disclosure",
+        mdx: `<Col>
+  <Collapsible title="Cancellation & Refund Policy" subtitle="Free cancellation until Oct 15, 18:00" defaultOpen={true}>
+    <Text variant="caption" color="secondary">Cancel at least 48 hours before check-in for a full refund to the original payment method.</Text>
+    <Text variant="caption" color="secondary">Late changes within 48 hours incur a one-night adjustment fee.</Text>
+  </Collapsible>
+  <Collapsible title="Included Taxes & Fees" subtitle="All local levies included" defaultOpen={false}>
+    <Text variant="caption" color="secondary">Includes municipal accommodation tax ($4.50/night) and VAT (8.1%).</Text>
+  </Collapsible>
+</Col>`,
+      },
+      {
+        id: "controlled-disclosure",
+        labelZh: "受控展开联动",
+        labelEn: "Controlled disclosure",
+        mdx: `const open = signal(false);
+
+<Col>
+  <Row justify="between" align="center">
+    <Title level={3}>Controlled Panel</Title>
+    <Button variant="outline" color="primary" iconStart="filter" label={open.value ? "Collapse" : "Expand"} onClick={() => { open.value = !open.value; }} />
+  </Row>
+  <Collapsible title="Advanced Runtime Limits" subtitle={open.value ? "Expanded via signal" : "Collapsed"} open={open.value} onOpenChange={(v) => { open.value = v; }}>
+    <Text variant="caption" color="secondary">Max state: 8,192 bytes · depth 8 · 128 keys · 50,000 steps per turn.</Text>
+  </Collapsible>
+</Col>`,
+      },
+    ],
+  },
+
   // =========================================================================
-  // 4. Extended Primitives (5)
+  // 4. Extended Primitives (6)
   // =========================================================================
   {
     tag: "chart",
     groupId: "extended",
     titleZh: "原生图表",
     titleEn: "Native chart",
-    signature: '<Chart xAxis="..." data={[...]} series={[{ type: "bar|line|area|pie", dataKey, label, yAxis? }]} showValues={true} />',
-    summaryZh: "基于 Swift Charts 的原生数据可视化原语，自动支持柱线双轴缩放、平滑面积图与交互式环形占比图。",
-    summaryEn: "Native Swift Charts primitive supporting automatic dual-axis bar+line combinations, smooth area curves, and interactive donut pies.",
+    signature: '<Chart xAxis="..." data={[...]} orientation="vertical|horizontal" stacked={true} series={[{ type: "bar|line|area|pie|scatter", dataKey, label, yAxis? }]} showValues={true} />',
+    summaryZh: "基于 Swift Charts 的原生数据可视化原语，支持柱线双轴、横向与堆叠柱图、平滑面积图、散点图、环形占比图及全屏放大预览。",
+    summaryEn: "Native Swift Charts primitive supporting dual-axis bar+line, horizontal and stacked bars, smooth area trends, scatter plots, donut pies, and fullscreen inspection.",
     presets: [
       {
         id: "dual-bar-line",
@@ -1533,6 +1575,49 @@ const end = signal("2026-10-18");
   series={[
     { type: "bar", dataKey: "revenue", label: "Revenue ($k)", yAxis: "left" },
     { type: "line", dataKey: "rate", label: "Conv (%)", yAxis: "right" }
+  ]}
+/>`,
+      },
+      {
+        id: "horizontal-stacked",
+        labelZh: "横向堆叠柱图",
+        labelEn: "Horizontal stacked bar",
+        mdx: `<Chart
+  xAxis="region"
+  orientation="horizontal"
+  stacked={true}
+  showValues={true}
+  valueSuffix="M"
+  data={[
+    { region: "North America", core: 42, cloud: 28, services: 14 },
+    { region: "Europe", core: 35, cloud: 22, services: 12 },
+    { region: "Asia-Pacific", core: 48, cloud: 31, services: 18 },
+    { region: "Latin America", core: 18, cloud: 11, services: 6 }
+  ]}
+  series={[
+    { type: "bar", dataKey: "core", label: "Core" },
+    { type: "bar", dataKey: "cloud", label: "Cloud" },
+    { type: "bar", dataKey: "services", label: "Services" }
+  ]}
+/>`,
+      },
+      {
+        id: "scatter-distribution",
+        labelZh: "散点相关性分布",
+        labelEn: "Scatter distribution",
+        mdx: `<Chart
+  xAxis="latency"
+  valueSuffix=" req/s"
+  data={[
+    { latency: 12, staticOps: 920, sandboxOps: 410 },
+    { latency: 18, staticOps: 880, sandboxOps: 495 },
+    { latency: 25, staticOps: 810, sandboxOps: 540 },
+    { latency: 34, staticOps: 760, sandboxOps: 610 },
+    { latency: 48, staticOps: 690, sandboxOps: 580 }
+  ]}
+  series={[
+    { type: "scatter", dataKey: "staticOps", label: "Static Ops" },
+    { type: "scatter", dataKey: "sandboxOps", label: "Interactive Sandbox" }
   ]}
 />`,
       },
@@ -1652,7 +1737,7 @@ const end = signal("2026-10-18");
       { tag: "line", x1: 240, y1: 54, x2: 266, y2: 54, stroke: "#64748B", strokeWidth: 1.5 },
       { tag: "polygon", points: "266,49 274,54 266,59", fill: "#64748B" },
       { tag: "rect", x: 274, y: 20, width: 78, height: 68, rx: 12, fill: "#F3F4F6", stroke: "#334155", strokeWidth: 1.4 },
-      { tag: "text", x: 313, y: 48, text: "35 Native", textAnchor: "middle", fontSize: 11, fontWeight: "600", fill: "#0F172A" },
+      { tag: "text", x: 313, y: 48, text: "36 Native", textAnchor: "middle", fontSize: 11, fontWeight: "600", fill: "#0F172A" },
       { tag: "text", x: 313, y: 66, text: "Primitives", textAnchor: "middle", fontSize: 10, fill: "#64748B" }
     ]}
   />
@@ -1708,31 +1793,122 @@ const end = signal("2026-10-18");
   },
 
   {
-    tag: "html-view",
+    tag: "progress",
     groupId: "extended",
-    titleZh: "沙箱 HTML",
-    titleEn: "Sandboxed HTML",
-    signature: '<HtmlView title="..." html="<!doctype html>..." />',
-    summaryZh: "默认关闭、须经宿主与编译器双向显式开启的只读 WKWebView 逃生舱（零脚本、严格 CSP、无持久化存储）。",
-    summaryEn: "Opt-in read-only `WKWebView` escape hatch disabled by default. Runs with scripts off, non-persistent storage, strict CSP, and blocked external navigation.",
-    enableHtmlView: true,
+    titleZh: "进度条",
+    titleEn: "Progress meter",
+    signature: '<Progress value={78} max={100} label="..." subtext="..." />',
+    summaryZh: "原生克制单色胶囊进度条扩展原语，统一使用主题主色填充、等宽百分比读数与自适应软底轨道；顶层自动应用卡片浮层，嵌套在 Card 内时自动扁平化。",
+    summaryEn: "Restrained monochrome capsule progress primitive using the theme accent fill, tabular percentage readout, and adaptive soft track. Auto-elevates at root depth and renders flat inside Cards.",
     presets: [
       {
-        id: "adaptive-palette",
-        labelZh: "隔离只读概览",
-        labelEn: "Sandboxed editorial card",
-        mdx: `<HtmlView
-  title="Sandboxed Editorial Summary"
-  html="<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'><style>:root{color-scheme:light dark;--bg:#ffffff;--card:#f7f7f8;--ink:#0d0d0d;--muted:#5d5d5d;--border:rgba(0,0,0,.08);--ok:#008040;--info:#0265dc;}@media(prefers-color-scheme:dark){:root{--bg:#1c1c1e;--card:#27272a;--ink:#f4f4f5;--muted:#a1a1aa;--border:rgba(255,255,255,.10);--ok:#34d399;--info:#4da3ff;}}*{box-sizing:border-box;font-family:-apple-system,sans-serif;}body{margin:0;padding:12px 14px;background:var(--bg);color:var(--ink);}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px;}.tile{padding:10px;border-radius:10px;background:var(--card);border:1px solid var(--border);}.k{display:flex;align-items:center;gap:5px;font-size:10.5px;color:var(--muted);margin-bottom:4px;}.dot{width:6px;height:6px;border-radius:999px;background:var(--muted);}.dot.ok{background:var(--ok);}.dot.info{background:var(--info);}.v{font-size:13.5px;font-weight:600;}</style></head><body><div style='font-size:13px;font-weight:600'>Opt-In Sandboxed HTML</div><div class='grid'><div class='tile'><div class='k'><span class='dot ok'></span>Script</div><div class='v'>Disabled</div></div><div class='tile'><div class='k'><span class='dot info'></span>Network</div><div class='v'>Blocked</div></div><div class='tile'><div class='k'><span class='dot'></span>Storage</div><div class='v'>Ephemeral</div></div></div></body></html>"
+        id: "goal-bar",
+        labelZh: "单目标进度条",
+        labelEn: "Goal bar",
+        mdx: `<Progress
+  value={78}
+  max={100}
+  label="Release Verification Gates"
+  subtext="7 of 9 cross-platform conformance checks complete"
 />`,
       },
       {
-        id: "status-embed",
-        labelZh: "只读状态微件",
-        labelEn: "Read-only status bar",
-        mdx: `<HtmlView
-  title="Capability Gate Status"
-  html="<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'><style>:root{color-scheme:light dark;--bg:#ffffff;--card:#f7f7f8;--ink:#0d0d0d;--muted:#5d5d5d;--border:rgba(0,0,0,.08);--ok:#008040;}@media(prefers-color-scheme:dark){:root{--bg:#1c1c1e;--card:#27272a;--ink:#f4f4f5;--muted:#a1a1aa;--border:rgba(255,255,255,.10);--ok:#34d399;}}body{margin:0;padding:14px;background:var(--bg);color:var(--ink);font-family:-apple-system,sans-serif;display:flex;justify-content:space-between;align-items:center;}.badge{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:var(--card);border:1px solid var(--border);color:var(--ink);font-size:11.5px;font-weight:500;}.dot{width:6px;height:6px;border-radius:999px;background:var(--ok);}</style></head><body><div><div style='font-size:13px;font-weight:600'>HtmlView Opt-In Active</div><div style='font-size:11px;color:var(--muted)'>Isolated read-only document surface</div></div><span class='badge'><span class='dot'></span>Enabled</span></body></html>"
+        id: "multi-track",
+        labelZh: "多维度状态进度",
+        labelEn: "Multi-track status",
+        mdx: `<Col>
+  <Progress
+    value={100}
+    max={100}
+    label="Primitive Schema Parity"
+    subtext="36 / 36 tags & enums synchronized across Spec, TS, and Swift"
+  />
+  <Progress
+    value={72}
+    max={100}
+    label="Trip Preparation Checklist"
+    subtext="Flights & hotel confirmed · Rail pass pending"
+  />
+  <Progress
+    value={38}
+    max={100}
+    label="Monthly API Budget Used"
+    subtext="$38 of $100 soft threshold"
+  />
+</Col>`,
+      },
+    ],
+  },
+
+  {
+    tag: "timeline",
+    groupId: "extended",
+    titleZh: "时间轴",
+    titleEn: "Timeline",
+    signature: '<Timeline title="..." subtitle="..." items={[{ time, step, title, subtitle, description, tags }]} />',
+    summaryZh: "原生纵向时间轴与步骤轨扩展原语：含时间刻度时绘制空心圆环与连续竖向细线，并将等宽时间紧邻标题展示；无时间刻度时自动切换为圆形序号徽章。",
+    summaryEn: "Native vertical chronology and milestone primitive. Pairs hollow ring rails with inline tabular times beside titles, or switches automatically to circular numbered badges for un-timed step sequences.",
+    presets: [
+      {
+        id: "day-itinerary",
+        labelZh: "单日行程时间轴",
+        labelEn: "Day itinerary",
+        mdx: `<Timeline
+  title="Day 1 · Higashiyama Walk"
+  subtitle="Paced for early morning light and minimal transit transfers"
+  items={[
+    {
+      time: "08:00",
+      title: "Kiyomizu-dera Morning Entry",
+      subtitle: "East Kyoto · 15 min taxi from station",
+      description: "Arrive ahead of tour coaches for quiet views over the cedar terrace.",
+      tags: ["90 min", "Cash entry"]
+    },
+    {
+      time: "10:15",
+      title: "Ninenzaka & Sannenzaka Lanes",
+      description: "Descend stone-paved alleys toward Yasaka Pagoda with a matcha stop.",
+      tags: ["Walkable", "Photo spot"]
+    },
+    {
+      time: "13:00",
+      title: "Obanzai Lunch in Gion",
+      description: "Seasonal Kyoto home-style small plates along Shirakawa Canal.",
+      tags: ["Reservation"]
+    },
+    {
+      time: "17:30",
+      title: "Philosopher's Path Sunset Stroll",
+      description: "Unwind along the canal walk before dinner near Nanzen-ji.",
+      tags: ["45 min"]
+    }
+  ]}
+/>`,
+      },
+      {
+        id: "milestone-steps",
+        labelZh: "阶段里程碑步骤",
+        labelEn: "Milestone steps",
+        mdx: `<Timeline
+  title="Two-Tier Integration Checklist"
+  subtitle="Ship server-driven UI macros without client releases"
+  items={[
+    {
+      title: "Register Host Macros",
+      description: "Define reusable domain cards with defineComposite() over the 36 pure primitives.",
+      tags: ["Server", "AST Guarded"]
+    },
+    {
+      title: "Inject Deterministic Prompt Schema",
+      description: "Call generateSystemPromptSchema() so macro-only props stay hidden from LLM output.",
+      tags: ["SSOT"]
+    },
+    {
+      title: "Fold or Inline Automatically",
+      description: "Stateless macros fold to 0ms static PatchOp[] on the server; interactive macros inline cleanly.",
+      tags: ["Zero Release", "Pure Native"]
+    }
+  ]}
 />`,
       },
     ],

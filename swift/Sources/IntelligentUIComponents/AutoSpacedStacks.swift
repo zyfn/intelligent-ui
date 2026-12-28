@@ -6,10 +6,12 @@ struct AutoSpacedVStack: View {
     let childIds: [Int]
     let alignment: HorizontalAlignment
     var stretchBetween: Bool = false
+    var explicitGap: CGFloat? = nil
     let config: IntelligentUIRenderConfig
 
     @Environment(\.iuiInsideGrid) private var insideGrid
     @Environment(\.iuiCardDepth) private var cardDepth
+    @Environment(\.iuiInsideScrollableRow) private var insideScrollableRow
 
     var body: some View {
         let activeStretchBetween = stretchBetween && childIds.count >= 2
@@ -18,12 +20,12 @@ struct AutoSpacedVStack: View {
             ForEach(Array(childIds.enumerated()), id: \.element) { idx, childId in
                 let prevType: String = idx == 0 ? "text" : nodeType(childIds[idx - 1])
                 let nextType: String = nodeType(childId)
-                let topGap: CGFloat = idx == 0 ? 0 : resolvedVerticalGap(
+                let topGap: CGFloat = idx == 0 ? 0 : (explicitGap ?? resolvedVerticalGap(
                     prevId: childIds[idx - 1],
                     currId: childId,
                     prevType: prevType,
                     nextType: nextType
-                )
+                ))
                 if activeStretchBetween && idx == childIds.count - 1 {
                     Spacer(minLength: max(8, topGap))
                     PrimitiveNodeView(store: store, nodeId: childId, config: config)
@@ -42,35 +44,45 @@ struct AutoSpacedVStack: View {
         prevType: String,
         nextType: String
     ) -> CGFloat {
-        if let currEl = store.element(for: currId),
-           currEl.type == "divider",
-           currEl.props["orientation"]?.stringValue == "vertical" {
-            return 4
-        }
+        let spacing = config.tokens.spacing
         if (isGhostLinkRow(prevId) && (nextType == "divider" || isGhostLinkRow(currId)))
-            || (isGhostLinkRow(currId) && prevType == "divider") {
+            || (isGhostLinkRow(currId) && prevType == "divider")
+            || (prevType == "collapsible" && nextType == "collapsible") {
             return 0
+        }
+        if insideScrollableRow {
+            return (prevType == "text" && nextType == "text")
+                ? CGFloat(spacing.unit * 0.5)
+                : CGFloat(spacing.unit * 1.25)
         }
         let base = CGFloat(
             AutoSpacingResolver.verticalSpacing(
                 previousType: prevType,
                 nextType: nextType,
                 inGrid: insideGrid,
-                tokens: config.tokens.spacing
+                tokens: spacing
             )
         )
         guard cardDepth >= 1 else { return base }
         let currVariant = store.element(for: currId)?.props["variant"]?.stringValue
         if nextType == "text", currVariant == "micro" {
-            return 3.5
+            return CGFloat(spacing.unit)
         }
         if (prevType == "title" || prevType == "row"), nextType == "text" {
-            return 4.5
+            return CGFloat(min(spacing.headingToBodyGap, spacing.unit * 1.5))
+        }
+        if prevType == "row", nextType == "row" {
+            return CGFloat(spacing.unit * 1.5)
         }
         if prevType == "text", nextType == "text" {
-            return 5
+            return CGFloat(spacing.textToText)
         }
-        return min(base, 10)
+        if prevType == "divider" || nextType == "divider"
+            || AutoSpacingResolver.majorBlockTypes.contains(prevType)
+            || AutoSpacingResolver.majorBlockTypes.contains(nextType) {
+            return min(base, CGFloat(spacing.paragraphGap))
+        }
+        return min(base, CGFloat(spacing.verticalDefault))
     }
 
     private func isGhostLinkRow(_ id: Int) -> Bool {
@@ -94,6 +106,7 @@ struct AutoSpacedHStack: View {
     let childIds: [Int]
     let alignment: VerticalAlignment
     let justify: String?
+    var explicitGap: CGFloat? = nil
     let config: IntelligentUIRenderConfig
 
     var body: some View {
@@ -146,14 +159,20 @@ struct AutoSpacedHStack: View {
     private func computeLeadingGaps() -> [CGFloat] {
         childIds.enumerated().map { idx, childId in
             guard idx > 0 else { return 0 }
+            if let explicitGap { return explicitGap }
             let prevId = childIds[idx - 1]
-            if isHorizontalDashedDivider(prevId) || isHorizontalDashedDivider(childId) {
-                return 4
+            if isHorizontalConnectorDivider(prevId) || isHorizontalConnectorDivider(childId) {
+                return CGFloat(config.tokens.spacing.unit)
+            }
+            let prevType = nodeType(prevId)
+            let nextType = nodeType(childId)
+            if prevType == "image" && nextType == "col" {
+                return CGFloat(config.tokens.spacing.verticalDefault)
             }
             return CGFloat(
                 AutoSpacingResolver.horizontalSpacing(
-                    previousType: nodeType(prevId),
-                    nextType: nodeType(childId),
+                    previousType: prevType,
+                    nextType: nextType,
                     previousIsGhostButton: isGhostButton(prevId),
                     nextIsGhostButton: isGhostButton(childId),
                     tokens: config.tokens.spacing
@@ -175,10 +194,9 @@ struct AutoSpacedHStack: View {
         return el.props["variant"]?.stringValue == "ghost"
     }
 
-    private func isHorizontalDashedDivider(_ id: Int?) -> Bool {
+    private func isHorizontalConnectorDivider(_ id: Int?) -> Bool {
         guard let id, let el = store.element(for: id), el.type == "divider" else { return false }
-        return el.props["variant"]?.stringValue == "dashed"
-            && (el.props["orientation"]?.stringValue ?? "horizontal") == "horizontal"
+        return (el.props["orientation"]?.stringValue ?? "horizontal") == "horizontal"
     }
 }
 

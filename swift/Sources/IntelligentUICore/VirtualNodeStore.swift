@@ -72,11 +72,18 @@ public struct RenderSurfaceState: Sendable, Equatable {
     public var lastError: SandboxError?
     public var isFatal: Bool
     public var nodeErrors: [NodeErrorRecord]
+    public var anomalies: [RenderAnomaly]
 
-    public init(lastError: SandboxError? = nil, isFatal: Bool = false, nodeErrors: [NodeErrorRecord] = []) {
+    public init(
+        lastError: SandboxError? = nil,
+        isFatal: Bool = false,
+        nodeErrors: [NodeErrorRecord] = [],
+        anomalies: [RenderAnomaly] = []
+    ) {
         self.lastError = lastError
         self.isFatal = isFatal
         self.nodeErrors = nodeErrors
+        self.anomalies = anomalies
     }
 
     public func shouldFallbackToMarkdown(hasValidTree: Bool) -> Bool {
@@ -122,6 +129,10 @@ public struct VirtualNodeStore: Sendable, Equatable {
 
     public mutating func recordNodeErrors(_ errors: [NodeErrorRecord]) {
         surfaceState.nodeErrors = errors
+    }
+
+    public mutating func recordAnomalies(_ anomalies: [RenderAnomaly]) {
+        surfaceState.anomalies = anomalies
     }
 
     /// Applies incremental ops. Returns `false` if `generation` is stale and dropped.
@@ -348,8 +359,48 @@ public struct VirtualNodeStore: Sendable, Equatable {
                 let value = el.props["value"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 if value.isEmpty { return "" }
                 return el.props["block"]?.boolValue == true ? "$$\n\(value)\n$$" : "$\(value)$"
-            case .htmlTitle:
-                return el.props["title"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            case .progressSummary:
+                let maxVal = (el.props["max"]?.numberValue).flatMap { $0 > 0 ? $0 : nil } ?? 100
+                let rawVal = el.props["value"]?.numberValue ?? 0
+                let clamped = rawVal.isFinite ? min(max(rawVal, 0), maxVal) : 0
+                let pct = Int(((clamped / maxVal) * 100).rounded())
+                let label = el.props["label"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                let subtext = el.props["subtext"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                let main = label.isEmpty ? "\(pct)%" : "\(label): \(pct)%"
+                return subtext.isEmpty ? main : "\(main) (\(subtext))"
+            case .timelineList:
+                var lines: [String] = []
+                if let title = el.props["title"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty {
+                    lines.append("### \(title)")
+                }
+                if let subtitle = el.props["subtitle"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines), !subtitle.isEmpty {
+                    lines.append(subtitle)
+                }
+                if let items = el.props["items"]?.arrayValue {
+                    for raw in items {
+                        guard let obj = raw.objectValue else { continue }
+                        let itemTitle = obj["title"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                        let time = (obj["time"]?.stringValue ?? obj["step"]?.stringValue ?? "")
+                            .trimmingCharacters(in: .whitespacesAndNewlines)
+                        let desc = obj["description"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                        let head = time.isEmpty ? itemTitle : "**\(time)** \(itemTitle)"
+                        if !head.isEmpty || !desc.isEmpty {
+                            let suffix = desc.isEmpty ? "" : " — \(desc)"
+                            lines.append("- \(head)\(suffix)".trimmingCharacters(in: .whitespaces))
+                        }
+                    }
+                }
+                return lines.joined(separator: "\n")
+            case .collapsible:
+                var parts: [String] = []
+                if let title = el.props["title"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty {
+                    parts.append("### \(title)")
+                }
+                if let subtitle = el.props["subtitle"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines), !subtitle.isEmpty {
+                    parts.append(subtitle)
+                }
+                parts.append(contentsOf: childParts())
+                return parts.joined(separator: "\n\n")
             }
         }
     }

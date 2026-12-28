@@ -2,9 +2,9 @@
 /**
  * One-command IUIGallery Light & Dark visual review exporter:
  *  1. Bundles `examples/gallery/Resources/compiler-bundle.js` (pure ES2020 JSC compiler)
- *  2. Compiles `examples/gallery/Resources/gallery-catalog.json` (Schema v2: 35 components + 20 scenes)
+ *  2. Compiles `examples/gallery/Resources/gallery-catalog.json` (Schema v2: 37 components + 18 scenes)
  *  3. Runs `IUIGallerySnapshotTests` on an available iPhone Simulator to capture
- *     Light & Dark PNG snapshots of App Home + all 20 scenes (+ v2 macro evolution)
+ *     Light & Dark PNG snapshots of App Home + all 18 scenes
  *  4. Generates a self-contained interactive review page at
  *     `examples/gallery/.output/gallery.html`
  *
@@ -117,9 +117,6 @@ function expectedScreenshotFiles(catalog) {
   const files = ["app-home-light.png", "app-home-dark.png"];
   for (const item of catalog.items) {
     files.push(`${item.id}-light.png`, `${item.id}-dark.png`);
-    if (item.evolvedPayload) {
-      files.push(`${item.id}-v2-light.png`, `${item.id}-v2-dark.png`);
-    }
   }
   return files;
 }
@@ -139,18 +136,11 @@ function buildPayloadSummary(payload) {
   const isStatic = body.mode === "static";
   const opsCount = isStatic && Array.isArray(body.ops) ? body.ops.length : 0;
   const codeBytes = !isStatic && typeof body.code === "string" ? Buffer.byteLength(body.code, "utf8") : 0;
-  const refEntries = body.componentRefs ? Object.entries(body.componentRefs) : [];
   return {
     mode: body.mode ?? "unknown",
     opsCount,
     codeBytes,
     requiredPrimitives: Array.isArray(payload.requiredPrimitives) ? payload.requiredPrimitives : [],
-    componentRefs: refEntries.map(([name, ref]) => ({
-      name,
-      version: ref.version ?? null,
-      resolution: ref.resolution ?? "exact-hash",
-      hashShort: typeof ref.hash === "string" ? ref.hash.slice(0, 19) + "…" : "",
-    })),
     fallbackPreview: String(payload.fallbackMarkdown ?? "").slice(0, 320),
   };
 }
@@ -174,20 +164,13 @@ function renderGalleryHtml(catalog, screenshotStatus) {
       subtitleZh: item.subtitleZh,
       subtitleEn: item.subtitleEn,
       primitives: item.primitives,
-      enableHtmlView: Boolean(item.enableHtmlView),
-      supportsMacroEvolutionToggle: Boolean(item.supportsMacroEvolutionToggle),
       mdx: item.mdx,
       payloadSummary: buildPayloadSummary(item.payload),
-      evolvedSummary: buildPayloadSummary(item.evolvedPayload),
       shots: {
         light: `screenshots/${item.id}-light.png`,
         dark: `screenshots/${item.id}-dark.png`,
         lightExists: Boolean(screenshotStatus[`${item.id}-light.png`]),
         darkExists: Boolean(screenshotStatus[`${item.id}-dark.png`]),
-        v2Light: item.evolvedPayload ? `screenshots/${item.id}-v2-light.png` : null,
-        v2Dark: item.evolvedPayload ? `screenshots/${item.id}-v2-dark.png` : null,
-        v2LightExists: item.evolvedPayload ? Boolean(screenshotStatus[`${item.id}-v2-light.png`]) : false,
-        v2DarkExists: item.evolvedPayload ? Boolean(screenshotStatus[`${item.id}-v2-dark.png`]) : false,
       },
     })),
     appHome: {
@@ -205,7 +188,7 @@ function renderGalleryHtml(catalog, screenshotStatus) {
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>IUIGallery — Light &amp; Dark Visual Review (${coveredCount}/35 Primitives · ${totalScenes} Scenes)</title>
+<title>IUIGallery — Light &amp; Dark Visual Review (${coveredCount}/37 Primitives · ${totalScenes} Scenes)</title>
 <style>
   :root {
     color-scheme: light dark;
@@ -388,19 +371,18 @@ function renderGalleryHtml(catalog, screenshotStatus) {
     <div class="hero-top">
       <div>
         <h1>IUIGallery · Light &amp; Dark Visual Review</h1>
-        <p>Standalone visual export across all 35 pure semantic primitives, Tier-2 composite macros, hybrid macro evolution, live HostContext, and capability fallback.</p>
+        <p>Standalone visual export across all 37 pure native semantic primitives, Tier-2 server macros, live HostContext, and capability fallback.</p>
       </div>
       <div class="stats">
-        <span class="stat-pill ok">${coveredCount}/35 Primitives</span>
+        <span class="stat-pill ok">${coveredCount}/37 Primitives</span>
         <span class="stat-pill accent">${totalScenes} Scenes</span>
         <span class="stat-pill">${staticCount} Static · ${interactiveCount} Interactive</span>
-        <span class="stat-pill discovery">v1 → v2 Macro Evolution</span>
         <span class="stat-pill">${escapeHtml(generatedAt)}</span>
       </div>
     </div>
     <div class="coverage-box">
       <div class="coverage-head">
-        <span>Canonical 35-Primitive Coverage Matrix (click any tag to filter scenes)</span>
+        <span>Canonical 37-Primitive Coverage Matrix (click any tag to filter scenes)</span>
         <span id="primFilterStatus">Showing all primitives</span>
       </div>
       <div class="prim-cloud" id="primCloud"></div>
@@ -446,7 +428,7 @@ function renderGalleryHtml(catalog, screenshotStatus) {
 <script>
 (() => {
   const data = JSON.parse(document.getElementById("gallery-data").textContent);
-  const state = { section: "all", primitive: null, query: "", viewMode: "both", evoView: "compare" };
+  const state = { section: "all", primitive: null, query: "", viewMode: "both" };
   const sectionMap = Object.fromEntries(data.sections.map(s => [s.id, s]));
   const primCloudEl = document.getElementById("primCloud");
   const primFilterStatusEl = document.getElementById("primFilterStatus");
@@ -486,7 +468,7 @@ function renderGalleryHtml(catalog, screenshotStatus) {
     }).join("");
     primFilterStatusEl.textContent = state.primitive
       ? \`Filtered by primitive: <\${state.primitive}> (click again to clear)\`
-      : "35 / 35 primitives covered";
+      : "37 / 37 primitives covered";
   }
 
   function renderSectionTabs() {
@@ -514,7 +496,7 @@ function renderGalleryHtml(catalog, screenshotStatus) {
     });
 
     if (filtered.length === 0) {
-      sceneListEl.innerHTML = \`<div class="empty-state">No scenes match the current filter. Clear search or primitive tag to view all 20 scenes.</div>\`;
+      sceneListEl.innerHTML = \`<div class="empty-state">No scenes match the current filter. Clear search or primitive tag to view all \${data.items.length} scenes.</div>\`;
       return;
     }
 
@@ -525,55 +507,19 @@ function renderGalleryHtml(catalog, screenshotStatus) {
       const badges = [];
       if (ps.mode === "static") badges.push(\`<span class="badge static">static · \${ps.opsCount} ops · 0 JS</span>\`);
       else badges.push(\`<span class="badge interactive">interactive · \${ps.codeBytes} B</span>\`);
-      if (item.enableHtmlView) badges.push(\`<span class="badge warn">enableHtmlView</span>\`);
       if (ps.requiredPrimitives.length > 0) badges.push(\`<span class="badge warn">requires: \${esc(ps.requiredPrimitives.join(", "))}</span>\`);
-      if (item.evolvedSummary && item.evolvedSummary.componentRefs.length > 0) {
-        const ref = item.evolvedSummary.componentRefs[0];
-        badges.push(\`<span class="badge evolved">componentRef: \${esc(ref.name)} (\${esc(ref.resolution)})</span>\`);
-      }
 
-      let shotsHtml = "";
-      if (item.supportsMacroEvolutionToggle && item.shots.v2Light) {
-        const evoControls = \`
-          <div class="evo-bar">
-            <span><strong>Hybrid Macro Evolution:</strong> Compare historical v1.0 Server-Inline against v2.0 Client-Latest Prebundle</span>
-            <div class="segmented" data-evo-toggle>
-              <button class="seg-btn \${state.evoView === "compare" ? "active" : ""}" data-evo="compare">Compare v1 + v2</button>
-              <button class="seg-btn \${state.evoView === "v1" ? "active" : ""}" data-evo="v1">v1.0 Server Inline</button>
-              <button class="seg-btn \${state.evoView === "v2" ? "active" : ""}" data-evo="v2">v2.0 Client-Latest</button>
-            </div>
-          </div>\`;
-
-        const sections = [];
-        if (state.evoView === "compare" || state.evoView === "v1") {
-          const f = [];
-          if (state.viewMode === "both" || state.viewMode === "light") f.push(renderShotFrame(\`\${item.id} · v1.0 Server Inline (Light)\`, item.shots.light, item.shots.lightExists, "light"));
-          if (state.viewMode === "both" || state.viewMode === "dark") f.push(renderShotFrame(\`\${item.id} · v1.0 Server Inline (Dark)\`, item.shots.dark, item.shots.darkExists, "dark"));
-          sections.push(\`<div class="shots-grid \${f.length === 1 ? "single" : ""}">\${f.join("")}</div>\`);
-        }
-        if (state.evoView === "compare" || state.evoView === "v2") {
-          const f = [];
-          if (state.viewMode === "both" || state.viewMode === "light") f.push(renderShotFrame(\`\${item.id} · v2.0 Client-Latest (Light)\`, item.shots.v2Light, item.shots.v2LightExists, "light"));
-          if (state.viewMode === "both" || state.viewMode === "dark") f.push(renderShotFrame(\`\${item.id} · v2.0 Client-Latest (Dark)\`, item.shots.v2Dark, item.shots.v2DarkExists, "dark"));
-          sections.push(\`<div class="shots-grid \${f.length === 1 ? "single" : ""}">\${f.join("")}</div>\`);
-        }
-        shotsHtml = evoControls + sections.join("");
-      } else {
-        const f = [];
-        if (state.viewMode === "both" || state.viewMode === "light") f.push(renderShotFrame(\`\${item.id} · Light\`, item.shots.light, item.shots.lightExists, "light"));
-        if (state.viewMode === "both" || state.viewMode === "dark") f.push(renderShotFrame(\`\${item.id} · Dark\`, item.shots.dark, item.shots.darkExists, "dark"));
-        shotsHtml = \`<div class="shots-grid \${f.length === 1 ? "single" : ""}">\${f.join("")}</div>\`;
-      }
+      const f = [];
+      if (state.viewMode === "both" || state.viewMode === "light") f.push(renderShotFrame(\`\${item.id} · Light\`, item.shots.light, item.shots.lightExists, "light"));
+      if (state.viewMode === "both" || state.viewMode === "dark") f.push(renderShotFrame(\`\${item.id} · Dark\`, item.shots.dark, item.shots.darkExists, "dark"));
+      const shotsHtml = \`<div class="shots-grid \${f.length === 1 ? "single" : ""}">\${f.join("")}</div>\`;
 
       const primPills = item.primitives.map(p => {
         const active = state.primitive === p ? " active" : "";
         return \`<button class="prim-chip\${active}" data-prim="\${esc(p)}">\${esc(p)}</button>\`;
       }).join("");
 
-      const summaryJson = JSON.stringify({
-        payload: ps,
-        ...(item.evolvedSummary ? { evolvedPayload: item.evolvedSummary } : {}),
-      }, null, 2);
+      const summaryJson = JSON.stringify({ payload: ps }, null, 2);
 
       return \`
         <article class="scene-card" id="scene-\${esc(item.id)}">
@@ -627,12 +573,6 @@ function renderGalleryHtml(catalog, screenshotStatus) {
       state.viewMode = modeBtn.getAttribute("data-mode");
       for (const b of themeToggleEl.querySelectorAll(".seg-btn")) b.classList.toggle("active", b === modeBtn);
       renderHomeShots();
-      renderScenes();
-      return;
-    }
-    const evoBtn = ev.target.closest("[data-evo]");
-    if (evoBtn) {
-      state.evoView = evoBtn.getAttribute("data-evo");
       renderScenes();
       return;
     }

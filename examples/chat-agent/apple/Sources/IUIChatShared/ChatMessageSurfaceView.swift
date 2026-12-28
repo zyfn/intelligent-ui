@@ -94,7 +94,12 @@ public struct ChatMessageSurfaceView: View {
                         strings: activeStrings,
                         baseURL: viewModel.settings.resolvedBaseURL,
                         onAction: { action in
-                            viewModel.handleAction(action, hostContext: hostContext, openURL: { openURL($0) })
+                            viewModel.handleAction(
+                                action,
+                                sourceMessageId: message.id,
+                                hostContext: hostContext,
+                                openURL: { openURL($0) }
+                            )
                         }
                     )
                 } else if message.isStreaming && message.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -319,6 +324,9 @@ public struct ChatMessageSurfaceView: View {
         if lower.contains("attraction") || lower.contains("sight") {
             return (searchVerb, "attractions", "\(searchVerb) attractions")
         }
+        if lower.contains("wiki") {
+            return (checkVerb, "Wikipedia", "\(checkVerb) Wikipedia")
+        }
         if lower.contains("weather") {
             return (checkVerb, "weather", "\(checkVerb) weather")
         }
@@ -348,6 +356,7 @@ public struct ChatMessageSurfaceView: View {
         if lower.contains("flight") { return "Search flights" }
         if lower.contains("train") || lower.contains("rail") { return "Search trains" }
         if lower.contains("poi") || lower.contains("place") || lower.contains("geocode") { return "Search places" }
+        if lower.contains("wiki") { return "Check Wikipedia" }
         if lower.contains("weather") { return "Check weather" }
         if lower.contains("image") || lower.contains("photo") { return "Find images" }
         let clean = stripToolNamespacePrefix(raw)
@@ -388,7 +397,12 @@ public struct ChatMessageSurfaceView: View {
             baseURL: viewModel.settings.resolvedBaseURL,
             onAction: { action in
                 Task { @MainActor in
-                    viewModel.handleAction(action, hostContext: hostContext, openURL: { openURL($0) })
+                    viewModel.handleAction(
+                        action,
+                        sourceMessageId: message.id,
+                        hostContext: hostContext,
+                        openURL: { openURL($0) }
+                    )
                 }
             }
         )

@@ -201,25 +201,120 @@ enum SvgPathParser {
         return pts
     }
 
+    struct ParsedRGBA: Equatable, Sendable {
+        let r: Double
+        let g: Double
+        let b: Double
+        let a: Double
+    }
+
+    nonisolated static func parseColorRGBA(_ raw: String?) -> ParsedRGBA? {
+        guard let raw else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if trimmed.isEmpty || trimmed == "none" || trimmed == "transparent" || trimmed == "currentcolor" {
+            return nil
+        }
+
+        if trimmed.hasPrefix("#") {
+            let hex = String(trimmed.dropFirst())
+            switch hex.count {
+            case 3:
+                guard let val = UInt64(hex, radix: 16) else { return nil }
+                return ParsedRGBA(
+                    r: Double((val >> 8) & 0xF) / 15.0,
+                    g: Double((val >> 4) & 0xF) / 15.0,
+                    b: Double(val & 0xF) / 15.0,
+                    a: 1.0
+                )
+            case 4:
+                guard let val = UInt64(hex, radix: 16) else { return nil }
+                return ParsedRGBA(
+                    r: Double((val >> 12) & 0xF) / 15.0,
+                    g: Double((val >> 8) & 0xF) / 15.0,
+                    b: Double((val >> 4) & 0xF) / 15.0,
+                    a: Double(val & 0xF) / 15.0
+                )
+            case 6:
+                guard let val = UInt64(hex, radix: 16) else { return nil }
+                return ParsedRGBA(
+                    r: Double((val >> 16) & 0xFF) / 255.0,
+                    g: Double((val >> 8) & 0xFF) / 255.0,
+                    b: Double(val & 0xFF) / 255.0,
+                    a: 1.0
+                )
+            case 8:
+                guard let val = UInt64(hex, radix: 16) else { return nil }
+                return ParsedRGBA(
+                    r: Double((val >> 24) & 0xFF) / 255.0,
+                    g: Double((val >> 16) & 0xFF) / 255.0,
+                    b: Double((val >> 8) & 0xFF) / 255.0,
+                    a: Double(val & 0xFF) / 255.0
+                )
+            default:
+                return nil
+            }
+        }
+
+        let inner: String?
+        if trimmed.hasPrefix("rgba("), trimmed.hasSuffix(")") {
+            inner = String(trimmed.dropFirst(5).dropLast())
+        } else if trimmed.hasPrefix("rgb("), trimmed.hasSuffix(")") {
+            inner = String(trimmed.dropFirst(4).dropLast())
+        } else {
+            inner = nil
+        }
+
+        if let inner {
+            let tokens = inner
+                .replacingOccurrences(of: ",", with: " ")
+                .replacingOccurrences(of: "/", with: " ")
+                .split(whereSeparator: { $0.isWhitespace })
+                .map(String.init)
+            guard tokens.count == 3 || tokens.count == 4 else { return nil }
+
+            func parseChannel(_ token: String) -> Double? {
+                if token.hasSuffix("%") {
+                    guard let pct = Double(token.dropLast()), pct.isFinite else { return nil }
+                    return min(1.0, max(0.0, pct / 100.0))
+                }
+                guard let val = Double(token), val.isFinite else { return nil }
+                return min(1.0, max(0.0, val / 255.0))
+            }
+
+            func parseAlpha(_ token: String) -> Double? {
+                if token.hasSuffix("%") {
+                    guard let pct = Double(token.dropLast()), pct.isFinite else { return nil }
+                    return min(1.0, max(0.0, pct / 100.0))
+                }
+                guard let val = Double(token), val.isFinite else { return nil }
+                return min(1.0, max(0.0, val))
+            }
+
+            guard let r = parseChannel(tokens[0]),
+                  let g = parseChannel(tokens[1]),
+                  let b = parseChannel(tokens[2]) else {
+                return nil
+            }
+            let a: Double
+            if tokens.count == 4 {
+                guard let parsedA = parseAlpha(tokens[3]) else { return nil }
+                a = parsedA
+            } else {
+                a = 1.0
+            }
+            return ParsedRGBA(r: r, g: g, b: b, a: a)
+        }
+
+        return nil
+    }
+
     static func parseColor(_ raw: String?, fallback: Color) -> Color? {
         guard let raw else { return nil }
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if trimmed.isEmpty || trimmed == "none" || trimmed == "transparent" { return nil }
         if trimmed == "currentcolor" { return fallback }
-        if trimmed.hasPrefix("#") {
-            let hex = String(trimmed.dropFirst())
-            if hex.count == 3, let val = UInt64(hex, radix: 16) {
-                let r = Double((val >> 8) & 0xF) / 15.0
-                let g = Double((val >> 4) & 0xF) / 15.0
-                let b = Double(val & 0xF) / 15.0
-                return Color(red: r, green: g, blue: b)
-            }
-            if hex.count == 6, let val = UInt64(hex, radix: 16) {
-                let r = Double((val >> 16) & 0xFF) / 255.0
-                let g = Double((val >> 8) & 0xFF) / 255.0
-                let b = Double(val & 0xFF) / 255.0
-                return Color(red: r, green: g, blue: b)
-            }
+        if let rgba = parseColorRGBA(trimmed) {
+            return Color(red: rgba.r, green: rgba.g, blue: rgba.b, opacity: rgba.a)
         }
         switch trimmed {
         case "black": return .black

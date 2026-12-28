@@ -1,6 +1,6 @@
 import Foundation
 
-/// Exact 30 Core + 5 Extended = 35 zero-redundancy primitives aligned with `spec/schema/primitives.schema.json`.
+/// Exact 31 Core + 6 Extended = 37 pure native primitives aligned with `spec/schema/primitives.schema.json`.
 public enum PrimitiveTag: String, CaseIterable, Sendable, Hashable, Codable {
     // Core: Layout (10)
     case row = "row"
@@ -20,7 +20,7 @@ public enum PrimitiveTag: String, CaseIterable, Sendable, Hashable, Codable {
     case badge = "badge"
     case markdown = "markdown"
 
-    // Core: Interactive (10)
+    // Core: Interactive (11)
     case button = "button"
     case pressable = "pressable"
     case input = "input"
@@ -31,6 +31,7 @@ public enum PrimitiveTag: String, CaseIterable, Sendable, Hashable, Codable {
     case select = "select"
     case slider = "slider"
     case datePicker = "date-picker"
+    case collapsible = "collapsible"
 
     // Core: Media & Overlay (6)
     case image = "image"
@@ -40,12 +41,13 @@ public enum PrimitiveTag: String, CaseIterable, Sendable, Hashable, Codable {
     case popoverTrigger = "popover-trigger"
     case popoverContent = "popover-content"
 
-    // Extended (5)
+    // Extended (6)
     case chart = "chart"
     case map = "map"
     case svg = "svg"
     case math = "math"
-    case htmlView = "html-view"
+    case progress = "progress"
+    case timeline = "timeline"
 }
 
 public enum PrimitiveTier: String, Sendable, Equatable {
@@ -72,7 +74,9 @@ public enum CopySemantics: String, Sendable, Equatable {
     case chartSummary = "chart_summary"
     case mapMarkers = "map_markers"
     case mathRaw = "math_raw"
-    case htmlTitle = "html_title"
+    case progressSummary = "progress_summary"
+    case timelineList = "timeline_list"
+    case collapsible = "collapsible"
 }
 
 public struct PrimitiveDescriptor: Sendable, Equatable {
@@ -115,7 +119,7 @@ public enum PrimitiveRegistry {
             .init(tag: .badge, tier: .core, copySemantics: .badge),
             .init(tag: .markdown, tier: .core, copySemantics: .markdownRaw),
 
-            // Core: Interactive (10)
+            // Core: Interactive (11)
             .init(tag: .button, tier: .core, copySemantics: .labelOmitDecorative),
             .init(tag: .pressable, tier: .core, copySemantics: .transparent),
             .init(tag: .input, tier: .core, copySemantics: .inputValue),
@@ -126,6 +130,7 @@ public enum PrimitiveRegistry {
             .init(tag: .select, tier: .core, copySemantics: .selectedOption),
             .init(tag: .slider, tier: .core, copySemantics: .sliderValue),
             .init(tag: .datePicker, tier: .core, copySemantics: .inputValue),
+            .init(tag: .collapsible, tier: .core, copySemantics: .collapsible),
 
             // Core: Media & Overlay (6)
             .init(tag: .image, tier: .core, copySemantics: .imageAlt),
@@ -135,20 +140,21 @@ public enum PrimitiveRegistry {
             .init(tag: .popoverTrigger, tier: .core, copySemantics: .transparent),
             .init(tag: .popoverContent, tier: .core, copySemantics: .blockJoin),
 
-            // Extended (5)
+            // Extended (6)
             .init(tag: .chart, tier: .extended, copySemantics: .chartSummary),
             .init(tag: .map, tier: .extended, copySemantics: .mapMarkers),
             .init(tag: .svg, tier: .extended, copySemantics: .imageAlt),
             .init(tag: .math, tier: .extended, copySemantics: .mathRaw),
-            .init(tag: .htmlView, tier: .extended, copySemantics: .htmlTitle, defaultEnabled: false),
+            .init(tag: .progress, tier: .extended, copySemantics: .progressSummary),
+            .init(tag: .timeline, tier: .extended, copySemantics: .timelineList),
         ]
         return Dictionary(uniqueKeysWithValues: list.map { ($0.tag, $0) })
     }()
 
     /// Machine-checked allowed prop names synced 1:1 with `spec/schema/primitives.schema.json`.
     public static let allowedPropsByTag: [String: Set<String>] = [
-        "row": ["align", "justify", "wrap", "grow", "surface", "radius", "clip"],
-        "col": ["align", "justify", "wrap", "grow", "surface", "radius", "clip"],
+        "row": ["align", "justify", "wrap", "grow", "gap", "padding", "border", "surface", "radius", "clip", "scrollable"],
+        "col": ["align", "justify", "grow", "gap", "padding", "border", "surface", "radius", "clip"],
         "stack": ["block"],
         "stack-item": ["placement", "decorative"],
         "spacer": [],
@@ -161,7 +167,7 @@ public enum PrimitiveRegistry {
         "text": ["variant", "color", "weight", "strong", "italic", "strikethrough", "maxLines", "minLines", "truncate", "textAlign", "tabularNums"],
         "badge": ["color", "variant", "pill"],
         "markdown": ["children"],
-        "button": ["variant", "color", "pill", "block", "label", "iconEnd", "disabled", "loading", "action", "onClick"],
+        "button": ["variant", "color", "pill", "block", "label", "iconStart", "iconEnd", "disabled", "loading", "action", "onClick"],
         "pressable": ["action", "onClick", "disabled", "ariaLabel"],
         "input": ["value", "defaultValue", "placeholder", "inputType", "invalid", "disabled", "onChange"],
         "textarea": ["value", "defaultValue", "placeholder", "rows", "maxRows", "autoResize", "invalid", "disabled", "onChange"],
@@ -171,17 +177,19 @@ public enum PrimitiveRegistry {
         "select": ["options", "value", "defaultValue", "placeholder", "clearable", "searchable", "disabled", "onChange"],
         "slider": ["min", "max", "step", "marks", "value", "defaultValue", "disabled", "onChange"],
         "date-picker": ["value", "defaultValue", "min", "max", "placeholder", "clearable", "disabled", "onChange"],
+        "collapsible": ["title", "subtitle", "open", "defaultOpen", "onOpenChange"],
         "image": ["src", "alt", "aspectRatio", "fit", "size", "radius", "fallback", "hideOnFailure"],
         "icon": ["name", "color", "size"],
         "loading": ["variant", "label"],
         "popover": ["open", "onOpenChange"],
         "popover-trigger": ["ariaLabel"],
         "popover-content": ["side"],
-        "chart": ["data", "xAxis", "series", "showValues", "valuePrefix", "valueSuffix"],
+        "chart": ["data", "xAxis", "series", "showValues", "valuePrefix", "valueSuffix", "orientation", "stacked"],
         "map": ["markers", "routes", "center", "zoom", "crs", "onMarkerClick"],
         "svg": ["viewBox", "alt", "elements"],
         "math": ["value", "block"],
-        "html-view": ["html", "title"],
+        "progress": ["value", "max", "label", "subtext"],
+        "timeline": ["title", "subtitle", "items"],
     ]
 
     /// Machine-checked enum values synced 1:1 with `spec/schema/primitives.schema.json`.
@@ -189,11 +197,16 @@ public enum PrimitiveRegistry {
         "row.align": ["start", "center", "end", "stretch", "baseline"],
         "row.justify": ["start", "center", "end", "between", "around", "evenly"],
         "row.wrap": ["nowrap", "wrap"],
+        "row.gap": ["none", "xs", "sm", "md", "lg", "xl"],
+        "row.padding": ["none", "xs", "sm", "md", "lg"],
+        "row.border": ["none", "subtle"],
         "row.surface": ["clear", "subtle", "elevated"],
         "row.radius": ["none", "sm", "md", "lg", "xl", "full"],
         "col.align": ["start", "center", "end", "stretch"],
         "col.justify": ["start", "center", "end", "between", "around", "evenly"],
-        "col.wrap": ["nowrap", "wrap"],
+        "col.gap": ["none", "xs", "sm", "md", "lg", "xl"],
+        "col.padding": ["none", "xs", "sm", "md", "lg"],
+        "col.border": ["none", "subtle"],
         "col.surface": ["clear", "subtle", "elevated"],
         "col.radius": ["none", "sm", "md", "lg", "xl", "full"],
         "stack-item.placement": [
@@ -215,7 +228,7 @@ public enum PrimitiveRegistry {
         "text.textAlign": ["start", "center", "end"],
         "badge.color": ["secondary", "success", "danger", "warning", "info", "discovery"],
         "badge.variant": ["soft", "solid"],
-        "button.variant": ["solid", "soft", "outline", "ghost", "elevated"],
+        "button.variant": ["solid", "soft", "outline", "ghost"],
         "button.color": ["primary", "secondary", "danger"],
         "input.inputType": ["text", "number", "email"],
         "radio-group.direction": ["row", "col"],
@@ -226,14 +239,15 @@ public enum PrimitiveRegistry {
         "icon.size": ["xs", "sm", "md", "lg"],
         "loading.variant": ["skeleton", "spinner"],
         "popover-content.side": ["top", "right", "bottom", "left"],
+        "chart.orientation": ["vertical", "horizontal"],
         "map.crs": ["gcj02", "wgs84"],
     ]
 
     /// Layout micro-tuning props open to host-audited macros but hidden from LLM output.
     /// Machine-checked 1:1 with `spec/schema/primitives.schema.json`.
     public static let macroOnlyPropsByTag: [String: Set<String>] = [
-        "row": ["grow"],
-        "col": ["grow"],
+        "row": ["grow", "scrollable", "gap", "padding", "border"],
+        "col": ["grow", "gap", "padding", "border"],
         "icon": ["size"],
         "image": ["size"],
         "button": ["iconEnd"],
@@ -241,9 +255,7 @@ public enum PrimitiveRegistry {
 
     /// Enum values open to host-audited macros but hidden from LLM output.
     /// Machine-checked 1:1 with `spec/schema/primitives.schema.json`.
-    public static let macroOnlyEnumValuesByProp: [String: [String]] = [
-        "button.variant": ["elevated"],
-    ]
+    public static let macroOnlyEnumValuesByProp: [String: [String]] = [:]
 
     public static let coreTags: Set<PrimitiveTag> = Set(
         descriptors.values.filter { $0.tier == .core }.map(\.tag)
@@ -265,11 +277,12 @@ public enum PrimitiveRegistry {
         "arrow-right", "arrow-left", "arrow-up", "arrow-down",
         "bus", "calendar", "car", "check", "check-circle",
         "chevron-down", "chevron-left", "chevron-right", "chevron-up",
-        "circle", "clock", "close", "copy", "external-link", "filter", "flame",
+        "circle", "clock", "close", "cloud", "cloud-bolt", "cloud-rain",
+        "cloud-snow", "cloud-sun", "copy", "droplets", "external-link", "filter", "flame",
         "globe", "heart", "info", "link", "list", "location", "mail",
         "map-pin", "menu", "minus", "more", "phone", "plane", "plus", "refresh",
-        "search", "settings", "share", "ship", "sparkles", "star", "tag",
-        "train", "trash", "trending-up", "user", "warning",
+        "search", "settings", "share", "ship", "sparkles", "star", "sun", "tag",
+        "train", "trash", "trending-up", "user", "warning", "wind",
     ]
 
     public static let svgAllowedTags: Set<String> = [

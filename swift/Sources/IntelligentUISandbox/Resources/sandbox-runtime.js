@@ -123,6 +123,145 @@
     };
   }
 
+  // packages/sandbox-runtime/src/anomaly-scan.ts
+  var STANDALONE_NAN_RE = /(?:^|[^A-Za-z])NaN(?![A-Za-z])/;
+  var NEGATIVE_INFINITY_RE = /(?:^|[^A-Za-z0-9])-Infinity(?![A-Za-z])/;
+  var NUMERIC_INFINITY_RE = /(?:[$¥€£%+\-=/:]\s*Infinity(?![A-Za-z])|(?:^|[^A-Za-z])Infinity\s*(?:%|°|℃|℉|\/|小时|分钟|元|万|美元|日元|欧元|km\b|m\b))/;
+  var OBJECT_TOSTRING_RE = /\[object\s+[A-Za-z]+\]/;
+  var INTERPOLATED_UNDEFINED_RE = /(?:[$¥€£·/–—-]\s*undefined(?![A-Za-z])|(?:^|[^A-Za-z])undefined\s*(?:%|°|℃|℉|\/|·|小时|分钟|元|万|美元|日元|欧元))/;
+  var FENCED_CODE_RE = /```[\s\S]*?```|~~~[\s\S]*?~~~/g;
+  var INLINE_CODE_RE = /`[^`\n]*`/g;
+  var RAW_PASCAL_JSX_RE = /<([A-Z][A-Za-z0-9]*)(?=[\s/>])/g;
+  var KNOWN_JSX_TAG_NAMES = /* @__PURE__ */ new Set([
+    "Row",
+    "Col",
+    "Stack",
+    "StackItem",
+    "Spacer",
+    "Card",
+    "Grid",
+    "Carousel",
+    "Table",
+    "Divider",
+    "Title",
+    "Text",
+    "Badge",
+    "Markdown",
+    "Image",
+    "Icon",
+    "Loading",
+    "Popover",
+    "PopoverTrigger",
+    "PopoverContent",
+    "Button",
+    "Pressable",
+    "Input",
+    "Textarea",
+    "Checkbox",
+    "RadioGroup",
+    "Tabs",
+    "Select",
+    "Slider",
+    "DatePicker",
+    "Collapsible",
+    "Chart",
+    "Map",
+    "Svg",
+    "Math",
+    "Progress",
+    "Timeline",
+    "ProductCard",
+    "TransportCard",
+    "Price",
+    "WeatherCard",
+    "FollowUpBar"
+  ]);
+  var IGNORED_PROP_KEYS = /* @__PURE__ */ new Set([
+    "onClick",
+    "onChange",
+    "onOpenChange",
+    "onMarkerClick",
+    "action",
+    "src",
+    "url"
+  ]);
+  function hasRawJsxLeak(raw) {
+    if (!raw.includes("<")) return false;
+    const stripped = raw.replace(FENCED_CODE_RE, " ").replace(INLINE_CODE_RE, " ");
+    RAW_PASCAL_JSX_RE.lastIndex = 0;
+    let match;
+    while ((match = RAW_PASCAL_JSX_RE.exec(stripped)) !== null) {
+      if (KNOWN_JSX_TAG_NAMES.has(match[1])) return true;
+    }
+    return false;
+  }
+  function classify(raw, checkRawJsx) {
+    if (!raw) return null;
+    if (OBJECT_TOSTRING_RE.test(raw)) return "[object Object]";
+    if (STANDALONE_NAN_RE.test(raw)) return "NaN";
+    const trimmed = raw.trim();
+    if (trimmed === "Infinity" || trimmed === "-Infinity" || NEGATIVE_INFINITY_RE.test(raw) || NUMERIC_INFINITY_RE.test(raw)) {
+      return "Infinity";
+    }
+    if (trimmed === "undefined" || INTERPOLATED_UNDEFINED_RE.test(raw)) {
+      return "undefined";
+    }
+    if (checkRawJsx && hasRawJsxLeak(raw)) {
+      return "raw_jsx_leak";
+    }
+    return null;
+  }
+  function scanValue(nodeId, propPath, val, out, checkRawJsx, depth = 0) {
+    if (depth > 6 || out.length >= 32 || val === null || val === void 0) return;
+    if (typeof val === "number") {
+      if (Number.isNaN(val)) {
+        out.push({ nodeId, ...propPath ? { prop: propPath } : {}, value: "NaN", pattern: "NaN" });
+      } else if (!Number.isFinite(val)) {
+        out.push({ nodeId, ...propPath ? { prop: propPath } : {}, value: String(val), pattern: "Infinity" });
+      }
+      return;
+    }
+    if (typeof val === "string") {
+      const pattern = classify(val, checkRawJsx);
+      if (pattern) {
+        out.push({
+          nodeId,
+          ...propPath ? { prop: propPath } : {},
+          value: val.length > 120 ? val.slice(0, 120) + "\u2026" : val,
+          pattern
+        });
+      }
+      return;
+    }
+    if (Array.isArray(val)) {
+      for (let i = 0; i < val.length && i < 64 && out.length < 32; i++) {
+        scanValue(nodeId, propPath ? `${propPath}[${i}]` : `[${i}]`, val[i], out, false, depth + 1);
+      }
+      return;
+    }
+    if (typeof val === "object") {
+      const record = val;
+      if (typeof record.$cb === "number" && Object.keys(record).length === 1) return;
+      for (const [k, v] of Object.entries(record)) {
+        if (out.length >= 32) break;
+        if (IGNORED_PROP_KEYS.has(k)) continue;
+        scanValue(nodeId, propPath ? `${propPath}.${k}` : k, v, out, false, depth + 1);
+      }
+    }
+  }
+  function scanPatchOpAnomalies(ops) {
+    const anomalies = [];
+    for (const op of ops) {
+      if (anomalies.length >= 32) break;
+      if (op[0] === 2 || op[0] === 6) {
+        scanValue(op[1], void 0, op[2], anomalies, true);
+      } else if (op[0] === 5 && !IGNORED_PROP_KEYS.has(op[2])) {
+        scanValue(op[1], op[2], op[3], anomalies, false);
+      }
+    }
+    return anomalies;
+  }
+
   // packages/sandbox-runtime/src/reconciler.ts
   var FRAGMENT_TYPE = "__fragment__";
   function flattenChildren(input, out) {
@@ -953,6 +1092,7 @@ ${ctx.code}`
         const tree = ctx.renderFn();
         const { ops, nodeErrors } = ctx.reconciler.commit(tree);
         ctx.signals.clearDirtyRender();
+        const anomalies = scanPatchOpAnomalies(ops);
         const stateResult = ctx.signals.exportSnapshot();
         if (!stateResult.ok) {
           return {
@@ -960,14 +1100,16 @@ ${ctx.code}`
             error: {
               code: stateResult.code ?? "STATE_VALIDATION_FAILED",
               message: stateResult.message ?? "State snapshot violated hard quota"
-            }
+            },
+            ...anomalies.length > 0 ? { anomalies } : {}
           };
         }
         return {
           ops,
           stateSnapshot: stateResult.snapshot,
           emittedActions: ctx.pendingActions.length > 0 ? [...ctx.pendingActions] : void 0,
-          nodeErrors: nodeErrors.length > 0 ? nodeErrors : void 0
+          nodeErrors: nodeErrors.length > 0 ? nodeErrors : void 0,
+          ...anomalies.length > 0 ? { anomalies } : {}
         };
       } catch (err) {
         const e = err;
@@ -1121,6 +1263,17 @@ ${ctx.code}`
         if (!ctx) return null;
         const res = ctx.signals.exportSnapshot();
         return res.ok ? res.snapshot ?? null : null;
+      },
+      exportStateSnapshot(contextId) {
+        const ctx = contexts.get(contextId);
+        if (!ctx) return {};
+        const res = ctx.signals.exportSnapshot();
+        if (!res.ok || !res.snapshot) return {};
+        try {
+          return JSON.parse(JSON.stringify(res.snapshot));
+        } catch {
+          return {};
+        }
       }
     };
   }
@@ -1139,6 +1292,7 @@ ${ctx.code}`
     getContextCount: host.getContextCount,
     getContextIds: host.getContextIds,
     inspectState: host.inspectState,
+    exportStateSnapshot: host.exportStateSnapshot,
     hardenReport: Object.freeze(hardenReport),
     handleMessage(rawJson) {
       const req = JSON.parse(rawJson);
@@ -1193,6 +1347,9 @@ ${ctx.code}`
           break;
         case "inspectState":
           result = { state: host.inspectState(req.contextId ?? "") };
+          break;
+        case "exportStateSnapshot":
+          result = { state: host.exportStateSnapshot(req.contextId ?? "") };
           break;
         case "hardenReport":
           result = hardenReport;

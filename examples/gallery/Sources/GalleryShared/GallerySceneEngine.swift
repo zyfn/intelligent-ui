@@ -2,6 +2,7 @@ import Combine
 import Foundation
 import IntelligentUICore
 import IntelligentUISandbox
+import SwiftUI
 
 public struct GalleryActionLogEntry: Identifiable, Sendable, Equatable {
     public let id = UUID()
@@ -16,7 +17,7 @@ public struct GalleryActionLogEntry: Identifiable, Sendable, Equatable {
 
 /// Shared cross-platform runtime controller powering both the macOS 3-pane workbench and iOS Gallery.
 ///
-/// Orchestrates zero-flicker static rendering, interactive `ProgramSessionController` + `ClientMacroStore`,
+/// Orchestrates zero-flicker static rendering, interactive `ProgramSessionController`,
 /// live `updateHostContext`, in-process `GalleryLiveCompiler` (`⌘↩ 应用源码`), and progressive streaming playback.
 @MainActor
 public final class GallerySceneEngine: ObservableObject {
@@ -51,7 +52,6 @@ public final class GallerySceneEngine: ObservableObject {
         contextKey: String,
         enabledExtended: Set<PrimitiveTag>,
         hostContext: HostContext,
-        catalog: GalleryCatalog,
         preserveOnSameKey: Bool = true
     ) {
         stopStreaming()
@@ -69,7 +69,6 @@ public final class GallerySceneEngine: ObservableObject {
             contextKey: contextKey,
             enabledExtended: enabledExtended,
             hostContext: hostContext,
-            catalog: catalog,
             reuseController: false
         )
     }
@@ -88,11 +87,8 @@ public final class GallerySceneEngine: ObservableObject {
     public func compileAndApply(
         mdx: String,
         contextKey: String,
-        allowHtmlView: Bool,
-        useEvolvedMacro: Bool,
         enabledExtended: Set<PrimitiveTag>,
-        hostContext: HostContext,
-        catalog: GalleryCatalog
+        hostContext: HostContext
     ) {
         stopStreaming()
         generationCounter += 1
@@ -104,9 +100,7 @@ public final class GallerySceneEngine: ObservableObject {
                 mdx: mdx,
                 programId: contextKey,
                 generation: gen,
-                streaming: false,
-                allowHtmlView: allowHtmlView,
-                useEvolvedMacro: useEvolvedMacro
+                streaming: false
             )
             guard !Task.isCancelled else { return }
             switch result {
@@ -118,7 +112,6 @@ public final class GallerySceneEngine: ObservableObject {
                     contextKey: "\(contextKey)::live-\(gen)",
                     enabledExtended: enabledExtended,
                     hostContext: hostContext,
-                    catalog: catalog,
                     reuseController: false
                 )
             case let .failure(err):
@@ -131,11 +124,8 @@ public final class GallerySceneEngine: ObservableObject {
         mdx: String,
         contextKey: String,
         speed: GalleryPlaybackSpeed,
-        allowHtmlView: Bool,
-        useEvolvedMacro: Bool,
         enabledExtended: Set<PrimitiveTag>,
-        hostContext: HostContext,
-        catalog: GalleryCatalog
+        hostContext: HostContext
     ) {
         stopStreaming()
         compileError = nil
@@ -149,14 +139,13 @@ public final class GallerySceneEngine: ObservableObject {
             return
         }
 
-        let chunkSize = max(14, min(32, characters.count / 18))
+        let chunkSize = max(14, min(24, characters.count / 28))
         let streamContext = "\(contextKey)::stream-\(UUID().uuidString.prefix(6))"
         teardownController()
         store = VirtualNodeStore()
 
         streamingTask = Task { @MainActor [weak self] in
             guard let self else { return }
-            let macroStore = await GalleryMacroStoreFactory.makeStore(for: catalog)
             var cursor = chunkSize
             var streamGen = 1
 
@@ -168,9 +157,7 @@ public final class GallerySceneEngine: ObservableObject {
                     mdx: partial,
                     programId: streamContext,
                     generation: streamGen,
-                    streaming: !isFinal,
-                    allowHtmlView: allowHtmlView,
-                    useEvolvedMacro: useEvolvedMacro
+                    streaming: !isFinal
                 )
                 guard !Task.isCancelled else { return }
 
@@ -182,8 +169,7 @@ public final class GallerySceneEngine: ObservableObject {
                         payload: compiled.payload,
                         streamContext: streamContext,
                         enabledExtended: enabledExtended,
-                        hostContext: hostContext,
-                        macroStore: macroStore
+                        hostContext: hostContext
                     )
                     self.compileError = nil
                 } else if isFinal, case let .failure(err) = result {
@@ -261,7 +247,6 @@ public final class GallerySceneEngine: ObservableObject {
         contextKey: String,
         enabledExtended: Set<PrimitiveTag>,
         hostContext: HostContext,
-        catalog: GalleryCatalog,
         reuseController: Bool
     ) {
         mountedContextKey = contextKey
@@ -304,12 +289,10 @@ public final class GallerySceneEngine: ObservableObject {
         activeTask?.cancel()
         activeTask = Task { @MainActor [weak self] in
             guard let self else { return }
-            let macroStore = await GalleryMacroStoreFactory.makeStore(for: catalog)
             let created = ProgramSessionController(
                 contextId: "gallery::\(contextKey)",
                 sandbox: .shared,
-                enabledExtended: enabledExtended,
-                macroStore: macroStore
+                enabledExtended: enabledExtended
             )
             self.controller = created
             let updated = await created.load(payload: payload, hostContext: hostContext)
@@ -324,8 +307,7 @@ public final class GallerySceneEngine: ObservableObject {
         payload: UIProgramPayload,
         streamContext: String,
         enabledExtended: Set<PrimitiveTag>,
-        hostContext: HostContext,
-        macroStore: ClientMacroStore
+        hostContext: HostContext
     ) async {
         let missing = PrimitiveRegistry.missingCapabilities(
             requiredPrimitives: payload.requiredPrimitives,
@@ -345,7 +327,9 @@ public final class GallerySceneEngine: ObservableObject {
             isStaticPayload = true
             var next = VirtualNodeStore()
             next.apply(ops, generation: payload.generation)
-            store = next
+            withAnimation(.easeOut(duration: 0.14)) {
+                store = next
+            }
             return
         }
 
@@ -357,14 +341,15 @@ public final class GallerySceneEngine: ObservableObject {
             let created = ProgramSessionController(
                 contextId: streamContext,
                 sandbox: .shared,
-                enabledExtended: enabledExtended,
-                macroStore: macroStore
+                enabledExtended: enabledExtended
             )
             controller = created
             activeController = created
         }
         let updated = await activeController.load(payload: payload, hostContext: hostContext)
-        store = updated
+        withAnimation(.easeOut(duration: 0.14)) {
+            store = updated
+        }
         fallbackMarkdown = await activeController.fallbackMarkdown
         await drainActions(from: activeController)
     }
@@ -387,10 +372,7 @@ public final class GallerySceneEngine: ObservableObject {
         switch payload.body {
         case let .staticOps(ops):
             return "static · \(ops.count) ops"
-        case let .interactive(_, _, refs):
-            if let refs, !refs.isEmpty {
-                return "hybrid · \(refs.count) ref"
-            }
+        case .interactive:
             return "interactive · JSC"
         }
     }

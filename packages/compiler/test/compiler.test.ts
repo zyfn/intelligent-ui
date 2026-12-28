@@ -320,7 +320,8 @@ test("composite inlining and prompt generator work cleanly without product coupl
   assert.ok(prompt.includes("<StackItem>"));
   assert.ok(prompt.includes("<PopoverTrigger>"));
   assert.ok(prompt.includes("FORBIDDEN props"));
-  assert.ok(!prompt.includes("<HtmlView>"));
+  assert.ok(prompt.includes("<Progress>"));
+  assert.ok(prompt.includes("<Timeline>"));
 });
 
 test("compiled cross-language fixtures stay 100% synced with live compiler output", () => {
@@ -692,7 +693,7 @@ export const sugar = signal("五分糖");
     (err: unknown) => err instanceof CompilerError && err.code === "SANDBOX_RUNTIME_ERROR"
   );
 
-  // 4. Multi-line JSX `<Map ... />`, standard CommonMark `>` blockquotes, `Button` `elevated` + `iconEnd`, and strict explicit signals
+  // 4. Multi-line JSX `<Map ... />`, standard CommonMark `>` blockquotes, `Button` `iconEnd`, and strict explicit signals
   const pureTwoTierMdx = `
 export const bankTab = signal("south");
 
@@ -737,7 +738,7 @@ export const bankTab = signal("south");
     autoGenerateFallbackMarkdown: true,
     composites: {
       FollowUpChip: {
-        source: `(props) => <Button variant="elevated" pill={true} iconEnd="arrow-right" label={String(props.label)} action={{ type: "continue_conversation", payload: { message: String(props.label) } }} />`,
+        source: `(props) => <Button variant="ghost" block={true} iconEnd="arrow-right" label={String(props.label)} action={{ type: "continue_conversation", payload: { message: String(props.label) } }} />`,
       },
     },
   });
@@ -747,7 +748,6 @@ export const bankTab = signal("south");
   assert.ok(regCompiled.payload.fallbackMarkdown.includes("> Quick tip: stay on the south bank."));
   assert.ok(regCompiled.payload.fallbackMarkdown.includes("> **Bonus**: sunset views near the bridge."));
   assert.ok(regCompiled.payload.fallbackMarkdown.includes("<literal-tag>keep literal inside fence</literal-tag>"));
-  assert.ok(regCompiled.payload.body.code.includes('"elevated"'));
   assert.ok(regCompiled.payload.body.code.includes('"arrow-right"'));
 
   // Undeclared signals are NOT synthesized behind the scenes
@@ -831,4 +831,16 @@ test("enum tolerance: strict mode rejects invalid enum, stripDisallowedProps nor
   assert.equal(varStore.findElementsByType("card")[0]?.props.variant, undefined);
   assert.equal(varStore.findElementsByType("text")[0]?.props.color, undefined);
   assert.equal(dropped.diagnostics?.filter((d) => d.code === "DROPPED_INVALID_ENUM_PROP").length, 2);
+});
+
+test("singleTilde disabled: numeric ranges (-1~3℃, 800~1500元) never become strikethrough while ~~strike~~ still works", () => {
+  const { payload } = compileMdx("最低 -1~3℃，最高 11~14℃；预算 800~1500元，~~原价 2000~~。\n\n<Badge>ok</Badge>", {
+    programId: "single-tilde-range",
+    fallbackMarkdown: "x",
+  });
+  assert.equal(payload.body.mode, "static");
+  const json = JSON.stringify(payload.body.ops);
+  assert.ok(json.includes("-1~3℃") && json.includes("11~14℃") && json.includes("800~1500元"));
+  assert.ok(!json.includes("-1~~3℃"), "Single-tilde temperature range must not turn into ~~strikethrough~~");
+  assert.ok(json.includes("~~原价 2000~~"), "Explicit double-tilde strikethrough must be preserved");
 });

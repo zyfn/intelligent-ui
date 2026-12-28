@@ -161,6 +161,7 @@ function stripHtmlTags(raw) {
 export function formatOpenMeteoForecast(place, forecast) {
   const cur = forecast?.current ?? {};
   const daily = forecast?.daily ?? {};
+  const hourlyRaw = forecast?.hourly ?? {};
   const days = Array.isArray(daily.time)
     ? daily.time.map((dateStr, i) => ({
         day: dateStr,
@@ -174,6 +175,21 @@ export function formatOpenMeteoForecast(place, forecast) {
       }))
     : [];
 
+  const hourlyTimes = Array.isArray(hourlyRaw.time) ? hourlyRaw.time : [];
+  const stride = hourlyTimes.length > 12 ? 3 : 2;
+  const hourly = [];
+  for (let i = 0; i < hourlyTimes.length && hourly.length < 8; i += stride) {
+    const rawTs = String(hourlyTimes[i] ?? "");
+    const timePart = rawTs.includes("T") ? rawTs.split("T")[1].slice(0, 5) : rawTs;
+    const prob = hourlyRaw.precipitation_probability?.[i];
+    hourly.push({
+      time: timePart,
+      tempC: Math.round(Number(hourlyRaw.temperature_2m?.[i] ?? 0)) || 0,
+      condition: WEATHER_CODE_LABELS[hourlyRaw.weather_code?.[i]] ?? "Cloudy",
+      ...(prob !== undefined && prob !== null ? { rainProb: `${prob}%` } : {}),
+    });
+  }
+
   return {
     ok: true,
     city: place.name,
@@ -186,6 +202,7 @@ export function formatOpenMeteoForecast(place, forecast) {
       windKmh: `${Math.round(Number(cur.wind_speed_10m ?? 0)) || 0} km/h`,
       condition: WEATHER_CODE_LABELS[cur.weather_code] ?? "Partly Cloudy",
     },
+    ...(hourly.length > 0 ? { hourly } : {}),
     daily: days,
   };
 }
@@ -237,7 +254,7 @@ async function runGetWeather(args) {
     if (!place) return { ok: false, city, error: "City not found" };
 
     const forecast = await fetchJsonWithRetry(
-      `https://api.open-meteo.com/v1/forecast?latitude=${place.latitude}&longitude=${place.longitude}&current=temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=${forecastDays}&timezone=auto`,
+      `https://api.open-meteo.com/v1/forecast?latitude=${place.latitude}&longitude=${place.longitude}&current=temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code&hourly=temperature_2m,weather_code,precipitation_probability&forecast_hours=24&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=${forecastDays}&timezone=auto`,
       headers,
       8000
     );

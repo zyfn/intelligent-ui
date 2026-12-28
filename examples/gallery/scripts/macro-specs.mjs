@@ -1,9 +1,9 @@
 /**
- * All 7 canonical Tier-2 Composite Extension Macro definitions & curated presets
- * for the IUIGallery workbench `Macros (7)` library.
+ * All 5 canonical Tier-2 Composite Extension Macro definitions & curated presets
+ * for the IUIGallery workbench `Macros (5)` library.
  *
  * Each item mirrors the exact `GalleryComponentDoc` schema used by `components`
- * (`Primitives · 35`) so SwiftUI renders, documents, and live-compiles Tier-2 macros
+ * (`Primitives · 36`) so SwiftUI renders, documents, and live-compiles Tier-2 macros
  * as first-class inspectable components alongside Tier-1 primitives.
  */
 import { MEDIA } from "./gallery-macros.mjs";
@@ -24,9 +24,9 @@ export const MACRO_SPECS = [
     signature:
       '<ProductCard title="..." subtitle="..." description="..." badge="..." image={{ src, alt, position: "top|leading" }} tags={[...]} price={{ amount, currency, unit, original, promotion, subtext }} action={{ label, url, message }} />',
     summaryZh:
-      "基于 Tier-1 原语组合的通用实体卡片，支持顶部 16:9 封面或左侧 2:3 缩略图布局，自动限制最多 3 枚亮点标签并内置等宽价格区与主操作胶囊按钮。",
+      "基于 Tier-1 原语组合的通用实体卡片，支持顶部 16:9（8pt 边距）封面或左侧 2:3（8pt 边距）竖图布局，说明文字下方展示最多 3 枚胶囊标签并内置 <Price> 分级等宽价格与主操作按钮。",
     summaryEn:
-      "Reusable entity card for products, hotels, or venues. Supports top 16:9 hero media or compact leading 2:3 thumbnails, caps tags at 3 for clean visual density, and composes tabular <Price> with a primary pill CTA.",
+      "Reusable entity card for products, hotels, or venues. Supports 8pt-inset 16:9 top artwork or 8pt-inset 2:3 leading thumbnails, renders captions above up to 3 pill tags, and composes <Price> with a primary pill CTA.",
     allowedProps: [
       "title",
       "subtitle",
@@ -60,8 +60,8 @@ export const MACRO_SPECS = [
       },
       {
         id: "leading-media",
-        labelZh: "左侧 2:3 缩略图",
-        labelEn: "Leading 2:3 Media",
+        labelZh: "左侧 2:3 竖图",
+        labelEn: "Leading 2:3 Thumb",
         mdx: `<ProductCard
   title="Bentwood Lounge Chair"
   subtitle="White Oak · Natural Boucle Cushion"
@@ -118,9 +118,9 @@ export const MACRO_SPECS = [
     signature:
       '<TransportCard segments={[{ mode: "flight|train|bus|taxi|ferry", from: { name, time, date }, to: { name, time, date, dayOffset }, duration, tag, details }]} tags={[...]} price={{ amount, currency, unit, subtext }} action={{ label, url, message }} />',
     summaryZh:
-      "支持多程联运的航班、高铁、巴士与渡轮票据卡，自动渲染起终点虚线轨迹、跨日 +Nd 角标、最多 3 枚权益标签与底部虚线报价栏。",
+      "支持多程联运的航班、高铁、巴士与渡轮票据卡：站点名分列主题色虚线轨两侧、大号等宽时刻配居中耗时与标签胶囊、跨日 +Nd 警示角标及半圆切口虚线票根 <Price> 底栏。",
     summaryEn:
-      "Multi-leg flight, high-speed rail, bus, taxi, or ferry ticket card featuring dashed origin-to-destination tracks, tabular times, overnight +Nd offsets, 3-tag highlight cap, and a dashed pricing footer.",
+      "Multi-leg flight, high-speed rail, bus, taxi, or ferry ticket card with station names flanking a dashed themed-icon route track, large tabular times with centered duration & tag pill, warning-tinted overnight +Nd offsets, and a notched perforated <Price> ticket stub footer.",
     allowedProps: ["segments", "tags", "highlights", "price", "action"],
     enumProps: {
       "segments[].mode": ["flight", "train", "bus", "taxi", "ferry"],
@@ -234,98 +234,18 @@ export const MACRO_SPECS = [
     ],
   },
 
-  // 4. Timeline
-  {
-    tag: "Timeline",
-    jsxName: "Timeline",
-    titleZh: "时间轴与步骤轨",
-    titleEn: "Chronological Timeline",
-    signature:
-      '<Timeline title="..." subtitle="..." items={[{ time, step, title, subtitle, description, tags }]} />',
-    summaryZh:
-      "纵向行程与阶段步骤组件：含时间刻度时使用实心 xs 圆点与竖向连线，无时间刻度时自动切换为序号胶囊徽章。",
-    summaryEn:
-      "Vertical itinerary and milestone component. Uses crisp solid xs circle markers with vertical dividers for timed schedules, and automatically switches to numbered pill badges for un-timed step sequences.",
-    allowedProps: ["title", "subtitle", "items"],
-    enumProps: {},
-    presets: [
-      {
-        id: "day-itinerary",
-        labelZh: "单日行程时间轴",
-        labelEn: "Day Itinerary",
-        mdx: `<Timeline
-  title="Day 1 · Higashiyama Walk"
-  subtitle="Paced for early morning light and minimal transit transfers"
-  items={[
-    {
-      time: "08:00",
-      title: "Kiyomizu-dera Morning Entry",
-      subtitle: "East Kyoto · 15 min taxi from station",
-      description: "Arrive ahead of tour coaches for quiet views over the cedar terrace.",
-      tags: ["90 min", "Cash entry"]
-    },
-    {
-      time: "10:15",
-      title: "Ninenzaka & Sannenzaka Lanes",
-      description: "Descend stone-paved alleys toward Yasaka Pagoda with a matcha stop.",
-      tags: ["Walkable", "Photo spot"]
-    },
-    {
-      time: "13:00",
-      title: "Obanzai Lunch in Gion",
-      description: "Seasonal Kyoto home-style small plates along Shirakawa Canal.",
-      tags: ["Reservation"]
-    },
-    {
-      time: "17:30",
-      title: "Philosopher's Path Sunset Stroll",
-      description: "Unwind along the canal walk before dinner near Nanzen-ji.",
-      tags: ["45 min"]
-    }
-  ]}
-/>`,
-      },
-      {
-        id: "milestone-steps",
-        labelZh: "阶段里程碑步骤",
-        labelEn: "Milestone Steps",
-        mdx: `<Timeline
-  title="Two-Tier Integration Checklist"
-  subtitle="Ship server-driven UI macros without client releases"
-  items={[
-    {
-      title: "Register Host Macros",
-      description: "Define reusable domain cards with defineComposite() over the 35 pure primitives.",
-      tags: ["Server", "AST Guarded"]
-    },
-    {
-      title: "Inject Deterministic Prompt Schema",
-      description: "Call generateSystemPromptSchema() so macro-only props stay hidden from LLM output.",
-      tags: ["SSOT"]
-    },
-    {
-      title: "Enable Hybrid Client Negotiation",
-      description: "Pass clientCapabilities so upgraded apps resolve prebundled macros at zero bandwidth.",
-      tags: ["client-latest", "SHA-256"]
-    }
-  ]}
-/>`,
-      },
-    ],
-  },
-
-  // 5. WeatherCard
+  // 4. WeatherCard
   {
     tag: "WeatherCard",
     jsxName: "WeatherCard",
-    titleZh: "天气实况与预报卡",
-    titleEn: "Weather Forecast Card",
+    titleZh: "天气实况与趋势视图",
+    titleEn: "Weather Forecast View",
     signature:
-      '<WeatherCard city="..." date="..." condition="..." temp="19°C" tempRange="11° – 21°" humidity="58%" wind="9 km/h" daily={[{ day, condition, low, high, rainProb }]} tip="..." />',
+      '<WeatherCard city="..." date="..." condition="..." temp="19°C" tempRange="11° – 21°" humidity="58%" wind="9 km/h" hourly={[{ time, condition, temp, rainProb }]} daily={[{ day, condition, low, high, rainProb }]} />',
     summaryZh:
-      "展示城市实况温度、气象条件徽章、湿度/风速指标、多日温差与降水概率列表及穿衣出行建议，自动防止重复度数符号。",
+      "平铺无边框天气实况与预报宏：左对齐大字温度与全彩天气图标、紧凑横向可滚当日逐小时或多日预报条带。",
     summaryEn:
-      "Displays current conditions, normalized single-degree temperatures, humidity/wind badges, multi-day outlook rows with precipitation probability, and a concise packing advisory.",
+      "Flush borderless weather view featuring a left-aligned hero temperature with custom weather artwork and a horizontally scrollable hourly or multi-day forecast strip.",
     allowedProps: [
       "city",
       "date",
@@ -334,18 +254,41 @@ export const MACRO_SPECS = [
       "tempRange",
       "humidity",
       "wind",
+      "hourly",
       "daily",
       "tip",
     ],
     enumProps: {},
     presets: [
       {
+        id: "today-hourly",
+        labelZh: "当日逐小时预报",
+        labelEn: "Today · Hourly Forecast",
+        mdx: `<WeatherCard
+  city="Tokyo"
+  date="Today"
+  condition="Partly Cloudy"
+  temp="10°C"
+  tempRange="3° – 13°"
+  humidity="48%"
+  wind="8 km/h"
+  hourly={[
+    { time: "09:00", condition: "Clear", temp: 6, rainProb: "0%" },
+    { time: "12:00", condition: "Clear", temp: 10, rainProb: "5%" },
+    { time: "15:00", condition: "Partly Cloudy", temp: 13, rainProb: "15%" },
+    { time: "18:00", condition: "Light Rain", temp: 9, rainProb: "45%" },
+    { time: "21:00", condition: "Light Rain", temp: 7, rainProb: "60%" },
+    { time: "00:00", condition: "Cloudy", temp: 5, rainProb: "10%" }
+  ]}
+/>`,
+      },
+      {
         id: "multi-day-forecast",
-        labelZh: "多日天气预报",
-        labelEn: "Multi-Day Forecast",
+        labelZh: "多日横向预报条带",
+        labelEn: "Multi-Day Forecast Strip",
         mdx: `<WeatherCard
   city="Kyoto"
-  date="Oct 14 – 17"
+  date="Oct 14 – 19"
   condition="Partly Cloudy"
   temp="19°C"
   tempRange="11° – 21°"
@@ -355,89 +298,30 @@ export const MACRO_SPECS = [
     { day: "Tue", condition: "Clear", low: 11, high: 21, rainProb: "5%" },
     { day: "Wed", condition: "Partly Cloudy", low: 12, high: 20, rainProb: "15%" },
     { day: "Thu", condition: "Light Rain", low: 13, high: 17, rainProb: "65%" },
-    { day: "Fri", condition: "Sunny", low: 10, high: 22, rainProb: "0%" }
+    { day: "Fri", condition: "Sunny", low: 10, high: 22, rainProb: "0%" },
+    { day: "Sat", condition: "Partly Cloudy", low: 11, high: 23, rainProb: "10%" },
+    { day: "Sun", condition: "Light Rain", low: 12, high: 18, rainProb: "45%" }
   ]}
-  tip="Crisp mornings and mild afternoons—pack a light overshirt and a compact umbrella for Thursday."
 />`,
       },
       {
         id: "compact-advisory",
-        labelZh: "简洁实况与出行提示",
-        labelEn: "Compact Advisory",
+        labelZh: "简洁实况头图",
+        labelEn: "Compact Current View",
         mdx: `<WeatherCard
   city="San Francisco"
   date="Today"
-  condition="Coastal Fog"
+  condition="Coastal Wind"
   temp="15°C"
   tempRange="11° – 17°"
   humidity="74%"
   wind="22 km/h"
-  tip="Bay gusts pick up after 15:00—bring a windproof shell if walking across the Embarcadero."
 />`,
       },
     ],
   },
 
-  // 6. Progress
-  {
-    tag: "Progress",
-    jsxName: "Progress",
-    titleZh: "进度条状态卡",
-    titleEn: "Progress Meter Card",
-    signature:
-      '<Progress value={78} max={100} label="..." subtext="..." color="default|success|warning|danger" />',
-    summaryZh:
-      "基于原生矢量 Svg 构建的极简进度条卡片，轨道采用深浅色自适应半透明灰，支持 default/success/warning/danger 语义填充。",
-    summaryEn:
-      "Minimal progress meter built on native vector <Svg> with an adaptive Light/Dark translucent track and semantic fill tones (default, success, warning, danger).",
-    allowedProps: ["value", "max", "label", "subtext", "color"],
-    enumProps: {
-      color: ["default", "success", "warning", "danger"],
-    },
-    presets: [
-      {
-        id: "goal-bar",
-        labelZh: "单目标进度条",
-        labelEn: "Goal Bar",
-        mdx: `<Progress
-  value={78}
-  max={100}
-  label="Release Verification Gates"
-  subtext="7 of 9 cross-platform conformance checks complete"
-/>`,
-      },
-      {
-        id: "multi-track",
-        labelZh: "多维度状态进度",
-        labelEn: "Multi-Track Status",
-        mdx: `<Col>
-  <Progress
-    value={100}
-    max={100}
-    color="success"
-    label="Primitive Schema Parity"
-    subtext="35 / 35 tags & enums synchronized across Spec, TS, and Swift"
-  />
-  <Progress
-    value={72}
-    max={100}
-    color="default"
-    label="Trip Preparation Checklist"
-    subtext="Flights & hotel confirmed · Rail pass pending"
-  />
-  <Progress
-    value={38}
-    max={100}
-    color="warning"
-    label="Monthly API Budget Used"
-    subtext="$38 of $100 soft threshold"
-  />
-</Col>`,
-      },
-    ],
-  },
-
-  // 7. FollowUpBar
+  // 5. FollowUpBar
   {
     tag: "FollowUpBar",
     jsxName: "FollowUpBar",

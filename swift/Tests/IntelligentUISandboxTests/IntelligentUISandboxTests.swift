@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 import IntelligentUICore
 import IntelligentUISandbox
@@ -190,48 +189,6 @@ func jscStateQuotaAndLruEviction() async {
     #expect(summary?.ids.contains("lru-34") == true)
 }
 
-@Test("ProgramSessionController verifies componentRefs SHA-256 and fails closed when missing or mismatched")
-func componentRefVerificationFailsClosed() async {
-    let compSource = "(props) => DIL.jsx('text', null, 'Ref:' + props.label)"
-    let validHash = SHA256.hash(data: Data(compSource.utf8)).map { String(format: "%02x", $0) }.joined()
-    let payload = UIProgramPayload(
-        programId: "ref-test",
-        generation: 1,
-        body: .interactive(
-            code: "DIL.render(() => CustomCard({ label: 'Verified' }));",
-            constants: nil,
-            componentRefs: ["CustomCard": ComponentRef(hash: "sha256:\(validHash)", url: "https://cdn.example.com/card.js")]
-        ),
-        fallbackMarkdown: "Fallback ref"
-    )
-    let sandbox = JavaScriptCoreSandbox(queueLabel: "test.refs")
-
-    // 1. No loader -> fails closed
-    let noLoaderController = ProgramSessionController(contextId: "ref-none", sandbox: sandbox)
-    let failStore = await noLoaderController.load(payload: payload)
-    #expect(failStore.surfaceState.lastError?.code == "COMPONENT_REF_UNRESOLVED")
-    #expect(await noLoaderController.shouldRenderFallbackMarkdown == true)
-
-    // 2. Hash mismatch -> fails closed
-    let badLoaderController = ProgramSessionController(
-        contextId: "ref-bad",
-        sandbox: sandbox,
-        componentRefLoader: { _ in "(props) => DIL.jsx('text', null, 'Tampered')" }
-    )
-    let badStore = await badLoaderController.load(payload: payload)
-    #expect(badStore.surfaceState.lastError?.code == "COMPONENT_REF_HASH_MISMATCH")
-    #expect(await badLoaderController.shouldRenderFallbackMarkdown == true)
-
-    // 3. Verified hash -> mounts cleanly
-    let goodLoaderController = ProgramSessionController(
-        contextId: "ref-ok",
-        sandbox: sandbox,
-        componentRefLoader: { _ in compSource }
-    )
-    let okStore = await goodLoaderController.load(payload: payload)
-    #expect(okStore.exportMarkdown() == "Ref:Verified")
-}
-
 @Test("JavaScriptCoreSandbox recycles worker VM cleanly after watchdog timeout so subsequent requests never deadlock")
 func watchdogTimeoutRecyclesWorkerVM() async {
     let sandbox = JavaScriptCoreSandbox(queueLabel: "test.watchdog", watchdogTimeoutSeconds: 0.12)
@@ -268,7 +225,7 @@ func updateHostContextPreservesSignals() async throws {
     let payload = UIProgramPayload(
         programId: "host-ctx-test",
         generation: 1,
-        body: .interactive(code: code, constants: nil, componentRefs: nil),
+        body: .interactive(code: code, constants: nil),
         fallbackMarkdown: "fallback"
     )
     let sandbox = JavaScriptCoreSandbox(queueLabel: "test.hostctx")
@@ -291,158 +248,65 @@ func updateHostContextPreservesSignals() async throws {
     #expect(store.exportMarkdown().contains("Theme=dark|BP=regular|Locale=fr-FR|Count=2"))
 }
 
-private final class CallCounter: @unchecked Sendable {
-    var count = 0
-}
-
-@Test("ClientMacroStore hybrid distribution: prebundled client-latest evolution, hash-cache disk persistence, and fail-closed remote verification")
-func clientMacroStoreHybridDistribution() async throws {
-    let tempDir = FileManager.default.temporaryDirectory
-        .appendingPathComponent("iui-macro-store-\(UUID().uuidString)", isDirectory: true)
-    defer { try? FileManager.default.removeItem(at: tempDir) }
-
-    let sandbox = JavaScriptCoreSandbox(queueLabel: "test.macrostore")
-    let storeV1 = ClientMacroStore(cacheDirectory: tempDir)
-
-    // 1. Default static & inline execution work with zero prebundled/remote setup
-    let inlineController = ProgramSessionController(contextId: "inline-default", sandbox: sandbox, macroStore: storeV1)
-    let inlinePayload = UIProgramPayload(
-        programId: "inline-default",
+@Test("ProgramSessionController.exportStateSnapshot returns live updated signals and surfaces anomalies without blanking valid trees")
+func exportStateSnapshotAndAnomaliesInJSC() async throws {
+    let code = """
+    const passport = DIL.signal(false, "passport");
+    const adapter = DIL.signal(false, "adapter");
+    const broken = DIL.signal(false, "broken");
+    DIL.render(() => DIL.jsx("col", null,
+      DIL.jsx("checkbox", { label: "Passport", checked: passport.value, onChange: (v) => passport.set(!!v) }),
+      DIL.jsx("checkbox", { label: "Adapter", checked: adapter.value, onChange: (v) => adapter.set(!!v) }),
+      DIL.jsx("text", null, broken.value ? "Duration: NaN hours" : "Ready"),
+      DIL.jsx("button", { label: "TriggerNaN", onClick: () => broken.set(true) })
+    ));
+    """
+    let payload = UIProgramPayload(
+        programId: "state-loopback-test",
         generation: 1,
-        body: .interactive(
-            code: #"const InlineBadge = (p) => DIL.jsx("text", null, "Inline:" + p.v); DIL.render(() => InlineBadge({ v: "ok" }));"#,
-            constants: nil,
-            componentRefs: nil
-        ),
-        fallbackMarkdown: "Fallback"
+        body: .interactive(code: code, constants: nil),
+        fallbackMarkdown: "Checklist fallback"
     )
-    let inlineStore = await inlineController.load(payload: inlinePayload)
-    #expect(inlineStore.exportMarkdown() == "Inline:ok")
+    let sandbox = JavaScriptCoreSandbox(queueLabel: "test.loopback")
+    let controller = ProgramSessionController(contextId: "loopback-1", sandbox: sandbox)
 
-    // 2. Pre-bundled macro v1 -> exact-hash zero-network hit + capability advertisement
-    let macroV1 = "(p) => DIL.jsx('text', null, 'CardV1:' + p.title)"
-    let hashV1 = await storeV1.registerPrebundled(name: "ShowcaseCard", version: "1.0.0", source: macroV1)
-    let caps1 = await storeV1.advertisedCapabilities(supportsRemoteRefs: true, maxInlineBytes: 4096)
-    #expect(caps1.prebundledMacros == ["ShowcaseCard"])
-    #expect(caps1.supportsRemoteRefs == true)
-    #expect(caps1.maxInlineBytes == 4096)
+    var store = await controller.load(payload: payload)
+    let initialSnapshot = await controller.exportStateSnapshot()
+    let initialSignals = try #require(initialSnapshot[WidgetStateLimits.signalStorageKey]?.objectValue)
+    #expect(initialSignals["passport"] == .bool(false))
+    #expect(initialSignals["adapter"] == .bool(false))
+    #expect(await controller.lastAnomalies.isEmpty)
 
-    let historicalV1Payload = UIProgramPayload(
-        programId: "hist-v1",
-        generation: 1,
-        body: .interactive(
-            code: "DIL.render(() => ShowcaseCard({ title: 'Alpha' }));",
-            constants: nil,
-            componentRefs: [
-                "ShowcaseCard": ComponentRef(hash: hashV1, version: "1.0.0", resolution: .clientLatest),
-            ]
-        ),
-        fallbackMarkdown: "Fallback v1"
-    )
-    let v1Controller = ProgramSessionController(contextId: "prebundle-v1", sandbox: sandbox, macroStore: storeV1)
-    let v1Rendered = await v1Controller.load(payload: historicalV1Payload)
-    #expect(v1Rendered.exportMarkdown() == "CardV1:Alpha")
+    // Toggle first checkbox -> exportStateSnapshot() reflects live updated signal immediately!
+    let checkboxes = store.findElements(ofType: "checkbox")
+    let passportCb = try #require(checkboxes.first?.props["onChange"]?.callbackId)
+    store = await controller.dispatchCallback(callbackId: passportCb, args: [.bool(true)])
 
-    // 3. App upgrades to v2 pre-bundled macro -> historical v1 payload seamlessly renders with v2!
-    let macroV2 = "(p) => DIL.jsx('text', null, 'CardV2-Upgraded:' + p.title)"
-    let storeV2 = ClientMacroStore(cacheDirectory: tempDir)
-    let hashV2 = await storeV2.registerPrebundled(name: "ShowcaseCard", version: "2.0.0", source: macroV2)
-    #expect(hashV2 != hashV1)
-    let v2Controller = ProgramSessionController(contextId: "prebundle-v2", sandbox: sandbox, macroStore: storeV2)
-    let evolvedRendered = await v2Controller.load(payload: historicalV1Payload)
-    #expect(evolvedRendered.exportMarkdown() == "CardV2-Upgraded:Alpha")
+    let updatedSnapshot = await controller.exportStateSnapshot()
+    let updatedSignals = try #require(updatedSnapshot[WidgetStateLimits.signalStorageKey]?.objectValue)
+    #expect(updatedSignals["passport"] == .bool(true))
+    #expect(updatedSignals["adapter"] == .bool(false))
 
-    // Exact-hash ref pinned to v1 does NOT silently swap to v2 when v1 isn't cached
-    let exactV1Payload = UIProgramPayload(
-        programId: "exact-v1",
-        generation: 1,
-        body: .interactive(
-            code: "DIL.render(() => ShowcaseCard({ title: 'Strict' }));",
-            constants: nil,
-            componentRefs: [
-                "ShowcaseCard": ComponentRef(hash: hashV1, version: "1.0.0", resolution: .exactHash),
-            ]
-        ),
-        fallbackMarkdown: "Fallback strict"
-    )
-    let strictController = ProgramSessionController(contextId: "strict-v1", sandbox: sandbox, macroStore: storeV2)
-    let strictStore = await strictController.load(payload: exactV1Payload)
-    #expect(strictStore.surfaceState.lastError?.code == "COMPONENT_REF_UNRESOLVED")
-    #expect(await strictController.shouldRenderFallbackMarkdown == true)
-
-    // 4. Remote fetch + CryptoKit SHA-256 verification + disk persistence + zero-network cache hit on cold restart
-    let remoteSource = "(p) => DIL.jsx('text', null, 'Remote:' + p.name)"
-    let remoteHash = ClientMacroStore.sha256Hex(remoteSource)
-    let remoteRef = ComponentRef(
-        hash: "sha256:\(remoteHash)",
-        url: "https://cdn.example.com/macros/remote-card.js",
-        version: "1.0.0",
-        resolution: .exactHash
-    )
-    let remotePayload = UIProgramPayload(
-        programId: "remote-1",
-        generation: 1,
-        body: .interactive(
-            code: "DIL.render(() => RemoteCard({ name: 'Beta' }));",
-            constants: nil,
-            componentRefs: ["RemoteCard": remoteRef]
-        ),
-        fallbackMarkdown: "Fallback remote"
-    )
-
-    // Tampered remote payload fails closed and never caches
-    let tamperedController = ProgramSessionController(
-        contextId: "remote-tampered",
+    // Round-trip restore into a fresh controller preserves the exported state snapshot cleanly
+    let restoredController = ProgramSessionController(
+        contextId: "loopback-restored",
         sandbox: sandbox,
-        macroStore: storeV2,
-        componentRefLoader: { _ in "(p) => DIL.jsx('text', null, 'Evil')" }
+        initialSavedState: updatedSnapshot
     )
-    let tamperedStore = await tamperedController.load(payload: remotePayload)
-    #expect(tamperedStore.surfaceState.lastError?.code == "COMPONENT_REF_HASH_MISMATCH")
-    #expect(await tamperedController.shouldRenderFallbackMarkdown == true)
+    _ = await restoredController.load(payload: payload)
+    let restoredSignals = try #require(await restoredController.exportStateSnapshot()[WidgetStateLimits.signalStorageKey]?.objectValue)
+    #expect(restoredSignals["passport"] == .bool(true))
+    #expect(restoredSignals["adapter"] == .bool(false))
 
-    // Valid remote fetch verifies SHA-256, mounts, and persists to disk cache
-    let fetchCounter = CallCounter()
-    let remoteController = ProgramSessionController(
-        contextId: "remote-valid",
-        sandbox: sandbox,
-        macroStore: storeV2,
-        componentRefLoader: { _ in
-            fetchCounter.count += 1
-            return remoteSource
-        }
-    )
-    let remoteRendered = await remoteController.load(payload: remotePayload)
-    #expect(remoteRendered.exportMarkdown() == "Remote:Beta")
-    #expect(fetchCounter.count == 1)
+    // Trigger NaN output -> runtime reports anomaly while preserving valid rendered tree (Stale-While-Error)!
+    let btn = try #require(store.findElements(ofType: "button").first)
+    let btnCb = try #require(btn.props["onClick"]?.callbackId)
+    store = await controller.dispatchCallback(callbackId: btnCb, args: [])
 
-    // Cold-restarted ClientMacroStore on same cacheDirectory advertises cachedHash & resolves with ZERO network!
-    let coldRestartStore = ClientMacroStore(cacheDirectory: tempDir)
-    let coldCaps = await coldRestartStore.advertisedCapabilities()
-    #expect(coldCaps.cachedHashes?["RemoteCard"] == remoteHash)
-
-    let hashCacheOnlyPayload = UIProgramPayload(
-        programId: "remote-cold-hit",
-        generation: 1,
-        body: .interactive(
-            code: "DIL.render(() => RemoteCard({ name: 'Cached' }));",
-            constants: nil,
-            componentRefs: ["RemoteCard": ComponentRef(hash: remoteHash, resolution: .exactHash)]
-        ),
-        fallbackMarkdown: "Fallback cached"
-    )
-    let coldController = ProgramSessionController(contextId: "remote-cold", sandbox: sandbox, macroStore: coldRestartStore)
-    let coldRendered = await coldController.load(payload: hashCacheOnlyPayload)
-    #expect(coldRendered.exportMarkdown() == "Remote:Cached")
-
-    // Corrupted disk cache entry fails SHA-256 re-verification cleanly
-    let cachedFile = tempDir.appendingPathComponent("\(remoteHash).js")
-    try Data("tampered-on-disk".utf8).write(to: cachedFile)
-    let afterTamperStore = ClientMacroStore(cacheDirectory: tempDir)
-    let tamperRes = await afterTamperStore.resolve(name: "RemoteCard", ref: ComponentRef(hash: remoteHash))
-    if case let .failure(err) = tamperRes {
-        #expect(err.code == "COMPONENT_REF_UNRESOLVED")
-    } else {
-        Issue.record("Expected tampered disk cache file to be rejected")
-    }
+    let anomalies = await controller.lastAnomalies
+    #expect(!anomalies.isEmpty)
+    #expect(anomalies.contains { $0.pattern == "NaN" })
+    #expect(store.surfaceState.anomalies == anomalies)
+    #expect(store.hasValidTree == true)
+    #expect(await controller.shouldRenderFallbackMarkdown == false)
 }

@@ -8,7 +8,7 @@ This guide walks through integrating `@intelligent-ui/compiler` on your backend 
 
 ### Step 1: Register Host Composite Macros
 
-Define reusable vertical domain cards once with `defineComposite(...)`. Host macros run under `trustedMacro: true`, unlocking orthogonal micro-layout props (`Row/Col.grow`, `Icon.size`, `Image.size`, `Button.iconEnd`, `Button.variant="elevated"`) while keeping those props hidden from raw LLM output:
+Define reusable vertical domain cards once with `defineComposite(...)`. Host macros run under `trustedMacro: true`, unlocking orthogonal micro-layout props (`Row.grow`, `Row.scrollable`, `Col.grow`, `Icon.size`, `Image.size`, `Button.iconEnd`) while keeping those props hidden from raw LLM output:
 
 ```ts
 import {
@@ -21,7 +21,6 @@ import {
 export const hostMacros: CompositeRegistry = {
   PriceBlock: defineComposite({
     version: "1.0.0",
-    allowClientUpgrade: true,
     description: "Tabular price readout with optional strikethrough original and unit.",
     props: {
       amount: { type: "string", required: true, description: "Formatted amount" },
@@ -50,7 +49,6 @@ export const hostMacros: CompositeRegistry = {
 
   ProductTile: defineComposite({
     version: "1.0.0",
-    allowClientUpgrade: true,
     description: "Entity product card with leading 2:3 thumbnail or top 16:9 artwork.",
     props: {
       title: { type: "string", required: true },
@@ -84,11 +82,11 @@ export const hostMacros: CompositeRegistry = {
 
 ### Step 2: Inject the Prompt Schema
 
-Generate a compact, deterministic system prompt straight from the 35-primitive SSOT and your registered macros (automatically hiding macro-only props and documenting flat-first `<Card>` and color discipline):
+Generate a compact, deterministic system prompt straight from the 37-primitive SSOT and your registered macros (automatically hiding macro-only props and documenting flat-first `<Card>` and color discipline):
 
 ```ts
 const systemPrompt = generateSystemPromptSchema({
-  enabledExtendedPrimitives: ["chart", "map", "svg", "math"],
+  enabledExtendedPrimitives: ["chart", "map", "svg", "math", "progress", "timeline"],
   registeredComposites: hostMacros,
 });
 ```
@@ -104,8 +102,6 @@ const { payload } = compileMdx(assistantMdx, {
   composites: hostMacros,
   validateInitialRender: true,
   autoGenerateFallbackMarkdown: true,
-  // Optional: enable hybrid macro negotiation for upgraded clients
-  clientCapabilities: req.clientMacroCapabilities,
 });
 
 // Streaming chunk compilation (code-fence-aware auto-closure)
@@ -119,7 +115,7 @@ const { payload: partialPayload, wasAutoClosed } = compileMdx(partialMdx, {
 ```
 
 - Stateless outputs automatically fold into `payload.body.mode === "static"` (`PatchOp[]`, 0 JS on client).
-- Reactive outputs or negotiated `componentRefs` emit `payload.body.mode === "interactive"`.
+- Reactive outputs emit `payload.body.mode === "interactive"` (step-guarded ES2020 run in the singleton sandbox).
 - Catch `CompilerError` (`code`, `message`, `line`, `column`) to log structured diagnostics and fall back cleanly to `fallbackMarkdown`.
 
 ---
@@ -129,7 +125,7 @@ const { payload: partialPayload, wasAutoClosed } = compileMdx(partialMdx, {
 Add the package to your Xcode project or `Package.swift` and import the 3 layers:
 
 - `IntelligentUICore` — protocol models, `VirtualNodeStore`, `ThemeTokens`, `ActionEnvelope`, `MediaUrlPolicy`
-- `IntelligentUISandbox` — `ProgramSessionController`, `JavaScriptCoreSandbox`, `ClientMacroStore`
+- `IntelligentUISandbox` — `ProgramSessionController`, `JavaScriptCoreSandbox`
 - `IntelligentUIComponents` — `IntelligentUISurfaceView`, `IntelligentUIRenderConfig`, `IntelligentUITheme`, `IntelligentUIStrings`, `IntelligentUIImageLoader`
 
 ### Minimal SwiftUI Surface Host
@@ -143,7 +139,6 @@ import IntelligentUIComponents
 struct AssistantSurfaceView: View {
     @Environment(\.colorScheme) private var colorScheme
     let payload: UIProgramPayload
-    let macroStore: ClientMacroStore?
     let imageLoader: any IntelligentUIImageLoader
     let onAction: @Sendable (ActionEnvelope) -> Void
 
@@ -152,19 +147,14 @@ struct AssistantSurfaceView: View {
 
     init(
         payload: UIProgramPayload,
-        macroStore: ClientMacroStore? = nil,
         imageLoader: any IntelligentUIImageLoader = DefaultIntelligentUIImageLoader.shared,
         onAction: @escaping @Sendable (ActionEnvelope) -> Void
     ) {
         self.payload = payload
-        self.macroStore = macroStore
         self.imageLoader = imageLoader
         self.onAction = onAction
         _controller = State(
-            initialValue: ProgramSessionController(
-                contextId: payload.programId,
-                macroStore: macroStore
-            )
+            initialValue: ProgramSessionController(contextId: payload.programId)
         )
     }
 
@@ -208,13 +198,8 @@ struct AssistantSurfaceView: View {
 2. **Localization (`IntelligentUIStrings`)**: Choose `.chinese` (default), `.english`, or customize any UI string label on `IntelligentUIRenderConfig.strings`.
 3. **Authenticated Media (`IntelligentUIImageLoader` & `MediaUrlPolicy`)**: Inject a custom `IntelligentUIImageLoader` for authenticated headers/cookies or local caches, and configure `MediaUrlPolicy` to restrict external hosts in shared/read-only views.
 4. **Action Handling (`onAction`)**: Handle validated `ActionEnvelope`s (`open_url`, `open_citation`, `continue_conversation`, or custom host action types).
-5. **Hybrid Macro Distribution (`ClientMacroStore`)**:
-   - Register pre-bundled compiled ES2020 macros via `await macroStore.registerPrebundled(name:version:source:)`.
-   - Export `await macroStore.advertisedCapabilities()` and send it to your server as `clientCapabilities` on `compileMdx`.
-   - Pre-bundled macros marked `allowClientUpgrade: true` emit `resolution: "client-latest"`, letting historical messages render with upgraded native-era macro versions at zero macro bandwidth.
-   - Remote macro URLs are automatically SHA-256 verified via `CryptoKit` and fail closed on digest mismatch.
-6. **Async Data Hydration**: Push tool results without recompiling JS via `await controller.updateAsyncData(["key": .resolved(state: ...)])`.
-7. **Opt-In Extended Primitives**: `chart`, `map`, `svg`, and `math` are enabled by default; `html-view` is disabled by default and requires explicit opt-in on both server (`allowHtmlView: true`) and client (`enabledExtendedPrimitives` + `ProgramSessionController(enabledExtended: ...)`).
+5. **Async Data Hydration**: Push tool results without recompiling JS via `await controller.updateAsyncData(["key": .resolved(state: ...)])`.
+6. **Extended Primitives**: All 6 pure native extended primitives (`chart`, `map`, `svg`, `math`, `progress`, `timeline`) are enabled by default and require zero WebViews.
 
 ---
 
@@ -231,7 +216,7 @@ npm run agent
 ```
 
 - Works out of the box in **Zero-Key Demo Mode** (real chunked MDX + Tool Activity Pills compiled every ~150 ms through `@intelligent-ui/compiler` and persisted under `examples/chat-agent/.data/sessions/`), and switches seamlessly to **Live LLM** or **Local Ollama** via `examples/chat-agent/.env` or the in-memory Settings popover.
-- Verify all REST/SSE endpoints, persistence, 4 tools, and 7 macros with `npm run test:agent`.
+- Verify all REST/SSE endpoints, persistence, 4 tools, and 5 canonical macros with `npm run test:agent`.
 
 ---
 
@@ -243,7 +228,7 @@ npm run agent
 npm run gallery
 ```
 
-Builds the embedded pure-ES2020 JavaScriptCore compiler bundle (`examples/gallery/Resources/compiler-bundle.js`) and Schema v2 catalog (`examples/gallery/Resources/gallery-catalog.json` — 35 primitives / 73 presets + 7 Tier-2 composite macros + 20 scenarios + Design Spec), then launches the pure standalone, zero-backend macOS 14+ 3-pane studio (`swift run --package-path examples/gallery IUIGallery`, completely independent from `IUIChat`) with `Scenes (20)`, `Primitives (35)`, `Macros (7)`, `Design Spec`, live `⌘↩` in-process MDX compilation, progressive streaming playback (`▶ Play`), Light/Dark `updateHostContext`, EN/ZH switching, and `#18` v1 → v2 macro evolution toggle.
+Builds the embedded pure-ES2020 JavaScriptCore compiler bundle (`examples/gallery/Resources/compiler-bundle.js`) and Schema v2 catalog (`examples/gallery/Resources/gallery-catalog.json` — 37 primitives + 5 Tier-2 composite macros + 18 scenarios + Design Spec), then launches the pure standalone, zero-backend macOS 14+ 3-pane studio (`swift run --package-path examples/gallery IUIGallery`, completely independent from `IUIChat`) with `Scenes (18)`, `Primitives (37)`, `Macros (5)`, `Design Spec`, live `⌘↩` in-process MDX compilation, progressive streaming playback (`▶ Play`), Light/Dark `updateHostContext`, and EN/ZH switching.
 
 ### Universal Xcode Project (macOS + iOS Simulator)
 
@@ -259,7 +244,7 @@ npm run gallery:export
 open examples/gallery/.output/gallery.html
 ```
 
-Captures full-height Light & Dark PNG snapshots across App Home, all 20 scenarios, and `#18` v2 evolution on iOS Simulator (`IUIGallerySnapshotTests`) and packages a self-contained HTML review gallery.
+Captures full-height Light & Dark PNG snapshots across App Home and all 18 scenarios on iOS Simulator (`IUIGallerySnapshotTests`) and packages a self-contained HTML review gallery.
 
 ### Full Cross-Language Verification Gate
 
@@ -267,4 +252,4 @@ Captures full-height Light & Dark PNG snapshots across App Home, all 20 scenario
 node scripts/verify.mjs
 ```
 
-Runs runtime bundle sync, `scripts/check-architecture.mjs` (import boundaries, 35-primitive tag/prop/enum/macro-only SSOT sync, SHA-256 parity, localization hygiene, file-length budgets), strict TypeScript build + unit/conformance tests, and SwiftPM tests.
+Runs runtime bundle sync, `scripts/check-architecture.mjs` (import boundaries, 37-primitive tag/prop/enum/macro-only SSOT sync, SHA-256 parity, localization hygiene, file-length budgets), strict TypeScript build + unit/conformance tests, and SwiftPM tests.

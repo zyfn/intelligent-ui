@@ -26,7 +26,9 @@ export type CopySemantics =
   | "chart_summary"
   | "map_markers"
   | "math_raw"
-  | "html_title";
+  | "progress_summary"
+  | "timeline_list"
+  | "collapsible";
 
 export interface PrimitiveSpec {
   readonly tag: string;
@@ -87,7 +89,13 @@ export const ICON_ALLOWLIST: ReadonlySet<string> = new Set([
   "circle",
   "clock",
   "close",
+  "cloud",
+  "cloud-bolt",
+  "cloud-rain",
+  "cloud-snow",
+  "cloud-sun",
   "copy",
+  "droplets",
   "external-link",
   "filter",
   "flame",
@@ -112,12 +120,14 @@ export const ICON_ALLOWLIST: ReadonlySet<string> = new Set([
   "ship",
   "sparkles",
   "star",
+  "sun",
   "tag",
   "train",
   "trash",
   "trending-up",
   "user",
   "warning",
+  "wind",
 ]);
 
 export const PRIMITIVES: readonly PrimitiveSpec[] = [
@@ -128,12 +138,15 @@ export const PRIMITIVES: readonly PrimitiveSpec[] = [
     tier: "core",
     category: "layout",
     copySemantics: "inline_join",
-    allowedProps: ["align", "justify", "wrap", "grow", "surface", "radius", "clip", "key"],
-    macroOnlyProps: ["grow"],
+    allowedProps: ["align", "justify", "wrap", "grow", "scrollable", "gap", "padding", "border", "surface", "radius", "clip", "key"],
+    macroOnlyProps: ["grow", "scrollable", "gap", "padding", "border"],
     enumProps: {
       align: ["start", "center", "end", "stretch", "baseline"],
       justify: ["start", "center", "end", "between", "around", "evenly"],
       wrap: ["nowrap", "wrap"],
+      gap: ["none", "xs", "sm", "md", "lg", "xl"],
+      padding: ["none", "xs", "sm", "md", "lg"],
+      border: ["none", "subtle"],
       surface: ["clear", "subtle", "elevated"],
       radius: ["none", "sm", "md", "lg", "xl", "full"],
     },
@@ -144,12 +157,14 @@ export const PRIMITIVES: readonly PrimitiveSpec[] = [
     tier: "core",
     category: "layout",
     copySemantics: "block_join",
-    allowedProps: ["align", "justify", "wrap", "grow", "surface", "radius", "clip", "key"],
-    macroOnlyProps: ["grow"],
+    allowedProps: ["align", "justify", "grow", "gap", "padding", "border", "surface", "radius", "clip", "key"],
+    macroOnlyProps: ["grow", "gap", "padding", "border"],
     enumProps: {
       align: ["start", "center", "end", "stretch"],
       justify: ["start", "center", "end", "between", "around", "evenly"],
-      wrap: ["nowrap", "wrap"],
+      gap: ["none", "xs", "sm", "md", "lg", "xl"],
+      padding: ["none", "xs", "sm", "md", "lg"],
+      border: ["none", "subtle"],
       surface: ["clear", "subtle", "elevated"],
       radius: ["none", "sm", "md", "lg", "xl", "full"],
     },
@@ -301,20 +316,17 @@ export const PRIMITIVES: readonly PrimitiveSpec[] = [
     allowedProps: ["children", "key"],
   },
 
-  // Core: Interactive (10)
+  // Core: Interactive (11)
   {
     tag: "button",
     jsxName: "Button",
     tier: "core",
     category: "interactive",
     copySemantics: "label_omit_decorative",
-    allowedProps: ["variant", "color", "pill", "block", "label", "iconEnd", "disabled", "loading", "action", "onClick", "key"],
+    allowedProps: ["variant", "color", "pill", "block", "label", "iconStart", "iconEnd", "disabled", "loading", "action", "onClick", "key"],
     macroOnlyProps: ["iconEnd"],
-    macroOnlyEnumValues: {
-      variant: ["elevated"],
-    },
     enumProps: {
-      variant: ["solid", "soft", "outline", "ghost", "elevated"],
+      variant: ["solid", "soft", "outline", "ghost"],
       color: ["primary", "secondary", "danger"],
     },
   },
@@ -417,6 +429,14 @@ export const PRIMITIVES: readonly PrimitiveSpec[] = [
     copySemantics: "input_value",
     allowedProps: ["value", "defaultValue", "min", "max", "placeholder", "clearable", "disabled", "onChange", "key"],
   },
+  {
+    tag: "collapsible",
+    jsxName: "Collapsible",
+    tier: "core",
+    category: "interactive",
+    copySemantics: "collapsible",
+    allowedProps: ["title", "subtitle", "open", "defaultOpen", "onOpenChange", "key"],
+  },
 
   // Core: Media & Overlay (6)
   {
@@ -485,14 +505,27 @@ export const PRIMITIVES: readonly PrimitiveSpec[] = [
     },
   },
 
-  // Extended (5)
+  // Extended (7)
   {
     tag: "chart",
     jsxName: "Chart",
     tier: "extended",
     category: "extended",
     copySemantics: "chart_summary",
-    allowedProps: ["data", "xAxis", "series", "showValues", "valuePrefix", "valueSuffix", "key"],
+    allowedProps: [
+      "data",
+      "xAxis",
+      "series",
+      "orientation",
+      "stacked",
+      "showValues",
+      "valuePrefix",
+      "valueSuffix",
+      "key",
+    ],
+    enumProps: {
+      orientation: ["vertical", "horizontal"],
+    },
   },
   {
     tag: "map",
@@ -522,13 +555,20 @@ export const PRIMITIVES: readonly PrimitiveSpec[] = [
     allowedProps: ["value", "block", "key"],
   },
   {
-    tag: "html-view",
-    jsxName: "HtmlView",
+    tag: "progress",
+    jsxName: "Progress",
     tier: "extended",
     category: "extended",
-    copySemantics: "html_title",
-    defaultEnabled: false,
-    allowedProps: ["html", "title", "key"],
+    copySemantics: "progress_summary",
+    allowedProps: ["value", "max", "label", "subtext", "key"],
+  },
+  {
+    tag: "timeline",
+    jsxName: "Timeline",
+    tier: "extended",
+    category: "extended",
+    copySemantics: "timeline_list",
+    allowedProps: ["title", "subtitle", "items", "key"],
   },
 ];
 

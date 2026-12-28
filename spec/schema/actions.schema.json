@@ -36,7 +36,7 @@
     },
     "continue_conversation": {
       "gestureRequired": false,
-      "payload": { "message": "string" }
+      "payload": { "message": "string", "context": "object?" }
     },
     "copy_text": {
       "gestureRequired": false,

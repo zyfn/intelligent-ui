@@ -6,6 +6,8 @@ import Foundation
 /// and supports full memberwise overrides for any host language.
 public struct IntelligentUIStrings: Sendable, Equatable {
     public var tableHorizontalScrollHintTemplate: String
+    public var tableExpand: String
+    public var tableClose: String
     public var mapClose: String
     public var mapFitAll: String
     public var mapExpand: String
@@ -15,6 +17,8 @@ public struct IntelligentUIStrings: Sendable, Equatable {
     public var chartLeftAxis: String
     public var chartRightAxis: String
     public var chartNoData: String
+    public var chartExpand: String
+    public var chartClose: String
     public var selectPlaceholder: String
     public var selectSearchPlaceholder: String
     public var selectClear: String
@@ -27,6 +31,8 @@ public struct IntelligentUIStrings: Sendable, Equatable {
 
     public init(
         tableHorizontalScrollHintTemplate: String = "左右滑动查看完整表格（共 {count} 列）",
+        tableExpand: String = "展开表格",
+        tableClose: String = "关闭表格",
         mapClose: String = "关闭地图",
         mapFitAll: String = "显示全部地点",
         mapExpand: String = "展开地图",
@@ -36,6 +42,8 @@ public struct IntelligentUIStrings: Sendable, Equatable {
         chartLeftAxis: String = "左轴",
         chartRightAxis: String = "右轴",
         chartNoData: String = "暂无图表数据",
+        chartExpand: String = "展开图表",
+        chartClose: String = "关闭图表",
         selectPlaceholder: String = "请选择…",
         selectSearchPlaceholder: String = "搜索选项…",
         selectClear: String = "清除",
@@ -47,6 +55,8 @@ public struct IntelligentUIStrings: Sendable, Equatable {
         unchecked: String = "未勾选"
     ) {
         self.tableHorizontalScrollHintTemplate = tableHorizontalScrollHintTemplate
+        self.tableExpand = tableExpand
+        self.tableClose = tableClose
         self.mapClose = mapClose
         self.mapFitAll = mapFitAll
         self.mapExpand = mapExpand
@@ -56,6 +66,8 @@ public struct IntelligentUIStrings: Sendable, Equatable {
         self.chartLeftAxis = chartLeftAxis
         self.chartRightAxis = chartRightAxis
         self.chartNoData = chartNoData
+        self.chartExpand = chartExpand
+        self.chartClose = chartClose
         self.selectPlaceholder = selectPlaceholder
         self.selectSearchPlaceholder = selectSearchPlaceholder
         self.selectClear = selectClear
@@ -71,6 +83,8 @@ public struct IntelligentUIStrings: Sendable, Equatable {
 
     public static let english = IntelligentUIStrings(
         tableHorizontalScrollHintTemplate: "Swipe horizontally to view all {count} columns",
+        tableExpand: "Expand table",
+        tableClose: "Close table",
         mapClose: "Close map",
         mapFitAll: "Fit all places",
         mapExpand: "Expand map",
@@ -80,6 +94,8 @@ public struct IntelligentUIStrings: Sendable, Equatable {
         chartLeftAxis: "Left axis",
         chartRightAxis: "Right axis",
         chartNoData: "No chart data",
+        chartExpand: "Expand chart",
+        chartClose: "Close chart",
         selectPlaceholder: "Select...",
         selectSearchPlaceholder: "Search...",
         selectClear: "Clear",

@@ -28,28 +28,11 @@ export type PatchOp =
   | readonly [5, number, string, PropValue] // SetProp(nodeId, propName, value)
   | readonly [6, number, string]; // SetText(nodeId, text)
 
-export type ComponentRefResolution = "exact-hash" | "client-latest";
-
-export interface ComponentRef {
-  readonly hash: string;
-  readonly url?: string;
-  readonly version?: string;
-  readonly resolution?: ComponentRefResolution;
-}
-
-export interface ClientMacroCapabilities {
-  readonly cachedHashes?: Readonly<Record<string, string>> | readonly string[];
-  readonly prebundledMacros?: readonly string[];
-  readonly supportsRemoteRefs?: boolean;
-  readonly maxInlineBytes?: number;
-}
-
 export type UIProgramBody =
   | {
       readonly mode: "interactive";
       readonly code: string;
       readonly constants?: Record<string, unknown>;
-      readonly componentRefs?: Record<string, ComponentRef>;
     }
   | {
       readonly mode: "static";
@@ -93,12 +76,22 @@ export interface SandboxError {
   readonly message: string;
 }
 
+export type RenderAnomalyPattern = "NaN" | "Infinity" | "[object Object]" | "undefined" | "raw_jsx_leak";
+
+export interface RenderAnomaly {
+  readonly nodeId: number;
+  readonly prop?: string;
+  readonly value: string;
+  readonly pattern: RenderAnomalyPattern;
+}
+
 export interface SandboxStepResult {
   readonly ops: readonly PatchOp[];
   readonly stateSnapshot?: Record<string, unknown>;
   readonly emittedActions?: readonly ActionEnvelope[];
   readonly error?: SandboxError;
   readonly nodeErrors?: readonly { readonly component: string; readonly message: string }[];
+  readonly anomalies?: readonly RenderAnomaly[];
 }
 
 export function isCallbackHandle(value: unknown): value is CallbackHandle {

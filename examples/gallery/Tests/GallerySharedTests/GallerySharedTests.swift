@@ -3,15 +3,14 @@ import GalleryShared
 import IntelligentUICore
 import Testing
 
-@Test("GalleryCatalogLoader decodes real Schema v2 catalog with 35 primitives, 7 macros, and 20 scenes")
+@Test("GalleryCatalogLoader decodes real Schema v2 catalog with 37 primitives, 5 macros, and 18 scenes")
 func galleryCatalogDecodesRealSchemaV2() throws {
     let catalog = try GalleryCatalogLoader.load()
     #expect(catalog.schemaVersion == 2)
-    #expect(catalog.coveredPrimitives.count == 35)
-    #expect(catalog.components.count == 35)
-    #expect(catalog.macros.count == 7)
-    #expect(catalog.items.count == 20)
-    #expect(catalog.prebundledMacros["ShowcasePromoCard"] != nil)
+    #expect(catalog.coveredPrimitives.count == 37)
+    #expect(catalog.components.count == 37)
+    #expect(catalog.macros.count == 5)
+    #expect(catalog.items.count == 18)
     #expect(catalog.componentGroups().count == 4)
     #expect(!catalog.macroGroups().isEmpty)
 
@@ -20,7 +19,7 @@ func galleryCatalogDecodesRealSchemaV2() throws {
     #expect(colDoc.presets.count >= 2)
     #expect(colDoc.macroOnlyProps.contains("grow"))
 
-    let expectedMacros = Set(["ProductCard", "TransportCard", "Price", "Timeline", "WeatherCard", "Progress", "FollowUpBar"])
+    let expectedMacros = Set(["ProductCard", "TransportCard", "Price", "WeatherCard", "FollowUpBar"])
     let actualMacros = Set(catalog.macros.map(\.jsxName))
     #expect(actualMacros == expectedMacros)
     for macro in catalog.macros {
@@ -98,7 +97,7 @@ func galleryDemoImageLoaderOfflineArtworks() async throws {
 @Test("GalleryLiveCompiler compiles canonical Tier-2 extension macros in-process via JavaScriptCore")
 func galleryLiveCompilerCompilesCanonicalMacros() async throws {
     let catalog = try GalleryCatalogLoader.load()
-    #expect(catalog.macros.count == 7)
+    #expect(catalog.macros.count == 5)
 
     for macro in catalog.macros {
         let firstPreset = try #require(macro.presets.first)

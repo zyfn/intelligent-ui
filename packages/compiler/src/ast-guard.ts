@@ -129,12 +129,11 @@ export interface CompositePropSpec {
 }
 
 export interface GuardOptions {
-  readonly allowHtmlView?: boolean;
   readonly registeredComposites?: ReadonlySet<string>;
   readonly compositeProps?: Readonly<Record<string, Readonly<Record<string, CompositePropSpec>>>>;
   /**
    * When true, validates a host-registered composite macro body: permits `macroOnlyProps` and
-   * `macroOnlyEnumValues` while still enforcing the 35-primitive allowlist, enums, and security rules.
+   * `macroOnlyEnumValues` while still enforcing the 36-primitive allowlist, enums, and security rules.
    * Defaults to `false` (strict LLM-authored MDX).
    */
   readonly trustedMacro?: boolean;
@@ -636,12 +635,9 @@ export function validateAst(program: AstNode, options: GuardOptions = {}): AstGu
         if (!spec) {
           throw makeError(
             "UNKNOWN_PRIMITIVE",
-            `Unknown or disallowed JSX tag "<${rawTag}>". Only the 30 Core + 5 Extended primitives are allowed.`,
+            `Unknown or disallowed JSX tag "<${rawTag}>". Only the 31 Core + 6 Extended primitives are allowed.`,
             opening
           );
-        }
-        if (spec.tag === "html-view" && options.allowHtmlView !== true) {
-          throw makeError("FORBIDDEN_PRIMITIVE", `<HtmlView> is disabled by default and requires explicit host opt-in`, opening);
         }
         if (spec.tier === "extended") {
           requiredExtended.add(spec.tag);
@@ -670,6 +666,13 @@ export function validateAst(program: AstNode, options: GuardOptions = {}): AstGu
               continue;
             }
             if (isMacroOnlyProp) {
+              if (FORBIDDEN_PROPS.has(propName) && (propName === "gap" || propName === "padding")) {
+                throw makeError(
+                  "FORBIDDEN_PROP",
+                  `Prop "${propName}" on <${rawTag}> is forbidden in LLM output; layout spacing is renderer-owned.`,
+                  attr
+                );
+              }
               throw makeError(
                 "MACRO_ONLY_PROP",
                 `Prop "${propName}" on <${rawTag}> is reserved for host-registered macros and cannot be emitted directly by LLM output.`,

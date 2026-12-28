@@ -6,10 +6,12 @@ import { fileURLToPath } from "node:url";
 import {
   CORE_PRIMITIVE_TAGS,
   EXTENDED_PRIMITIVE_TAGS,
+  detectRenderAnomalies,
   hasLoneSurrogate,
   isGestureRequiredAction,
   parseUIProgramPayload,
   PRIMITIVES,
+  PRIMITIVE_BY_TAG,
   validateActionEnvelope,
   validateStateSnapshot,
   VirtualNodeStore,
@@ -19,11 +21,11 @@ import {
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(__dirname, "../../..");
 
-test("35 primitives match spec/schema/primitives.schema.json 1:1", () => {
+test("37 primitives match spec/schema/primitives.schema.json 1:1", () => {
   const spec = JSON.parse(readFileSync(resolve(REPO_ROOT, "spec/schema/primitives.schema.json"), "utf8"));
-  assert.equal(CORE_PRIMITIVE_TAGS.length, 30);
-  assert.equal(EXTENDED_PRIMITIVE_TAGS.length, 5);
-  assert.equal(PRIMITIVES.length, 35);
+  assert.equal(CORE_PRIMITIVE_TAGS.length, 31);
+  assert.equal(EXTENDED_PRIMITIVE_TAGS.length, 6);
+  assert.equal(PRIMITIVES.length, 37);
 
   const specTags = spec.primitives.map((p: { tag: string }) => p.tag).sort();
   const codeTags = PRIMITIVES.map((p) => p.tag).sort();
@@ -122,4 +124,84 @@ test("parseUIProgramPayload accepts valid static payload and rejects malformed o
       fallbackMarkdown: "",
     })
   );
+});
+
+test("detectRenderAnomalies catches malformed runtime text without false positives on normal prose", () => {
+  const cleanStore = new VirtualNodeStore();
+  cleanStore.apply(
+    [
+      [1, 1, "col"],
+      [1, 2, "text"],
+      [2, 3, "Fresh banana smoothie by the Rooftop Infinity Pool; avoid undefined behavior in C++."],
+      [4, 3, 2, 0],
+      [4, 2, 1, 0],
+      [4, 1, 0, 0],
+    ],
+    1
+  );
+  assert.deepEqual(detectRenderAnomalies(cleanStore), []);
+
+  const dirtyStore = new VirtualNodeStore();
+  dirtyStore.apply(
+    [
+      [1, 1, "col"],
+      [1, 2, "text"],
+      [2, 3, "预计耗时 NaN小时NaN分"],
+      [4, 3, 2, 0],
+      [1, 4, "text"],
+      [2, 5, "¥NaN"],
+      [4, 5, 4, 0],
+      [1, 6, "text"],
+      [2, 7, "[object Object]"],
+      [4, 7, 6, 0],
+      [1, 8, "text"],
+      [2, 9, "undefined"],
+      [4, 9, 8, 0],
+      [1, 10, "text"],
+      [2, 11, "Total: -Infinity"],
+      [4, 11, 10, 0],
+      [4, 2, 1, 0],
+      [4, 4, 1, 1],
+      [4, 6, 1, 2],
+      [4, 8, 1, 3],
+      [4, 10, 1, 4],
+      [4, 1, 0, 0],
+    ],
+    1
+  );
+  const anomalies = detectRenderAnomalies(dirtyStore);
+  assert.equal(anomalies.length, 5);
+  assert.deepEqual(
+    anomalies.map((a) => a.pattern),
+    ["NaN", "NaN", "[object Object]", "undefined", "Infinity"]
+  );
+
+  const chartSpec = PRIMITIVE_BY_TAG.get("chart");
+  assert.ok(chartSpec?.allowedProps.includes("orientation"));
+  assert.ok(chartSpec?.allowedProps.includes("stacked"));
+  assert.deepEqual(chartSpec?.enumProps?.orientation, ["vertical", "horizontal"]);
+
+  // Progress & Timeline exportMarkdown() parity
+  const ptStore = new VirtualNodeStore();
+  ptStore.apply(
+    [
+      [1, 1, "col"],
+      [1, 2, "progress"],
+      [5, 2, "label", "Build"],
+      [5, 2, "value", 75],
+      [5, 2, "max", 100],
+      [5, 2, "subtext", "3 of 4 gates"],
+      [1, 3, "timeline"],
+      [5, 3, "title", "Day 1"],
+      [5, 3, "items", [{ time: "08:30", title: "Morning Walk", description: "Quiet temple path" }]],
+      [4, 2, 1, 0],
+      [4, 3, 1, 1],
+      [4, 1, 0, 0],
+    ],
+    1
+  );
+  const ptMd = ptStore.exportMarkdown();
+  assert.ok(ptMd.includes("Build: 75% (3 of 4 gates)"));
+  assert.ok(ptMd.includes("### Day 1"));
+  assert.ok(ptMd.includes("- **08:30** Morning Walk — Quiet temple path"));
 });

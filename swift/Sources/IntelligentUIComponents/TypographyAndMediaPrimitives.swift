@@ -24,7 +24,7 @@ struct TitlePrimitiveView: View {
         SwiftUI.Text(content)
             .font(config.tokens.fontForTitle(level: level))
             .foregroundStyle(config.tokens.semanticForegroundColor(for: "default"))
-            .lineSpacing(2)
+            .lineSpacing(CGFloat(max(2, config.tokens.spacing.captionLineSpacing * 0.5)))
             .lineLimit(truncate ? (maxLines ?? 1) : maxLines)
             .multilineTextAlignment(textAlign)
             .fixedSize(horizontal: false, vertical: !truncate && maxLines == nil)
@@ -65,6 +65,12 @@ struct TextPrimitiveView: View {
             (store.element(for: cid)?.props["variant"]?.stringValue ?? "").hasPrefix("number-")
         }
 
+        let lineGap: CGFloat = switch variant {
+        case "body": CGFloat(config.tokens.spacing.bodyLineSpacing)
+        case "caption": CGFloat(config.tokens.spacing.captionLineSpacing)
+        default: CGFloat(max(2, config.tokens.spacing.captionLineSpacing * 0.5))
+        }
+
         Group {
             if hasInlineElementChildren {
                 buildInlineText(
@@ -87,7 +93,7 @@ struct TextPrimitiveView: View {
                 )
             }
         }
-        .lineSpacing(variant == "body" ? 4.5 : (variant == "caption" ? 3.0 : 2))
+        .lineSpacing(lineGap)
         .lineLimit(truncate ? (maxLines ?? 1) : (maxLines ?? (hasDisplayNumber ? 1 : nil)))
         .minimumScaleFactor(hasDisplayNumber ? 0.65 : 1.0)
         .multilineTextAlignment(textAlign)
@@ -200,7 +206,10 @@ struct TextPrimitiveView: View {
         case "number-md":
             return config.tokens.fontForDisplayNumber(size: config.tokens.numberMdSize, fallbackWeight: .bold)
         case "number-sm":
-            return config.tokens.fontForDisplayNumber(size: config.tokens.numberSmSize, fallbackWeight: .semibold)
+            return config.tokens.fontForDisplayNumber(
+                size: config.tokens.numberSmSize,
+                fallbackWeight: weight == .bold ? .bold : .semibold
+            )
         case "caption":
             return config.tokens.fontForBody(size: config.tokens.captionSize, weight: weight)
         case "micro":
@@ -394,7 +403,9 @@ private struct CachedRemoteImageView: View {
                 let data = try await imageLoader.loadImageData(from: url)
                 if let decoded = IUIImageCache.decode(from: data) {
                     IUIImageCache.shared.store(decoded, for: url, byteCount: data.count)
-                    loaded = decoded
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        loaded = decoded
+                    }
                 } else {
                     failed = true
                 }
@@ -450,17 +461,21 @@ private struct CachedRemoteImageView: View {
     @ViewBuilder
     private func shimmerView(shape: RoundedRectangle) -> some View {
         let shimmerOverlay = LinearGradient(
-            colors: [.clear, Color.white.opacity(0.28), .clear],
+            colors: [.clear, Color.primary.opacity(0.06), .clear],
             startPoint: .leading,
             endPoint: .trailing
         )
         .offset(x: shimmerPhase * 220)
+        let placeholderIcon = Image(systemName: "photo")
+            .font(.system(size: constrainedSize == nil ? 20 : 15, weight: .regular))
+            .foregroundStyle(Color.primary.opacity(0.22))
 
         Group {
             if let constrainedSize {
                 Rectangle()
                     .fill(surfaceColor)
                     .overlay(shimmerOverlay)
+                    .overlay(placeholderIcon)
                     .frame(width: constrainedSize.width, height: constrainedSize.height)
             } else if let validRatio {
                 Color.clear
@@ -468,14 +483,13 @@ private struct CachedRemoteImageView: View {
                     .aspectRatio(validRatio, contentMode: .fit)
                     .fixedSize(horizontal: false, vertical: true)
                     .overlay {
-                        Rectangle()
-                            .fill(surfaceColor)
-                            .overlay(shimmerOverlay)
+                        Rectangle().fill(surfaceColor).overlay(shimmerOverlay).overlay(placeholderIcon)
                     }
             } else {
                 Rectangle()
                     .fill(surfaceColor)
                     .overlay(shimmerOverlay)
+                    .overlay(placeholderIcon)
                     .frame(height: 148)
                     .frame(maxWidth: .infinity)
             }
@@ -483,9 +497,7 @@ private struct CachedRemoteImageView: View {
         .clipped()
         .clipShape(shape)
         .onAppear {
-            withAnimation(.linear(duration: 1.25).repeatForever(autoreverses: false)) {
-                shimmerPhase = 1.4
-            }
+            withAnimation(.linear(duration: 1.25).repeatForever(autoreverses: false)) { shimmerPhase = 1.4 }
         }
     }
 }
@@ -552,7 +564,7 @@ struct ImagePrimitiveView: View {
         case "thumb":
             guard !isAccessibilitySize else { return nil }
             let isPortrait = aspectRatio.map { $0 < 0.85 } ?? false
-            return isPortrait ? CGSize(width: 96, height: 128) : CGSize(width: 88, height: 88)
+            return isPortrait ? CGSize(width: 104, height: 156) : CGSize(width: 88, height: 88)
         case "sm":
             let w: CGFloat = 120
             let h = aspectRatio.map { max(48, min(240, w / $0)) } ?? 120
@@ -610,105 +622,6 @@ struct ImagePrimitiveView: View {
             minHeight: constrainedSize?.height ?? 96
         )
         .background(Color.secondary.opacity(0.08))
-    }
-}
-
-struct IconPrimitiveView: View {
-    let element: VirtualElementNode
-    let config: IntelligentUIRenderConfig
-
-    @Environment(\.iuiInsideTextFlow) private var insideTextFlow
-
-    var body: some View {
-        let name = element.props["name"]?.stringValue ?? ""
-        let sizeToken = element.props["size"]?.stringValue
-        let ptSize = Self.pointSize(for: sizeToken)
-        if PrimitiveRegistry.iconAllowlist.contains(name), let sfSymbol = Self.sfSymbolName(for: name) {
-            let color = config.tokens.semanticForegroundColor(for: element.props["color"]?.stringValue)
-            if name == "circle", sizeToken == "xs" {
-                Circle()
-                    .fill(color)
-                    .frame(width: 6, height: 6)
-                    .frame(width: 12, height: max(12, CGFloat(config.tokens.bodySize) * 1.15))
-            } else if name == "circle" {
-                let ring = Circle().strokeBorder(color, lineWidth: 2).frame(width: ptSize, height: ptSize)
-                if sizeToken == "sm" {
-                    ring.frame(width: max(14, ptSize), height: max(14, CGFloat(config.tokens.bodySize) * 1.25))
-                } else {
-                    ring
-                }
-            } else {
-                Image(systemName: sfSymbol)
-                    .foregroundStyle(color)
-                    .font(.system(size: insideTextFlow ? CGFloat(config.tokens.bodySize) : ptSize))
-                    .baselineOffset(insideTextFlow ? -1 : 0)
-            }
-        } else {
-            // Unknown icon safely returns empty view without error (L11).
-            EmptyView()
-        }
-    }
-
-    static func pointSize(for sizeToken: String?) -> CGFloat {
-        switch sizeToken?.lowercased() {
-        case "xs": return 6
-        case "sm": return 12
-        case "lg": return 22
-        default: return 16
-        }
-    }
-
-    static func sfSymbolName(for iconName: String) -> String? {
-        switch iconName {
-        case "arrow-right": return "arrow.right"
-        case "arrow-left": return "arrow.left"
-        case "arrow-up": return "arrow.up"
-        case "arrow-down": return "arrow.down"
-        case "bus": return "bus.fill"
-        case "calendar": return "calendar"
-        case "car": return "car.fill"
-        case "check": return "checkmark"
-        case "check-circle": return "checkmark.circle.fill"
-        case "chevron-down": return "chevron.down"
-        case "chevron-left": return "chevron.left"
-        case "chevron-right": return "chevron.right"
-        case "chevron-up": return "chevron.up"
-        case "circle": return "circle"
-        case "clock": return "clock"
-        case "close": return "xmark"
-        case "copy": return "doc.on.doc"
-        case "external-link": return "arrow.up.right.square"
-        case "filter": return "line.3.horizontal.decrease.circle"
-        case "flame": return "flame.fill"
-        case "globe": return "globe"
-        case "heart": return "heart"
-        case "info": return "info.circle"
-        case "link": return "link"
-        case "list": return "list.bullet"
-        case "location": return "location"
-        case "mail": return "envelope"
-        case "map-pin": return "mappin.and.ellipse"
-        case "menu": return "line.3.horizontal"
-        case "minus": return "minus"
-        case "more": return "ellipsis"
-        case "phone": return "phone"
-        case "plane": return "airplane"
-        case "plus": return "plus"
-        case "refresh": return "arrow.clockwise"
-        case "search": return "magnifyingglass"
-        case "settings": return "gearshape"
-        case "share": return "square.and.arrow.up"
-        case "ship": return "ferry.fill"
-        case "sparkles": return "sparkles"
-        case "star": return "star.fill"
-        case "tag": return "tag"
-        case "train": return "tram.fill"
-        case "trash": return "trash"
-        case "trending-up": return "chart.line.uptrend.xyaxis"
-        case "user": return "person"
-        case "warning": return "exclamationmark.triangle.fill"
-        default: return nil
-        }
     }
 }
 

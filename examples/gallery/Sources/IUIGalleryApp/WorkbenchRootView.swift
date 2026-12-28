@@ -59,7 +59,6 @@ public struct WorkbenchRootView: View {
     @State private var selectedMacroTag: String
     @State private var selectedPresetIndex = 0
     @State private var selectedSceneId: String
-    @State private var useEvolvedV2 = false
     @State private var selectedSpecSection: DesignSpecSection = .colors
     @State private var inspectorTab: InspectorTab = .source
     @State private var editorText = ""
@@ -106,26 +105,8 @@ public struct WorkbenchRootView: View {
         catalog.items.first(where: { $0.id == selectedSceneId }) ?? catalog.items.first
     }
 
-    private var activeAllowHtmlView: Bool {
-        switch sidebarMode {
-        case .components, .macros:
-            return activeComponentDoc?.enableHtmlView ?? false
-        case .scenes:
-            return selectedScene?.enableHtmlView ?? false
-        case .designSpec:
-            return false
-        }
-    }
-
     private var activeEnabledExtended: Set<PrimitiveTag> {
-        switch sidebarMode {
-        case .components, .macros:
-            return activeComponentDoc?.enabledExtendedPrimitives ?? PrimitiveRegistry.defaultEnabledExtendedTags
-        case .scenes:
-            return selectedScene?.enabledExtendedPrimitives ?? PrimitiveRegistry.defaultEnabledExtendedTags
-        case .designSpec:
-            return PrimitiveRegistry.defaultEnabledExtendedTags
-        }
+        PrimitiveRegistry.defaultEnabledExtendedTags
     }
 
     private var activeContextKey: String {
@@ -137,7 +118,7 @@ public struct WorkbenchRootView: View {
             let presetId = selectedPreset?.id ?? "default"
             return "macro::\(selectedMacroTag)::\(presetId)"
         case .scenes:
-            return "scene::\(selectedSceneId)::\(useEvolvedV2 ? "v2" : "v1")"
+            return "scene::\(selectedSceneId)"
         case .designSpec:
             return "design-spec"
         }
@@ -187,7 +168,6 @@ public struct WorkbenchRootView: View {
                     selectedComponent: activeComponentDoc,
                     selectedPresetIndex: $selectedPresetIndex,
                     selectedScene: selectedScene,
-                    useEvolvedV2: $useEvolvedV2,
                     enabledExtended: activeEnabledExtended,
                     preferences: preferences,
                     engine: engine,
@@ -229,7 +209,6 @@ public struct WorkbenchRootView: View {
         }
         .onChange(of: sidebarMode) { _, _ in
             selectedPresetIndex = 0
-            useEvolvedV2 = false
             syncSelectionToEngine(resetEditor: true)
         }
         .onChange(of: selectedComponentTag) { _, _ in
@@ -244,10 +223,6 @@ public struct WorkbenchRootView: View {
             syncSelectionToEngine(resetEditor: true)
         }
         .onChange(of: selectedSceneId) { _, _ in
-            useEvolvedV2 = false
-            syncSelectionToEngine(resetEditor: true)
-        }
-        .onChange(of: useEvolvedV2) { _, _ in
             syncSelectionToEngine(resetEditor: true)
         }
         .onChange(of: preferences.isDarkMode) { _, isDark in
@@ -392,22 +367,19 @@ public struct WorkbenchRootView: View {
                 contextKey: activeContextKey,
                 enabledExtended: activeEnabledExtended,
                 hostContext: preferences.hostContext(),
-                catalog: catalog,
                 preserveOnSameKey: false
             )
         case .scenes:
             guard let scene = selectedScene else { return }
-            let payload = (useEvolvedV2 ? scene.evolvedPayload : nil) ?? scene.payload
             if resetEditor {
                 originalMdx = scene.mdx
                 editorText = scene.mdx
             }
             engine.mountPrecompiled(
-                payload: payload,
+                payload: scene.payload,
                 contextKey: activeContextKey,
                 enabledExtended: activeEnabledExtended,
                 hostContext: preferences.hostContext(),
-                catalog: catalog,
                 preserveOnSameKey: false
             )
         case .designSpec:
@@ -424,11 +396,8 @@ public struct WorkbenchRootView: View {
         engine.compileAndApply(
             mdx: editorText,
             contextKey: activeContextKey,
-            allowHtmlView: activeAllowHtmlView,
-            useEvolvedMacro: useEvolvedV2,
             enabledExtended: activeEnabledExtended,
-            hostContext: preferences.hostContext(),
-            catalog: catalog
+            hostContext: preferences.hostContext()
         )
     }
 
@@ -441,11 +410,8 @@ public struct WorkbenchRootView: View {
                 mdx: editorText,
                 contextKey: activeContextKey,
                 speed: preferences.playbackSpeed,
-                allowHtmlView: activeAllowHtmlView,
-                useEvolvedMacro: useEvolvedV2,
                 enabledExtended: activeEnabledExtended,
-                hostContext: preferences.hostContext(),
-                catalog: catalog
+                hostContext: preferences.hostContext()
             )
         }
     }

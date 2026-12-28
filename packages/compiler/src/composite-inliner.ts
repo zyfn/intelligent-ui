@@ -1,17 +1,9 @@
-import { createHash } from "node:crypto";
-import {
-  utf8ByteLength,
-  type ClientMacroCapabilities,
-  type ComponentRef,
-} from "@intelligent-ui/protocol";
 import {
   CompilerError,
   parseRestrictedMdx,
   validateAst,
   type CompositePropSpec,
 } from "./ast-guard.js";
-
-const DEFAULT_MAX_INLINE_BYTES = 8192;
 
 export interface CompositeDefinition {
   /**
@@ -26,48 +18,34 @@ export interface CompositeDefinition {
   readonly propsSummary?: string;
   /** Optional minimal usage example shown to the LLM. */
   readonly example?: string;
-  /** Optional SHA-256 content hash (`sha256:<hex>` or `<hex>`); auto-computed from `source` when omitted. */
-  readonly hash?: string;
-  /** Optional remote CDN URL used when a client supports remote refs and source exceeds `maxInlineBytes`. */
-  readonly url?: string;
   /** Optional semantic version of this host macro. */
   readonly version?: string;
-  /** When true, pre-bundled clients resolve via `resolution: "client-latest"` so historical messages evolve on client upgrades. */
-  readonly allowClientUpgrade?: boolean;
-}
-
-export function computeCompositeHash(source: string): string {
-  return `sha256:${createHash("sha256").update(source, "utf8").digest("hex")}`;
-}
-
-export function normalizeCompositeHash(hash: string): string {
-  return hash.trim().toLowerCase().replace(/^sha256:/, "");
+  /** Declarative semantic routing priority (1 = highest preference, 3 = lowest). */
+  readonly priority?: 1 | 2 | 3;
+  /** Concise guidance describing when the LLM should choose this macro. */
+  readonly whenToUse?: string;
+  /** Concise anti-pattern guidance describing when NOT to use this macro. */
+  readonly whenNotToUse?: string;
+  /** Key domain fields required before rendering this macro meaningfully. */
+  readonly requiredDecisionFields?: readonly string[];
+  /** Fallback guidance when required decision fields are missing. */
+  readonly fallbackGuidance?: string;
+  /** Optional positive routing examples. */
+  readonly positiveExamples?: readonly string[];
+  /** Optional negative routing examples. */
+  readonly negativeExamples?: readonly string[];
 }
 
 export function defineComposite(def: CompositeDefinition): CompositeDefinition {
-  return {
-    ...def,
-    hash: def.hash ?? computeCompositeHash(def.source),
-  };
+  return { ...def };
 }
 
 export type CompositeRegistry = Readonly<Record<string, CompositeDefinition>>;
 
 export interface InlinedCompositesResult {
-  /** Macros to inline directly into emitted payload code. */
   readonly inlinedDeclarations: readonly { readonly name: string; readonly source: string }[];
-  /** Macros omitted from emitted payload code because they are referenced via `componentRefs` (still needed for server dry-run). */
-  readonly externalizedDeclarations: readonly { readonly name: string; readonly source: string }[];
-  readonly componentRefs: Record<string, ComponentRef>;
   readonly requiredPrimitives: readonly string[];
   readonly isInteractive: boolean;
-}
-
-export interface CompositeNegotiationOptions {
-  readonly allowHtmlView?: boolean;
-  readonly clientCapabilities?: ClientMacroCapabilities;
-  /** Backward-compatible shorthand for `clientCapabilities: { supportsRemoteRefs: true }`. */
-  readonly allowExternalRefs?: boolean;
 }
 
 export function extractCompositePropsMap(
@@ -85,41 +63,16 @@ export function extractCompositePropsMap(
   return hasAny ? out : undefined;
 }
 
+/**
+ * Validates and topologically inlines host-registered Tier-2 composite macros (`trustedMacro: true`).
+ * Stateless compositions fold server-side into `mode: "static"` PatchOp[]; interactive widgets
+ * inline cleanly into `mode: "interactive"` sandbox code — zero client macro store required.
+ */
 export function resolveComposites(
   usedComposites: readonly string[],
-  registry: CompositeRegistry = {},
-  options: boolean | CompositeNegotiationOptions = false,
-  legacyAllowExternalRefs = false
+  registry: CompositeRegistry = {}
 ): InlinedCompositesResult {
-  const opts: CompositeNegotiationOptions =
-    typeof options === "boolean"
-      ? { allowHtmlView: options, allowExternalRefs: legacyAllowExternalRefs }
-      : options;
-
-  const allowHtmlView = opts.allowHtmlView ?? false;
-  const caps = opts.clientCapabilities;
-  const prebundledSet = new Set(caps?.prebundledMacros ?? []);
-  const cachedHashSet = new Set<string>();
-  const cachedByName = new Map<string, string>();
-  if (Array.isArray(caps?.cachedHashes)) {
-    for (const h of caps.cachedHashes) {
-      if (typeof h === "string" && h.trim()) cachedHashSet.add(normalizeCompositeHash(h));
-    }
-  } else if (caps?.cachedHashes && typeof caps.cachedHashes === "object") {
-    for (const [macroName, h] of Object.entries(caps.cachedHashes)) {
-      if (typeof h === "string" && h.trim()) {
-        const norm = normalizeCompositeHash(h);
-        cachedHashSet.add(norm);
-        cachedByName.set(macroName, norm);
-      }
-    }
-  }
-  const supportsRemoteRefs = caps?.supportsRemoteRefs ?? opts.allowExternalRefs ?? false;
-  const maxInlineBytes = caps?.maxInlineBytes ?? DEFAULT_MAX_INLINE_BYTES;
-
   const inlinedDeclarations: Array<{ name: string; source: string }> = [];
-  const externalizedDeclarations: Array<{ name: string; source: string }> = [];
-  const componentRefs: Record<string, ComponentRef> = {};
   const requiredPrimitives = new Set<string>();
   const visited = new Set<string>();
   const registryNames = new Set(Object.keys(registry));
@@ -136,7 +89,6 @@ export function resolveComposites(
       throw new CompilerError("UNKNOWN_COMPOSITE", `Composite "${name}" is not registered`);
     }
 
-    // Validate host macro source with trustedMacro=true (allows macro-only props/enums) and pinpoint (line, col)
     const wrapperPrefix = `const ${name} = `;
     const wrappedSource = `${wrapperPrefix}${def.source};`;
     let ast;
@@ -154,7 +106,6 @@ export function resolveComposites(
     }
 
     const report = validateAst(ast, {
-      allowHtmlView,
       registeredComposites: registryNames,
       compositeProps,
       trustedMacro: true,
@@ -173,52 +124,6 @@ export function resolveComposites(
     stack.delete(name);
 
     visited.add(name);
-
-    const resolvedHash = def.hash ?? computeCompositeHash(def.source);
-    const normHash = normalizeCompositeHash(resolvedHash);
-    const bytes = utf8ByteLength(def.source);
-
-    // Hybrid distribution negotiation:
-    // 1) Pre-bundled client macro hit (0 macro bandwidth; supports client-latest evolution)
-    if (prebundledSet.has(name)) {
-      componentRefs[name] = {
-        hash: resolvedHash,
-        ...(def.version ? { version: def.version } : {}),
-        resolution: def.allowClientUpgrade ? "client-latest" : "exact-hash",
-        ...(def.url ? { url: def.url } : {}),
-      };
-      externalizedDeclarations.push({ name, source: def.source });
-      isInteractive = true;
-      return;
-    }
-
-    // 2) Client SHA-256 hash-cache hit (0 macro bandwidth; strict exact-hash)
-    if (cachedHashSet.has(normHash) || cachedByName.get(name) === normHash) {
-      componentRefs[name] = {
-        hash: resolvedHash,
-        ...(def.version ? { version: def.version } : {}),
-        resolution: "exact-hash",
-        ...(def.url ? { url: def.url } : {}),
-      };
-      externalizedDeclarations.push({ name, source: def.source });
-      isInteractive = true;
-      return;
-    }
-
-    // 3) Remote CDN ref hit when client supports remote refs and macro exceeds maxInlineBytes
-    if (supportsRemoteRefs && def.url && bytes > maxInlineBytes) {
-      componentRefs[name] = {
-        hash: resolvedHash,
-        url: def.url,
-        ...(def.version ? { version: def.version } : {}),
-        resolution: "exact-hash",
-      };
-      externalizedDeclarations.push({ name, source: def.source });
-      isInteractive = true;
-      return;
-    }
-
-    // 4) Default / cache miss / legacy client: inline directly (enables zero-sandbox static folding when stateless)
     inlinedDeclarations.push({ name, source: def.source });
   };
 
@@ -228,8 +133,6 @@ export function resolveComposites(
 
   return {
     inlinedDeclarations,
-    externalizedDeclarations,
-    componentRefs,
     requiredPrimitives: [...requiredPrimitives].sort(),
     isInteractive,
   };

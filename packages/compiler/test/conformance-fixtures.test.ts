@@ -13,7 +13,6 @@ import {
   closeStreamingMdx,
   compileMdx,
   CompilerError,
-  computeCompositeHash,
   defineComposite,
   generateSystemPromptSchema,
   type CompositeRegistry,
@@ -39,8 +38,6 @@ function bootIsolatedSandbox() {
 const SHOWCASE_MACROS: CompositeRegistry = {
   ShowcaseCard: defineComposite({
     version: "1.2.0",
-    allowClientUpgrade: true,
-    url: "https://cdn.example.com/macros/showcase-card-1.2.0.js",
     description: "Host card using orthogonal macro-only layout props",
     props: {
       title: { type: "string", required: true },
@@ -63,8 +60,8 @@ const SHOWCASE_MACROS: CompositeRegistry = {
               </Row>
             </Col>
             <Button
-              variant="elevated"
-              color="secondary"
+              variant="solid"
+              color="primary"
               pill={true}
               iconEnd="arrow-right"
               label={String(props.ctaLabel)}
@@ -224,7 +221,7 @@ test("Golden conformance fixtures 06–16 compile, validate, execute, and export
 
 test("Delta 2: two-level compiler visibility (LLM-strict rejects/strips macro-only props; host macros allow them with pinpoint line:col errors)", () => {
   const sc17 = JSON.parse(
-    readFileSync(resolve(REPO_ROOT, "spec/fixtures/17-macro-only-and-hybrid-refs/scenario.json"), "utf8")
+    readFileSync(resolve(REPO_ROOT, "spec/fixtures/17-macro-only-visibility/scenario.json"), "utf8")
   );
   // 1. All 6 macro-only props/enums MUST be rejected in LLM-authored MDX with MACRO_ONLY_PROP + line/col
   for (const mdx of sc17.macroOnlyRejections as string[]) {
@@ -242,15 +239,15 @@ test("Delta 2: two-level compiler visibility (LLM-strict rejects/strips macro-on
     assert.equal(stripped.payload.body.mode, "static");
     const serialized = JSON.stringify(stripped.payload.body.ops);
     assert.equal(serialized.includes('"grow"'), false);
+    assert.equal(serialized.includes('"scrollable"'), false);
     assert.equal(serialized.includes('"iconEnd"'), false);
-    assert.equal(serialized.includes('"elevated"'), false);
     assert.equal(serialized.includes('"size"'), false);
   }
 
-  // 2. Prompt generator hides all macro-only props & enum values from LLM
+  // 2. Prompt generator hides all macro-only props from LLM
   const prompt = generateSystemPromptSchema({ registeredComposites: NESTED_MACROS });
   assert.ok(!prompt.includes("iconEnd"));
-  assert.ok(!prompt.includes("elevated"));
+  assert.ok(!prompt.includes("scrollable"));
   assert.ok(!prompt.includes("grow"));
   assert.ok(!prompt.includes("visibleItems"));
   assert.ok(!prompt.includes("columnSizing"));
@@ -304,102 +301,74 @@ test("Delta 2: two-level compiler visibility (LLM-strict rejects/strips macro-on
   );
 });
 
-test("Delta 3: hybrid macro distribution (default static/inline, prebundled client-latest, hash-cache hit, remote CDN ref, legacy fallback)", () => {
+test("Server macro compilation folds stateless macros, inlines interactive macros, and protects fenced streaming code", () => {
   const mdx17 = readFileSync(
-    resolve(REPO_ROOT, "spec/fixtures/17-macro-only-and-hybrid-refs/input.mdx"),
+    resolve(REPO_ROOT, "spec/fixtures/17-macro-only-visibility/input.mdx"),
     "utf8"
   );
-  const showcaseHash = computeCompositeHash(SHOWCASE_MACROS.ShowcaseCard!.source);
-  assert.equal(SHOWCASE_MACROS.ShowcaseCard!.hash, showcaseHash);
 
-  // Case 1: Default (no clientCapabilities) -> inlines macro directly for interactive / static-folds stateless
-  const defaultOut = compileMdx(mdx17, {
-    programId: "hybrid-default",
+  // Interactive macro inlines directly into step-guarded ES2020 code with zero client macro store
+  const interactiveOut = compileMdx(mdx17, {
+    programId: "macro-interactive-inline",
     fallbackMarkdown: "fallback",
     composites: SHOWCASE_MACROS,
     validateInitialRender: true,
     autoGenerateFallbackMarkdown: true,
   });
-  parseUIProgramPayload(defaultOut.payload);
-  assert.equal(defaultOut.payload.body.mode, "interactive");
-  assert.equal(defaultOut.payload.body.componentRefs, undefined);
-  assert.ok(defaultOut.payload.body.code.includes("const ShowcaseCard ="));
+  parseUIProgramPayload(interactiveOut.payload);
+  assert.equal(interactiveOut.payload.body.mode, "interactive");
+  assert.ok(interactiveOut.payload.body.code.includes("const ShowcaseCard ="));
+  assert.ok(interactiveOut.payload.fallbackMarkdown.includes("Active Plan"));
 
-  // Case 2: Pre-bundled client macro hit -> omits macro body, emits resolution: "client-latest", server dry-run still works!
-  const prebundledOut = compileMdx(mdx17, {
-    programId: "hybrid-prebundled",
-    fallbackMarkdown: "fallback",
-    composites: SHOWCASE_MACROS,
-    clientCapabilities: { prebundledMacros: ["ShowcaseCard"] },
-    validateInitialRender: true,
-    autoGenerateFallbackMarkdown: true,
-  });
-  parseUIProgramPayload(prebundledOut.payload);
-  assert.equal(prebundledOut.payload.body.mode, "interactive");
-  assert.equal(prebundledOut.payload.body.code.includes("const ShowcaseCard ="), false);
-  assert.deepEqual(prebundledOut.payload.body.componentRefs?.ShowcaseCard, {
-    hash: showcaseHash,
-    version: "1.2.0",
-    resolution: "client-latest",
-    url: "https://cdn.example.com/macros/showcase-card-1.2.0.js",
-  });
-  assert.ok(prebundledOut.payload.fallbackMarkdown.includes("Active Plan"));
+  // Stateless macro folds directly into zero-sandbox mode: "static" PatchOp[]
+  const staticOut = compileMdx(
+    '<ShowcaseCard title="Static Fold" imageUrl="https://example.com/a.jpg" ctaLabel="Go" />',
+    {
+      programId: "macro-static-fold",
+      fallbackMarkdown: "Static Fold",
+      composites: SHOWCASE_MACROS,
+    }
+  );
+  parseUIProgramPayload(staticOut.payload);
+  assert.equal(staticOut.payload.body.mode, "static");
 
-  // Case 3: Hash-cache hit (array or record, with or without `sha256:` prefix) -> omits macro body, resolution: "exact-hash"
-  const rawHex = showcaseHash.replace(/^sha256:/, "");
-  const cacheHitOut = compileMdx(mdx17, {
-    programId: "hybrid-cache-hit",
-    fallbackMarkdown: "fallback",
-    composites: SHOWCASE_MACROS,
-    clientCapabilities: { cachedHashes: [rawHex] },
-    validateInitialRender: true,
-    autoGenerateFallbackMarkdown: true,
+  // Host macros can use semantic Row/Col gap/padding/border tokens; raw pixel numbers fail even inside macros
+  const macroTokensOut = compileMdx('<TokenBox title="Compact" />', {
+    programId: "macro-layout-tokens",
+    fallbackMarkdown: "Compact",
+    composites: {
+      TokenBox: defineComposite({
+        source: `(props) => (
+          <Col gap="sm" padding="md" border="subtle" radius="md">
+            <Row gap="xs" align="center">
+              <Text weight="semibold">{String(props.title)}</Text>
+              <Button iconStart="sparkles" variant="outline" label="Go" />
+            </Row>
+            <Collapsible title="Rules" defaultOpen={false}>
+              <Text>Free cancellation</Text>
+            </Collapsible>
+          </Col>
+        )`,
+      }),
+    },
   });
-  parseUIProgramPayload(cacheHitOut.payload);
-  assert.equal(cacheHitOut.payload.body.mode, "interactive");
-  assert.equal(cacheHitOut.payload.body.code.includes("const ShowcaseCard ="), false);
-  assert.equal(cacheHitOut.payload.body.componentRefs?.ShowcaseCard?.resolution, "exact-hash");
-  assert.equal(cacheHitOut.payload.body.componentRefs?.ShowcaseCard?.hash, showcaseHash);
+  assert.equal(macroTokensOut.payload.body.mode, "static");
+  const tokenStore = new VirtualNodeStore();
+  tokenStore.apply(macroTokensOut.payload.body.ops, 1);
+  assert.ok(tokenStore.exportMarkdown().includes("### Rules"));
+  assert.ok(tokenStore.exportMarkdown().includes("Free cancellation"));
 
-  // Case 4: Remote CDN ref hit (> maxInlineBytes + supportsRemoteRefs: true + url present)
-  const pad = " ".repeat(8300);
-  const bigRegistry: CompositeRegistry = {
-    BigCard: defineComposite({
-      version: "2.0.0",
-      source: `(props) => { /*${pad}*/ return <Card><Text>{String(props.label)}</Text></Card>; }`,
-      url: "https://cdn.example.com/big-card.js",
-    }),
-  };
-  const inlinedDefault = compileMdx('<BigCard label="Safe" />', {
-    programId: "big-default-inline",
-    fallbackMarkdown: "Safe",
-    composites: bigRegistry,
-  });
-  assert.equal(inlinedDefault.payload.body.mode, "static");
-
-  const remoteRefOut = compileMdx('<BigCard label="Remote" />', {
-    programId: "big-remote-ref",
-    fallbackMarkdown: "Remote",
-    composites: bigRegistry,
-    clientCapabilities: { supportsRemoteRefs: true, maxInlineBytes: 8192 },
-    validateInitialRender: true,
-    autoGenerateFallbackMarkdown: true,
-  });
-  parseUIProgramPayload(remoteRefOut.payload);
-  assert.equal(remoteRefOut.payload.body.mode, "interactive");
-  assert.equal(remoteRefOut.payload.body.code.includes("const BigCard ="), false);
-  assert.equal(remoteRefOut.payload.body.componentRefs?.BigCard?.url, "https://cdn.example.com/big-card.js");
-  assert.equal(remoteRefOut.payload.body.componentRefs?.BigCard?.resolution, "exact-hash");
-  assert.ok(remoteRefOut.payload.fallbackMarkdown.includes("Remote"));
-
-  // Case 5: Cache miss / legacy client -> falls back cleanly to static folding with zero error!
-  const legacyMissOut = compileMdx('<ShowcaseCard title="Legacy" imageUrl="https://example.com/a.jpg" ctaLabel="Go" />', {
-    programId: "hybrid-legacy-miss",
-    fallbackMarkdown: "Legacy",
-    composites: SHOWCASE_MACROS,
-    clientCapabilities: { cachedHashes: ["0".repeat(64)], prebundledMacros: ["OtherMacro"] },
-  });
-  assert.equal(legacyMissOut.payload.body.mode, "static");
+  assert.throws(
+    () =>
+      compileMdx('<BadMacro />', {
+        programId: "macro-raw-px-rejected",
+        fallbackMarkdown: "x",
+        composites: {
+          BadMacro: defineComposite({ source: `() => <Col gap={16}><Text>No</Text></Col>` }),
+        },
+      }),
+    (err: unknown) => err instanceof CompilerError && err.code === "INVALID_PROP_VALUE"
+  );
 
   // Stream-closer protects fenced code blocks (`<` inside streamed code block never dropped)
   const streamedCode = "```html\n<div class=\"box\"><span";

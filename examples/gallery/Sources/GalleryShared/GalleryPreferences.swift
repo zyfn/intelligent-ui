@@ -1,7 +1,6 @@
 import Foundation
 import IntelligentUIComponents
 import IntelligentUICore
-import IntelligentUISandbox
 import Observation
 import SwiftUI
 
@@ -75,9 +74,9 @@ public enum GalleryPlaybackSpeed: Double, CaseIterable, Sendable, Identifiable {
 
     public var chunkDelayNanoseconds: UInt64 {
         switch self {
-        case .half: return 110_000_000
-        case .normal: return 55_000_000
-        case .fast: return 26_000_000
+        case .half: return 85_000_000
+        case .normal: return 42_000_000
+        case .fast: return 20_000_000
         }
     }
 }
@@ -145,15 +144,5 @@ public final class GalleryPreferences {
             breakpoint: breakpointOverride ?? viewportWidth.hostBreakpoint,
             locale: localeIdentifier
         )
-    }
-}
-
-public enum GalleryMacroStoreFactory {
-    public static func makeStore(for catalog: GalleryCatalog) async -> ClientMacroStore {
-        let store = ClientMacroStore()
-        for (name, macro) in catalog.prebundledMacros {
-            await store.registerPrebundled(name: name, version: macro.version, source: macro.source)
-        }
-        return store
     }
 }

@@ -238,30 +238,6 @@ export function parseUIProgramPayload(raw: unknown): UIProgramPayload {
     if (typeof body.code !== "string" || body.code.length === 0) {
       throw new Error("Interactive body must provide non-empty code");
     }
-    if (body.componentRefs !== undefined) {
-      if (typeof body.componentRefs !== "object" || body.componentRefs === null || Array.isArray(body.componentRefs)) {
-        throw new Error("UIProgramPayload.body.componentRefs must be a dictionary");
-      }
-      for (const [name, refVal] of Object.entries(body.componentRefs as Record<string, unknown>)) {
-        if (typeof refVal !== "object" || refVal === null || Array.isArray(refVal)) {
-          throw new Error(`Invalid componentRef for "${name}"`);
-        }
-        const refObj = refVal as Record<string, unknown>;
-        if (typeof refObj.hash !== "string" || refObj.hash.length === 0) {
-          throw new Error(`componentRef "${name}" must provide a non-empty hash`);
-        }
-        if (refObj.url !== undefined && (typeof refObj.url !== "string" || refObj.url.length === 0)) {
-          throw new Error(`componentRef "${name}".url must be a non-empty string when provided`);
-        }
-        if (
-          refObj.resolution !== undefined &&
-          refObj.resolution !== "exact-hash" &&
-          refObj.resolution !== "client-latest"
-        ) {
-          throw new Error(`componentRef "${name}".resolution must be "exact-hash" or "client-latest"`);
-        }
-      }
-    }
   } else if (body.mode === "static") {
     if (!Array.isArray(body.ops) || !body.ops.every(isPatchOp)) {
       throw new Error("Static body must provide valid PatchOp[]");

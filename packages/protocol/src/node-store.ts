@@ -337,9 +337,44 @@ export class VirtualNodeStore {
         if (!val) return "";
         return node.props.block === true ? `$$\n${val}\n$$` : `$${val}$`;
       }
-      case "html_title": {
+      case "progress_summary": {
+        const maxVal = typeof node.props.max === "number" && node.props.max > 0 ? node.props.max : 100;
+        const rawVal = typeof node.props.value === "number" ? node.props.value : Number(node.props.value ?? 0);
+        const clamped = Number.isFinite(rawVal) ? Math.min(Math.max(rawVal, 0), maxVal) : 0;
+        const pct = Math.round((clamped / maxVal) * 100);
+        const label = typeof node.props.label === "string" ? node.props.label.trim() : "";
+        const subtext = typeof node.props.subtext === "string" ? node.props.subtext.trim() : "";
+        const main = label ? `${label}: ${pct}%` : `${pct}%`;
+        return subtext ? `${main} (${subtext})` : main;
+      }
+      case "timeline_list": {
+        const lines: string[] = [];
         const title = typeof node.props.title === "string" ? node.props.title.trim() : "";
-        return title || "";
+        const subtitle = typeof node.props.subtitle === "string" ? node.props.subtitle.trim() : "";
+        if (title) lines.push(`### ${title}`);
+        if (subtitle) lines.push(subtitle);
+        const items = Array.isArray(node.props.items) ? node.props.items : [];
+        for (const raw of items) {
+          if (typeof raw !== "object" || raw === null || Array.isArray(raw)) continue;
+          const item = raw as Record<string, PropValue>;
+          const itemTitle = typeof item.title === "string" ? item.title.trim() : "";
+          const time = typeof item.time === "string" ? item.time.trim() : typeof item.step === "string" ? item.step.trim() : "";
+          const desc = typeof item.description === "string" ? item.description.trim() : "";
+          const head = time ? `**${time}** ${itemTitle}` : itemTitle;
+          if (head || desc) {
+            lines.push(`- ${head}${desc ? ` — ${desc}` : ""}`.trim());
+          }
+        }
+        return lines.join("\n");
+      }
+      case "collapsible": {
+        const parts: string[] = [];
+        const title = typeof node.props.title === "string" ? node.props.title.trim() : "";
+        const subtitle = typeof node.props.subtitle === "string" ? node.props.subtitle.trim() : "";
+        if (title) parts.push(`### ${title}`);
+        if (subtitle) parts.push(subtitle);
+        parts.push(...childParts());
+        return parts.join("\n\n");
       }
     }
   }

@@ -26,14 +26,12 @@ function parseSse(raw) {
     .map((line) => JSON.parse(line.slice(6)));
 }
 
-test("all 7 agent composite macros and all 4 demo scenarios compile cleanly", () => {
+test("all 5 agent composite macros and all 4 demo scenarios compile cleanly", () => {
   assert.deepEqual(AGENT_MACRO_NAMES, [
     "Price",
     "ProductCard",
     "TransportCard",
-    "Timeline",
     "WeatherCard",
-    "Progress",
     "FollowUpBar",
   ]);
 
@@ -68,10 +66,10 @@ test("model catalog and 4 public tools enforce clean provider-agnostic contracts
   const liveCatalog = loadModelCatalog({
     LLM_API_KEY: "test-ephemeral-key",
     LLM_BASE_URL: "https://api.deepseek.com/v1",
-    LLM_MODEL: "dashscope/deepseek-v4.1-flash-1017",
+    LLM_MODEL: "deepseek/deepseek-v3-chat-2025",
   });
   assert.equal(liveCatalog.defaultModelId, "llm-default");
-  assert.equal(liveCatalog.models.find((m) => m.id === "llm-default")?.label, "DeepSeek V4.1");
+  assert.equal(liveCatalog.models.find((m) => m.id === "llm-default")?.label, "DeepSeek V3");
   assert.equal(liveCatalog.models.find((m) => m.id === "demo-stream")?.label, "Demo");
   assert.equal(formatFriendlyModelLabel("gpt-4o-mini"), "GPT-4o Mini");
   assert.equal(resolveModelExecution(liveCatalog, {}).mode, "live");
@@ -263,6 +261,12 @@ test("regression guards: inline jsx unwrapping, WeatherCard single degree, Radio
     { name: "Kyoto", country: "Japan", latitude: 35.01, longitude: 135.76 },
     {
       current: { temperature_2m: 3.2, relative_humidity_2m: 62, wind_speed_10m: 8.4, weather_code: 0 },
+      hourly: {
+        time: Array.from({ length: 24 }, (_, h) => `2026-12-28T${String(h).padStart(2, "0")}:00`),
+        temperature_2m: Array.from({ length: 24 }, (_, h) => 2 + (h % 10)),
+        weather_code: Array.from({ length: 24 }, (_, h) => (h >= 15 ? 61 : 0)),
+        precipitation_probability: Array.from({ length: 24 }, (_, h) => (h >= 15 ? 55 : 5)),
+      },
       daily: {
         time: ["2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02", "2027-01-03"],
         weather_code: [0, 1, 2, 3, 61, 1, 0],
@@ -276,8 +280,34 @@ test("regression guards: inline jsx unwrapping, WeatherCard single degree, Radio
   assert.equal(formatted.daily.length, 7);
   assert.equal(formatted.daily[0].day, "2026-12-28");
   assert.equal(formatted.daily[6].day, "2027-01-03");
+  assert.equal(formatted.hourly.length, 8);
+  assert.equal(formatted.hourly[0].time, "00:00");
+  assert.equal(formatted.hourly[5].time, "15:00");
+  assert.equal(formatted.hourly[5].rainProb, "55%");
 
-  // 4. Visual craft macro polish: FollowUpBar hairline ghost rows, ProductCard max 3 tags, Progress dark-safe track
+  // 3b. Same-day hourly WeatherCard renders scrollable hourly strip with borderless Card(variant="clear") and no redundant chart
+  const hourlyWeather = compileMdx(
+    `<WeatherCard city="Tokyo" date="Today" condition="Clear" temp="10°C" hourly={[{ time: "09:00", condition: "Clear", temp: 6, rainProb: "5%" }, { time: "12:00", condition: "Partly Cloudy", temp: 10, rainProb: "15%" }, { time: "15:00", condition: "Light Rain", temp: 9, rainProb: "60%" }]} />`,
+    {
+      programId: "hourly-weather-card",
+      generation: 1,
+      fallbackMarkdown: "Tokyo hourly",
+      composites: AGENT_COMPOSITES,
+      stripDisallowedProps: true,
+      validateInitialRender: true,
+    }
+  );
+  const hourlyStore = new VirtualNodeStore();
+  hourlyStore.apply(hourlyWeather.payload.body.ops, 1);
+  const weatherCards = hourlyStore.findElementsByType("card");
+  assert.equal(weatherCards.length, 1);
+  assert.equal(weatherCards[0].props.variant, "clear", "WeatherCard must use borderless Card(variant='clear') for Theme sectionGap separation without a visible box");
+  assert.ok(hourlyStore.findElementsByType("row").some((r) => r.props.scrollable === true));
+  assert.equal(hourlyStore.findElementsByType("chart").length, 0, "WeatherCard should not duplicate strip data in a bottom chart");
+  const hourlyOpsJson = JSON.stringify(hourlyWeather.payload.body.ops);
+  assert.ok(hourlyOpsJson.includes("60%") && !hourlyOpsJson.includes("15%"), "Rain probability should show only when >= 20%");
+
+  // 4. Visual craft polish: FollowUpBar hairline ghost rows, ProductCard max 3 tags, native Progress Extended primitive
   const polishMdx = `
 <ProductCard title="Studio Chair" tags={["Oak", "Wool", "Handmade", "ExtraTag4", "ExtraTag5"]} price={{ amount: 640 }} />
 <Progress value={50} label="Build" />
@@ -295,12 +325,92 @@ test("regression guards: inline jsx unwrapping, WeatherCard single degree, Radio
   polishStore.apply(polishCompiled.payload.body.ops, 1);
   const polishOpsJson = JSON.stringify(polishCompiled.payload.body.ops);
   assert.ok(polishOpsJson.includes("Handmade") && !polishOpsJson.includes("ExtraTag4"), "ProductCard should cap tags to <= 3");
-  assert.ok(polishOpsJson.includes("rgba(142,142,147,0.22)"), "Progress track should use adaptive dark-safe fill");
+  const progressNodes = polishStore.findElementsByType("progress");
+  assert.equal(progressNodes.length, 1, "Progress should compile directly as native Extended primitive");
+  assert.equal(progressNodes[0]?.props.value, 50);
+  assert.equal(progressNodes[0]?.props.label, "Build");
   const followUpButtons = polishStore.findElementsByType("button").filter((b) => b.props.variant === "ghost");
   assert.equal(followUpButtons.length, 2, "FollowUpBar should render 2 hairline ghost buttons");
   assert.equal(followUpButtons[0]?.props.block, true);
   assert.equal(followUpButtons[0]?.props.iconEnd, "arrow-right");
   assert.ok(polishStore.findElementsByType("divider").length >= 1, "FollowUpBar should insert hairline dividers between rows");
+
+  // 5. WeatherCard emits canonical weather icons (incl. 晴到多云 -> cloud-sun), empty fence stripped, & TransportCard price/bookingUrl
+  const strippedEmptyFence = unwrapMdxFences("```jsx? no\n```\n\nexport const loan = signal(100);\n<Card><Text>{loan.value}</Text></Card>");
+  assert.ok(!strippedEmptyFence.includes("```"), `Expected stray empty fence to be stripped: ${strippedEmptyFence}`);
+
+  const defectFixMdx = `
+<WeatherCard
+  city="Tokyo"
+  condition="晴到多云"
+  temp="14°C"
+  daily={[
+    { day: "Tue", condition: "晴", low: 7, high: 15 },
+    { day: "Wed", condition: "小雨", low: 8, high: 12, rainProb: "70%" },
+    { day: "Thu", condition: "雷阵雨", low: 9, high: 14 },
+    { day: "Fri", condition: "大雪", low: -1, high: 2 }
+  ]}
+/>
+<TransportCard
+  segments={[{ mode: "train", from: { name: "上海虹桥", time: "08:00" }, to: { name: "北京南", time: "12:28" }, duration: "4h 28m", tag: "Direct", details: "G6 复兴号 · 二等座" }]}
+  price={{ amount: 662, currency: "¥", subtext: "二等座" }}
+  bookingUrl="https://example.org/trains/g6"
+/>
+<TransportCard
+  segments={[{ mode: "train", from: { name: "上海虹桥", time: "09:00" }, to: { name: "北京南", time: "13:36" }, duration: "4h 36m", tag: "Direct", details: "G10 · 二等座 ¥553起" }]}
+  action={{ label: "查看车次" }}
+/>
+`;
+  const defectCompiled = compileMdx(defectFixMdx, {
+    programId: "defect-fix-regression",
+    generation: 1,
+    fallbackMarkdown: "defect-fix",
+    composites: AGENT_COMPOSITES,
+    stripDisallowedProps: true,
+    validateInitialRender: true,
+  });
+  const defectStore = new VirtualNodeStore();
+  defectStore.apply(defectCompiled.payload.body.ops, 1);
+  const iconNames = defectStore.findElementsByType("icon").map((ic) => ic.props.name);
+  assert.ok(iconNames.includes("cloud-sun"), `Expected cloud-sun header icon for 晴到多云, got: ${iconNames}`);
+  assert.ok(iconNames.includes("sun"), `Expected sun daily icon, got: ${iconNames}`);
+  assert.ok(iconNames.includes("cloud-rain"), `Expected cloud-rain daily icon, got: ${iconNames}`);
+  assert.ok(iconNames.includes("cloud-bolt"), `Expected cloud-bolt daily icon, got: ${iconNames}`);
+  assert.ok(iconNames.includes("cloud-snow"), `Expected cloud-snow daily icon, got: ${iconNames}`);
+  // Refactored WeatherCard: flush borderless layout + scrollable day strip without duplicate bottom curve
+  assert.ok(
+    defectStore.findElementsByType("row").some((r) => r.props.scrollable === true),
+    "WeatherCard should render horizontal scrollable multi-day Row"
+  );
+  assert.equal(
+    defectStore.findElementsByType("chart").length,
+    0,
+    "WeatherCard should stay compact without duplicating the day strip as a bottom chart"
+  );
+  // Only the 2 TransportCards emit bordered <Card variant="default">; WeatherCard renders flush with 0 outer <Card>
+  assert.equal(
+    defectStore.findElementsByType("card").filter((c) => c.props.variant !== "clear").length,
+    2,
+    "WeatherCard must render flush without outer Card"
+  );
+  const standaloneWeatherStore = new VirtualNodeStore();
+  standaloneWeatherStore.apply(weatherCompiled.payload.body.ops, 1);
+  assert.equal(
+    standaloneWeatherStore.findElementsByType("card").filter((c) => c.props.variant !== "clear").length,
+    0,
+    "Standalone WeatherCard emits 0 bordered Card wrappers (only borderless Card variant='clear')"
+  );
+  const defectMd = defectStore.exportMarkdown();
+  assert.ok(defectMd.includes("¥662") || defectMd.includes("662"), "TransportCard explicit price must render");
+  assert.ok(defectMd.includes("¥553") || defectMd.includes("553"), "TransportCard defensive details fare fallback must render");
+  const bookingBtns = defectStore.findElementsByType("button").filter((b) => b.props.label === "查看预订");
+  assert.equal(bookingBtns.length, 1, "TransportCard bookingUrl shorthand should emit booking CTA");
+  const ctaBtns = defectStore.findElementsByType("button").filter((b) => b.props.label === "查看车次");
+  assert.equal(ctaBtns.length, 1, "TransportCard action with label only should still emit CTA button");
+  const dashedDividers = defectStore.findElementsByType("divider").filter((d) => d.props.variant === "dashed");
+  assert.ok(dashedDividers.length >= 6, "TransportCard should emit dashed route tracks and perforated stub footer dividers");
+  const trainIcons = defectStore.findElementsByType("icon").filter((ic) => ic.props.name === "train" && ic.props.color === "success");
+  assert.equal(trainIcons.length, 2, "TransportCard train icon should use theme success tint");
 });
 
 test("full-stack REST/SSE sessions, tool events, disk reload persistence, abort handling, and playground", async (t) => {
@@ -456,9 +566,12 @@ test("full-stack REST/SSE sessions, tool events, disk reload persistence, abort 
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ uiProgram: budgetDone.uiProgram }),
   })).json();
+  const stripTags = (html) => String(html || "").replace(/<[^>]+>/g, "");
   assert.ok(initialRender.html.includes("Estimated Total"));
-  assert.ok(initialRender.html.includes("$1310"));
+  assert.ok(stripTags(initialRender.html).includes("$1310"));
   assert.ok(initialRender.html.includes("data-iui-action="));
+  assert.ok(!initialRender.html.includes('data-iui-expand="chart"'));
+  assert.ok(!initialRender.html.includes('data-iui-expand="table"'));
   const cbMatch = /<input[^>]+data-iui-cb="(\d+)"[^>]+type="range"/.exec(initialRender.html);
   assert.ok(cbMatch, "Expected rendered range slider with data-iui-cb attribute");
 
@@ -472,5 +585,40 @@ test("full-stack REST/SSE sessions, tool events, disk reload persistence, abort 
     }),
   })).json();
   assert.ok(updatedRender.html.includes("4 guests"));
-  assert.ok(updatedRender.html.includes("$1990"));
+  assert.ok(stripTags(updatedRender.html).includes("$1990"));
+  assert.ok(updatedRender.stateSnapshot && typeof updatedRender.stateSnapshot === "object");
+  assert.equal(updatedRender.stateSnapshot["mdx-signals"]?.travelers, 4);
+
+  // 8. Client interactive state context validation & persistence on POST /api/sessions/:id/messages
+  const ctxSessionRes = await (await fetch(`${base}/api/sessions`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ title: "Context Loopback" }),
+  })).json();
+  const ctxTurnRes = await fetch(`${base}/api/sessions/${ctxSessionRes.session.id}/messages`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      content: "What is still missing?",
+      context: { checkedItems: ["Jacket", "Goggles"], remainingCount: 3 },
+    }),
+  });
+  assert.equal(ctxTurnRes.status, 200);
+  await ctxTurnRes.text();
+  const persistedCtx = await (await fetch(`${base}/api/sessions/${ctxSessionRes.session.id}`)).json();
+  assert.deepEqual(persistedCtx.session.messages[0].context, {
+    checkedItems: ["Jacket", "Goggles"],
+    remainingCount: 3,
+  });
+
+  // Oversized context (> 8KB) must be cleanly rejected with HTTP 400
+  const hugeRes = await fetch(`${base}/api/sessions/${ctxSessionRes.session.id}/messages`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      content: "Too big",
+      context: { blob: "x".repeat(9000) },
+    }),
+  });
+  assert.equal(hugeRes.status, 400);
 });

@@ -23,6 +23,7 @@ const bridge = Object.freeze({
   getContextCount: host.getContextCount,
   getContextIds: host.getContextIds,
   inspectState: host.inspectState,
+  exportStateSnapshot: host.exportStateSnapshot,
   hardenReport: Object.freeze(hardenReport),
   handleMessage(rawJson: string): string {
     const req = JSON.parse(rawJson) as {
@@ -93,6 +94,9 @@ const bridge = Object.freeze({
         break;
       case "inspectState":
         result = { state: host.inspectState(req.contextId ?? "") };
+        break;
+      case "exportStateSnapshot":
+        result = { state: host.exportStateSnapshot(req.contextId ?? "") };
         break;
       case "hardenReport":
         result = hardenReport;

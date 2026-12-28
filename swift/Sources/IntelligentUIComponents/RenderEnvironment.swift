@@ -51,6 +51,7 @@ public struct IntelligentUIRenderConfig: Sendable {
     public let onCallback: @Sendable (Int, [PropValue]) -> Void
     public let onAction: @Sendable (ActionEnvelope) -> Void
     public let onImagePreview: (@Sendable (URL, String) -> Void)?
+    public let iconResolver: (@Sendable (String) -> Image?)?
 
     public init(
         theme: IntelligentUITheme = .standard,
@@ -62,7 +63,8 @@ public struct IntelligentUIRenderConfig: Sendable {
         enabledExtendedPrimitives: Set<PrimitiveTag> = PrimitiveRegistry.defaultEnabledExtendedTags,
         onCallback: @escaping @Sendable (Int, [PropValue]) -> Void = { _, _ in },
         onAction: @escaping @Sendable (ActionEnvelope) -> Void = { _ in },
-        onImagePreview: (@Sendable (URL, String) -> Void)? = nil
+        onImagePreview: (@Sendable (URL, String) -> Void)? = nil,
+        iconResolver: (@Sendable (String) -> Image?)? = nil
     ) {
         if let tokens {
             self.theme = .fixed(tokens)
@@ -79,6 +81,7 @@ public struct IntelligentUIRenderConfig: Sendable {
         self.onCallback = onCallback
         self.onAction = onAction
         self.onImagePreview = onImagePreview
+        self.iconResolver = iconResolver
     }
 
     func resolved(for colorScheme: ColorScheme, fontScale: Double = 1.0) -> IntelligentUIRenderConfig {
@@ -93,7 +96,8 @@ public struct IntelligentUIRenderConfig: Sendable {
             enabledExtendedPrimitives: enabledExtendedPrimitives,
             onCallback: onCallback,
             onAction: onAction,
-            onImagePreview: onImagePreview
+            onImagePreview: onImagePreview,
+            iconResolver: iconResolver
         )
     }
 
@@ -107,7 +111,8 @@ public struct IntelligentUIRenderConfig: Sendable {
         enabledExtendedPrimitives: Set<PrimitiveTag>,
         onCallback: @escaping @Sendable (Int, [PropValue]) -> Void,
         onAction: @escaping @Sendable (ActionEnvelope) -> Void,
-        onImagePreview: (@Sendable (URL, String) -> Void)?
+        onImagePreview: (@Sendable (URL, String) -> Void)?,
+        iconResolver: (@Sendable (String) -> Image?)?
     ) {
         self.theme = theme
         self.tokens = resolvedTokens
@@ -119,6 +124,7 @@ public struct IntelligentUIRenderConfig: Sendable {
         self.onCallback = onCallback
         self.onAction = onAction
         self.onImagePreview = onImagePreview
+        self.iconResolver = iconResolver
     }
 }
 
@@ -151,6 +157,10 @@ private struct InsideCarouselKey: EnvironmentKey {
 }
 
 private struct GroupedChoiceRowKey: EnvironmentKey {
+    static let defaultValue: Bool = false
+}
+
+private struct InsideScrollableRowKey: EnvironmentKey {
     static let defaultValue: Bool = false
 }
 
@@ -193,6 +203,11 @@ public extension EnvironmentValues {
     var iuiGroupedChoiceRow: Bool {
         get { self[GroupedChoiceRowKey.self] }
         set { self[GroupedChoiceRowKey.self] = newValue }
+    }
+
+    var iuiInsideScrollableRow: Bool {
+        get { self[InsideScrollableRowKey.self] }
+        set { self[InsideScrollableRowKey.self] = newValue }
     }
 }
 

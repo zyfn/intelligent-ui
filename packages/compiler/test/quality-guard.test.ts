@@ -1,0 +1,292 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  CompilerError,
+  closeStreamingMdx,
+  compileMdx,
+  compileWithRepair,
+  defineComposite,
+  generateSystemPromptSchema,
+} from "../dist-ts/index.js";
+
+test("semantic routing metadata & de-formified prompt guidance render cleanly in priority order", () => {
+  const prompt = generateSystemPromptSchema({
+    registeredComposites: {
+      LowPriority: defineComposite({
+        priority: 3,
+        description: "Optional follow-up",
+        whenToUse: "Only when 2-3 high-value next steps exist",
+        whenNotToUse: "Simple factual answers",
+        fallbackGuidance: "Omit entirely",
+        source: `() => <Text>next</Text>`,
+      }),
+      HighPriority: defineComposite({
+        priority: 1,
+        description: "Entity stay card",
+        whenToUse: "Concrete hotel options with price",
+        whenNotToUse: "Abstract prose advice",
+        requiredDecisionFields: ["title", "price"],
+        fallbackGuidance: "Use a flat table",
+        positiveExamples: ["Compare 3 Kyoto hotels"],
+        negativeExamples: ["Explain Kyoto history"],
+        source: `(props) => <Card><Text>{String(props.title)}</Text></Card>`,
+      }),
+    },
+  });
+
+  assert.ok(prompt.includes("STRICTLY opt-in"), "Prompt should de-emphasize unsolicited form controls");
+  assert.ok(prompt.includes("Omit `<FollowUpBar>` by default"));
+  assert.ok(prompt.includes('"md" (balanced 148pt KPI grid: 2 cols on phone'));
+  assert.ok(prompt.includes("scatter"), "Prompt should document scatter chart series");
+  assert.ok(prompt.includes('orientation?: "vertical"|"horizontal"'));
+  assert.ok(prompt.includes("stacked?: boolean"));
+  assert.ok(prompt.includes("context?"), "Prompt should document continue_conversation context payload");
+  assert.ok(prompt.includes("When to use: Concrete hotel options with price"));
+  assert.ok(prompt.includes("Avoid when: Abstract prose advice"));
+  assert.ok(prompt.includes("Required fields: title, price"));
+  assert.ok(prompt.includes("Fallback: Use a flat table"));
+  assert.ok(prompt.indexOf("<HighPriority> [P1]") < prompt.indexOf("<LowPriority> [P3]"));
+});
+
+test("quality guard flags NON_SIGNAL_VALUE_ACCESS and scrubs RESIDUAL_TOOL_MARKUP", () => {
+  const nonSignalOut = compileMdx(
+    `const total = 120;\nconst opt = { value: "usd", label: "USD" };\n<Col><Text>{String(total.value)}</Text><Text>{opt.value}</Text></Col>`,
+    {
+      programId: "q-non-signal",
+      fallbackMarkdown: "fallback",
+      validateInitialRender: true,
+      failOnRenderAnomaly: false,
+    }
+  );
+  const nonSignalDiag = nonSignalOut.diagnostics?.find((d) => d.code === "NON_SIGNAL_VALUE_ACCESS");
+  assert.ok(nonSignalDiag, "Expected NON_SIGNAL_VALUE_ACCESS diagnostic on plain number literal");
+  assert.ok(nonSignalDiag.message.includes("total"));
+  assert.equal(
+    nonSignalOut.diagnostics?.filter((d) => d.code === "NON_SIGNAL_VALUE_ACCESS").length,
+    1,
+    "Should NOT flag object literals that explicitly declare a value property"
+  );
+
+  const scrubbed = compileMdx(
+    `<Card><Title level={2}>Clean Title</Title></Card>\n<｜DSML｜function_calls><｜DSML｜invoke name="get_weather" /></｜DSML｜function_calls>\n<tool_call>{"name":"foo"}</tool_call>`,
+    {
+      programId: "q-tool-markup",
+      fallbackMarkdown: "Clean Title",
+      validateInitialRender: true,
+    }
+  );
+  assert.equal(scrubbed.payload.body.mode, "static");
+  assert.ok(
+    scrubbed.diagnostics?.some((d) => d.code === "RESIDUAL_TOOL_MARKUP"),
+    "Expected RESIDUAL_TOOL_MARKUP warning diagnostic"
+  );
+});
+
+test("render-time RENDER_ANOMALY fails compilation cleanly on static and interactive NaN", () => {
+  assert.throws(
+    () =>
+      compileMdx(`<Card><Text>{"预计 " + Number("bad") + "小时" + Number("bad") + "分"}</Text></Card>`, {
+        programId: "q-static-nan",
+        fallbackMarkdown: "fallback",
+        validateInitialRender: true,
+      }),
+    (err: unknown) => err instanceof CompilerError && err.code === "RENDER_ANOMALY"
+  );
+
+  assert.throws(
+    () =>
+      compileMdx(`export const rate = signal(0);\n<Card><Text>{"¥" + (0 / rate.value)}</Text></Card>`, {
+        programId: "q-interactive-nan",
+        fallbackMarkdown: "fallback",
+        validateInitialRender: true,
+      }),
+    (err: unknown) => err instanceof CompilerError && err.code === "RENDER_ANOMALY"
+  );
+
+  // When failOnRenderAnomaly is false, anomalies are reported as diagnostics instead of throwing
+  const softOut = compileMdx(`<Card><Text>{"¥" + Number("oops")}</Text></Card>`, {
+    programId: "q-soft-nan",
+    fallbackMarkdown: "fallback",
+    validateInitialRender: true,
+    failOnRenderAnomaly: false,
+  });
+  assert.ok(softOut.diagnostics?.some((d) => d.code === "RENDER_ANOMALY"));
+});
+
+test("compileWithRepair executes 1 bounded repair round and falls back cleanly on unrecoverable failure", async () => {
+  let repairCalls = 0;
+  const repaired = await compileWithRepair(
+    `<Card><Text>{"¥" + Number("bad")}</Text></Card>`,
+    {
+      programId: "q-repair-ok",
+      fallbackMarkdown: "Price: ¥180",
+      validateInitialRender: true,
+    },
+    async (diagnostics) => {
+      repairCalls++;
+      assert.equal(diagnostics[0]?.code, "RENDER_ANOMALY");
+      return `<Card><Text>¥180</Text></Card>`;
+    }
+  );
+  assert.equal(repairCalls, 1);
+  assert.equal(repaired.repaired, true);
+  assert.equal(repaired.fellBackToMarkdown, false);
+  assert.equal(repaired.payload.body.mode, "static");
+
+  let failCalls = 0;
+  const fellBack = await compileWithRepair(
+    `<Card><UnknownWidget /></Card>`,
+    {
+      programId: "q-repair-fallback",
+      fallbackMarkdown: "Safe markdown summary",
+      validateInitialRender: true,
+    },
+    async () => {
+      failCalls++;
+      return `<Card><StillUnknown /></Card>`;
+    }
+  );
+  assert.equal(failCalls, 1, "Must execute strictly 1 bounded repair round");
+  assert.equal(fellBack.repaired, false);
+  assert.equal(fellBack.fellBackToMarkdown, true);
+  assert.equal(fellBack.payload.body.mode, "static");
+  assert.equal(fellBack.payload.fallbackMarkdown, "Safe markdown summary");
+});
+
+test("chart primitive accepts orientation=horizontal, stacked=true, and scatter series", () => {
+  const { payload } = compileMdx(
+    `<Chart xAxis="team" orientation="horizontal" stacked={true} data={[{ team: "A", a: 10, b: 20 }]} series={[{ type: "bar", dataKey: "a" }, { type: "scatter", dataKey: "b" }]} />`,
+    {
+      programId: "q-chart-extended",
+      fallbackMarkdown: "Chart",
+      validateInitialRender: true,
+    }
+  );
+  assert.equal(payload.body.mode, "static");
+  assert.ok(payload.requiredPrimitives?.includes("chart"));
+});
+
+test("raw_jsx_leak catches malformed leaked JSX tags and triggers compileWithRepair without false positives in code spans", async () => {
+  const brokenWeather = `## Tokyo Weather\n\n<WeatherCard city="Tokyo" daily={[{ day: "Tue", low: 5, high: 12 }] />`;
+  assert.throws(
+    () =>
+      compileMdx(brokenWeather, {
+        programId: "q-raw-jsx-leak",
+        fallbackMarkdown: "Tokyo Weather",
+        validateInitialRender: true,
+      }),
+    (err: unknown) =>
+      err instanceof CompilerError && err.code === "RENDER_ANOMALY" && err.message.includes("raw_jsx_leak")
+  );
+
+  // Backticked documentation of `<WeatherCard />` must NOT trigger raw_jsx_leak
+  const docOut = compileMdx("Use `<WeatherCard />` for live forecasts.\n\n```jsx\n<WeatherCard city=\"Tokyo\" />\n```\n\n<Card><Text>Clean</Text></Card>", {
+    programId: "q-code-span-ok",
+    fallbackMarkdown: "Clean",
+    validateInitialRender: true,
+  });
+  assert.equal(docOut.payload.body.mode, "static");
+
+  // compileWithRepair automatically repairs a raw_jsx_leak typo in 1 shot
+  let attempts = 0;
+  const fixed = await compileWithRepair(
+    brokenWeather,
+    {
+      programId: "q-raw-jsx-repair",
+      fallbackMarkdown: "Tokyo Weather",
+      validateInitialRender: true,
+    },
+    async (diags) => {
+      attempts++;
+      assert.equal(diags[0]?.code, "RENDER_ANOMALY");
+      return `## Tokyo Weather\n\n<Card><Text>Tokyo 14°C</Text></Card>`;
+    }
+  );
+  assert.equal(attempts, 1);
+  assert.equal(fixed.repaired, true);
+  assert.equal(fixed.fellBackToMarkdown, false);
+});
+
+test("row.scrollable is a macroOnlyProp (rejected in raw LLM MDX, allowed in trusted host macros)", () => {
+  assert.throws(
+    () =>
+      compileMdx(`<Row scrollable={true}><Text>A</Text></Row>`, {
+        programId: "macro-only-row-scrollable",
+        fallbackMarkdown: "A",
+      }),
+    (err: unknown) => err instanceof CompilerError && err.code === "MACRO_ONLY_PROP"
+  );
+
+  const macroCompiled = compileMdx(`<MiniWeatherStrip />`, {
+    programId: "macro-only-trusted-ok",
+    fallbackMarkdown: "Weather",
+    validateInitialRender: true,
+    composites: {
+      MiniWeatherStrip: defineComposite({
+        source: `() => (
+          <Row scrollable={true}>
+            <Col align="center" surface="subtle" radius="lg"><Text>Mon</Text></Col>
+            <Col align="center"><Text>Tue</Text></Col>
+          </Row>
+        )`,
+      }),
+    },
+  });
+  assert.equal(macroCompiled.payload.body.mode, "static");
+});
+
+test("progressive partial-JSX streaming salvages rows, array items, and text props mid-tag without waiting for />", () => {
+  // 1. Table streams row-by-row as `rows={[ ...` arrives
+  const partialTable = `<Table columns={[{ key: "city", label: "City" }, { key: "ms", label: "P50" }]} rows={[{ city: "Tokyo", ms: "14ms" }, { city: "Zurich", ms: "17ms" }, { city: "Syd`;
+  const closedTable = closeStreamingMdx(partialTable);
+  assert.equal(closedTable.wasAutoClosed, true);
+  assert.ok(closedTable.closed.includes("<Table"));
+  const compiledTable = compileMdx(partialTable, {
+    programId: "stream-table-progressive",
+    fallbackMarkdown: "Table",
+    streaming: true,
+    validateInitialRender: true,
+  });
+  assert.equal(compiledTable.payload.body.mode, "static");
+  const tableOpsJson = JSON.stringify(compiledTable.payload.body.ops);
+  assert.ok(tableOpsJson.includes("Tokyo") && tableOpsJson.includes("Zurich"), "Table must render already-streamed rows mid-tag");
+
+  // 2. Host macro (Timeline) streams title, completed steps, AND partially-typed description live
+  const timelineDef = defineComposite({
+    source: `(props) => (
+      <Card>
+        {props.title ? <Title level={3}>{String(props.title)}</Title> : null}
+        {(Array.isArray(props.items) ? props.items : []).map((it, i) => (
+          <Col key={String(i)}>
+            <Text weight="semibold">{String(it.title || "")}</Text>
+            {it.description ? <Text variant="caption">{String(it.description)}</Text> : null}
+          </Col>
+        ))}
+      </Card>
+    )`,
+  });
+  const partialTimeline = `<Timeline title="Day 1 · Kyoto" items={[{ title: "Kiyomizu-dera", description: "Early morning light." }, { title: "Ninenzaka", description: "Stone-paved all`;
+  const compiledTimeline = compileMdx(partialTimeline, {
+    programId: "stream-timeline-progressive",
+    fallbackMarkdown: "Timeline",
+    streaming: true,
+    composites: { Timeline: timelineDef },
+    validateInitialRender: true,
+  });
+  assert.equal(compiledTimeline.payload.body.mode, "static");
+  const timelineOpsJson = JSON.stringify(compiledTimeline.payload.body.ops);
+  assert.ok(timelineOpsJson.includes("Day 1 · Kyoto"));
+  assert.ok(timelineOpsJson.includes("Kiyomizu-dera"));
+  assert.ok(timelineOpsJson.includes("Ninenzaka"));
+  assert.ok(timelineOpsJson.includes("Stone-paved all"), "Currently typing description inside partial array item should stream live");
+
+  // 3. Partial atomic Image URL and partial container Badge enum are safely trimmed (never flash broken 404 or invalid enum)
+  const partialImage = `<Card><Title level={2}>Gallery</Title><Image src="https://example.com/par`;
+  const closedImage = closeStreamingMdx(partialImage);
+  assert.ok(!closedImage.closed.includes("<Image"), "Partial Image URL must stay trimmed until complete");
+  assert.ok(closedImage.closed.includes("<Title level={2}>Gallery</Title>"));
+
+  const partialBadge = `<Card><Text>Hello</Text><Badge color="su`;
+  const closedBadge = closeStreamingMdx(partialBadge);
+  assert.ok(!closedBadge.closed.includes("<Badge"), "Partial container enum tag must stay trimmed until opening > closes");
+});

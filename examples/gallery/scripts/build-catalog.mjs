@@ -1,16 +1,16 @@
 #!/usr/bin/env node
 /**
  * Compiles the full IUIGallery Schema v2 catalog:
- *  - All 35 canonical primitives (`components`, 4 groups: 9 + 7 + 14 + 5) with 2–3 curated presets each
- *  - All 7 canonical Tier-2 Composite Extension Macros (`macros`) with 2–3 curated presets each
- *  - All 20 rich end-to-end scenarios (`items`, 6 sections) + Tier-2 macros + v1→v2 evolution
+ *  - All 37 canonical primitives (`components`, 4 groups: 9 + 7 + 15 + 6) with 2–3 curated presets each
+ *  - All 5 canonical Tier-2 Composite Extension Macros (`macros`) with 2–3 curated presets each
+ *  - All 18 rich end-to-end scenarios (`items`, 6 sections) + Tier-2 macros
  *  - Machine-readable `designSpec` metadata sourced directly from `spec/schema/*.json`
  *
  * Writes `examples/gallery/Resources/gallery-catalog.json` and mechanically asserts:
- *  - Exactly 35/35 primitives in `components` matching `@intelligent-ui/protocol` `PRIMITIVES` 1:1
- *  - Exactly 7/7 canonical Tier-2 macros in `macros` matching `CANONICAL_MACROS` 1:1
- *  - Exactly 35/35 primitives emitted across the 20 scenarios (`coveredPrimitives`)
- *  - Every preset, macro preset, scene payload, evolved payload, and prebundled v2 macro validates & mounts cleanly
+ *  - Exactly 37/37 primitives in `components` matching `@intelligent-ui/protocol` `PRIMITIVES` 1:1
+ *  - Exactly 5/5 canonical Tier-2 macros in `macros` matching `CANONICAL_MACROS` 1:1
+ *  - Exactly 37/37 primitives emitted across the 18 scenarios (`coveredPrimitives`)
+ *  - Every preset, macro preset, and scene payload validates & mounts cleanly
  *  - Zero product-specific terms leak into the generated JSON
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -28,7 +28,6 @@ import {
   CANONICAL_MACROS,
   DEMO_COMPOSITES,
   MEDIA,
-  SHOWCASE_PROMO_V2_DEF,
 } from "./gallery-macros.mjs";
 import { COMPONENT_GROUPS, COMPONENT_SPECS } from "./component-specs.mjs";
 import { MACRO_GROUP, MACRO_SPECS } from "./macro-specs.mjs";
@@ -44,37 +43,13 @@ const FORBIDDEN_TERMS = [
 ];
 const DISALLOWED_CITATION_SCHEME_RE = /(?<![a-z0-9-])(?!iui-citation:\/\/)[a-z0-9-]+-citation:\/\//i;
 
-function compilePrebundledMacroJs(name, compositeDef) {
-  const { payload } = compileMdx(
-    `<${name} title="t" subtitle="s" price="0" ctaLabel="Go" />`,
-    {
-      programId: `extract-${name}`,
-      fallbackMarkdown: name,
-      composites: { [name]: compositeDef },
-      constants: { __extract: true },
-      validateInitialRender: true,
-    }
-  );
-  if (payload.body.mode !== "interactive") {
-    throw new Error(`Expected interactive body while extracting prebundled macro ${name}`);
-  }
-  const code = payload.body.code;
-  const startMarker = `const ${name} =`;
-  const startIdx = code.indexOf(startMarker);
-  const renderIdx = code.indexOf("DIL.render(");
-  if (startIdx === -1 || renderIdx === -1 || renderIdx <= startIdx) {
-    throw new Error(`Could not locate compiled declaration for ${name}`);
-  }
-  return code.slice(startIdx, renderIdx).trim();
-}
-
 const SECTIONS = [
   { id: "layout", titleZh: "布局与容器", titleEn: "Layout & Surfaces" },
   { id: "typography-media", titleZh: "排版、Markdown 与媒体", titleEn: "Typography, Markdown & Media" },
   { id: "data-extended", titleZh: "数据与扩展原语", titleEn: "Data & Extended Primitives" },
   { id: "interactive", titleZh: "交互控件与响应式信号", titleEn: "Interactive Controls & Signals" },
   { id: "macros", titleZh: "Tier-2 动态业务宏", titleEn: "Tier-2 Composite Macros" },
-  { id: "architecture", titleZh: "混合宏分发、上下文与兜底", titleEn: "Hybrid Macros, Context & Resilience" },
+  { id: "architecture", titleZh: "上下文与能力兜底", titleEn: "Context & Resilience" },
 ];
 
 const SCENE_SPECS = [
@@ -106,7 +81,7 @@ const SCENE_SPECS = [
     </Card>
     <Card variant="soft">
       <Text variant="micro" color="tertiary">Primitives</Text>
-      <Text variant="number-md" tabularNums={true}>35</Text>
+      <Text variant="number-md" tabularNums={true}>36</Text>
       <Badge color="secondary" pill={true}>Pure</Badge>
     </Card>
     <Card variant="soft">
@@ -273,20 +248,20 @@ Pure semantic primitives keep assistant prose crisp while preserving **native te
 
 ### Key Architectural Guarantees
 
-- **Zero client business logic**: all 35 primitives remain domain-agnostic [1].
+- **Zero client business logic**: all 36 primitives remain domain-agnostic [1].
 - **Static folding**: stateless compositions compile to pure 6-op patches with zero JS runtime cost.
 - **Native accessibility**: headings, citations, tables, and lists preserve VoiceOver and Dynamic Type.
 
 Inline physics notation such as $E = mc^2$ renders seamlessly inside flowing narrative copy.
 
 1. Parse Restricted MDX with code-fence-aware streaming closure.
-2. Validate against the 35-primitive schema and two-level visibility guard.
+2. Validate against the 36-primitive schema and two-level visibility guard.
 3. Emit deterministic \`static\` patches or step-guarded \`interactive\` code [2].
 
 | Layer | Responsibility | Runtime Overhead |
 | --- | --- | ---: |
 | Tier 1 Core | 30 semantic primitives | 0 ms (native) |
-| Tier 1 Extended | Chart, Map, Svg, Math, HtmlView | Opt-in |
+| Tier 1 Extended | Chart, Map, Svg, Math, Progress, Timeline | 0 ms (native) |
 | Tier 2 Macros | Host-defined JSX compositions | Static fold / JSC |
 
 \`\`\`ts
@@ -532,7 +507,7 @@ const { payload } = compileMdx(source, { programId: "brief-1", fallbackMarkdown:
       { tag: "line", x1: 240, y1: 58, x2: 266, y2: 58, stroke: "#64748B", strokeWidth: 1.5 },
       { tag: "polygon", points: "266,53 274,58 266,63", fill: "#64748B" },
       { tag: "rect", x: 274, y: 24, width: 78, height: 68, rx: 12, fill: "#F3F4F6", stroke: "#334155", strokeWidth: 1.4 },
-      { tag: "text", x: 313, y: 52, text: "35 Native", textAnchor: "middle", fontSize: 11, fontWeight: "600", fill: "#0F172A" },
+      { tag: "text", x: 313, y: 52, text: "36 Native", textAnchor: "middle", fontSize: 11, fontWeight: "600", fill: "#0F172A" },
       { tag: "text", x: 313, y: 70, text: "Primitives", textAnchor: "middle", fontSize: 10, fill: "#64748B" }
     ]}
   />
@@ -550,34 +525,7 @@ const { payload } = compileMdx(source, { programId: "brief-1", fallbackMarkdown:
 
   // 10
   {
-    id: "10-html-view",
-    sectionId: "data-extended",
-    titleZh: "可选沙箱 HTML 逃生舱",
-    titleEn: "Opt-In Sandboxed HtmlView",
-    subtitleZh: "默认关闭、宿主显式授权开启的只读 HtmlView（支持深浅色自适配）",
-    subtitleEn: "Read-only escape hatch enabled explicitly via host capability opt-in (Light & Dark aware)",
-    allowHtmlView: true,
-    enableHtmlView: true,
-    mdx: `
-<Col>
-  <Row justify="between" align="center">
-    <Title level={2}>Opt-In Embedded Widget</Title>
-    <Badge color="secondary" pill={true}>allowHtmlView: true</Badge>
-  </Row>
-  <Text variant="caption" color="secondary">
-    HtmlView is disabled by default in both compiler and native renderer, and activates only when explicitly opted in.
-  </Text>
-  <HtmlView
-    title="Sandboxed Editorial Summary"
-    html="<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'><style>:root{color-scheme:light dark;--bg:#ffffff;--card:#f7f7f8;--ink:#0d0d0d;--muted:#5d5d5d;--border:rgba(0,0,0,.08);--ok:#008040;--info:#0265dc;}@media(prefers-color-scheme:dark){:root{--bg:#1c1c1e;--card:#27272a;--ink:#f4f4f5;--muted:#a1a1aa;--border:rgba(255,255,255,.10);--ok:#34d399;--info:#4da3ff;}}*{box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,sans-serif;}body{margin:0;padding:12px 14px;background:var(--bg);color:var(--ink);}.hdr{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;}.t{font-size:13px;font-weight:600;}.tag{font-size:10.5px;font-weight:500;padding:2px 8px;border-radius:999px;background:var(--card);color:var(--muted);border:1px solid var(--border);}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}.tile{padding:10px;border-radius:10px;background:var(--card);border:1px solid var(--border);}.k{display:flex;align-items:center;gap:5px;font-size:10.5px;color:var(--muted);margin-bottom:4px;}.dot{width:6px;height:6px;border-radius:999px;background:var(--muted);}.dot.ok{background:var(--ok);}.dot.info{background:var(--info);}.v{font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;}</style></head><body><div class='hdr'><span class='t'>Isolated HTML Surface</span><span class='tag'>Read-Only CSP</span></div><div class='grid'><div class='tile'><div class='k'><span class='dot ok'></span>Script</div><div class='v'>Disabled</div></div><div class='tile'><div class='k'><span class='dot info'></span>Network</div><div class='v'>Blocked</div></div><div class='tile'><div class='k'><span class='dot'></span>Storage</div><div class='v'>Ephemeral</div></div></div></body></html>"
-  />
-</Col>
-`.trim(),
-  },
-
-  // 11
-  {
-    id: "11-reactive-calculator",
+    id: "10-reactive-calculator",
     sectionId: "interactive",
     titleZh: "响应式信号与实时估算器",
     titleEn: "Reactive Signals & Live Calculator",
@@ -679,9 +627,9 @@ const annualSavings = computed(() => (annual.value === "annual" ? seats.value * 
 `.trim(),
   },
 
-  // 12
+  // 11
   {
-    id: "12-form-controls",
+    id: "11-form-controls",
     sectionId: "interactive",
     titleZh: "全量原生表单与按钮变体",
     titleEn: "Complete Form Controls & Buttons",
@@ -780,14 +728,14 @@ const quickPreset = signal("Standard");
 `.trim(),
   },
 
-  // 13
+  // 12
   {
-    id: "13-tabs-and-popover",
+    id: "12-tabs-and-popover",
     sectionId: "interactive",
-    titleZh: "标签页切换与气泡弹层",
-    titleEn: "Tabs Switching & Popover Overlays",
-    subtitleZh: "Tabs 分段切换实时面板 + PopoverTrigger / PopoverContent 轻量浮层",
-    subtitleEn: "Flat segmented Tabs driving a recessed panel plus anchored PopoverTrigger & PopoverContent",
+    titleZh: "标签页、气泡弹层与折叠展开",
+    titleEn: "Tabs, Popover & Collapsible Disclosure",
+    subtitleZh: "Tabs 分段切换 + PopoverTrigger/PopoverContent 浮层 + 原生零 JS Collapsible",
+    subtitleEn: "Flat segmented Tabs, anchored Popover overlays, and native Collapsible disclosure",
     mdx: `
 const activeTab = signal("overview");
 const infoOpen = signal(false);
@@ -844,22 +792,25 @@ const infoOpen = signal(false);
       </Text>
     </Card>
   )}
+  <Collapsible title="Runtime Guardrails & Limits" subtitle="0-JS native disclosure section" defaultOpen={false}>
+    <Text variant="caption" color="secondary">Max state: 8 KB · depth 8 · 128 keys · 50,000 steps per turn.</Text>
+  </Collapsible>
 </Col>
 `.trim(),
   },
 
-  // 14
+  // 13
   {
-    id: "14-macro-product-top-carousel",
+    id: "13-macro-product-top-carousel",
     sectionId: "macros",
     titleZh: "Tier-2 宏：顶部封面商品卡与等高轮播",
     titleEn: "Tier-2 Macro: Top-Media Product Carousel",
-    subtitleZh: "DemoProductCard（顶部 16:9 干净封面 + 标题右侧软胶囊 + DemoPrice）独立卡与等高 Carousel",
-    subtitleEn: "DemoProductCard (clean 16:9 top media, title-aligned badge, DemoPrice) standalone & equal-height Carousel",
+    subtitleZh: "ProductCard（顶部 16:9 封面 + 标题右侧软胶囊 + Price）独立卡与等高 Carousel",
+    subtitleEn: "ProductCard (clean 16:9 top media, title-aligned badge, Price) standalone & equal-height Carousel",
     mdx: `
 <Col>
   <Title level={2}>Featured Studio Release</Title>
-  <DemoProductCard
+  <ProductCard
     title="Solis Architectural Desk Lamp"
     badge="Editor's Pick"
     subtitle="2700K Warm Optics · 4.9"
@@ -871,7 +822,7 @@ const infoOpen = signal(false);
   />
   <Title level={3}>Compare Studio Essentials</Title>
   <Carousel snap="mandatory" snapAlign="start">
-    <DemoProductCard
+    <ProductCard
       title="Linea Compact Espresso"
       badge="Barista Pick"
       subtitle="Dual-Boiler PID · 4.8"
@@ -881,7 +832,7 @@ const infoOpen = signal(false);
       price={{ amount: "1,290", currency: "$", unit: " incl. kit", subtext: "2-year bench warranty" }}
       action={{ label: "Inspect" }}
     />
-    <DemoProductCard
+    <ProductCard
       title="Aether Reference Headphones"
       badge="Reference"
       subtitle="Open-Back Planar · 4.9"
@@ -896,9 +847,9 @@ const infoOpen = signal(false);
 `.trim(),
   },
 
-  // 15
+  // 14
   {
-    id: "15-macro-product-leading",
+    id: "14-macro-product-leading",
     sectionId: "macros",
     titleZh: "Tier-2 宏：左侧竖图商品卡与外币排版",
     titleEn: "Tier-2 Macro: Leading-Media & FX Pricing",
@@ -907,7 +858,7 @@ const infoOpen = signal(false);
     mdx: `
 <Col>
   <Title level={2}>Crafted Editions · Multi-Currency</Title>
-  <DemoProductCard
+  <ProductCard
     title="NORD Oak Lounge Chair"
     badge="Kyoto Craft"
     subtitle="Smoked Oak & Linen · 4.9"
@@ -917,7 +868,7 @@ const infoOpen = signal(false);
     price={{ amount: "128,000", currency: "JPY", unit: "/piece", original: "145,000", subtext: "Tax-free export eligible" }}
     action={{ label: "Details" }}
   />
-  <DemoProductCard
+  <ProductCard
     title="M-Range 35mm Classic Camera"
     badge="Limited"
     subtitle="Brass Rangefinder · 4.8"
@@ -931,18 +882,18 @@ const infoOpen = signal(false);
 `.trim(),
   },
 
-  // 16
+  // 15
   {
-    id: "16-macro-transport-multileg",
+    id: "15-macro-transport-multileg",
     sectionId: "macros",
     titleZh: "Tier-2 宏：多程联运票务卡",
     titleEn: "Tier-2 Macro: Multi-Leg Transit Card",
-    subtitleZh: "DemoTicketCard（起终点虚线轨、大号等宽时刻、隔日 +1d 与底栏定价）",
-    subtitleEn: "DemoTicketCard (dashed route track, large tabular times, overnight +1d & dashed pricing footer)",
+    subtitleZh: "TransportCard（起终点虚线轨、大号等宽时刻、隔日 +1d 与底栏定价）",
+    subtitleEn: "TransportCard (dashed route track, large tabular times, overnight +1d & dashed pricing footer)",
     mdx: `
 <Col>
   <Title level={2}>Connecting Flight Itinerary</Title>
-  <DemoTicketCard
+  <TransportCard
     segments={[
       {
         mode: "flight",
@@ -968,88 +919,59 @@ const infoOpen = signal(false);
 `.trim(),
   },
 
-  // 17
+  // 16
   {
-    id: "17-macro-timeline-weather-followup",
+    id: "16-macro-timeline-weather-followup",
     sectionId: "macros",
-    titleZh: "Tier-2 宏组合：时间线、天气、进度与追问",
-    titleEn: "Tier-2 Macros: Timeline, Weather & Follow-Up",
-    subtitleZh: "DemoTimeline + DemoWeatherCard + DemoProgress + DemoFollowUpBar（elevated + iconEnd）",
-    subtitleEn: "DemoTimeline + DemoWeatherCard + DemoProgress + DemoFollowUpBar (elevated + iconEnd)",
+    titleZh: "扩展原语 + 业务宏：时间轴、天气、进度与追问",
+    titleEn: "Extended Primitives & Macros: Timeline, Weather & Follow-Up",
+    subtitleZh: "原生 Timeline + WeatherCard + 原生 Progress + FollowUpBar 组合编排",
+    subtitleEn: "Native Timeline + WeatherCard + native Progress + FollowUpBar composition",
     mdx: `
 <Col>
-  <DemoTimeline
+  <Timeline
     title="Studio Design Review Schedule"
+    subtitle="Coordinated cross-platform release verification"
     items={[
-      { time: "09:30", title: "Token & Contrast Audit", detail: "Verify Light & Dark WCAG AA tokens across all 35 primitives.", badge: "Done" },
-      { time: "11:00", title: "Hybrid Macro Negotiation", detail: "Benchmarks for static fold vs. client-latest prebundle hits.", badge: "Active" },
-      { time: "14:30", title: "Snapshot Sign-Off", detail: "Review automated Light & Dark gallery export before release.", badge: "Next" }
+      { time: "09:30", title: "Token & Contrast Audit", description: "Verify Light & Dark WCAG AA tokens across all 36 primitives.", tags: ["Done"] },
+      { time: "11:00", title: "Static Fold Benchmarks", description: "Measure zero-sandbox PatchOp[] delivery vs interactive JSC mount.", tags: ["Active"] },
+      { time: "14:30", title: "Snapshot Sign-Off", description: "Review automated Light & Dark gallery export before release.", tags: ["Next"] }
     ]}
   />
-  <DemoWeatherCard
-    location="Zurich, CH"
-    temp="18°"
+  <WeatherCard
+    city="Zurich, CH"
+    date="Today"
     condition="Partly Sunny"
-    range="11° / 20°"
-    metrics={[
-      { label: "Humidity", value: "54%" },
-      { label: "Wind", value: "12 km/h" },
-      { label: "UV Index", value: "4 Mod" }
-    ]}
-    forecast={[
-      { day: "Today", cond: "Partly Sunny", low: "11°", high: "20°" },
-      { day: "Tomorrow", cond: "Clear Sky", low: "10°", high: "22°" },
-      { day: "Friday", cond: "Light Showers", low: "9°", high: "16°" }
+    temp="18°"
+    tempRange="11° / 20°"
+    humidity="54%"
+    wind="12 km/h"
+    daily={[
+      { day: "Today", condition: "Partly Sunny", low: 11, high: 20, rainProb: "10%" },
+      { day: "Tomorrow", condition: "Clear Sky", low: 10, high: 22, rainProb: "5%" },
+      { day: "Friday", condition: "Light Showers", low: 9, high: 16, rainProb: "60%" }
     ]}
     tip="Light jacket recommended for evening lakeside walks."
   />
-  <DemoProgress
+  <Progress
+    value={100}
+    max={100}
     label="Gallery Primitive Coverage"
-    percent={100}
-    status="35 / 35 Ready"
-    caption="All 30 Core + 5 Extended primitives verified across Light and Dark themes."
+    subtext="All 30 Core + 6 Extended primitives verified across Light and Dark themes."
   />
-  <DemoFollowUpBar
-    title="Suggested Next Prompts"
-    prompts={[
+  <FollowUpBar
+    items={[
       "Compare static folding latency vs interactive sandbox mount",
-      "Show how client-latest macro upgrades work offline"
+      "Show how server-side macros update UI with zero client releases"
     ]}
   />
 </Col>
 `.trim(),
   },
 
-  // 18
+  // 17
   {
-    id: "18-hybrid-macro-evolution",
-    sectionId: "architecture",
-    titleZh: "混合宏分发与客户端演进（v1 → v2）",
-    titleEn: "Hybrid Macro Evolution (v1 → v2)",
-    subtitleZh: "同一历史消息在 Server-Inline v1.0 与 Client-Latest Prebundle v2.0 间的无感升级对比",
-    subtitleEn: "Same historical message rendered via v1.0 server-inline vs v2.0 client-latest prebundle upgrade",
-    supportsMacroEvolutionToggle: true,
-    mdx: `
-<Col>
-  <ShowcasePromoCard
-    title="Solis Studio Lighting Bundle"
-    subtitle="Precision anodized desk lamp paired with acoustic felt desk mat and braided USB-C cable."
-    badge="In Stock"
-    price="389"
-    currency="$"
-    originalPrice="465"
-    ctaLabel="Explore Bundle"
-    ctaUrl="https://example.org/bundles/solis-studio"
-    image="${MEDIA.lamp}"
-    features={["CRI 97+ Optics", "Solid Brass", "Zero-Flicker Driver"]}
-  />
-</Col>
-`.trim(),
-  },
-
-  // 19
-  {
-    id: "19-host-context-reactive",
+    id: "17-host-context-reactive",
     sectionId: "architecture",
     titleZh: "HostContext 实时响应与状态保活",
     titleEn: "Live HostContext & State Preservation",
@@ -1113,9 +1035,9 @@ const showDetail = signal(true);
 `.trim(),
   },
 
-  // 20
+  // 18
   {
-    id: "20-fallback-resilience",
+    id: "18-fallback-resilience",
     sectionId: "architecture",
     titleZh: "能力协商与无损 Markdown 兜底",
     titleEn: "Capability Gate & Markdown Fallback",
@@ -1157,28 +1079,16 @@ function collectTagsFromStore(store) {
   return tags;
 }
 
-function evaluatePayloadPrimitives(payload, prebundledSourceMap = {}) {
+function evaluatePayloadPrimitives(payload) {
   const store = new VirtualNodeStore();
   if (payload.body.mode === "static") {
     store.apply(payload.body.ops, payload.generation);
     return collectTagsFromStore(store);
   }
-  let code = payload.body.code;
-  if (payload.body.componentRefs && Object.keys(payload.body.componentRefs).length > 0) {
-    const chunks = [];
-    for (const name of Object.keys(payload.body.componentRefs).sort()) {
-      const src = prebundledSourceMap[name];
-      if (!src) {
-        throw new Error(`Missing prebundled source for componentRef "${name}"`);
-      }
-      chunks.push(src);
-    }
-    code = chunks.join("\n") + "\n" + code;
-  }
   const host = createSandboxHost({ maxContexts: 1 });
   const res = host.mount(
     `verify-${payload.programId}`,
-    code,
+    payload.body.code,
     payload.body.constants,
     payload.asyncData
   );
@@ -1236,8 +1146,8 @@ function buildDesignSpec() {
 
   const macroOnlyPurpose = {
     row: {
-      purposeZh: "主轴弹性伸展（如多程路线虚线轨）",
-      purposeEn: "Flexible main-axis expansion (e.g. dashed route tracks)",
+      purposeZh: "主轴弹性伸展（grow）与紧凑横向滚动条带（scrollable）",
+      purposeEn: "Flexible main-axis expansion (grow) and compact horizontal scroll strips (scrollable)",
     },
     col: {
       purposeZh: "横向行内占满剩余宽度",
@@ -1252,8 +1162,8 @@ function buildDesignSpec() {
       purposeEn: "Fixed leading thumbnail & container sizing tiers",
     },
     button: {
-      purposeZh: "浮起追问胶囊按钮（variant=\"elevated\"）与尾部引导图标（iconEnd）",
-      purposeEn: "Floating suggestion chips (variant=\"elevated\") with trailing icon",
+      purposeZh: "尾部引导图标（iconEnd），用于追问建议行与导向操作",
+      purposeEn: "Trailing directional icon (`iconEnd`) for follow-up rows and guided CTAs",
     },
   };
 
@@ -1269,11 +1179,11 @@ function buildDesignSpec() {
   }));
 
   return {
-    primitiveCount: 35,
-    coreCount: 30,
-    extendedCount: 5,
-    summaryZh: "30 个核心原语 + 5 个扩展原语，由渲染器掌控自动间距、自适应深浅色令牌与两层编译可见性。",
-    summaryEn: "30 Core + 5 Extended pure semantic primitives with renderer-owned auto-spacing, adaptive Light/Dark tokens, and two-level compiler visibility.",
+    primitiveCount: 37,
+    coreCount: 31,
+    extendedCount: 6,
+    summaryZh: "31 个核心原语 + 6 个扩展原语，由渲染器掌控自动间距、自适应深浅色令牌与两层编译可见性。",
+    summaryEn: "31 Core + 6 Extended pure native semantic primitives with renderer-owned auto-spacing, adaptive Light/Dark tokens, and two-level compiler visibility.",
     colors: {
       light: colorRoles.map((r) => ({
         name: r.key,
@@ -1310,17 +1220,13 @@ function buildDesignSpec() {
       { token: "table", radiusPt: radiiProps.table.default, usageZh: "原生数据表格外框", usageEn: "Data table outer frame" },
     ],
     autoSpacing: [
-      { rule: "beforeTitleDefault", spacingPt: sp.vertical.beforeTitleDefault, axis: "vertical", summaryZh: "新区块标题前呼吸留白", summaryEn: "Breathing room before a new section title" },
-      { rule: "afterTitleToText", spacingPt: sp.vertical.afterTitleToText, axis: "vertical", summaryZh: "标题紧接正文引导间距", summaryEn: "Tight coupling between title and body copy" },
-      { rule: "afterTitleDefault", spacingPt: sp.vertical.afterTitleDefault, axis: "vertical", summaryZh: "标题接组件/卡片间距", summaryEn: "Gap from title to controls or cards" },
-      { rule: "beforeTextDefault", spacingPt: sp.vertical.beforeTextDefault, axis: "vertical", summaryZh: "正文段落前默认间距", summaryEn: "Default vertical gap before text" },
-      { rule: "textToText", spacingPt: sp.vertical.textToText, axis: "vertical", summaryZh: "连续文本行紧凑排布", summaryEn: "Tight rhythm between adjacent text nodes" },
-      { rule: "afterMediaDefault", spacingPt: sp.vertical.afterMediaDefault, axis: "vertical", summaryZh: "封面图片下方视觉缓冲", summaryEn: "Visual buffer below cover media" },
-      { rule: "aroundDivider", spacingPt: sp.vertical.aroundDivider, axis: "vertical", summaryZh: "分隔线上下对称留白", summaryEn: "Balanced vertical spacing around dividers" },
-      { rule: "horizontalDefault", spacingPt: sp.horizontal.default, axis: "horizontal", summaryZh: "横向 Row 默认元素间距", summaryEn: "Default horizontal spacing inside Row" },
-      { rule: "controlToControl", spacingPt: sp.horizontal.controlToControl, axis: "horizontal", summaryZh: "相邻交互控件紧凑间距", summaryEn: "Tighter gap between adjacent controls" },
-      { rule: "cardDefaultPadding", spacingPt: sp.cardPadding.default, axis: "inset", summaryZh: "顶层卡片内边距 (Depth 0)", summaryEn: "Top-level elevated card padding" },
-      { rule: "cardSoftPadding", spacingPt: sp.cardPadding.soft, axis: "inset", summaryZh: "内嵌柔和卡片内边距 (Depth 1)", summaryEn: "Nested soft card padding" },
+      { rule: "xs", spacingPt: sp.scale.xs, axis: "scale", summaryZh: "组内紧贴（时间/日期、价格明细、虚线轨）", summaryEn: "Tight intra-group (metadata, price details, dashed tracks)" },
+      { rule: "sm", spacingPt: sp.scale.sm, axis: "scale", summaryZh: "紧凑行内间距、标题到正文、卡片封面 8pt 边距", summaryEn: "Compact inline gaps, heading-to-body, 8pt card media inset" },
+      { rule: "md", spacingPt: sp.scale.md, axis: "scale", summaryZh: "默认块内间距、列表项、软底卡片内边距", summaryEn: "Default stack rhythm, list items & soft card padding" },
+      { rule: "lg", spacingPt: sp.scale.lg, axis: "scale", summaryZh: "段落呼吸、分割线留白、默认卡片内边距", summaryEn: "Paragraphs, dividers & default card padding" },
+      { rule: "xl", spacingPt: sp.scale.xl, axis: "scale", summaryZh: "区块分隔、独立卡片/图表/地图上下留白", summaryEn: "Section breaks & major visual block separation" },
+      { rule: "bodyLineSpacing", spacingPt: sp.typography.bodyLineSpacing, axis: "typography", summaryZh: "正文统一行距（Markdown 与 Text 同源）", summaryEn: "Unified body line spacing for Markdown and Text" },
+      { rule: "captionLineSpacing", spacingPt: sp.typography.captionLineSpacing, axis: "typography", summaryZh: "说明文本与标题统一行距", summaryEn: "Unified caption and heading line spacing" },
     ],
     macroOnlyMatrix,
     cardUsageGuidelines: [
@@ -1357,63 +1263,14 @@ function buildDesignSpec() {
         ruleZh: "KPI 指标块、Tabs 切换面板内容区或轻量次级提示区使用 <Card variant=\"soft\">。",
       },
     ],
-    hybridDistributionModes: [
-      {
-        id: "static-fold",
-        titleZh: "服务端静态折叠",
-        titleEn: "Server Static Fold",
-        bandwidth: "0 B macro",
-        runtime: "0 ms JS",
-        summaryZh: "无状态宏在服务端直接求值为 6-op PatchOp[]，首帧原生直出零沙箱开销。",
-        summaryEn: "Stateless macros evaluate on the server into 6-op PatchOp[] for frame-0 native rendering.",
-      },
-      {
-        id: "prebundled",
-        titleZh: "客户端预置演进 (client-latest)",
-        titleEn: "Prebundled Evolution (client-latest)",
-        bandwidth: "0 B macro",
-        runtime: "JSC Sandbox",
-        summaryZh: "历史消息通过 componentRefs 零流量命中客户端预置宏，随 App 升级自动演进体验。",
-        summaryEn: "Historical messages resolve via componentRefs with zero macro bandwidth and evolve automatically on client upgrades.",
-      },
-      {
-        id: "hash-cache",
-        titleZh: "SHA-256 哈希缓存 (exact-hash)",
-        titleEn: "SHA-256 Hash Cache (exact-hash)",
-        bandwidth: "0 B on hit",
-        runtime: "JSC Sandbox",
-        summaryZh: "基于宏源码 SHA-256 摘要强一致协商，命中本地磁盘缓存免传输源码。",
-        summaryEn: "Strict content-addressed negotiation matching client disk cache by SHA-256 digest.",
-      },
-      {
-        id: "remote-cdn",
-        titleZh: "远程 CDN 校验拉取",
-        titleEn: "Remote Verified Fetch",
-        bandwidth: "On-demand CDN",
-        runtime: "CryptoKit + JSC",
-        summaryZh: "超阈值大型宏按 URL 按需拉取，客户端 CryptoKit 校验 SHA-256 失败即 fail-closed。",
-        summaryEn: "Large macros fetch on-demand by URL with fail-closed CryptoKit SHA-256 verification.",
-      },
-    ],
   };
 }
 
 function main() {
-  const promoV2CompiledJs = compilePrebundledMacroJs("ShowcasePromoCard", SHOWCASE_PROMO_V2_DEF);
-  const prebundledMacros = {
-    ShowcasePromoCard: {
-      version: SHOWCASE_PROMO_V2_DEF.version ?? "2.0.0",
-      source: promoV2CompiledJs,
-    },
-  };
-  const prebundledSourceMap = {
-    ShowcasePromoCard: promoV2CompiledJs,
-  };
-
   const canonicalTags = new Set(PRIMITIVES.map((p) => p.tag));
   const groupMap = Object.fromEntries(COMPONENT_GROUPS.map((g) => [g.id, g]));
 
-  // 1. Compile all 35 primitives (`components`) with 2–3 curated presets each
+  // 1. Compile all 36 primitives (`components`) with 2–3 curated presets each
   const seenCompTags = new Set();
   const components = [];
   let totalPresets = 0;
@@ -1443,7 +1300,6 @@ function main() {
         programId: `comp-${spec.tag}-${preset.id}`,
         fallbackMarkdown: `${prim.jsxName} (${preset.labelEn})`,
         composites: DEMO_COMPOSITES,
-        allowHtmlView: Boolean(spec.enableHtmlView),
         validateInitialRender: true,
         autoGenerateFallbackMarkdown: true,
       });
@@ -1480,19 +1336,18 @@ function main() {
       enumProps: stringifyEnumMap(prim.enumProps),
       macroOnlyProps: [...(prim.macroOnlyProps ?? [])],
       macroOnlyEnumValues: stringifyEnumMap(prim.macroOnlyEnumValues),
-      enableHtmlView: Boolean(spec.enableHtmlView),
       presets: compiledPresets,
     });
   }
 
   const missingComponents = [...canonicalTags].filter((t) => !seenCompTags.has(t)).sort();
-  if (missingComponents.length > 0 || components.length !== 35) {
+  if (missingComponents.length > 0 || components.length !== 37) {
     throw new Error(
-      `Component library must cover all 35 canonical primitives 1:1! count=${components.length}, missing=[${missingComponents.join(", ")}]`
+      `Component library must cover all 37 canonical primitives 1:1! count=${components.length}, missing=[${missingComponents.join(", ")}]`
     );
   }
 
-  // 1b. Compile all 7 canonical Tier-2 Composite Extension Macros (`macros`)
+  // 1b. Compile all 5 canonical Tier-2 Composite Extension Macros (`macros`)
   const canonicalMacroNames = new Set(Object.keys(CANONICAL_MACROS));
   const seenMacroTags = new Set();
   const macros = [];
@@ -1555,19 +1410,18 @@ function main() {
       enumProps: stringifyEnumMap(spec.enumProps),
       macroOnlyProps: [],
       macroOnlyEnumValues: {},
-      enableHtmlView: false,
       presets: compiledPresets,
     });
   }
 
   const missingMacros = [...canonicalMacroNames].filter((n) => !seenMacroTags.has(n)).sort();
-  if (missingMacros.length > 0 || macros.length !== 7) {
+  if (missingMacros.length > 0 || macros.length !== 5) {
     throw new Error(
-      `Macro library must cover all 7 canonical Tier-2 macros 1:1! count=${macros.length}, missing=[${missingMacros.join(", ")}]`
+      `Macro library must cover all 5 canonical Tier-2 macros 1:1! count=${macros.length}, missing=[${missingMacros.join(", ")}]`
     );
   }
 
-  // 2. Compile all 20 rich end-to-end scenarios (`items`)
+  // 2. Compile all 18 rich end-to-end scenarios (`items`)
   const globalCovered = new Set();
   const items = [];
 
@@ -1576,7 +1430,6 @@ function main() {
       programId: spec.id,
       fallbackMarkdown: spec.fallbackMarkdown ?? `${spec.titleEn}: ${spec.subtitleEn}`,
       composites: DEMO_COMPOSITES,
-      allowHtmlView: spec.allowHtmlView ?? false,
       validateInitialRender: true,
       autoGenerateFallbackMarkdown: !spec.fallbackMarkdown,
     };
@@ -1593,27 +1446,6 @@ function main() {
     parseUIProgramPayload(payload);
     const itemTags = evaluatePayloadPrimitives(payload);
 
-    let evolvedPayload = null;
-    if (spec.supportsMacroEvolutionToggle) {
-      const evolvedCompiled = compileMdx(spec.mdx, {
-        ...compileOpts,
-        programId: `${spec.id}-v2`,
-        clientCapabilities: {
-          prebundledMacros: ["ShowcasePromoCard"],
-        },
-      });
-      evolvedPayload = evolvedCompiled.payload;
-      parseUIProgramPayload(evolvedPayload);
-      const ref = evolvedPayload.body.mode === "interactive"
-        ? evolvedPayload.body.componentRefs?.ShowcasePromoCard
-        : undefined;
-      if (!ref || ref.resolution !== "client-latest") {
-        throw new Error(`Expected client-latest componentRef on evolvedPayload for ${spec.id}`);
-      }
-      const evolvedTags = evaluatePayloadPrimitives(evolvedPayload, prebundledSourceMap);
-      for (const t of evolvedTags) itemTags.add(t);
-    }
-
     const canonicalItemTags = [...itemTags].filter((t) => canonicalTags.has(t)).sort();
     for (const t of canonicalItemTags) globalCovered.add(t);
 
@@ -1625,18 +1457,15 @@ function main() {
       subtitleZh: spec.subtitleZh,
       subtitleEn: spec.subtitleEn,
       primitives: canonicalItemTags,
-      enableHtmlView: Boolean(spec.enableHtmlView),
-      supportsMacroEvolutionToggle: Boolean(spec.supportsMacroEvolutionToggle),
       mdx: spec.mdx,
       payload,
-      evolvedPayload,
     });
   }
 
   const missingPrimitives = [...canonicalTags].filter((t) => !globalCovered.has(t)).sort();
   if (missingPrimitives.length > 0) {
     throw new Error(
-      `Scenarios do not cover all 35 canonical primitives! Missing: ${missingPrimitives.join(", ")}`
+      `Scenarios do not cover all 37 canonical primitives! Missing: ${missingPrimitives.join(", ")}`
     );
   }
 
@@ -1647,7 +1476,6 @@ function main() {
     components,
     macros,
     sections: SECTIONS,
-    prebundledMacros,
     items,
     designSpec: buildDesignSpec(),
   };
@@ -1685,7 +1513,7 @@ function main() {
     (g) => `${g.id}=${components.filter((c) => c.groupId === g.id).length}`
   ).join(", ");
   console.log(
-    `[gallery:catalog] Schema v2 written: ${components.length}/35 components (${groupSummary}, ${totalPresets} presets) + ${macros.length}/7 macros (${totalMacroPresets} presets) + ${items.length} scenes (${staticCount} static, ${interactiveCount} interactive, 35/35 covered) -> ${OUTPUT_PATH}`
+    `[gallery:catalog] Schema v2 written: ${components.length}/37 components (${groupSummary}, ${totalPresets} presets) + ${macros.length}/5 macros (${totalMacroPresets} presets) + ${items.length} scenes (${staticCount} static, ${interactiveCount} interactive, 37/37 covered) -> ${OUTPUT_PATH}`
   );
 }
 

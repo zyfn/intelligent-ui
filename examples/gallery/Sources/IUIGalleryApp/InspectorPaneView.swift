@@ -294,18 +294,8 @@ public struct InspectorPaneView: View {
                         if let req = payload.requiredPrimitives, !req.isEmpty {
                             payloadRow("Required", req.joined(separator: ", "))
                         }
-                        if case let .interactive(code, _, refs) = payload.body {
+                        if case let .interactive(code, _) = payload.body {
                             payloadRow("JS Bytes", "\(code.utf8.count)")
-                            if let refs, !refs.isEmpty {
-                                ForEach(refs.keys.sorted(), id: \.self) { name in
-                                    if let ref = refs[name] {
-                                        payloadRow(
-                                            "Ref \(name)",
-                                            "\(ref.version ?? "-") · \(ref.resolution?.rawValue ?? "exact-hash") · \(ref.hash.prefix(10))…"
-                                        )
-                                    }
-                                }
-                            }
                         }
                     }
                     .padding(10)

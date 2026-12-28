@@ -800,7 +800,7 @@ export function preprocessRestrictedMdx(source: string): MdxPreprocessResult {
     } else {
       const { text: sentinelMd, sentinels } = tokenizeMarkdownWithSentinels(reg.text, declaredIds);
       const mdast = fromMarkdown(sentinelMd, {
-        extensions: [gfm()],
+        extensions: [gfm({ singleTilde: false })],
         mdastExtensions: [gfmFromMarkdown()],
       }) as unknown as { children: MdastNode[] };
       uiBlocks.push(...compileMdastNodesToJsxBlocks(mdast.children ?? [], sentinels));

@@ -185,11 +185,11 @@ export function checkNoHardcodedCjk(files) {
 export function checkPrimitiveSync(specTags, targetSets) {
   const violations = [];
   const expected = [...new Set(specTags)].sort();
-  if (expected.length !== 35) {
+  if (expected.length !== 37) {
     violations.push({
       ruleId: "PRIMITIVE_COUNT",
       file: "spec/schema/primitives.schema.json",
-      message: `Expected exactly 35 primitives, found ${expected.length}`,
+      message: `Expected exactly 37 primitives, found ${expected.length}`,
     });
   }
   for (const [label, tags] of Object.entries(targetSets)) {
@@ -435,8 +435,8 @@ function runSelfTest() {
     failures.push("Self-test failed to reject runtime SHA-256 mismatch");
   }
 
-  const tags35 = Array.from({ length: 35 }, (_, i) => `tag-${i}`);
-  if (!checkPrimitiveSync(tags35, { mock: tags35.slice(0, 34) }).some((v) => v.ruleId === "PRIMITIVE_SYNC")) {
+  const tags37 = Array.from({ length: 37 }, (_, i) => `tag-${i}`);
+  if (!checkPrimitiveSync(tags37, { mock: tags37.slice(0, 36) }).some((v) => v.ruleId === "PRIMITIVE_SYNC")) {
     failures.push("Self-test failed to reject missing primitive tag");
   }
   if (!checkProductPurity([{ path: "docs/leak.md", content: "See /Users/dev/project/README.md" }]).some((v) => v.ruleId === "NO_LOCAL_PATHS")) {
@@ -482,7 +482,7 @@ function runSelfTest() {
   const propDrift = checkPropAndEnumSync(
     "mock",
     { button: ["variant", "label"] },
-    { "button.variant": ["solid", "elevated"] },
+    { "button.variant": ["solid", "outline"] },
     { button: ["variant"] },
     { "button.variant": ["solid"] }
   );
@@ -532,11 +532,11 @@ function main() {
 
   const corePrimitives = primitivesSpec.primitives.filter((p) => p.tier === "core");
   const extendedPrimitives = primitivesSpec.primitives.filter((p) => p.tier === "extended");
-  if (corePrimitives.length !== 30 || extendedPrimitives.length !== 5 || primitivesSpec.primitives.length !== 35) {
+  if (corePrimitives.length !== 31 || extendedPrimitives.length !== 6 || primitivesSpec.primitives.length !== 37) {
     violations.push({
       ruleId: "SPEC_PRIMITIVE_COUNTS",
       file: "spec/schema/primitives.schema.json",
-      message: `Expected 30 core + 5 extended = 35 primitives, got ${corePrimitives.length} + ${extendedPrimitives.length}`,
+      message: `Expected 31 core + 6 extended = 37 primitives, got ${corePrimitives.length} + ${extendedPrimitives.length}`,
     });
   }
 
@@ -574,7 +574,13 @@ function main() {
       if (forbiddenPropSet.has(propName)) {
         const allowedSemanticSize =
           propName === "size" && semanticSizeAllowed.has(p.tag) && propDef?.type === "enum";
-        if (!allowedSemanticSize) {
+        const allowedMacroSpacingToken =
+          (propName === "gap" || propName === "padding") &&
+          (p.tag === "row" || p.tag === "col") &&
+          propDef?.type === "enum" &&
+          Array.isArray(p.macroOnlyProps) &&
+          p.macroOnlyProps.includes(propName);
+        if (!allowedSemanticSize && !allowedMacroSpacingToken) {
           violations.push({
             ruleId: "SPEC_FORBIDDEN_PROP",
             file: "spec/schema/primitives.schema.json",
@@ -633,7 +639,7 @@ function main() {
     )
   );
 
-  // 4. 35-primitive SSOT sync (tags, prop names, AND enum values) across spec, TS protocol, Swift Core, and Swift Components
+  // 4. 37-primitive SSOT sync (tags, prop names, AND enum values) across spec, TS protocol, Swift Core, and Swift Components
   const specTags = primitivesSpec.primitives.map((p) => p.tag);
   const targetSets = {};
 
@@ -799,7 +805,7 @@ function main() {
   }
 
   console.log(
-    `[check-architecture] PASSED (self-test ok, 30+5=35 primitives + props + enums synced across spec/TS/Swift, runtime SHA-256=${distHash.slice(0, 12)}..., 0 boundary/purity/CJK violations)`
+    `[check-architecture] PASSED (self-test ok, 31+6=37 primitives + props + enums synced across spec/TS/Swift, runtime SHA-256=${distHash.slice(0, 12)}..., 0 boundary/purity/CJK violations)`
   );
 }
 

@@ -14,7 +14,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { compileMdx, generateSystemPromptSchema } from "@intelligent-ui/compiler";
+import { compileMdx, compileWithRepair } from "@intelligent-ui/compiler";
 import { isCallbackHandle } from "@intelligent-ui/protocol";
 import {
   DARK_WEB_THEME_TOKENS,
@@ -27,6 +27,14 @@ import { chunkMdxForStreaming, matchDemoScenario } from "./demo-scenarios.mjs";
 import { createFlyaiExecutor, isFlyaiToolName } from "./flyai-tools.mjs";
 import { loadModelCatalog, resolveModelExecution } from "./model-catalog.mjs";
 import { renderDemoMediaSvg, renderPlaygroundHtml } from "./playground-html.mjs";
+import {
+  buildRepairPrompt,
+  formatContextForModel,
+  JSX_OR_SIGNAL_RE,
+  sanitizeClientContext,
+  SYSTEM_PROMPT,
+  unwrapMdxFences,
+} from "./prompt.mjs";
 import { SessionStore, toSessionMeta } from "./session-store.mjs";
 import {
   AGENT_TOOL_DEFINITIONS,
@@ -34,6 +42,8 @@ import {
   summarizeToolCall,
   summarizeToolResult,
 } from "./tools.mjs";
+
+export { unwrapMdxFences };
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const DEFAULT_SESSIONS_DIR = join(__dirname, ".data/sessions");
@@ -57,94 +67,6 @@ function loadDotEnv(filePath) {
   return out;
 }
 
-const SYSTEM_PROMPT = `You are a concise, thoughtful personal assistant powered by intelligent-ui.
-Write natural Markdown interleaved directly with allowed semantic JSX primitives and the 7 host composite macros below.
-CRITICAL MDX FORMATTING RULES:
-- NEVER wrap \`export const ... = signal(...)\`, \`computed(...)\`, or any UI JSX tags (\`<Col>\`, \`<Card>\`, \`<Slider>\`, \`<RadioGroup>\`, \`<ProductCard>\`, \`<TransportCard>\`, etc.) inside \`\`\`jsx, \`\`\`mdx, or \`\`\` code fences — emit them directly as top-level MDX! Only use fenced code blocks for non-UI programming snippets (Python, bash, JSON, SQL).
-- \`<RadioGroup>\` uses \`direction="row"\` or \`direction="col"\` (NEVER \`"horizontal"\` or \`"vertical"\`).
-- \`<Tabs>\` is self-closing: \`<Tabs options={[{ value, label }]} value={tab.value} onChange={(v) => tab.set(v)} />\` (there is NO \`<Tab>\` child tag).
-- Do NOT call external tools (\`get_weather\`, \`search_wikipedia\`, \`search_images\`, \`search_places\`, etc.) for self-contained interactive calculators, converters, or tools (mortgage calculator, budget estimator, coffee brew ratio, unit converters) — go straight to top-level \`export const ... = signal(...)\` + interactive MDX.
-- Use calm monochrome editorial hierarchy: flat prose/tables/charts/maps without outer \`<Card>\`, neutral secondary badges unless conveying real status, and append 2-3 helpful \`<FollowUpBar items={[...]} />\` suggestions when natural.
-- KPI & card layout discipline: place 4 KPI metrics in a balanced 2-column \`<Grid columns="lg">\` (never leave a lone 4th metric dangling on row 2), use \`variant="number-md"\` for long currency figures (e.g. \`¥1,233,122\`) so columns never collide, and keep card tags to at most 3 short labels.
-- When live weather, geographic coordinates, verified public images, or factual summaries are genuinely needed, call \`get_weather\`, \`search_places\`, \`search_images\`, or \`search_wikipedia\` and ground your UI strictly in returned results.
-
-${generateSystemPromptSchema({
-  enabledExtendedPrimitives: ["chart", "map", "svg", "math"],
-  registeredComposites: AGENT_COMPOSITES,
-})}`;
-
-const JSX_OR_SIGNAL_RE =
-  /<[A-Z][A-Za-z0-9]*(?=[\s/>])|(?:^|\n)[ \t]*export\s+const\s+[A-Za-z_$][\w$]*\s*=\s*(?:signal|computed)\s*\(|\$\$[\s\S]+?\$\$|(?:^|\n)[ \t]*\|.+\|[ \t]*\n[ \t]*\|[ \t:|-]+\|/;
-const INLINE_UI_JSX_TAG_RE =
-  /<(?:Col|Row|Card|Grid|Carousel|Stack|StackItem|Spacer|Divider|Title|Text|Markdown|Badge|Icon|Image|Table|Button|Pressable|Input|TextArea|Checkbox|RadioGroup|Select|Switch|Slider|Tabs|DatePicker|Popover|PopoverTrigger|PopoverContent|Loading|Chart|Map|Svg|Math|Accordion|Price|ProductCard|TransportCard|Timeline|WeatherCard|Progress|FollowUpBar)(?=[\s/>])/;
-const INLINE_SIGNAL_RE =
-  /(?:^|\n)[ \t]*(?:export\s+)?const\s+[A-Za-z_$][\w$]*\s*=\s*(?:signal|computed)\s*\(/;
-const PRESERVED_NON_UI_LANG_RE =
-  /^(?:python|py|swift|bash|sh|zsh|shell|json|sql|go|rust|java|kotlin|c|cpp|csharp|ruby|php|yaml|yml|toml|ini|diff|mermaid|csv|plaintext|text|css|html)$/i;
-
-/**
- * Unwraps outer OR inline ```jsx / ```mdx / ```tsx / unlabeled fences whenever their body
- * contains intelligent-ui signals or registered UI/macro JSX tags, while preserving genuine
- * non-UI programming snippets (Python, bash, JSON, plain JS examples, etc.).
- */
-export function unwrapMdxFences(text) {
-  const lines = String(text || "").trim().split("\n");
-  const dropLines = new Set();
-  let openIdx = -1;
-  let openChar = "";
-  let openLen = 0;
-  let openLang = "";
-
-  const isUiBody = (inner) => INLINE_SIGNAL_RE.test(inner) || INLINE_UI_JSX_TAG_RE.test(inner);
-
-  for (let i = 0; i < lines.length; i++) {
-    const match = /^[ \t]{0,3}(`{3,}|~{3,})[ \t]*(.*)$/.exec(lines[i]);
-    if (!match) continue;
-    const marker = match[1];
-    const info = (match[2] ?? "").trim();
-
-    if (openIdx === -1) {
-      openIdx = i;
-      openChar = marker[0];
-      openLen = marker.length;
-      openLang = (info.split(/\s+/)[0] ?? "").toLowerCase();
-    } else if (marker[0] === openChar && marker.length >= openLen && info === "") {
-      const inner = lines.slice(openIdx + 1, i).join("\n");
-      const allowedLang =
-        openLang === "" ||
-        openLang === "mdx" ||
-        openLang === "jsx" ||
-        openLang === "tsx" ||
-        openLang === "mx" ||
-        ((openLang === "js" || openLang === "javascript" || openLang === "ts" || openLang === "typescript") &&
-          isUiBody(inner));
-      if (allowedLang && !PRESERVED_NON_UI_LANG_RE.test(openLang) && isUiBody(inner)) {
-        dropLines.add(openIdx);
-        dropLines.add(i);
-      }
-      openIdx = -1;
-      openChar = "";
-      openLen = 0;
-      openLang = "";
-    }
-  }
-
-  // Handle streaming/unclosed UI fences at EOF cleanly.
-  if (openIdx !== -1 && !PRESERVED_NON_UI_LANG_RE.test(openLang)) {
-    const tail = lines.slice(openIdx + 1).join("\n");
-    if (
-      openLang === "mdx" ||
-      openLang === "jsx" ||
-      openLang === "tsx" ||
-      isUiBody(tail)
-    ) {
-      dropLines.add(openIdx);
-    }
-  }
-
-  return (dropLines.size > 0 ? lines.filter((_, idx) => !dropLines.has(idx)) : lines).join("\n").trim();
-}
-
 function tryCompileMdx(text, { programId, generation, streaming }) {
   const source = unwrapMdxFences(text);
   if (!source || !JSX_OR_SIGNAL_RE.test(source)) return null;
@@ -157,6 +79,7 @@ function tryCompileMdx(text, { programId, generation, streaming }) {
       composites: AGENT_COMPOSITES,
       stripDisallowedProps: true,
       validateInitialRender: !streaming,
+      failOnRenderAnomaly: !streaming,
       autoGenerateFallbackMarkdown: true,
     });
     return payload;
@@ -245,7 +168,8 @@ function renderInteractivePlaygroundHtml(store, isDark = false) {
   let btnIdx = 0;
   let inpIdx = 0;
   return baseHtml
-    .replace(/<button\b/g, (match) => {
+    .replace(/<button\b([^>]*)>/g, (match, attrs) => {
+      if (attrs.includes("data-iui-expand")) return match;
       const meta = buttonAnnotations[btnIdx++];
       if (!meta) return match;
       let extra = "";
@@ -255,7 +179,7 @@ function renderInteractivePlaygroundHtml(store, isDark = false) {
       } else if (meta.action) {
         extra += ` data-iui-action="${escapeHtml(JSON.stringify(meta.action))}"`;
       }
-      return match + extra;
+      return `<button${attrs}${extra}>`;
     })
     .replace(/<input\b/g, (match) => {
       const meta = inputAnnotations[inpIdx++];
@@ -462,6 +386,7 @@ export function createAgentServer(options = {}) {
     };
 
     try {
+      let liveConversation = null;
       if (execution.mode === "demo") {
         const scenario = matchDemoScenario(messages);
         if (Array.isArray(scenario.demoTools)) {
@@ -496,6 +421,7 @@ export function createAgentServer(options = {}) {
           ? `${SYSTEM_PROMPT}\n\nFlyAI travel tools (${flyai.toolNames.join(", ")}) are enabled for real-time hotels, attractions, flights, and domestic trains. Use returned imageUrl/bookingUrl verbatim and crs="gcj02" for FlyAI coordinates.`
           : SYSTEM_PROMPT;
         const conversation = [{ role: "system", content: systemContent }, ...messages];
+        liveConversation = conversation;
         let toolPreambleFallback = "";
         for (let round = 0; round < 5; round++) {
           if (abortController.signal.aborted) break;
@@ -572,13 +498,59 @@ export function createAgentServer(options = {}) {
       }
 
       const finalGen = generation + 1;
-      const finalPayload = accumulated.trim()
-        ? tryCompileMdx(accumulated, {
+      let finalPayload = null;
+      const unwrappedFinal = unwrapMdxFences(accumulated);
+      if (unwrappedFinal && JSX_OR_SIGNAL_RE.test(unwrappedFinal)) {
+        if (execution.mode === "demo" || abortController.signal.aborted) {
+          finalPayload = tryCompileMdx(accumulated, {
             programId,
             generation: finalGen,
             streaming: abortController.signal.aborted,
-          })
-        : null;
+          });
+        } else {
+          let repairedSource = null;
+          const repairOutcome = await compileWithRepair(
+            unwrappedFinal,
+            {
+              programId,
+              generation: finalGen,
+              streaming: false,
+              fallbackMarkdown: unwrappedFinal,
+              composites: AGENT_COMPOSITES,
+              stripDisallowedProps: true,
+              validateInitialRender: true,
+              failOnRenderAnomaly: true,
+              autoGenerateFallbackMarkdown: true,
+            },
+            async (diagnostics, previousMdx) => {
+              if (!liveConversation || abortController.signal.aborted) return null;
+              sendEvent({ type: "status", text: "Validating UI output…" });
+              const repairMessages = [
+                ...liveConversation,
+                { role: "assistant", content: previousMdx },
+                { role: "user", content: buildRepairPrompt(diagnostics, previousMdx) },
+              ];
+              const upstream = await callChatCompletionsStream({
+                apiKey: execution.apiKey,
+                baseUrl: execution.baseUrl,
+                model: execution.model,
+                messages: repairMessages,
+                tools: activeToolDefinitions,
+                toolChoice: "none",
+                signal: abortController.signal,
+              });
+              const repairedTurn = await readUpstreamSseTurn(upstream, () => {});
+              const candidate = unwrapMdxFences(repairedTurn.content || "");
+              if (candidate) repairedSource = candidate;
+              return candidate || null;
+            }
+          );
+          if (repairOutcome.repaired && repairedSource) {
+            accumulated = repairedSource;
+          }
+          finalPayload = repairOutcome.fellBackToMarkdown ? null : repairOutcome.payload;
+        }
+      }
 
       if (session && accumulated.trim()) {
         await sessionStore.appendMessage(session, {
@@ -737,6 +709,13 @@ export function createAgentServer(options = {}) {
           return sendJson(response, 400, { error: execution.error });
         }
 
+        const rawContext = body?.context ?? body?.actionContext ?? body?.clientState;
+        const checkedContext = rawContext !== undefined ? sanitizeClientContext(rawContext) : null;
+        if (checkedContext && checkedContext.ok === false) {
+          return sendJson(response, 400, { error: checkedContext.error });
+        }
+        const clientContext = checkedContext?.ok ? checkedContext.value : null;
+
         if (catalog.entriesById.has(effectiveModelId)) {
           session.modelId = effectiveModelId;
         }
@@ -744,11 +723,15 @@ export function createAgentServer(options = {}) {
           id: randomUUID(),
           role: "user",
           content,
+          ...(clientContext ? { context: clientContext } : {}),
           createdAt: new Date().toISOString(),
         };
         await sessionStore.appendMessage(session, userMessage);
 
-        const history = session.messages.map((m) => ({ role: m.role, content: m.content }));
+        const history = session.messages.map((m) => ({
+          role: m.role,
+          content: m.role === "user" && m.context ? formatContextForModel(m.content, m.context) : m.content,
+        }));
         const assistantMessageId = randomUUID();
         await runAssistantTurn({
           request,
@@ -781,7 +764,13 @@ export function createAgentServer(options = {}) {
           emittedActions = step.emittedActions ?? [];
         }
         const html = renderInteractivePlaygroundHtml(controller.store, body?.theme === "dark");
-        return sendJson(response, 200, { html, fallbackMarkdown: uiProgram.fallbackMarkdown ?? "", emittedActions });
+        const stateSnapshot = await controller.exportStateSnapshot();
+        return sendJson(response, 200, {
+          html,
+          fallbackMarkdown: uiProgram.fallbackMarkdown ?? "",
+          emittedActions,
+          stateSnapshot,
+        });
       } catch (error) {
         return sendJson(response, 400, { error: error instanceof Error ? error.message : String(error) });
       }
@@ -801,6 +790,20 @@ export function createAgentServer(options = {}) {
         .map((m) => ({ role: m.role, content: m.content }));
       if (sanitizedMessages.length === 0) {
         return sendJson(response, 400, { error: "messages array must contain at least one message" });
+      }
+      const rawContext = body?.context ?? body?.actionContext ?? body?.clientState;
+      const checkedContext = rawContext !== undefined ? sanitizeClientContext(rawContext) : null;
+      if (checkedContext && checkedContext.ok === false) {
+        return sendJson(response, 400, { error: checkedContext.error });
+      }
+      if (checkedContext?.ok && sanitizedMessages.length > 0) {
+        const lastIdx = sanitizedMessages.length - 1;
+        if (sanitizedMessages[lastIdx].role === "user") {
+          sanitizedMessages[lastIdx] = {
+            ...sanitizedMessages[lastIdx],
+            content: formatContextForModel(sanitizedMessages[lastIdx].content, checkedContext.value),
+          };
+        }
       }
       const execution = resolveModelExecution(catalog, {
         modelId: body?.modelId,

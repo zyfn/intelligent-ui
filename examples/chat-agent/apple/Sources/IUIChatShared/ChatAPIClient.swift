@@ -34,6 +34,7 @@ public struct ChatAPIClient: Sendable {
         let apiKey: String?
         let baseUrl: String?
         let model: String?
+        let context: [String: PropValue]?
     }
     private struct ErrorEnvelope: Decodable { let error: String }
     private struct RawSSEEvent: Decodable {
@@ -100,6 +101,7 @@ public struct ChatAPIClient: Sendable {
         sessionId: String,
         content: String,
         modelId: String?,
+        context: [String: PropValue]? = nil,
         onEvent: @escaping @Sendable @MainActor (ChatStreamEvent) -> Void
     ) async throws {
         let encoded = sessionId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? sessionId
@@ -115,12 +117,14 @@ public struct ChatAPIClient: Sendable {
         let trimmedKey = settings.apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedBase = settings.baseUrl.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedModel = settings.model.trimmingCharacters(in: .whitespacesAndNewlines)
+        let nonEmptyContext: [String: PropValue]? = (context?.isEmpty == false) ? context : nil
         let body = SendMessageBody(
             content: content,
             modelId: modelId,
             apiKey: trimmedKey.isEmpty ? nil : trimmedKey,
             baseUrl: trimmedBase.isEmpty ? nil : trimmedBase,
-            model: trimmedModel.isEmpty ? nil : trimmedModel
+            model: trimmedModel.isEmpty ? nil : trimmedModel,
+            context: nonEmptyContext
         )
         req.httpBody = try JSONEncoder().encode(body)
 

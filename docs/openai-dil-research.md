@@ -1,6 +1,6 @@
 # Declarative Interface Language (DIL): Architectural Study & Alignment
 
-This document distills our architectural study of OpenAI's Declarative Interface Language (`model_dil_v2`) as observed in production desktop Web/Electron assets and Valdi mobile bridge registries, and transparently compares how `intelligent-ui` aligns with those engineering principles while eliminating legacy debt and adding zero-sandbox static folding and open hybrid macro distribution.
+This document distills our architectural study of OpenAI's Declarative Interface Language (`model_dil_v2`) as observed in production desktop Web/Electron assets and Valdi mobile bridge registries, and transparently compares how `intelligent-ui` aligns with those engineering principles while eliminating legacy debt and adding zero-sandbox static folding and pure server-side macro compilation.
 
 ---
 
@@ -35,11 +35,11 @@ Layer 4: Compact Virtual-Tree Patch Protocol
         │
         ▼
 Layer 5: Host Virtual-Tree Replayer & Capability Negotiation
-  Monotonic generation guard + Stale-While-Error tree retention + 35-primitive registry
+  Monotonic generation guard + Stale-While-Error tree retention + 37-primitive registry
         │
         ▼
 Layer 6: Platform-Native Views (Sole Platform-Specific Layer)
-  SwiftUI / MapKit / Swift Charts / Canvas SVG / Native LaTeX  |  Web VNode/DOM  |  Opt-in Read-Only HtmlView
+  SwiftUI / MapKit / Swift Charts / Canvas SVG / Native LaTeX  |  Web VNode/DOM  (Zero WebViews)
 ```
 
 ### Five-Stage Lifecycle
@@ -52,7 +52,7 @@ Layer 6: Platform-Native Views (Sole Platform-Specific Layer)
 
 ---
 
-## 3. Primitive Accounting: 78 Web + 98 Valdi → 35 Zero-Redundancy Primitives
+## 3. Primitive Accounting: 78 Web + 98 Valdi → 37 Zero-Redundancy Pure Native Primitives
 
 Production ecosystems accumulate historical aliases across protocol versions. Reconciling both registries reveals a remarkably small zero-loss core:
 
@@ -61,20 +61,20 @@ Production ecosystems accumulate historical aliases across protocol versions. Re
 | **Minimal safe read-only core** | **30** | Minimal non-interactive/form subset permitted in untrusted read-only previews (`badge`, `box`, `button`, `card`, `checkbox`, `col`, `divider`, `grid`, `icon`, `pressable`, `radio-group`, `row`, `segmented-control`, `select`, `spacer`, `stack`, `stack-item`, `svg`, `text`, `title`, plus inline formatting tags) |
 | **Modern Web `model_dil_v2` union** | **78** | 75 default primitives (`ne`) plus 3 chat extensions (`recording-waveform`, `swipe-stack`, `text-only-markdown`), with `html-view` and `read-only-html-view` stripped by default |
 | **Mobile Valdi semantic table (`tj`)** | **98** | Includes ~26 legacy v1 / compatibility entries: v1 declarative control-flow tags (`Each`, `Scope`, `Show`, `Show.Else`, `RunInterval`), hardcoded vertical widgets (`WeatherWidget*`, `StockChart`, `FootballLocationIndicator`, `__chatgptClientDefinedWidget`), and older container aliases (`Basic`, `Response`, `Box`, `ListView`, `CardCarousel`) |
-| **`intelligent-ui` Tier-1 SSOT** | **35** | **30 Core + 5 Extended** — zero legacy control-flow tags, zero hardcoded business widgets, zero duplicate formatting aliases |
+| **`intelligent-ui` Tier-1 SSOT** | **37** | **31 Core + 6 Extended** (`chart`, `map`, `svg`, `math`, `progress`, `timeline`) — zero legacy control-flow tags, zero hardcoded business widgets, zero WebViews, zero duplicate formatting aliases |
 
-### Zero-Loss Consolidation Breakdown (78 Web → 30 Core + 3 Extended, + 2 Valdi Extended = 35)
+### Zero-Loss Consolidation Breakdown (31 Core + 6 Pure Native Extended = 37)
 
 | Disposition | Count | Examples & Rationale |
 | --- | :---: | --- |
-| **1:1 Core Primitives** | **30** | `row`, `col`, `stack`, `stack-item`, `spacer`, `card`, `grid`, `carousel`, `table`, `divider`, `title`, `text`, `badge`, `markdown`, `button`, `pressable`, `input`, `textarea`, `checkbox`, `radio-group`, `tabs` (aligned with `segmented-control`), `select`, `slider`, `date-picker`, `image`, `icon`, `loading`, `popover`, `popover-trigger`, `popover-content` |
-| **1:1 Extended Primitives** | **5** | `svg`, `math`, `html-view` (opt-in, default off) + `chart` (unifies 5 Valdi chart tags into `data + xAxis + series[].type`) + `map` |
-| **Losslessly Folded Aliases** | **25** | `box` -> `col`/`row`; `caption`/`label`/`bold`/`italic`/`underline`/`strikethrough`/`code`/`blockquote`/`list`/`list-item`/`text-only-markdown` -> `text` + **`markdown`**; `table-section`/`table-row`/`table-cell` -> data-prop `table`; `radio` -> `radio-group.options`; `loading-block`/`loading-indicator`/`shimmer-text` -> `loading(variant)`; `search-image` -> `image`; `read-only-html-view` -> `html-view` |
-| **Intentionally Omitted (Vertical / Heavy Motion)** | **20** | Platform-private or vertical widgets (`youtube`, `recording-waveform`, `flashcard-flip`, `swipe-stack`, `celebration`, `lottie`, `animate*`, `bento`, `flow*`, `form`, `chip-input`, `tooltip`, `link`, `favicon`, `citation-pill`) — either handled by native `markdown` / host actions or composed in Tier 2 |
+| **1:1 Core Primitives** | **31** | `row`, `col`, `stack`, `stack-item`, `spacer`, `card`, `grid`, `carousel`, `table`, `divider`, `title`, `text`, `badge`, `markdown`, `button`, `pressable`, `input`, `textarea`, `checkbox`, `radio-group`, `tabs` (aligned with `segmented-control`), `select`, `slider`, `date-picker`, `collapsible`, `image`, `icon`, `loading`, `popover`, `popover-trigger`, `popover-content` |
+| **Pure Native Extended Primitives** | **6** | `chart` (unifies 5 chart tags into `data + xAxis + series[].type`), `map`, `svg`, `math`, `progress`, `timeline` (100% native SwiftUI / Web; zero WebViews) |
+| **Losslessly Folded Aliases** | **24** | `box` -> `col`/`row`; `caption`/`label`/`bold`/`italic`/`underline`/`strikethrough`/`code`/`blockquote`/`list`/`list-item`/`text-only-markdown` -> `text` + **`markdown`**; `table-section`/`table-row`/`table-cell` -> data-prop `table`; `radio` -> `radio-group.options`; `loading-block`/`loading-indicator`/`shimmer-text` -> `loading(variant)`; `search-image` -> `image` |
+| **Intentionally Omitted (WebViews / Vertical / Heavy Motion)** | **22** | Embedded WebViews (`html-view`, `read-only-html-view`) and platform-private or vertical widgets (`youtube`, `recording-waveform`, `flashcard-flip`, `swipe-stack`, `celebration`, `lottie`, `animate*`, `bento`, `flow*`, `form`, `chip-input`, `tooltip`, `link`, `favicon`, `citation-pill`) — either handled by native `markdown` / host actions or composed in Tier 2 |
 
 ### Why `markdown` Remains a Core Runtime Primitive Alongside MDX
 
-Even though models author Restricted MDX at compile time, retaining `markdown` as one of the 35 runtime primitives is directly what enables consolidating 10+ inline/prose tags (`bold`, `italic`, `code`, `blockquote`, `list`, `link`, etc.) without loss:
+Even though models author Restricted MDX at compile time, retaining `markdown` as one of the 37 runtime primitives is directly what enables consolidating 10+ inline/prose tags (`bold`, `italic`, `code`, `blockquote`, `list`, `link`, etc.) without loss:
 
 - The compiler preprocessor lowers interleaved CommonMark/GFM prose into `markdown` virtual nodes so native renderers preserve text selection, standard `>` blockquotes, inline code, links, and non-breaking `[1] [2]` citation pills.
 - Interactive widgets and Tier-2 macros can render dynamic Markdown strings coming from `asyncData`, `constants`, or computed signals without invoking a compiler on the client.
@@ -133,10 +133,10 @@ Consistent generative UI depends on keeping raw CSS/spacing knobs out of model p
 
 | Subsystem | Observed Production DIL | `intelligent-ui` |
 | --- | --- | --- |
-| **Tier-1 Vocabulary** | 75–78 Web primitives + 98 Valdi entries (incl. v1 legacy) | **30 Core + 5 Extended = 35** zero-legacy primitives, machine-synced across spec, TS, and Swift |
+| **Tier-1 Vocabulary** | 75–78 Web primitives + 98 Valdi entries (incl. v1 legacy) | **31 Core + 6 Extended = 37** zero-legacy pure native primitives (0 WebViews), machine-synced across spec, TS, and Swift |
 | **Tier-2 Macros** | 344 pre-bundled/lazy `.dil.tsx` app components | Open host-defined `defineComposite` macros with **two-level visibility** (`macroOnlyProps` hidden from LLM, open to host macros with `(line, col)` errors) |
 | **Stateless Card Fast-Path** | Executes every card inside sandbox worker | **Server static folding (`mode: "static"`)**: evaluates stateless trees on the server into `PatchOp[]` for **0 ms JS / zero-sandbox frame-0 native rendering** |
-| **Macro Distribution & Evolution** | Local app chunks or server code | **Hybrid `ClientMacroStore` negotiation**: automatic fallback across static fold, server inline, prebundled `client-latest` historical evolution, SHA-256 hash-cache, and CryptoKit-verified remote CDN refs |
+| **Macro Distribution** | Local app chunks or server code | **100% server-side compilation**: stateless macros fold to `PatchOp[]`, interactive macros inline cleanly — zero client macro store, zero App Store releases |
 | **Sandbox Hardening** | Cross-origin Worker / `hardenRealm` + 10s watchdog | Same 4 blocked function constructors + 33 frozen built-ins + watchdog VM recycling **plus deterministic 50,000-step AST instrumentation** for safe Apple `JavaScriptCore` termination |
 | **Wire Protocol** | `qS01` 8 binary opcodes + 13 value tags | 6 flat JSON `PatchOp` tuples + `{ "$cb": id }` (versioned envelope ready for binary encoding when needed) |
 | **Spacing & Aesthetics** | `auto-spacing` + exposed layout props | Strictly renderer-owned `auto-spacing` (`FORBIDDEN_PROPS` blocks raw `gap`/`padding`/`fontSize`/`style`), monochrome-first adaptive WCAG AA tokens, flat-first `<Card>` discipline |

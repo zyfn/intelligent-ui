@@ -2,15 +2,15 @@
 
 `intelligent-ui` is a cross-platform declarative generative UI infrastructure built around a **strict two-tier component model**:
 
-1. **Tier 1 — 35 Pure Semantic Primitives (`30 Core + 5 Extended`)**: domain-agnostic native primitives with renderer-owned contextual spacing, adaptive Light & Dark tokens, and zero client-side business logic or AST heuristics.
-2. **Tier 2 — Host Composite Macros (`defineComposite`)**: vertical domain components (product cards, transit tickets, timelines, pricing blocks, interactive calculators) authored once as pure JSX compositions over the 35 primitives and distributed via zero-sandbox server static folding or hybrid client negotiation (`ClientMacroStore`).
+1. **Tier 1 — 37 Pure Native Semantic Primitives (`31 Core + 6 Extended`)**: domain-agnostic native primitives with renderer-owned contextual spacing, adaptive Light & Dark tokens, zero WebViews, and zero client-side business logic or AST heuristics.
+2. **Tier 2 — Server-Compiled Composite Macros (`defineComposite`)**: vertical domain components (product cards, transit tickets, pricing blocks, weather views, follow-up bars, interactive calculators) authored once on the server as pure JSX compositions over the 37 primitives—compiled down to zero-sandbox static `PatchOp[]` or inlined step-guarded ES2020, so clients only ever receive pure native primitives.
 
 ---
 
 ## 1. End-to-End Pipeline
 
 ```text
-Assistant Restricted MDX (Markdown + 35 Primitives + Host Composite Macros)
+Assistant Restricted MDX (Markdown + 37 Primitives + Host Composite Macros)
         │
         ▼  @intelligent-ui/compiler (server / embedded JSC)
   ┌─────────────────────────────────────────────────────────────────────┐
@@ -18,12 +18,11 @@ Assistant Restricted MDX (Markdown + 35 Primitives + Host Composite Macros)
   │ 2. Two-level AST guard:                                             │
   │    • LLM MDX (trustedMacro: false)  -> hides macro-only layout props│
   │    • Host macros (trustedMacro: true)-> full surface + (line, col)  │
-  │ 3. Hybrid macro negotiation:                                        │
-  │    • Static fold / inline / prebundled / SHA-256 cache / remote CDN │
+  │ 3. Server macro compilation (topological AST validation & inlining) │
   │ 4. Deterministic step-budget instrumentation (50,000 steps / turn)  │
   │ 5. Dual payload emission:                                           │
   │    • mode: "static"      -> pre-evaluated PatchOp[] (0 JS on client)│
-  │    • mode: "interactive" -> instrumented ES2020 + componentRefs     │
+  │    • mode: "interactive" -> step-guarded ES2020 program             │
   └─────────────────────────────────────────────────────────────────────┘
         │  UIProgramPayload (JSON, monotonic generation)
         ▼
@@ -31,7 +30,7 @@ Assistant Restricted MDX (Markdown + 35 Primitives + Host Composite Macros)
   │ Client Sandbox Layer           │ ─────────────────► │ Native Primitive Renderer     │
   │ • Static fast-path (0 ms JS)   │                    │ • IntelligentUIComponents     │
   │ • Singleton hardened ES2020 VM │ ◄── callbacks ──── │ • @intelligent-ui/web         │
-  │ • ClientMacroStore (SHA-256)   │                    │ • 35 pure semantic primitives │
+  │ • Zero client macro store      │                    │ • 37 pure native primitives   │
   └────────────────────────────────┘                    └───────────────────────────────┘
 ```
 
@@ -41,13 +40,13 @@ Every client target enforces identical compile-time import boundaries (verified 
 
 | Layer | SwiftPM Target | Web Module | Android Module | Responsibility & Boundary |
 | --- | --- | --- | --- | --- |
-| **Core** | `IntelligentUICore` | `packages/web/src/core` | `:core` | Pure data layer: `UIProgramPayload`, 35-primitive SSOT metadata, 6-op `VirtualNodeStore`, `WidgetStateValidator`, `ThemeTokens`, `AutoSpacingResolver`, `ActionValidator`, `MediaUrlPolicy`, and live Markdown `copySemantics`. **Zero UI framework or JS engine imports.** |
-| **Sandbox** | `IntelligentUISandbox` | `packages/web/src/sandbox` | `:sandbox` | Singleton isolated JS runtime (`sandbox-runtime.js`), `ProgramSessionController`, `ClientMacroStore`, watchdog timeout recycling, and `updateHostContext`. **Depends only on Core; zero UI imports.** |
-| **Components** | `IntelligentUIComponents` | `packages/web/src/components` | `:components` | Platform-native views for all 35 primitives, `OptimisticControlState`, `IntelligentUITheme`, `IntelligentUIStrings`, and `IntelligentUISurfaceView`. **Depends only on Core; zero JS engine imports.** |
+| **Core** | `IntelligentUICore` | `packages/web/src/core` | `:core` | Pure data layer: `UIProgramPayload`, 37-primitive SSOT metadata, 6-op `VirtualNodeStore`, `WidgetStateValidator`, `ThemeTokens`, `AutoSpacingResolver`, `ActionValidator`, `MediaUrlPolicy`, and live Markdown `copySemantics`. **Zero UI framework or JS engine imports.** |
+| **Sandbox** | `IntelligentUISandbox` | `packages/web/src/sandbox` | `:sandbox` | Singleton isolated JS runtime (`sandbox-runtime.js`), `ProgramSessionController`, watchdog timeout recycling, and `updateHostContext`. **Depends only on Core; zero UI imports.** |
+| **Components** | `IntelligentUIComponents` | `packages/web/src/components` | `:components` | Platform-native views for all 37 primitives, `OptimisticControlState`, `IntelligentUITheme`, `IntelligentUIStrings`, and `IntelligentUISurfaceView`. **Depends only on Core; zero JS engine imports.** |
 
 ---
 
-## 2. Tier 1: The 35 Pure Semantic Primitives
+## 2. Tier 1: The 37 Pure Native Semantic Primitives
 
 The complete contract lives in `spec/schema/primitives.schema.json` and is mechanically synchronized across TypeScript (`packages/protocol/src/primitives.ts`), Swift Core (`PrimitiveRegistry.swift`), and Swift Components (`PrimitiveRenderer.swift`).
 
@@ -55,13 +54,13 @@ The complete contract lives in `spec/schema/primitives.schema.json` and is mecha
 | --- | --- | :---: | --- |
 | **Core** | Layout | 10 | `row`, `col`, `stack`, `stack-item`, `spacer`, `card`, `grid`, `carousel`, `table`, `divider` |
 | **Core** | Typography | 4 | `title`, `text`, `badge`, `markdown` |
-| **Core** | Interactive | 10 | `button`, `pressable`, `input`, `textarea`, `checkbox`, `radio-group`, `tabs`, `select`, `slider`, `date-picker` |
+| **Core** | Interactive | 11 | `button`, `pressable`, `input`, `textarea`, `checkbox`, `radio-group`, `tabs`, `select`, `slider`, `date-picker`, `collapsible` |
 | **Core** | Media & Overlay | 6 | `image`, `icon`, `loading`, `popover`, `popover-trigger`, `popover-content` |
-| **Extended** | Visualization & Escape Hatch | 5 | `chart`, `map`, `svg`, `math`, `html-view` (disabled by default) |
+| **Extended** | Visualization & Structure | 6 | `chart`, `map`, `svg`, `math`, `progress`, `timeline` (100% pure native; zero WebViews) |
 
 ### Why `markdown` Exists as a Runtime Primitive Alongside Restricted MDX
 
-Restricted MDX is the **compile-time authoring format**, whereas `markdown` is a **runtime virtual-tree target primitive**. Keeping `markdown` in the 35-primitive set solves three concrete architectural problems cleanly:
+Restricted MDX is the **compile-time authoring format**, whereas `markdown` is a **runtime virtual-tree target primitive**. Keeping `markdown` in the 37-primitive set solves three concrete architectural problems cleanly:
 
 1. **Zero-redundancy inline & prose consolidation**: Rather than shipping 10+ separate primitives for inline and prose formatting (`bold`, `italic`, `underline`, `strikethrough`, `code`, `blockquote`, `list`, `list-item`, `link`, `text-only-markdown`), the MDX preprocessor fuses CommonMark/GFM prose—including headings, bullet/ordered lists, standard `>` blockquotes, links, clickable `[1] [2]` citation badges, inline code, and fenced code blocks—into native `markdown` virtual nodes.
 2. **Dynamic runtime strings inside interactive programs**: A reactive widget or Tier-2 macro can render dynamic Markdown strings coming from `asyncData`, `constants`, or computed signals (`<Markdown>{summary.value}</Markdown>`) without re-invoking the server MDX compiler.
@@ -73,17 +72,18 @@ Restricted MDX is the **compile-time authoring format**, whereas `markdown` is a
 
 Exposing raw spacing (`gap`, `padding`, `margin`, `width`, `height`, `fontSize`, `style`, `className`) to language models produces inconsistent layouts. Those 15 props are globally forbidden (`FORBIDDEN_PROPS`).
 
-At the same time, host engineers writing audited Tier-2 macros need a small set of orthogonal layout primitives to craft dense domain cards (such as leading-thumbnail product cards, dashed multi-leg transit tracks, and elevated suggestion pills). `intelligent-ui` solves this with **two-level compiler visibility**:
+At the same time, host engineers writing audited Tier-2 macros need a small set of orthogonal layout primitives to craft dense domain cards (such as leading-thumbnail product cards, dashed multi-leg transit tracks, scrollable weather strips, and hairline follow-up rows). `intelligent-ui` solves this with **two-level compiler visibility**:
 
 | Primitive | Macro-Only Surface | Purpose Inside Host Macros |
 | --- | --- | --- |
-| `<Row>`, `<Col>` | `grow` | Flexible main-axis expansion (`Row grow={true}`, `Col grow={true}`) |
+| `<Row>` | `grow`, `scrollable`, `gap`, `padding`, `border` | Flexible expansion, horizontal strips, semantic scale spacing/padding & hairline border |
+| `<Col>` | `grow`, `gap`, `padding`, `border` | Flexible expansion, semantic scale spacing/padding & hairline border |
 | `<Icon>` | `size` (`xs\|sm\|md\|lg`) | Exact optical indicator sizing (`6pt`, `12pt`, `16pt`, `22pt`) |
-| `<Image>` | `size` (`thumb\|sm\|md\|lg\|full`) | Leading thumbnails (`96×128` portrait / `88×88` square) & constrained widths |
-| `<Button>` | `iconEnd`, `variant="elevated"` | Floating suggestion pills with trailing icon |
+| `<Image>` | `size` (`thumb\|sm\|md\|lg\|full`) | Leading thumbnails (`104×156` portrait / `88×88` square) & constrained widths |
+| `<Button>` | `iconEnd` | Trailing directional icon for follow-up rows and guided CTAs |
 
 - **Assistant MDX (`trustedMacro: false`)**: `generateSystemPromptSchema()` automatically hides `macroOnlyProps` and `macroOnlyEnumValues`, and `ast-guard.ts` rejects them with `MACRO_ONLY_PROP` (or strips them gracefully when `stripDisallowedProps: true`).
-- **Host macros (`defineComposite`, `trustedMacro: true`)**: validated with pinpoint `Macro "<Name>": ... (line X, col Y)` diagnostics, unlocking the macro-only surface while continuing to enforce the 35-primitive allowlist, enum values, and security boundaries.
+- **Host macros (`defineComposite`, `trustedMacro: true`)**: validated with pinpoint `Macro "<Name>": ... (line X, col Y)` diagnostics, unlocking the macro-only surface while continuing to enforce the 37-primitive allowlist, enum values, and security boundaries.
 
 ---
 
@@ -104,8 +104,8 @@ All updates between the compiler/sandbox and the native UI layer flow through 6 
 
 ### Dual Emission (`mode: "static"` vs `mode: "interactive"`)
 
-- **Static folding (`mode: "static"`)**: Whenever an MDX document and its inlined macros have no reactive signals, interactive callbacks, `constants`, `asyncData`, or externalized `componentRefs`, `@intelligent-ui/compiler` evaluates the tree once on the server and emits a pre-evaluated `PatchOp[]`. Clients apply the ops directly to `VirtualNodeStore` with **0 ms JS execution and zero sandbox allocation**.
-- **Interactive programs (`mode: "interactive"`)**: Documents using `signal`, `computed`, `effect`, `useAppData`, `theme`/`breakpoint`/`locale`, callbacks, or negotiated `componentRefs` emit step-guarded ES2020 code executed inside the singleton sandbox.
+- **Static folding (`mode: "static"`)**: Whenever an MDX document and its inlined macros have no reactive signals, interactive callbacks, `constants`, or `asyncData`, `@intelligent-ui/compiler` evaluates the tree once on the server and emits a pre-evaluated `PatchOp[]`. Clients apply the ops directly to `VirtualNodeStore` with **0 ms JS execution and zero sandbox allocation**.
+- **Interactive programs (`mode: "interactive"`)**: Documents using `signal`, `computed`, `effect`, `useAppData`, `theme`/`breakpoint`/`locale`, or callbacks emit step-guarded ES2020 code executed inside the singleton sandbox, producing the exact same `PatchOp[]` over the 37 pure native primitives.
 
 ### Streaming & Stale-While-Error Resilience
 
@@ -127,33 +127,34 @@ All safety bounds are codified in `spec/schema/state-limits.json`, `spec/schema/
 5. **Action & Media Hygiene**:
    - `ActionValidator` rejects cyclic or overly deep (`> 8`) `fallbackAction` chains and enforces user-gesture gating (`isUserInteraction`) on sensitive actions (`open_url`, `request_permission`, `share`, `voice_input`, `payment`).
    - `MediaUrlPolicy` blocks untrusted external media egress (`http`/`https` pixel exfiltration) unless explicitly permitted by the host.
-   - `SvgPrimitiveView` renders only 8 whitelisted geometry tags natively on Canvas; `HtmlViewPrimitiveView` is disabled by default and runs inside a non-persistent `WKWebView` with `allowsContentJavaScript = false`, strict read-only CSP, and blocked external navigation.
+   - `SvgPrimitiveView` renders only 8 whitelisted geometry tags natively on Canvas (zero WebViews anywhere in the renderer).
 
 ---
 
-## 6. Hybrid Macro Distribution (`ClientMacroStore`)
+## 6. Server-Side Macro Compilation (Zero Client Releases)
 
-`compileMdx` accepts an optional `clientCapabilities: ClientMacroCapabilities` descriptor so deployments scale seamlessly from zero-config to zero-bandwidth enterprise fleets:
+Every Tier-2 composite macro is registered on the server via `defineComposite(...)` and resolved into the 37 pure native primitives before reaching the client:
 
-| Mode | Trigger | Macro Bandwidth | Client Resolution | Historical Evolution |
+| Mode | Trigger | Macro Bandwidth | Client Resolution | Visual Updates |
 | --- | --- | --- | --- | --- |
-| **Server Static Fold** | Default (stateless macro, no capability hit) | 0 B JS (`PatchOp[]`) | Frame-0 native apply | Snapshot at send time |
-| **Server Inline** | Default (interactive macro or legacy client) | Inlined in `body.code` | Singleton JSC sandbox | Snapshot at send time |
-| **Pre-Bundled (`client-latest`)** | `prebundledMacros` includes macro name & `allowClientUpgrade: true` | **0 B macro** (`componentRefs`) | Local `ClientMacroStore` prebundle | **Auto-upgrades on app release** |
-| **SHA-256 Hash Cache (`exact-hash`)** | `cachedHashes` matches macro content digest | **0 B on cache hit** | Disk/memory cache verified by SHA-256 | Version-pinned |
-| **Remote CDN Ref (`exact-hash`)** | `supportsRemoteRefs` + `url` + size `> maxInlineBytes` | On-demand CDN fetch | `CryptoKit` SHA-256 verified (`fail-closed`) | Version-pinned |
+| **Server Static Fold** | Stateless macro (cards, tickets, weather, follow-ups) | 0 B JS (`PatchOp[]`) | Frame-0 native apply | Instant on server deploy (0 client release) |
+| **Server Interactive Inline** | Stateful macro using `signal` / `computed` / callbacks | Inlined in `body.code` | Singleton JSC / Web sandbox | Instant on server deploy (0 client release) |
 
 ---
 
 ## 7. Visual Design System & Flat-First `<Card>` Discipline
 
-### Renderer-Owned Auto-Spacing (`ThemeTokens.spacing`)
+### Renderer-Owned Auto-Spacing & 4-Level Proximity Rhythm (`ThemeTokens.spacing`)
 
-Layout spacing is governed deterministically by `AutoSpacingResolver` (4pt base grid):
+All vertical, horizontal, card inset, and typography line spacing is governed deterministically by `ThemeTokens.spacing` (`AutoSpacingTokens` + `AutoSpacingResolver`) on a strict **4pt grid** with a **4-level proximity hierarchy** (zero scattered hardcoded magic numbers in component views):
 
-- **Vertical (`Col` / `Card`)**: default `8pt`; before `Title` `18pt`; `Title -> Text` `8pt`; `Title -> other` `16pt`; before `Text` `12pt`; `Text -> Text` `4pt`; before `Button` `12pt`; `Button -> Button` `8pt`; after `Image`/`Map` `16pt` (`8pt` inside `Grid` before typography); around `Divider` `16pt`.
-- **Horizontal (`Row`)**: default `8pt`; control-to-control `6pt`; ghost button / icon to same `2pt`; around `Divider` `12pt`.
-- **Card padding**: `default` `16pt`, `soft` `12pt`, `clear` `0pt`.
+- **L0 · Tight intra-group (`4pt`)**: `textToText` (`4pt`), micro labels, compact scroll strip inner tiles.
+- **L1 · Intra-block rhythm (`8–12pt`)**: `headingToBodyGap` / `afterTitleToText` (`8pt`), `listItemGap` (`12pt`), `verticalDefault` (`12pt`), `afterTitleDefault` (`12pt`), `beforeTextDefault` (`12pt`), `beforeButtonDefault` (`12pt`), `buttonToButton` (`8pt`), `afterMediaInGridToTypography` (`8pt`).
+- **L2 · Paragraph & Container breathing (`16pt`)**: `paragraphGap` (`16pt`), `afterMediaDefault` (`16pt`), `aroundVerticalDivider` (`16pt`), `cardDefaultPadding` (`16pt`), `cardSoftPadding` (`12pt`), `cardClearPadding` (`0pt`).
+- **L3 · Section & Major visual block separation (`24pt`)**: `sectionGap` / `beforeTitleDefault` (`24pt`, applied before `H1`/`H2` headings and around top-level `card`, `table`, `chart`, `map`, `carousel` blocks).
+- **Unified typography line spacing**: `bodyLineSpacing` (`6pt`, driving both Markdown body copy and `<Text variant="body">` — `1.6×` on Web) and `captionLineSpacing` (`4pt`).
+- **Horizontal (`Row`)**: `horizontalDefault` (`8pt`), `controlToControl` (`6pt`), `ghostOrIconToSame` (`2pt`), `aroundHorizontalDivider` (`12pt`).
+- **Built-in density presets**: `AutoSpacingTokens.compact`, `.standard` (default), and `.relaxed` — switchable host-wide with `IntelligentUITheme.standard.withSpacing(.relaxed)` (or `withWebSpacing(DEFAULT_WEB_THEME_TOKENS, RELAXED_WEB_SPACING)` on Web).
 
 ### Flat-First `<Card>` Usage Discipline
 

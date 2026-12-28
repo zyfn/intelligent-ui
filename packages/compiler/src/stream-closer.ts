@@ -4,12 +4,395 @@ export interface StreamCloseResult {
   readonly unclosedTags: readonly string[];
 }
 
+const CONTAINER_PRIMITIVE_TAGS = new Set([
+  "Card", "card",
+  "Col", "col",
+  "Row", "row",
+  "Grid", "grid",
+  "Carousel", "carousel",
+  "Title", "title",
+  "Text", "text",
+  "Badge", "badge",
+  "Markdown", "markdown",
+  "Stack", "stack",
+  "StackItem", "stack-item",
+  "Pressable", "pressable",
+  "Popover", "popover",
+  "PopoverTrigger", "popover-trigger",
+  "PopoverContent", "popover-content",
+]);
+
+const ATOMIC_VOID_TAGS = new Set([
+  "Image", "image",
+  "Icon", "icon",
+  "Divider", "divider",
+  "Spacer", "spacer",
+  "Loading", "loading",
+  "Math", "math",
+]);
+
+/** Props whose partially-streamed string values are safe to close & display progressively. */
+const TEXT_STREAMING_KEYS = new Set([
+  "title", "subtitle", "description", "label", "placeholder", "alt",
+  "city", "date", "condition", "temp", "tempRange", "humidity", "wind", "tip",
+  "subtext", "details", "name", "day", "time", "step", "text", "message",
+  "fallback", "children", "tag", "group",
+]);
+
+/** Strip trailing unescaped backslashes & escape raw line breaks before closing a JS string literal. */
+function finalizePartialQuotedString(rawInner: string, quote: string): string {
+  let s = rawInner;
+  let trailingSlashes = 0;
+  for (let i = s.length - 1; i >= 0 && s[i] === "\\"; i--) {
+    trailingSlashes++;
+  }
+  if (trailingSlashes % 2 === 1) {
+    s = s.slice(0, -1);
+  }
+  s = s.replace(/\r/g, "").replace(/\n/g, "\\n");
+  return `${quote}${s}${quote}`;
+}
+
+/** Skip whitespace from `pos` and return next index. */
+function skipWs(src: string, pos: number): number {
+  let i = pos;
+  while (i < src.length && /\s/.test(src[i]!)) i++;
+  return i;
+}
+
+/**
+ * Scans a JS string literal starting at `start` (where `src[start]` is `'`, `"`, or `` ` ``).
+ * Returns `{ closed: true, end }` (exclusive) or `{ closed: false, end: src.length }`.
+ */
+function scanQuoted(src: string, start: number): { readonly closed: boolean; readonly end: number } {
+  const quote = src[start]!;
+  let i = start + 1;
+  let escaped = false;
+  while (i < src.length) {
+    const ch = src[i]!;
+    if (escaped) {
+      escaped = false;
+    } else if (ch === "\\") {
+      escaped = true;
+    } else if (ch === quote) {
+      return { closed: true, end: i + 1 };
+    }
+    i++;
+  }
+  return { closed: false, end: src.length };
+}
+
+/**
+ * Scans a balanced delimited block starting at `start` (`{`, `[`, or `(`).
+ * Respects string literals and escapes.
+ */
+function scanBalanced(
+  src: string,
+  start: number,
+  openCh: string,
+  closeCh: string
+): { readonly closed: boolean; readonly end: number } {
+  let depth = 0;
+  let i = start;
+  while (i < src.length) {
+    const ch = src[i]!;
+    if (ch === "'" || ch === '"' || ch === "`") {
+      const q = scanQuoted(src, i);
+      i = q.end;
+      if (!q.closed) return { closed: false, end: src.length };
+      continue;
+    }
+    if (ch === openCh) {
+      depth++;
+    } else if (ch === closeCh) {
+      depth--;
+      if (depth === 0) return { closed: true, end: i + 1 };
+    }
+    i++;
+  }
+  return { closed: false, end: src.length };
+}
+
+/** Salvages completed `key: value` pairs (plus a safe trailing text string / nested array/object) from a partial `{ ...`. */
+function salvagePartialObject(raw: string, depth: number): string | null {
+  if (depth > 3) return null;
+  let i = skipWs(raw, 0);
+  if (raw[i] !== "{") return null;
+  i = skipWs(raw, i + 1);
+
+  const pairs: string[] = [];
+
+  while (i < raw.length) {
+    i = skipWs(raw, i);
+    if (i >= raw.length || raw[i] === "}") break;
+    if (raw[i] === ",") {
+      i++;
+      continue;
+    }
+
+    // Parse key (identifier or quoted string)
+    let keyName = "";
+    let keyRaw = "";
+    if (raw[i] === '"' || raw[i] === "'") {
+      const q = scanQuoted(raw, i);
+      if (!q.closed) break;
+      keyRaw = raw.slice(i, q.end);
+      keyName = raw.slice(i + 1, q.end - 1);
+      i = q.end;
+    } else {
+      const idMatch = /^[A-Za-z_$][A-Za-z0-9_$]*/.exec(raw.slice(i));
+      if (!idMatch) break;
+      keyName = idMatch[0]!;
+      keyRaw = keyName;
+      i += keyName.length;
+    }
+
+    i = skipWs(raw, i);
+    if (raw[i] !== ":") break;
+    i = skipWs(raw, i + 1);
+    if (i >= raw.length) break;
+
+    const ch = raw[i]!;
+    if (ch === '"' || ch === "'") {
+      const q = scanQuoted(raw, i);
+      if (q.closed) {
+        pairs.push(`${keyRaw}: ${raw.slice(i, q.end)}`);
+        i = q.end;
+      } else {
+        if (TEXT_STREAMING_KEYS.has(keyName) && q.end > i + 1) {
+          pairs.push(`${keyRaw}: ${finalizePartialQuotedString(raw.slice(i + 1), ch)}`);
+        }
+        break;
+      }
+    } else if (ch === "{") {
+      const b = scanBalanced(raw, i, "{", "}");
+      if (b.closed) {
+        pairs.push(`${keyRaw}: ${raw.slice(i, b.end)}`);
+        i = b.end;
+      } else {
+        const salvaged = salvagePartialObject(raw.slice(i), depth + 1);
+        if (salvaged) pairs.push(`${keyRaw}: ${salvaged}`);
+        break;
+      }
+    } else if (ch === "[") {
+      const b = scanBalanced(raw, i, "[", "]");
+      if (b.closed) {
+        pairs.push(`${keyRaw}: ${raw.slice(i, b.end)}`);
+        i = b.end;
+      } else {
+        const salvaged = salvagePartialArray(raw.slice(i), depth + 1, true);
+        if (salvaged) pairs.push(`${keyRaw}: ${salvaged}`);
+        break;
+      }
+    } else {
+      // Primitive literal (number, boolean, null) — only keep if cleanly delimited by `,` or `}`
+      let end = i;
+      while (end < raw.length && raw[end] !== "," && raw[end] !== "}") {
+        end++;
+      }
+      if (end >= raw.length) {
+        // Still at EOF without delimiter: keep only complete boolean/null or safe finite number
+        const token = raw.slice(i).trim();
+        if (token === "true" || token === "false" || token === "null" || /^-?\d+(?:\.\d+)?$/.test(token)) {
+          if (token.length >= 1 && !token.endsWith(".")) {
+            pairs.push(`${keyRaw}: ${token}`);
+          }
+        }
+        break;
+      }
+      const token = raw.slice(i, end).trim();
+      if (token.length > 0 && /^(?:true|false|null|-?\d+(?:\.\d+)?)$/.test(token)) {
+        pairs.push(`${keyRaw}: ${token}`);
+        i = end;
+      } else {
+        break;
+      }
+    }
+  }
+
+  if (pairs.length === 0) return null;
+  return `{ ${pairs.join(", ")} }`;
+}
+
+/** Salvages completed items (plus a safe partial trailing object/string) from a partial `[ ...`. */
+function salvagePartialArray(raw: string, depth: number, allowPartialStringItem: boolean): string | null {
+  if (depth > 3) return null;
+  let i = skipWs(raw, 0);
+  if (raw[i] !== "[") return null;
+  i = skipWs(raw, i + 1);
+
+  const items: string[] = [];
+
+  while (i < raw.length) {
+    i = skipWs(raw, i);
+    if (i >= raw.length || raw[i] === "]") break;
+    if (raw[i] === ",") {
+      i++;
+      continue;
+    }
+
+    const ch = raw[i]!;
+    if (ch === "{") {
+      const b = scanBalanced(raw, i, "{", "}");
+      if (b.closed) {
+        items.push(raw.slice(i, b.end));
+        i = b.end;
+      } else {
+        const partialObj = salvagePartialObject(raw.slice(i), depth + 1);
+        if (partialObj) items.push(partialObj);
+        break;
+      }
+    } else if (ch === "[") {
+      const b = scanBalanced(raw, i, "[", "]");
+      if (b.closed) {
+        items.push(raw.slice(i, b.end));
+        i = b.end;
+      } else {
+        const partialArr = salvagePartialArray(raw.slice(i), depth + 1, allowPartialStringItem);
+        if (partialArr) items.push(partialArr);
+        break;
+      }
+    } else if (ch === '"' || ch === "'") {
+      const q = scanQuoted(raw, i);
+      if (q.closed) {
+        items.push(raw.slice(i, q.end));
+        i = q.end;
+      } else {
+        if (allowPartialStringItem && q.end > i + 1) {
+          items.push(finalizePartialQuotedString(raw.slice(i + 1), ch));
+        }
+        break;
+      }
+    } else {
+      let end = i;
+      while (end < raw.length && raw[end] !== "," && raw[end] !== "]") end++;
+      if (end >= raw.length) break;
+      const token = raw.slice(i, end).trim();
+      if (/^(?:true|false|null|-?\d+(?:\.\d+)?)$/.test(token)) {
+        items.push(token);
+        i = end;
+      } else {
+        break;
+      }
+    }
+  }
+
+  if (items.length === 0) return null;
+  return `[${items.join(", ")}]`;
+}
+
+/**
+ * Attempts to salvage a partially-streamed self-closing / data-driven JSX opening tag
+ * (e.g. `<Table columns={[...]} rows={[{...}, {...`, `<Timeline items={[{...}`, `<WeatherCard city="Tokyo" ...`)
+ * so tables grow row-by-row, timelines stream item-by-item, and cards stream text live instead of popping in at the end.
+ */
+function salvagePartialJsxTag(rawFragment: string): string | null {
+  const headerMatch = /^<\s*([A-Za-z][A-Za-z0-9-]*)(\s+)/.exec(rawFragment);
+  if (!headerMatch) return null;
+  const tagName = headerMatch[1]!;
+
+  // Small container & atomic void primitives wait for their tiny opening tag to finish cleanly
+  if (CONTAINER_PRIMITIVE_TAGS.has(tagName) || ATOMIC_VOID_TAGS.has(tagName)) {
+    return null;
+  }
+
+  const attrs: Array<{ readonly name: string; readonly raw: string }> = [];
+  let i = headerMatch[0]!.length;
+
+  while (i < rawFragment.length) {
+    i = skipWs(rawFragment, i);
+    if (i >= rawFragment.length || rawFragment[i] === "/" || rawFragment[i] === ">") break;
+
+    const nameMatch = /^[A-Za-z_][A-Za-z0-9_-]*/.exec(rawFragment.slice(i));
+    if (!nameMatch) break;
+    const attrName = nameMatch[0]!;
+    i += attrName.length;
+    const afterName = skipWs(rawFragment, i);
+    if (afterName >= rawFragment.length) {
+      // Truncated bare attribute name at EOF — drop it
+      break;
+    }
+    if (rawFragment[afterName] !== "=") {
+      // Complete boolean shorthand attribute (followed by another attr or `/`)
+      attrs.push({ name: attrName, raw: attrName });
+      i = afterName;
+      continue;
+    }
+
+    i = skipWs(rawFragment, afterName + 1);
+    if (i >= rawFragment.length) break;
+
+    const ch = rawFragment[i]!;
+    if (ch === '"' || ch === "'") {
+      const q = scanQuoted(rawFragment, i);
+      if (q.closed) {
+        attrs.push({ name: attrName, raw: `${attrName}=${rawFragment.slice(i, q.end)}` });
+        i = q.end;
+      } else {
+        if (TEXT_STREAMING_KEYS.has(attrName) && q.end > i + 1) {
+          attrs.push({
+            name: attrName,
+            raw: `${attrName}=${finalizePartialQuotedString(rawFragment.slice(i + 1), ch)}`,
+          });
+        }
+        break;
+      }
+    } else if (ch === "{") {
+      const b = scanBalanced(rawFragment, i, "{", "}");
+      if (b.closed) {
+        attrs.push({ name: attrName, raw: `${attrName}=${rawFragment.slice(i, b.end)}` });
+        i = b.end;
+      } else {
+        const inner = rawFragment.slice(i + 1).trimStart();
+        if (inner.startsWith("[")) {
+          const salvaged = salvagePartialArray(inner, 0, attrName === "items" || attrName === "tags" || attrName === "marks");
+          if (salvaged) {
+            attrs.push({ name: attrName, raw: `${attrName}={${salvaged}}` });
+          }
+        } else if (inner.startsWith("{")) {
+          const salvaged = salvagePartialObject(inner, 0);
+          if (salvaged) {
+            attrs.push({ name: attrName, raw: `${attrName}={${salvaged}}` });
+          }
+        } else if ((inner.startsWith('"') || inner.startsWith("'")) && TEXT_STREAMING_KEYS.has(attrName) && inner.length > 1) {
+          attrs.push({
+            name: attrName,
+            raw: `${attrName}={${finalizePartialQuotedString(inner.slice(1), inner[0]!)}}`,
+          });
+        }
+        break;
+      }
+    } else {
+      break;
+    }
+  }
+
+  if (attrs.length === 0) return null;
+
+  const attrNames = new Set(attrs.map((a) => a.name));
+  const lowerTag = tagName.toLowerCase();
+
+  // Minimum readiness guards for core data-driven primitives so empty broken frames never flash
+  if (lowerTag === "table" && !attrNames.has("columns")) return null;
+  if (lowerTag === "chart" && (!attrNames.has("data") || !attrNames.has("series"))) return null;
+  if (lowerTag === "map" && !attrNames.has("markers")) return null;
+  if (lowerTag === "svg" && (!attrNames.has("viewBox") || !attrNames.has("elements"))) return null;
+  if ((lowerTag === "tabs" || lowerTag === "radio-group" || lowerTag === "radiogroup" || lowerTag === "select") && !attrNames.has("options")) {
+    return null;
+  }
+  if (lowerTag === "button" && !attrNames.has("label")) return null;
+
+  return `<${tagName} ${attrs.map((a) => a.raw).join(" ")} />`;
+}
+
 /**
  * Safely closes truncated streaming MDX chunks at arbitrary token boundaries.
  * - Tracks Markdown fenced code blocks (` ``` ` / ` ~~~ `) so `<` or `{` inside streamed
  *   code blocks are never misclassified as unclosed JSX tags, and closes open code fences.
- * - Drops incomplete trailing JSX opening tags or unclosed `{...}` expressions inside JSX.
- * - Auto-closes any unclosed JSX tags on the stack in LIFO order.
+ * - Progressively salvages partially-streamed data-driven JSX components & macros
+ *   (rows, items, tiles, markers, text props) instead of hiding them until `/>`.
+ * - Drops incomplete trailing JSX expressions or unready tags cleanly.
+ * - Auto-closes any unclosed JSX container tags on the stack in LIFO order.
  */
 export function closeStreamingMdx(source: string): StreamCloseResult {
   const tagStack: string[] = [];
@@ -170,12 +553,12 @@ export function closeStreamingMdx(source: string): StreamCloseResult {
     output += `${output.endsWith("\n") ? "" : "\n"}${openFenceChar.repeat(openFenceLen)}`;
     wasAutoClosed = true;
   } else if (inTag && tagStartIdx !== -1) {
-    // Trim dangling unclosed JSX opening tag (e.g. `<Badge color="su` or `<Card title="...`)
-    output = output.slice(0, tagStartIdx);
+    const partialTag = source.slice(tagStartIdx);
+    const salvaged = salvagePartialJsxTag(partialTag);
+    output = salvaged ? source.slice(0, tagStartIdx) + salvaged : source.slice(0, tagStartIdx);
     wasAutoClosed = true;
   } else if (braceDepth > 0 && exprStartIdx !== -1) {
-    // Trim dangling unclosed JSX expression (e.g. `{items.map(`) whether nested or top-level
-    output = output.slice(0, exprStartIdx);
+    output = source.slice(0, exprStartIdx);
     wasAutoClosed = true;
   }
 

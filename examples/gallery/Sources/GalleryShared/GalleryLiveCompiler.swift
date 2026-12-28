@@ -63,9 +63,7 @@ public actor GalleryLiveCompiler {
         mdx: String,
         programId: String = "gallery-live",
         generation: Int = 1,
-        streaming: Bool = false,
-        allowHtmlView: Bool = false,
-        useEvolvedMacro: Bool = false
+        streaming: Bool = false
     ) -> Result<LiveCompileSuccess, LiveCompileError> {
         let started = ContinuousClock.now
         guard let ctx = ensureContext() else {
@@ -96,8 +94,6 @@ public actor GalleryLiveCompiler {
             "programId": programId,
             "generation": generation,
             "streaming": streaming,
-            "allowHtmlView": allowHtmlView,
-            "useEvolvedMacro": useEvolvedMacro,
         ]
         guard let resultVal = compileFn.call(withArguments: [mdx, options]),
               let jsonString = resultVal.toString(),

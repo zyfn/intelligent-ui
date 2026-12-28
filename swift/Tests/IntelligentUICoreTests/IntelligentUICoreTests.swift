@@ -10,15 +10,18 @@ private func repoRootURL(filePath: String = #filePath) -> URL {
         .deletingLastPathComponent() // repo root
 }
 
-@Test("Registry exposes exact 30 Core + 5 Extended = 35 primitives with html-view disabled by default")
+@Test("Registry exposes exact 31 Core + 6 Extended = 37 pure native primitives")
 func registryCountsAndCapabilities() {
-    #expect(PrimitiveTag.allCases.count == 35)
-    #expect(PrimitiveRegistry.coreTags.count == 30)
-    #expect(PrimitiveRegistry.extendedTags.count == 5)
-    #expect(!PrimitiveRegistry.defaultEnabledExtendedTags.contains(.htmlView))
+    #expect(PrimitiveTag.allCases.count == 37)
+    #expect(PrimitiveRegistry.coreTags.count == 31)
+    #expect(PrimitiveRegistry.extendedTags.count == 6)
+    #expect(PrimitiveRegistry.defaultEnabledExtendedTags.count == 6)
+    #expect(PrimitiveRegistry.defaultEnabledExtendedTags.contains(.progress))
+    #expect(PrimitiveRegistry.defaultEnabledExtendedTags.contains(.timeline))
+    #expect(PrimitiveRegistry.coreTags.contains(.collapsible))
 
-    #expect(PrimitiveRegistry.missingCapabilities(requiredPrimitives: ["chart", "map"]).isEmpty)
-    #expect(PrimitiveRegistry.missingCapabilities(requiredPrimitives: ["html-view"]) == ["html-view"])
+    #expect(PrimitiveRegistry.missingCapabilities(requiredPrimitives: ["chart", "map", "progress", "timeline"]).isEmpty)
+    #expect(PrimitiveRegistry.missingCapabilities(requiredPrimitives: ["custom-future-widget"]) == ["custom-future-widget"])
 }
 
 @Test("Fixture 01 static ops apply identically in Swift VirtualNodeStore and export exact Markdown")
@@ -141,12 +144,16 @@ func actionAndMediaSecurityPolicies() throws {
     #expect(allowListed.isAllowed(url: URL(string: "https://evil.invalid/a.jpg")!) == false)
 }
 
-@Test("AutoSpacingResolver matches exact contextual spacing matrix")
+@Test("AutoSpacingResolver matches exact 4-level proximity spacing matrix and density presets")
 func autoSpacingMatrix() {
-    #expect(AutoSpacingResolver.verticalSpacing(previousType: "card", nextType: "card") == 8)
-    #expect(AutoSpacingResolver.verticalSpacing(previousType: "title", nextType: "card") == 16)
+    // Standard 4pt-grid proximity ladder: L0=4, L1=8..12, L2=16, L3=24
+    #expect(AutoSpacingResolver.verticalSpacing(previousType: "row", nextType: "row") == 12)
+    #expect(AutoSpacingResolver.verticalSpacing(previousType: "card", nextType: "card") == 24)
+    #expect(AutoSpacingResolver.verticalSpacing(previousType: "text", nextType: "chart") == 24)
+    #expect(AutoSpacingResolver.verticalSpacing(previousType: "table", nextType: "text") == 24)
+    #expect(AutoSpacingResolver.verticalSpacing(previousType: "title", nextType: "card") == 12)
     #expect(AutoSpacingResolver.verticalSpacing(previousType: "title", nextType: "text") == 8)
-    #expect(AutoSpacingResolver.verticalSpacing(previousType: "card", nextType: "text") == 12)
+    #expect(AutoSpacingResolver.verticalSpacing(previousType: "row", nextType: "text") == 12)
     #expect(AutoSpacingResolver.verticalSpacing(previousType: "text", nextType: "text") == 4)
     #expect(AutoSpacingResolver.verticalSpacing(previousType: "text", nextType: "button") == 12)
     #expect(AutoSpacingResolver.verticalSpacing(previousType: "button", nextType: "button") == 8)
@@ -163,20 +170,36 @@ func autoSpacingMatrix() {
     #expect(ThemeTokens.default.cardPadding(for: "default") == 16)
     #expect(ThemeTokens.default.cardPadding(for: "soft") == 12)
     #expect(ThemeTokens.default.cardPadding(for: "clear") == 0)
+
+    // Density presets monotonic ordering: compact < standard < relaxed
+    #expect(AutoSpacingTokens.compact.sectionGap < AutoSpacingTokens.standard.sectionGap)
+    #expect(AutoSpacingTokens.standard.sectionGap < AutoSpacingTokens.relaxed.sectionGap)
+    #expect(AutoSpacingTokens.compact.paragraphGap < AutoSpacingTokens.standard.paragraphGap)
+    #expect(AutoSpacingTokens.standard.paragraphGap < AutoSpacingTokens.relaxed.paragraphGap)
+    #expect(AutoSpacingTokens.compact.bodyLineSpacing < AutoSpacingTokens.standard.bodyLineSpacing)
+    #expect(AutoSpacingTokens.standard.bodyLineSpacing < AutoSpacingTokens.relaxed.bodyLineSpacing)
+
+    let relaxedTheme = IntelligentUITheme.standard.withSpacing(.relaxed)
+    #expect(relaxedTheme.resolve(isDark: false).spacing == .relaxed)
+    #expect(relaxedTheme.resolve(isDark: true).spacing == .relaxed)
+    #expect(relaxedTheme.resolve(isDark: false).cardPadding(for: "default") == 20)
+    #expect(AutoSpacingResolver.verticalSpacing(previousType: "text", nextType: "chart", tokens: .compact) == 18)
+    #expect(AutoSpacingResolver.verticalSpacing(previousType: "text", nextType: "chart", tokens: .relaxed) == 28)
 }
 
 @Test("Adaptive light/dark ThemeTokens, Dynamic Type scaling, and prop/enum SSOT tables work cleanly")
 func themeTokensAndPropRegistryCoverage() {
     #expect(IntelligentUITheme.standard.resolve(isDark: false) == ThemeTokens.light)
     #expect(IntelligentUITheme.standard.resolve(isDark: true) == ThemeTokens.dark)
-    #expect(ThemeTokens.light.accentColor == SemanticRGBA(r: 0.0510, g: 0.0510, b: 0.0510))
-    #expect(ThemeTokens.light.infoColor == SemanticRGBA(r: 0.0078, g: 0.3961, b: 0.8627))
-    #expect(ThemeTokens.light.successColor == SemanticRGBA(r: 0.0000, g: 0.5020, b: 0.2510))
-    #expect(ThemeTokens.light.dangerColor == SemanticRGBA(r: 0.8510, g: 0.1765, b: 0.1255))
+    #expect(ThemeTokens.light.accentColor == SemanticRGBA(r: 0.0, g: 0.0, b: 0.0))
+    #expect(ThemeTokens.light.infoColor == SemanticRGBA(r: 0.0157, g: 0.5059, b: 1.0))
+    #expect(ThemeTokens.light.successColor == SemanticRGBA(r: 0.1020, g: 0.6784, b: 0.3647))
+    #expect(ThemeTokens.light.dangerColor == SemanticRGBA(r: 1.0, g: 0.2000, b: 0.2000))
+    #expect(ThemeTokens.light.linkColor == SemanticRGBA(r: 1.0, g: 0.4863, b: 0.0353))
     #expect(ThemeTokens.dark.cardSurface.r < 0.2)
     #expect(ThemeTokens.dark.accentColor.r > 0.95)
     #expect(ThemeTokens.dark.onAccentColor.r < 0.1)
-    #expect(ThemeTokens.dark.infoColor == SemanticRGBA(r: 0.3020, g: 0.6392, b: 1.0000))
+    #expect(ThemeTokens.dark.infoColor == SemanticRGBA(r: 0.5765, g: 0.7725, b: 0.9922))
     #expect(ThemeTokens.light.chartPalette.count == 6)
     #expect(ThemeTokens.dark.chartPalette.count == 6)
 
@@ -185,7 +208,12 @@ func themeTokensAndPropRegistryCoverage() {
     #expect(ThemeTokens.light.scaledTypography(by: 1.0) == ThemeTokens.light)
 
     // Orthogonal prop additions and pruned dead props stay synced
-    #expect(PrimitiveRegistry.allowedPropsByTag.count == 35)
+    #expect(PrimitiveRegistry.allowedPropsByTag.count == 37)
+    #expect(PrimitiveRegistry.allowedProps(for: .progress) == Set(["value", "max", "label", "subtext"]))
+    #expect(PrimitiveRegistry.allowedProps(for: .timeline) == Set(["title", "subtitle", "items"]))
+    #expect(PrimitiveRegistry.allowedProps(for: .collapsible) == Set(["title", "subtitle", "open", "defaultOpen", "onOpenChange"]))
+    #expect(PrimitiveRegistry.allowedProps(for: .button).contains("iconStart"))
+    #expect(!PrimitiveRegistry.allowedProps(for: .col).contains("wrap"))
     #expect(PrimitiveRegistry.allowedProps(for: .row).contains("grow"))
     #expect(PrimitiveRegistry.allowedProps(for: .col).contains("grow"))
     #expect(PrimitiveRegistry.allowedProps(for: .icon).contains("size"))
@@ -197,42 +225,19 @@ func themeTokensAndPropRegistryCoverage() {
     #expect(!PrimitiveRegistry.allowedProps(for: .popoverContent).contains("align"))
     #expect(PrimitiveRegistry.iconSizes == Set(["xs", "sm", "md", "lg"]))
     #expect(PrimitiveRegistry.imageSizes == Set(["thumb", "sm", "md", "lg", "full"]))
-    #expect(PrimitiveRegistry.buttonVariants == Set(["solid", "soft", "outline", "ghost", "elevated"]))
+    #expect(PrimitiveRegistry.buttonVariants == Set(["solid", "soft", "outline", "ghost"]))
 
     // Macro-only visibility tables stay synced with schema
-    #expect(PrimitiveRegistry.macroOnlyProps(for: .row) == Set(["grow"]))
-    #expect(PrimitiveRegistry.macroOnlyProps(for: .col) == Set(["grow"]))
+    #expect(PrimitiveRegistry.macroOnlyProps(for: .row) == Set(["grow", "scrollable", "gap", "padding", "border"]))
+    #expect(PrimitiveRegistry.macroOnlyProps(for: .col) == Set(["grow", "gap", "padding", "border"]))
     #expect(PrimitiveRegistry.macroOnlyProps(for: .icon) == Set(["size"]))
     #expect(PrimitiveRegistry.macroOnlyProps(for: .image) == Set(["size"]))
     #expect(PrimitiveRegistry.macroOnlyProps(for: .button) == Set(["iconEnd"]))
-    #expect(PrimitiveRegistry.macroOnlyEnumValuesByProp == ["button.variant": ["elevated"]])
+    #expect(PrimitiveRegistry.macroOnlyEnumValuesByProp.isEmpty)
     #expect(!PrimitiveRegistry.llmVisibleProps(for: .row).contains("grow"))
+    #expect(!PrimitiveRegistry.llmVisibleProps(for: .row).contains("scrollable"))
+    #expect(!PrimitiveRegistry.llmVisibleProps(for: .row).contains("gap"))
+    #expect(!PrimitiveRegistry.llmVisibleProps(for: .col).contains("padding"))
+    #expect(PrimitiveRegistry.llmVisibleProps(for: .button).contains("iconStart"))
     #expect(PrimitiveRegistry.llmVisibleProps(for: .button).contains("variant"))
-}
-
-@Test("ComponentRef optional fields and ClientMacroCapabilities encode and decode cleanly")
-func componentRefAndCapabilitiesWireContract() throws {
-    let refJSON = #"{"hash":"abc123","version":"2.1.0","resolution":"client-latest"}"#
-    let decodedRef = try JSONDecoder().decode(ComponentRef.self, from: Data(refJSON.utf8))
-    #expect(decodedRef.hash == "abc123")
-    #expect(decodedRef.url == nil)
-    #expect(decodedRef.version == "2.1.0")
-    #expect(decodedRef.resolution == .clientLatest)
-
-    let caps = ClientMacroCapabilities(
-        cachedHashes: ["SpecialCard": "deadbeef"],
-        prebundledMacros: ["ProductCard"],
-        supportsRemoteRefs: true,
-        maxInlineBytes: 8192
-    )
-    let encoded = try JSONEncoder().encode(caps)
-    let roundTrip = try JSONDecoder().decode(ClientMacroCapabilities.self, from: encoded)
-    #expect(roundTrip == caps)
-
-    // Also accepts array form of cachedHashes on decode
-    let arrayCapsJSON = #"{"cachedHashes":["h1","h2"],"prebundledMacros":["Card"]}"#
-    let arrayCaps = try JSONDecoder().decode(ClientMacroCapabilities.self, from: Data(arrayCapsJSON.utf8))
-    #expect(arrayCaps.cachedHashes?["h1"] == "h1")
-    #expect(arrayCaps.cachedHashes?["h2"] == "h2")
-    #expect(arrayCaps.prebundledMacros == ["Card"])
 }

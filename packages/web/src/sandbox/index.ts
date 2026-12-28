@@ -4,6 +4,7 @@ import {
   type PartialHostContext,
   type PatchOp,
   type PropValue,
+  type RenderAnomaly,
   type UIProgramPayload,
   VirtualNodeStore,
 } from "@intelligent-ui/protocol";
@@ -13,6 +14,7 @@ export interface WebSandboxStepResult {
   readonly ops: readonly PatchOp[];
   readonly stateSnapshot?: Record<string, unknown>;
   readonly emittedActions?: readonly ActionEnvelope[];
+  readonly anomalies?: readonly RenderAnomaly[];
   readonly error?: { readonly code: string; readonly message: string };
 }
 
@@ -48,6 +50,7 @@ export interface WebSandboxHostContract {
     args: readonly PropValue[],
     isUserInteraction?: boolean
   ): Promise<WebSandboxStepResult>;
+  exportStateSnapshot(contextId: string): Promise<Record<string, unknown>>;
   unmount(contextId: string): Promise<void>;
 }
 
@@ -70,6 +73,7 @@ export class EmbeddedWebSandboxHost implements WebSandboxHostContract {
       ops: res.ops,
       stateSnapshot: res.stateSnapshot,
       emittedActions: res.emittedActions,
+      anomalies: res.anomalies,
       error: res.error,
     };
   }
@@ -85,6 +89,7 @@ export class EmbeddedWebSandboxHost implements WebSandboxHostContract {
       ops: res.ops,
       stateSnapshot: res.stateSnapshot,
       emittedActions: res.emittedActions,
+      anomalies: res.anomalies,
       error: res.error,
     };
   }
@@ -98,6 +103,7 @@ export class EmbeddedWebSandboxHost implements WebSandboxHostContract {
       ops: res.ops,
       stateSnapshot: res.stateSnapshot,
       emittedActions: res.emittedActions,
+      anomalies: res.anomalies,
       error: res.error,
     };
   }
@@ -111,6 +117,7 @@ export class EmbeddedWebSandboxHost implements WebSandboxHostContract {
       ops: res.ops,
       stateSnapshot: res.stateSnapshot,
       emittedActions: res.emittedActions,
+      anomalies: res.anomalies,
       error: res.error,
     };
   }
@@ -126,8 +133,13 @@ export class EmbeddedWebSandboxHost implements WebSandboxHostContract {
       ops: res.ops,
       stateSnapshot: res.stateSnapshot,
       emittedActions: res.emittedActions,
+      anomalies: res.anomalies,
       error: res.error,
     };
+  }
+
+  async exportStateSnapshot(contextId: string): Promise<Record<string, unknown>> {
+    return this.host.exportStateSnapshot(contextId);
   }
 
   async unmount(contextId: string): Promise<void> {
@@ -191,6 +203,11 @@ export class WebProgramSessionController {
       this.store.apply(res.ops, this.store.generation);
     }
     return res;
+  }
+
+  async exportStateSnapshot(): Promise<Record<string, unknown>> {
+    if (!this.mounted) return {};
+    return this.sandbox.exportStateSnapshot(this.contextId);
   }
 
   async unmount(): Promise<void> {

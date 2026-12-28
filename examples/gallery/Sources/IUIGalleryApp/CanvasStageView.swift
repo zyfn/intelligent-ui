@@ -14,7 +14,6 @@ public struct CanvasStageView: View {
     public let selectedComponent: GalleryComponentDoc?
     @Binding public var selectedPresetIndex: Int
     public let selectedScene: GalleryItem?
-    @Binding public var useEvolvedV2: Bool
     public let enabledExtended: Set<PrimitiveTag>
     @Bindable public var preferences: GalleryPreferences
     @ObservedObject public var engine: GallerySceneEngine
@@ -24,14 +23,14 @@ public struct CanvasStageView: View {
 
     private var responseCanvasBackground: Color {
         preferences.isDarkMode
-            ? Color(red: 0.1294, green: 0.1294, blue: 0.1294)
-            : Color.white
+            ? Color(red: 0.0784, green: 0.0902, blue: 0.1255)
+            : Color(red: 0.9608, green: 0.9608, blue: 0.9529)
     }
 
     private var toolbarBackground: Color {
         preferences.isDarkMode
-            ? Color(red: 0.094, green: 0.094, blue: 0.102)
-            : Color(red: 0.984, green: 0.984, blue: 0.988)
+            ? Color(red: 0.110, green: 0.125, blue: 0.165)
+            : Color(red: 0.988, green: 0.988, blue: 0.984)
     }
 
     private var guideLineColor: Color {
@@ -243,11 +242,8 @@ public struct CanvasStageView: View {
     @ViewBuilder
     private var canvasSubBar: some View {
         let hasPresets = (sidebarMode == .components || sidebarMode == .macros) && (selectedComponent?.presets.count ?? 0) > 1
-        let hasEvolution = sidebarMode == .scenes
-            && (selectedScene?.supportsMacroEvolutionToggle == true)
-            && (selectedScene?.evolvedPayload != nil)
 
-        if hasPresets || hasEvolution || engine.isStreaming {
+        if hasPresets || engine.isStreaming {
             HStack(spacing: 10) {
                 if hasPresets, let comp = selectedComponent {
                     Text(preferences.isEnglish ? "Example" : "示例")
@@ -283,16 +279,6 @@ public struct CanvasStageView: View {
                         RoundedRectangle(cornerRadius: 7, style: .continuous)
                             .strokeBorder(Color.primary.opacity(0.09), lineWidth: 0.5)
                     }
-                }
-
-                if hasEvolution {
-                    Picker("", selection: $useEvolvedV2) {
-                        Text(preferences.isEnglish ? "v1 Server Inline" : "v1 服务端内联").tag(false)
-                        Text(preferences.isEnglish ? "v2 Client-Latest" : "v2 客户端预置演进").tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .frame(maxWidth: 320)
                 }
 
                 Spacer()

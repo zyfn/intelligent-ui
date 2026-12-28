@@ -32,10 +32,10 @@ final class IUIGallerySnapshotTests: XCTestCase {
 
     func testExportAllGallerySnapshots() async throws {
         let catalog = try GalleryCatalogLoader.load(from: .main)
-        XCTAssertEqual(catalog.coveredPrimitives.count, 35, "Catalog must cover all 35 canonical primitives")
-        XCTAssertEqual(catalog.components.count, 35, "Catalog must expose all 35 component docs")
-        XCTAssertEqual(catalog.macros.count, 7, "Catalog must expose all 7 Tier-2 extension macros")
-        XCTAssertEqual(catalog.items.count, 20, "Catalog must contain all 20 showcase scenes")
+        XCTAssertEqual(catalog.coveredPrimitives.count, 37, "Catalog must cover all 37 canonical primitives")
+        XCTAssertEqual(catalog.components.count, 37, "Catalog must expose all 37 component docs")
+        XCTAssertEqual(catalog.macros.count, 5, "Catalog must expose all 5 Tier-2 extension macros")
+        XCTAssertEqual(catalog.items.count, 18, "Catalog must contain all 18 showcase scenes")
 
         let envDir = ProcessInfo.processInfo.environment["GALLERY_SNAPSHOT_DIR"]?
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -65,8 +65,6 @@ final class IUIGallerySnapshotTests: XCTestCase {
             window.isHidden = true
         }
 
-        let macroStore = await GalleryMacroStoreFactory.makeStore(for: catalog)
-
         // 1. Export iOS Home screen in Light & Dark
         try await captureFixedViewport(
             view: GalleryiOSHomeView(catalog: catalog, preferences: GalleryPreferences(isDarkMode: false, isEnglish: true))
@@ -87,7 +85,7 @@ final class IUIGallerySnapshotTests: XCTestCase {
             outputURL: outDir.appendingPathComponent("app-home-dark.png")
         )
 
-        // 2. Export all 20 showcase scenes + evolved v2 in Light & Dark
+        // 2. Export all 18 showcase scenes in Light & Dark
         var entries: [SnapshotManifestEntry] = []
 
         for item in catalog.items {
@@ -96,26 +94,11 @@ final class IUIGallerySnapshotTests: XCTestCase {
                 payload: item.payload,
                 variant: "default",
                 filePrefix: item.id,
-                macroStore: macroStore,
                 width: width,
                 window: window,
                 outDir: outDir
             )
             entries.append(entry)
-
-            if let evolved = item.evolvedPayload {
-                let evolvedEntry = try await captureScenePair(
-                    item: item,
-                    payload: evolved,
-                    variant: "v2",
-                    filePrefix: "\(item.id)-v2",
-                    macroStore: macroStore,
-                    width: width,
-                    window: window,
-                    outDir: outDir
-                )
-                entries.append(evolvedEntry)
-            }
         }
 
         let manifest = SnapshotManifest(
@@ -137,7 +120,6 @@ final class IUIGallerySnapshotTests: XCTestCase {
         payload: UIProgramPayload,
         variant: String,
         filePrefix: String,
-        macroStore: ClientMacroStore,
         width: CGFloat,
         window: UIWindow,
         outDir: URL
@@ -146,14 +128,13 @@ final class IUIGallerySnapshotTests: XCTestCase {
             item: item,
             payload: payload,
             variant: "\(variant)-light",
-            hostContext: HostContext(theme: .light, breakpoint: .compact, locale: "en-US"),
-            macroStore: macroStore
+            hostContext: HostContext(theme: .light, breakpoint: .compact, locale: "en-US")
         )
         let lightPng = "\(filePrefix)-light.png"
         let lightH = try await captureFullHeightScene(
             item: item,
             payload: payload,
-            variantLabel: variant == "v2" ? "v2 Prebundled (client-latest)" : nil,
+            variantLabel: nil,
             store: lightResult.store,
             fallbackMarkdown: lightResult.fallbackMarkdown,
             isDark: false,
@@ -166,14 +147,13 @@ final class IUIGallerySnapshotTests: XCTestCase {
             item: item,
             payload: payload,
             variant: "\(variant)-dark",
-            hostContext: HostContext(theme: .dark, breakpoint: .compact, locale: "en-US"),
-            macroStore: macroStore
+            hostContext: HostContext(theme: .dark, breakpoint: .compact, locale: "en-US")
         )
         let darkPng = "\(filePrefix)-dark.png"
         let darkH = try await captureFullHeightScene(
             item: item,
             payload: payload,
-            variantLabel: variant == "v2" ? "v2 Prebundled (client-latest)" : nil,
+            variantLabel: nil,
             store: darkResult.store,
             fallbackMarkdown: darkResult.fallbackMarkdown,
             isDark: true,
@@ -199,8 +179,7 @@ final class IUIGallerySnapshotTests: XCTestCase {
         item: GalleryItem,
         payload: UIProgramPayload,
         variant: String,
-        hostContext: HostContext,
-        macroStore: ClientMacroStore
+        hostContext: HostContext
     ) async -> (store: VirtualNodeStore, fallbackMarkdown: String) {
         let missing = PrimitiveRegistry.missingCapabilities(
             requiredPrimitives: payload.requiredPrimitives,
@@ -224,8 +203,7 @@ final class IUIGallerySnapshotTests: XCTestCase {
         let controller = ProgramSessionController(
             contextId: "snapshot::\(item.id)::\(variant)",
             sandbox: .shared,
-            enabledExtended: item.enabledExtendedPrimitives,
-            macroStore: macroStore
+            enabledExtended: item.enabledExtendedPrimitives
         )
         let store = await controller.load(payload: payload, hostContext: hostContext)
         let fallback = await controller.fallbackMarkdown
@@ -336,8 +314,6 @@ final class IUIGallerySnapshotTests: XCTestCase {
 
         if item.primitives.contains("map") {
             try await settle(milliseconds: 1400, window: window)
-        } else if item.enableHtmlView {
-            try await settle(milliseconds: 1100, window: window)
         } else {
             try await settle(milliseconds: 180, window: window)
         }

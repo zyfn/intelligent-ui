@@ -21,7 +21,7 @@ const KNOWN_FAMILY_NAMES = {
 
 /**
  * Derives a short human-friendly display name from a raw provider/model identifier,
- * e.g. "dashscope/deepseek-v4.1-flash-1017" -> "DeepSeek V4.1", "gpt-4o-mini" -> "GPT-4o Mini".
+ * e.g. "deepseek/deepseek-v3-2025" -> "DeepSeek V3", "gpt-4o-mini" -> "GPT-4o Mini".
  */
 export function formatFriendlyModelLabel(rawModelName, fallback = "Live Model") {
   const leaf = String(rawModelName || "").trim().split("/").pop() || "";

@@ -1,6 +1,18 @@
 import IntelligentUICore
 import SwiftUI
 
+private func resolvedLayoutToken(_ raw: String?, spacing: AutoSpacingTokens) -> CGFloat? {
+    switch raw {
+    case "none": return 0
+    case "xs": return CGFloat(spacing.xs)
+    case "sm": return CGFloat(spacing.sm)
+    case "md": return CGFloat(spacing.md)
+    case "lg": return CGFloat(spacing.lg)
+    case "xl": return CGFloat(spacing.xl)
+    default: return nil
+    }
+}
+
 struct RowPrimitiveView: View {
     let store: VirtualNodeStore
     let element: VirtualElementNode
@@ -15,21 +27,39 @@ struct RowPrimitiveView: View {
         let justify = element.props["justify"]?.stringValue
         let grow = element.props["grow"]?.boolValue ?? false
         let align = resolveVerticalAlignment(explicit: rawAlign, children: childElements)
-        let wrap = (element.props["wrap"]?.stringValue == "wrap") && !isStretch
+        let scrollable = element.props["scrollable"]?.boolValue ?? false
+        let wrap = !scrollable && (element.props["wrap"]?.stringValue == "wrap") && !isStretch
+        let explicitGap = resolvedLayoutToken(element.props["gap"]?.stringValue, spacing: config.tokens.spacing)
+        let explicitPadding = resolvedLayoutToken(element.props["padding"]?.stringValue, spacing: config.tokens.spacing)
+        let hasSubtleBorder = element.props["border"]?.stringValue == "subtle"
         let surfaceName = element.props["surface"]?.stringValue
         let surface = config.tokens.surfaceColor(for: surfaceName)
         let radius = CGFloat(config.tokens.cornerRadius(for: element.props["radius"]?.stringValue))
         let clip = element.props["clip"]?.boolValue ?? false
-        let expandsHorizontally = grow || wrap || isStretch || justify != nil || (surfaceName != nil && surfaceName != "clear")
+        let effectiveRadius: CGFloat = (clip || surface != .clear || hasSubtleBorder) ? radius : 0
+        let expandsHorizontally = scrollable || grow || wrap || isStretch || justify != nil || hasSubtleBorder || (surfaceName != nil && surfaceName != "clear")
 
         Group {
-            if wrap {
+            if scrollable {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: align, spacing: explicitGap ?? CGFloat(config.tokens.spacing.controlToControl)) {
+                        ForEach(element.children, id: \.self) { childId in
+                            PrimitiveNodeView(store: store, nodeId: childId, config: config)
+                        }
+                    }
+                    .fixedSize(horizontal: false, vertical: isStretch)
+                    .padding(.vertical, CGFloat(config.tokens.spacing.unit))
+                }
+                .environment(\.iuiInsideScrollableRow, true)
+            } else if wrap {
                 let isCompactInlineWrap = !childElements.isEmpty && childElements.allSatisfy {
                     $0.type == "text" || $0.type == "badge" || $0.type == "icon" || $0.type == "title"
                 }
                 WrappingFlowLayout(
-                    horizontalSpacing: CGFloat(config.tokens.spacing.horizontalDefault),
-                    verticalSpacing: isCompactInlineWrap ? 5 : 10,
+                    horizontalSpacing: explicitGap ?? CGFloat(config.tokens.spacing.horizontalDefault),
+                    verticalSpacing: explicitGap ?? (isCompactInlineWrap
+                        ? CGFloat(config.tokens.spacing.controlToControl)
+                        : CGFloat(config.tokens.spacing.verticalDefault)),
                     rowVerticalAlignment: align
                 ) {
                     ForEach(element.children, id: \.self) { childId in
@@ -42,10 +72,12 @@ struct RowPrimitiveView: View {
                     childIds: element.children,
                     alignment: align,
                     justify: justify,
+                    explicitGap: explicitGap,
                     config: config
                 )
             }
         }
+        .padding(explicitPadding ?? 0)
         .frame(
             minWidth: (insideRow && grow) ? 48 : nil,
             maxWidth: expandsHorizontally ? .infinity : nil,
@@ -53,7 +85,14 @@ struct RowPrimitiveView: View {
         )
         .fixedSize(horizontal: false, vertical: isStretch)
         .background(surface)
-        .clipShape(RoundedRectangle(cornerRadius: clip || surface != .clear ? radius : 0, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: effectiveRadius, style: .continuous))
+        .overlay {
+            if hasSubtleBorder {
+                RoundedRectangle(cornerRadius: effectiveRadius, style: .continuous)
+                    .strokeBorder(config.tokens.cardBorder.swiftUIColor, lineWidth: 0.5)
+                    .allowsHitTesting(false)
+            }
+        }
         .environment(\.iuiInsideRow, true)
         .environment(\.iuiInsideStretchRow, isStretch)
     }
@@ -86,16 +125,21 @@ struct ColPrimitiveView: View {
     @Environment(\.iuiInsideRow) private var insideRow
     @Environment(\.iuiInsideStretchRow) private var insideStretchRow
     @Environment(\.iuiInsideCarousel) private var insideCarousel
+    @Environment(\.iuiInsideScrollableRow) private var insideScrollableRow
 
     var body: some View {
         let align = mapHorizontalAlignment(element.props["align"]?.stringValue)
         let justify = element.props["justify"]?.stringValue
         let grow = element.props["grow"]?.boolValue ?? false
+        let explicitGap = resolvedLayoutToken(element.props["gap"]?.stringValue, spacing: config.tokens.spacing)
+        let explicitPadding = resolvedLayoutToken(element.props["padding"]?.stringValue, spacing: config.tokens.spacing)
+        let hasSubtleBorder = element.props["border"]?.stringValue == "subtle"
         let surfaceName = element.props["surface"]?.stringValue
         let surface = config.tokens.surfaceColor(for: surfaceName)
         let radius = CGFloat(config.tokens.cornerRadius(for: element.props["radius"]?.stringValue))
         let clip = element.props["clip"]?.boolValue ?? false
-        let expandsHorizontally = !insideRow || grow || (surfaceName != nil && surfaceName != "clear")
+        let effectiveRadius: CGFloat = (clip || surface != .clear || hasSubtleBorder) ? radius : 0
+        let expandsHorizontally = !insideScrollableRow && (!insideRow || grow || hasSubtleBorder || (surfaceName != nil && surfaceName != "clear"))
         let stretchBetween = justify == "between" && (insideCarousel || insideStretchRow)
         let stretchesVertically = stretchBetween || insideStretchRow
         let childElements = element.children.compactMap { store.element(for: $0) }
@@ -117,27 +161,45 @@ struct ColPrimitiveView: View {
                         .environment(\.iuiGroupedChoiceRow, true)
                 }
             }
+            .padding(explicitPadding ?? 0)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(surface)
-            .clipShape(RoundedRectangle(cornerRadius: clip || surface != .clear ? radius : 0, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: effectiveRadius, style: .continuous))
+            .overlay {
+                if hasSubtleBorder {
+                    RoundedRectangle(cornerRadius: effectiveRadius, style: .continuous)
+                        .strokeBorder(config.tokens.cardBorder.swiftUIColor, lineWidth: 0.5)
+                        .allowsHitTesting(false)
+                }
+            }
         } else {
+            let resolvedPad = explicitPadding ?? (insideScrollableRow ? CGFloat(config.tokens.spacing.unit * 2) : 0)
             AutoSpacedVStack(
                 store: store,
                 childIds: element.children,
                 alignment: align,
                 stretchBetween: stretchBetween,
+                explicitGap: explicitGap,
                 config: config
             )
             .environment(\.iuiInsideRow, false)
             .environment(\.iuiInsideStretchRow, false)
+            .padding(resolvedPad)
             .frame(
-                minWidth: (insideRow && grow) ? 0 : nil,
+                minWidth: insideScrollableRow ? 62 : ((insideRow && grow) ? 0 : nil),
                 maxWidth: expandsHorizontally ? .infinity : nil,
                 maxHeight: stretchesVertically ? .infinity : nil,
                 alignment: Alignment(horizontal: align, vertical: .top)
             )
             .background(surface)
-            .clipShape(RoundedRectangle(cornerRadius: clip || surface != .clear ? radius : 0, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: effectiveRadius, style: .continuous))
+            .overlay {
+                if hasSubtleBorder {
+                    RoundedRectangle(cornerRadius: effectiveRadius, style: .continuous)
+                        .strokeBorder(config.tokens.cardBorder.swiftUIColor, lineWidth: 0.5)
+                        .allowsHitTesting(false)
+                }
+            }
         }
     }
 
@@ -281,40 +343,171 @@ struct CardPrimitiveView: View {
         }
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         let nextDepth = (surfaceMode == .clear) ? cardDepth : (cardDepth + 1)
-
-        AutoSpacedVStack(
-            store: store,
-            childIds: element.children,
-            alignment: .leading,
-            config: config
-        )
-        .frame(maxHeight: insideCarousel ? .infinity : nil, alignment: .topLeading)
-        .padding(padding)
-        .environment(\.iuiCardDepth, nextDepth)
-        .frame(maxWidth: .infinity, maxHeight: insideCarousel ? .infinity : nil, alignment: .topLeading)
-        .background {
-            switch surfaceMode {
-            case .elevated:
-                shape
-                    .fill(config.tokens.cardSurface.swiftUIColor)
-                    .shadow(
-                        color: Color.black.opacity(config.tokens.cardShadowOpacity),
-                        radius: 6,
-                        x: 0,
-                        y: 1
-                    )
-            case .sunk:
-                shape.fill(config.tokens.cardSoftSurface.swiftUIColor)
-            case .clear:
-                EmptyView()
+        let mediaInset = CGFloat(config.tokens.spacing.unit * 2)
+        let hasLeadingCoverMedia: Bool = {
+            guard surfaceMode != .clear,
+                  let firstId = element.children.first,
+                  let firstEl = store.element(for: firstId) else {
+                return false
             }
-        }
-        .clipShape(shape)
-        .overlay {
-            if surfaceMode == .elevated {
-                shape
-                    .strokeBorder(config.tokens.cardBorder.swiftUIColor, lineWidth: 0.5)
-                    .allowsHitTesting(false)
+            guard firstEl.type == "image" else { return false }
+            let size = firstEl.props["size"]?.stringValue?.lowercased()
+            return size == nil || size == "full"
+        }()
+        let hasLeadingSideMedia: Bool = {
+            guard surfaceMode != .clear,
+                  !hasLeadingCoverMedia,
+                  element.children.count == 1,
+                  let rowEl = store.element(for: element.children[0]),
+                  rowEl.type == "row",
+                  rowEl.props["align"]?.stringValue == "stretch",
+                  let firstRowChild = rowEl.children.first,
+                  store.element(for: firstRowChild)?.type == "image" else {
+                return false
+            }
+            return true
+        }()
+        let hasTicketStubSplit: Bool = {
+            guard surfaceMode == .elevated,
+                  element.children.count >= 3,
+                  let dividerEl = store.element(for: element.children[element.children.count - 2]),
+                  dividerEl.type == "divider",
+                  dividerEl.props["variant"]?.stringValue == "dashed" else {
+                return false
+            }
+            return true
+        }()
+
+        if hasTicketStubSplit {
+            let ticketRadius = max(radius, 20)
+            let notchRadius: CGFloat = 8
+            let topIds = Array(element.children.dropLast(2))
+            let footerId = element.children[element.children.count - 1]
+            let topShape = TicketTopSectionShape(cornerRadius: ticketRadius)
+            let stubShape = TicketStubBottomShape(cornerRadius: ticketRadius, notchRadius: notchRadius)
+            let surfaceFill = config.tokens.cardSurface.swiftUIColor
+            let borderColor = config.tokens.cardBorder.swiftUIColor
+
+            VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 0) {
+                    AutoSpacedVStack(
+                        store: store,
+                        childIds: topIds,
+                        alignment: .leading,
+                        config: config
+                    )
+                    .padding(.top, padding)
+                    .padding(.horizontal, padding)
+                    .padding(.bottom, max(8, padding - 6))
+                    if insideCarousel {
+                        Spacer(minLength: 0)
+                            .frame(maxWidth: .infinity)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: insideCarousel ? .infinity : nil, alignment: .topLeading)
+                .background(surfaceFill, in: topShape)
+                .clipShape(topShape)
+                .overlay {
+                    TicketTopBorderPath(cornerRadius: ticketRadius)
+                        .stroke(borderColor, lineWidth: 0.5)
+                        .allowsHitTesting(false)
+                }
+
+                PrimitiveNodeView(store: store, nodeId: footerId, config: config)
+                    .padding(.top, notchRadius * 2)
+                    .padding(.bottom, max(10, padding - 4))
+                    .padding(.horizontal, padding)
+                    .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+                    .overlay(alignment: .top) {
+                        DashedHorizontalLine()
+                            .stroke(config.tokens.separatorColor.swiftUIColor, style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                            .frame(height: 1)
+                            .padding(.horizontal, padding)
+                            .offset(y: notchRadius - 0.5)
+                            .allowsHitTesting(false)
+                    }
+                    .background(surfaceFill, in: stubShape)
+                    .clipShape(stubShape)
+                    .overlay {
+                        TicketStubBorderPath(cornerRadius: ticketRadius, notchRadius: notchRadius)
+                            .stroke(borderColor, lineWidth: 0.5)
+                            .allowsHitTesting(false)
+                    }
+            }
+            .environment(\.iuiCardDepth, nextDepth)
+            .frame(maxWidth: .infinity, maxHeight: insideCarousel ? .infinity : nil, alignment: .topLeading)
+            .compositingGroup()
+            .shadow(
+                color: Color.black.opacity(config.tokens.cardShadowOpacity),
+                radius: 6,
+                x: 0,
+                y: 1
+            )
+        } else {
+            Group {
+                if hasLeadingCoverMedia {
+                    VStack(alignment: .leading, spacing: 0) {
+                        PrimitiveNodeView(store: store, nodeId: element.children[0], config: config)
+                            .padding(.top, mediaInset)
+                            .padding(.horizontal, mediaInset)
+                        if element.children.count > 1 {
+                            AutoSpacedVStack(
+                                store: store,
+                                childIds: Array(element.children.dropFirst()),
+                                alignment: .leading,
+                                stretchBetween: insideCarousel,
+                                config: config
+                            )
+                            .frame(maxHeight: insideCarousel ? .infinity : nil, alignment: .topLeading)
+                            .padding(.top, max(mediaInset, padding - CGFloat(config.tokens.spacing.unit)))
+                            .padding(.horizontal, padding)
+                            .padding(.bottom, padding)
+                        }
+                    }
+                } else if hasLeadingSideMedia {
+                    PrimitiveNodeView(store: store, nodeId: element.children[0], config: config)
+                        .padding(.top, mediaInset)
+                        .padding(.leading, mediaInset)
+                        .padding(.bottom, mediaInset)
+                        .padding(.trailing, padding)
+                } else {
+                    AutoSpacedVStack(
+                        store: store,
+                        childIds: element.children,
+                        alignment: .leading,
+                        config: config
+                    )
+                    .frame(maxHeight: insideCarousel ? .infinity : nil, alignment: .topLeading)
+                    .padding(padding)
+                }
+            }
+            .frame(maxHeight: insideCarousel ? .infinity : nil, alignment: .topLeading)
+            .environment(\.iuiCardDepth, nextDepth)
+            .frame(maxWidth: .infinity, maxHeight: insideCarousel ? .infinity : nil, alignment: .topLeading)
+            .background {
+                switch surfaceMode {
+                case .elevated:
+                    shape
+                        .fill(config.tokens.cardSurface.swiftUIColor)
+                        .shadow(
+                            color: Color.black.opacity(config.tokens.cardShadowOpacity),
+                            radius: 6,
+                            x: 0,
+                            y: 1
+                        )
+                case .sunk:
+                    shape.fill(config.tokens.cardSoftSurface.swiftUIColor)
+                case .clear:
+                    EmptyView()
+                }
+            }
+            .clipShape(shape)
+            .overlay {
+                if surfaceMode == .elevated {
+                    shape
+                        .strokeBorder(config.tokens.cardBorder.swiftUIColor, lineWidth: 0.5)
+                        .allowsHitTesting(false)
+                }
             }
         }
     }
@@ -476,6 +669,145 @@ private struct DashedHorizontalLine: Shape {
         Path { path in
             path.move(to: CGPoint(x: rect.minX, y: rect.midY))
             path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+        }
+    }
+}
+
+private struct TicketTopSectionShape: Shape {
+    let cornerRadius: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        let r = min(cornerRadius, rect.width / 2, rect.height)
+        return Path { path in
+            path.move(to: CGPoint(x: rect.minX, y: rect.maxY))
+            path.addLine(to: CGPoint(x: rect.minX, y: rect.minY + r))
+            path.addRelativeArc(
+                center: CGPoint(x: rect.minX + r, y: rect.minY + r),
+                radius: r,
+                startAngle: .degrees(180),
+                delta: .degrees(90)
+            )
+            path.addLine(to: CGPoint(x: rect.maxX - r, y: rect.minY))
+            path.addRelativeArc(
+                center: CGPoint(x: rect.maxX - r, y: rect.minY + r),
+                radius: r,
+                startAngle: .degrees(270),
+                delta: .degrees(90)
+            )
+            path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+            path.closeSubpath()
+        }
+    }
+}
+
+private struct TicketTopBorderPath: Shape {
+    let cornerRadius: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        let inset = rect.insetBy(dx: 0.25, dy: 0)
+        let top = inset.minY + 0.25
+        let r = min(cornerRadius, inset.width / 2, max(0, inset.maxY - top))
+        return Path { path in
+            path.move(to: CGPoint(x: inset.minX, y: inset.maxY))
+            path.addLine(to: CGPoint(x: inset.minX, y: top + r))
+            path.addRelativeArc(
+                center: CGPoint(x: inset.minX + r, y: top + r),
+                radius: r,
+                startAngle: .degrees(180),
+                delta: .degrees(90)
+            )
+            path.addLine(to: CGPoint(x: inset.maxX - r, y: top))
+            path.addRelativeArc(
+                center: CGPoint(x: inset.maxX - r, y: top + r),
+                radius: r,
+                startAngle: .degrees(270),
+                delta: .degrees(90)
+            )
+            path.addLine(to: CGPoint(x: inset.maxX, y: inset.maxY))
+        }
+    }
+}
+
+private struct TicketStubBottomShape: Shape {
+    let cornerRadius: CGFloat
+    let notchRadius: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        let n = min(notchRadius, max(0, rect.height / 3))
+        let r = min(cornerRadius, rect.width / 2, max(0, rect.height - 2 * n))
+        return Path { path in
+            path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+            path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+            path.addRelativeArc(
+                center: CGPoint(x: rect.maxX, y: rect.minY + n),
+                radius: n,
+                startAngle: .degrees(270),
+                delta: .degrees(-180)
+            )
+            path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - r))
+            path.addRelativeArc(
+                center: CGPoint(x: rect.maxX - r, y: rect.maxY - r),
+                radius: r,
+                startAngle: .degrees(0),
+                delta: .degrees(90)
+            )
+            path.addLine(to: CGPoint(x: rect.minX + r, y: rect.maxY))
+            path.addRelativeArc(
+                center: CGPoint(x: rect.minX + r, y: rect.maxY - r),
+                radius: r,
+                startAngle: .degrees(90),
+                delta: .degrees(90)
+            )
+            path.addLine(to: CGPoint(x: rect.minX, y: rect.minY + 2 * n))
+            path.addRelativeArc(
+                center: CGPoint(x: rect.minX, y: rect.minY + n),
+                radius: n,
+                startAngle: .degrees(90),
+                delta: .degrees(-180)
+            )
+            path.closeSubpath()
+        }
+    }
+}
+
+private struct TicketStubBorderPath: Shape {
+    let cornerRadius: CGFloat
+    let notchRadius: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        let inset = rect.insetBy(dx: 0.25, dy: 0)
+        let bottom = inset.maxY - 0.25
+        let n = min(notchRadius, max(0, (bottom - inset.minY) / 3))
+        let r = min(cornerRadius, inset.width / 2, max(0, bottom - inset.minY - 2 * n))
+        return Path { path in
+            path.move(to: CGPoint(x: inset.maxX, y: inset.minY))
+            path.addRelativeArc(
+                center: CGPoint(x: inset.maxX, y: inset.minY + n),
+                radius: n,
+                startAngle: .degrees(270),
+                delta: .degrees(-180)
+            )
+            path.addLine(to: CGPoint(x: inset.maxX, y: bottom - r))
+            path.addRelativeArc(
+                center: CGPoint(x: inset.maxX - r, y: bottom - r),
+                radius: r,
+                startAngle: .degrees(0),
+                delta: .degrees(90)
+            )
+            path.addLine(to: CGPoint(x: inset.minX + r, y: bottom))
+            path.addRelativeArc(
+                center: CGPoint(x: inset.minX + r, y: bottom - r),
+                radius: r,
+                startAngle: .degrees(90),
+                delta: .degrees(90)
+            )
+            path.addLine(to: CGPoint(x: inset.minX, y: inset.minY + 2 * n))
+            path.addRelativeArc(
+                center: CGPoint(x: inset.minX, y: inset.minY + n),
+                radius: n,
+                startAngle: .degrees(90),
+                delta: .degrees(-180)
+            )
         }
     }
 }

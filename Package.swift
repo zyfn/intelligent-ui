@@ -28,7 +28,10 @@ let package = Package(
         .target(
             name: "IntelligentUIComponents",
             dependencies: ["IntelligentUICore"],
-            path: "swift/Sources/IntelligentUIComponents"
+            path: "swift/Sources/IntelligentUIComponents",
+            resources: [
+                .copy("Resources/WeatherIcons")
+            ]
         ),
         .testTarget(
             name: "IntelligentUICoreTests",

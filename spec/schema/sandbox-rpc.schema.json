@@ -83,6 +83,14 @@
     },
     {
       "type": "object",
+      "required": ["method", "contextId"],
+      "properties": {
+        "method": { "const": "exportStateSnapshot" },
+        "contextId": { "type": "string", "minLength": 1 }
+      }
+    },
+    {
+      "type": "object",
       "required": ["method"],
       "properties": {
         "method": { "const": "hardenReport" }
@@ -130,6 +138,19 @@
             "properties": {
               "component": { "type": "string" },
               "message": { "type": "string" }
+            }
+          }
+        },
+        "anomalies": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["nodeId", "value", "pattern"],
+            "properties": {
+              "nodeId": { "type": "integer" },
+              "prop": { "type": "string" },
+              "value": { "type": "string" },
+              "pattern": { "enum": ["NaN", "Infinity", "[object Object]", "undefined", "raw_jsx_leak"] }
             }
           }
         }

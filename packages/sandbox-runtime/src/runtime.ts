@@ -6,6 +6,7 @@ import type {
   PropValue,
   SandboxStepResult,
 } from "@intelligent-ui/protocol";
+import { scanPatchOpAnomalies } from "./anomaly-scan.js";
 import { captureFunctionConstructor } from "./harden.js";
 import { FRAGMENT_TYPE, jsx, Reconciler, type VNodeChild } from "./reconciler.js";
 import { createSignalContext, type SignalContext } from "./signals.js";
@@ -90,6 +91,7 @@ export interface SandboxHost {
   getContextCount(): number;
   getContextIds(): string[];
   inspectState(contextId: string): Record<string, unknown> | null;
+  exportStateSnapshot(contextId: string): Record<string, unknown>;
 }
 
 export function createSandboxHost(options: { maxContexts?: number; maxSteps?: number } = {}): SandboxHost {
@@ -196,6 +198,7 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
       const tree = ctx.renderFn();
       const { ops, nodeErrors } = ctx.reconciler.commit(tree);
       ctx.signals.clearDirtyRender();
+      const anomalies = scanPatchOpAnomalies(ops);
 
       const stateResult = ctx.signals.exportSnapshot();
       if (!stateResult.ok) {
@@ -205,6 +208,7 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
             code: stateResult.code ?? "STATE_VALIDATION_FAILED",
             message: stateResult.message ?? "State snapshot violated hard quota",
           },
+          ...(anomalies.length > 0 ? { anomalies } : {}),
         };
       }
 
@@ -213,6 +217,7 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
         stateSnapshot: stateResult.snapshot,
         emittedActions: ctx.pendingActions.length > 0 ? [...ctx.pendingActions] : undefined,
         nodeErrors: nodeErrors.length > 0 ? nodeErrors : undefined,
+        ...(anomalies.length > 0 ? { anomalies } : {}),
       };
     } catch (err) {
       const e = err as Error & { code?: string };
@@ -391,6 +396,18 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
       if (!ctx) return null;
       const res = ctx.signals.exportSnapshot();
       return res.ok ? (res.snapshot ?? null) : null;
+    },
+
+    exportStateSnapshot(contextId) {
+      const ctx = contexts.get(contextId);
+      if (!ctx) return {};
+      const res = ctx.signals.exportSnapshot();
+      if (!res.ok || !res.snapshot) return {};
+      try {
+        return JSON.parse(JSON.stringify(res.snapshot)) as Record<string, unknown>;
+      } catch {
+        return {};
+      }
     },
   };
 }

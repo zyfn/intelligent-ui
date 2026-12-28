@@ -3,17 +3,24 @@ import assert from "node:assert/strict";
 import { PRIMITIVES, VirtualNodeStore, type PatchOp } from "@intelligent-ui/protocol";
 import { compileMdx } from "@intelligent-ui/compiler";
 import {
+  COMPACT_WEB_SPACING,
+  DEFAULT_WEB_THEME_TOKENS,
+  RELAXED_WEB_SPACING,
+  STANDARD_WEB_SPACING,
   WEB_SUPPORTED_PRIMITIVES,
   WebProgramSessionController,
   renderStoreToHtml,
   renderStoreToVNode,
+  resolvedBodyLineHeight,
+  resolveVerticalSpacing,
+  withWebSpacing,
 } from "../dist-ts/index.js";
 
-test("@intelligent-ui/web renders all 35 primitives safely and handles static folding + interactive sandbox", async () => {
-  assert.equal(WEB_SUPPORTED_PRIMITIVES.length, 35);
+test("@intelligent-ui/web renders all 37 primitives safely and handles static folding + interactive sandbox", async () => {
+  assert.equal(WEB_SUPPORTED_PRIMITIVES.length, 37);
   assert.deepEqual([...WEB_SUPPORTED_PRIMITIVES].sort(), PRIMITIVES.map((p) => p.tag).sort());
 
-  // Render every single one of the 35 primitives into safe HTML5
+  // Render every single one of the 37 primitives into safe HTML5
   const store = new VirtualNodeStore();
   const ops: PatchOp[] = [[1, 1, "col"], [4, 1, 0, 0]];
   let nextId = 2;
@@ -28,6 +35,8 @@ test("@intelligent-ui/web renders all 35 primitives safely and handles static fo
   assert.ok(html.includes('data-iui="svg"'));
   assert.ok(html.includes('data-iui="map"'));
   assert.ok(html.includes('data-iui="math"'));
+  assert.ok(html.includes('data-iui="progress"'));
+  assert.ok(html.includes('data-iui="timeline"'));
 
   // Declarative button action dispatches with ZERO sandbox on Web too
   const { payload } = compileMdx(
@@ -67,7 +76,49 @@ test("@intelligent-ui/web renders all 35 primitives safely and handles static fo
   const cbId = (btn.props.onClick as { $cb: number }).$cb;
   await ctrl2.dispatchCallback(cbId, []);
   assert.match(renderStoreToHtml(ctrl2.store), /Val 2/);
+  const snapshot = await ctrl2.exportStateSnapshot();
+  assert.deepEqual(snapshot, { "mdx-signals": { n: 2 } });
   await ctrl2.unmount();
+
+  // Horizontal stacked bar chart, scatter plot, and Table/Chart expand toggles render cleanly on Web
+  const { payload: vizPayload } = compileMdx(
+    `<Col>
+      <Chart xAxis="region" orientation="horizontal" stacked={true} data={[{ region: "APAC", a: 40, b: 25 }]} series={[{ type: "bar", dataKey: "a", label: "Core" }, { type: "bar", dataKey: "b", label: "Cloud" }]} />
+      <Chart xAxis="x" data={[{ x: 10, y: 90 }, { x: 20, y: 75 }]} series={[{ type: "scatter", dataKey: "y", label: "Latency" }]} />
+      <Table columns={[{ key: "k", label: "Item" }]} rows={[{ k: "Row 1" }]} />
+    </Col>`,
+    { programId: "web-viz", fallbackMarkdown: "Viz" }
+  );
+  const vizStore = new VirtualNodeStore();
+  assert.equal(vizPayload.body.mode, "static");
+  vizStore.apply(vizPayload.body.ops, 1);
+  const vizHtml = renderStoreToHtml(vizStore);
+  assert.ok(vizHtml.includes('data-orientation="horizontal"'));
+  assert.ok(vizHtml.includes('data-stacked="true"'));
+  assert.ok(vizHtml.includes('data-series-types="scatter"'));
+  assert.ok(!vizHtml.includes('data-iui-expand="chart"'));
+  assert.ok(!vizHtml.includes('data-iui-expand="table"'));
+
+  // Scrollable row macro-only prop renders cleanly on Web
+  const { payload: weatherMiniPayload } = compileMdx(`<StripDemo />`, {
+    programId: "web-weather-mini",
+    fallbackMarkdown: "Weather",
+    composites: {
+      StripDemo: {
+        source: `() => (
+          <Row scrollable={true}>
+            <Col align="center" surface="subtle" radius="lg"><Text>12/28</Text></Col>
+            <Col align="center"><Text>12/29</Text></Col>
+          </Row>
+        )`,
+      },
+    },
+  });
+  assert.equal(weatherMiniPayload.body.mode, "static");
+  const weatherMiniStore = new VirtualNodeStore();
+  weatherMiniStore.apply(weatherMiniPayload.body.ops, 1);
+  const weatherMiniHtml = renderStoreToHtml(weatherMiniStore);
+  assert.ok(weatherMiniHtml.includes('data-scrollable="true"'));
 
   // Orthogonal macro-only primitive props compile cleanly inside a host macro and render on Web
   const { payload: orthogonalPayload } = compileMdx(
@@ -82,7 +133,7 @@ test("@intelligent-ui/web renders all 35 primitives safely and handles static fo
               <Image src="https://example.com/a.jpg" alt="Thumb" size="thumb" aspectRatio={0.67} radius="md" />
               <Col grow={true} justify="between">
                 <Row grow={true} align="center"><Icon name="circle" size="xs" /><Text>{String(props.title)}</Text></Row>
-                <Button variant="elevated" pill={true} iconEnd="arrow-right" label={String(props.cta)} action={{ type: "continue_conversation", payload: { message: String(props.cta) } }} />
+                <Button variant="ghost" block={true} iconEnd="arrow-right" label={String(props.cta)} action={{ type: "continue_conversation", payload: { message: String(props.cta) } }} />
               </Col>
               <Divider orientation="vertical" />
             </Row>
@@ -95,11 +146,48 @@ test("@intelligent-ui/web renders all 35 primitives safely and handles static fo
   const orthoStore = new VirtualNodeStore();
   orthoStore.apply(orthogonalPayload.body.ops, 1);
   const orthoHtml = renderStoreToHtml(orthoStore);
-  assert.ok(orthoHtml.includes('data-variant="elevated"'));
+  assert.ok(orthoHtml.includes('data-variant="ghost"'));
   assert.ok(orthoHtml.includes('data-icon-end="arrow-right"'));
   assert.ok(orthoHtml.includes('data-size="thumb"'));
   assert.ok(orthoHtml.includes('data-size="xs"'));
   assert.ok(orthoHtml.includes("flex:1 1 0%"));
   assert.ok(orthoHtml.includes("align-items:stretch"));
   assert.ok(orthoHtml.includes("justify-content:space-between"));
+
+  // Theme-owned 5-step spacing presets control Web spacing, card padding, and line-height
+  assert.equal(resolveVerticalSpacing("text", "card", false, COMPACT_WEB_SPACING), 18);
+  assert.equal(resolveVerticalSpacing("text", "card", false, STANDARD_WEB_SPACING), 24);
+  assert.equal(resolveVerticalSpacing("text", "card", false, RELAXED_WEB_SPACING), 28);
+  assert.equal(resolvedBodyLineHeight(withWebSpacing(DEFAULT_WEB_THEME_TOKENS, COMPACT_WEB_SPACING)), 1.38);
+  assert.equal(resolvedBodyLineHeight(DEFAULT_WEB_THEME_TOKENS), 1.56);
+  assert.equal(resolvedBodyLineHeight(withWebSpacing(DEFAULT_WEB_THEME_TOKENS, RELAXED_WEB_SPACING)), 1.75);
+
+  const { payload: densityPayload } = compileMdx(
+    '<Col><Text>Intro</Text><Card variant="default"><Text>Inside</Text></Card></Col>',
+    { programId: "web-density", fallbackMarkdown: "Intro" }
+  );
+  assert.equal(densityPayload.body.mode, "static");
+  const densityStore = new VirtualNodeStore();
+  densityStore.apply(densityPayload.body.ops, 1);
+  const compactHtml = renderStoreToHtml(densityStore, {
+    tokens: withWebSpacing(DEFAULT_WEB_THEME_TOKENS, COMPACT_WEB_SPACING),
+  });
+  const relaxedHtml = renderStoreToHtml(densityStore, {
+    tokens: withWebSpacing(DEFAULT_WEB_THEME_TOKENS, RELAXED_WEB_SPACING),
+  });
+  const { payload: ptPayload } = compileMdx(
+    `<Col>
+      <Progress value={78} max={100} label="Parity" subtext="37 / 37 synced" />
+      <Timeline title="Schedule" items={[{ time: "09:00", title: "Kickoff", tags: ["30m"] }]} />
+      <Collapsible title="Details" defaultOpen={true}><Text>Expanded</Text></Collapsible>
+    </Col>`,
+    { programId: "web-progress-timeline", fallbackMarkdown: "Progress & Timeline" }
+  );
+  assert.equal(ptPayload.body.mode, "static");
+  const ptStore = new VirtualNodeStore();
+  ptStore.apply(ptPayload.body.ops, 1);
+  const ptHtml = renderStoreToHtml(ptStore);
+  assert.ok(ptHtml.includes('data-iui="progress"') && ptHtml.includes("78%") && ptHtml.includes("37 / 37 synced"));
+  assert.ok(ptHtml.includes('data-iui="collapsible"') && ptHtml.includes("<details") && ptHtml.includes("Expanded"));
+  assert.ok(ptHtml.includes('data-iui="timeline"') && ptHtml.includes("Kickoff") && ptHtml.includes("09:00"));
 });

@@ -159,7 +159,7 @@ public struct GalleryiOSHomeView: View {
                 Section(section.localizedTitle(isEnglish: preferences.isEnglish)) {
                     ForEach(items) { item in
                         NavigationLink {
-                            GalleryiOSDetailView(item: item, catalog: catalog, preferences: preferences)
+                            GalleryiOSDetailView(item: item, preferences: preferences)
                         } label: {
                             VStack(alignment: .leading, spacing: 5) {
                                 HStack(spacing: 8) {
@@ -206,7 +206,7 @@ public struct GalleryiOSHomeView: View {
                 Section(preferences.isEnglish ? group.titleEn : group.titleZh) {
                     ForEach(comps) { comp in
                         NavigationLink {
-                            GalleryiOSComponentDetailView(component: comp, catalog: catalog, preferences: preferences)
+                            GalleryiOSComponentDetailView(component: comp, preferences: preferences)
                         } label: {
                             HStack {
                                 Text(comp.jsxName)
@@ -226,28 +226,14 @@ public struct GalleryiOSHomeView: View {
 
 private struct GalleryiOSDetailView: View {
     let item: GalleryItem
-    let catalog: GalleryCatalog
     @Bindable var preferences: GalleryPreferences
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @StateObject private var engine = GallerySceneEngine()
-    @State private var useEvolvedV2 = false
-
-    private var activePayload: UIProgramPayload {
-        (useEvolvedV2 ? item.evolvedPayload : nil) ?? item.payload
-    }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                if item.supportsMacroEvolutionToggle, item.evolvedPayload != nil {
-                    Picker("Version", selection: $useEvolvedV2) {
-                        Text(preferences.isEnglish ? "v1 Inline" : "v1 服务端内联").tag(false)
-                        Text(preferences.isEnglish ? "v2 Prebundled" : "v2 客户端预置").tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                }
-
                 let config = IntelligentUIRenderConfig(
                     theme: .standard,
                     strings: preferences.strings,
@@ -273,7 +259,6 @@ private struct GalleryiOSDetailView: View {
         .navigationTitle(item.localizedTitle(isEnglish: preferences.isEnglish))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { sync() }
-        .onChange(of: useEvolvedV2) { _, _ in sync() }
         .onChange(of: preferences.isDarkMode) { _, _ in updateContext() }
         .onChange(of: preferences.isEnglish) { _, _ in updateContext() }
         .onDisappear { engine.teardown() }
@@ -281,11 +266,10 @@ private struct GalleryiOSDetailView: View {
 
     private func sync() {
         engine.mountPrecompiled(
-            payload: activePayload,
-            contextKey: "\(item.id)::\(useEvolvedV2 ? "v2" : "v1")",
+            payload: item.payload,
+            contextKey: item.id,
             enabledExtended: item.enabledExtendedPrimitives,
-            hostContext: preferences.hostContext(breakpointOverride: horizontalSizeClass == .regular ? .regular : .compact),
-            catalog: catalog
+            hostContext: preferences.hostContext(breakpointOverride: horizontalSizeClass == .regular ? .regular : .compact)
         )
     }
 
@@ -298,7 +282,6 @@ private struct GalleryiOSDetailView: View {
 
 private struct GalleryiOSComponentDetailView: View {
     let component: GalleryComponentDoc
-    let catalog: GalleryCatalog
     @Bindable var preferences: GalleryPreferences
 
     @StateObject private var engine = GallerySceneEngine()
@@ -360,7 +343,6 @@ private struct GalleryiOSComponentDetailView: View {
             contextKey: "ios-comp::\(component.tag)::\(preset.id)",
             enabledExtended: component.enabledExtendedPrimitives,
             hostContext: preferences.hostContext(breakpointOverride: .compact),
-            catalog: catalog,
             preserveOnSameKey: false
         )
     }

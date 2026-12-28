@@ -22,14 +22,13 @@ public struct GalleryCatalog: Codable, Sendable, Equatable {
     public let schemaVersion: Int
     public let coveredPrimitives: [String]
     public let sections: [GallerySection]
-    public let prebundledMacros: [String: GalleryPrebundledMacro]
     public let components: [GalleryComponentDoc]
     public let macros: [GalleryComponentDoc]
     public let items: [GalleryItem]
     public let designSpec: GalleryDesignSpec?
 
     private enum CodingKeys: String, CodingKey {
-        case schemaVersion, coveredPrimitives, sections, prebundledMacros, components, macros, items, designSpec
+        case schemaVersion, coveredPrimitives, sections, components, macros, items, designSpec
     }
 
     public init(from decoder: Decoder) throws {
@@ -37,7 +36,6 @@ public struct GalleryCatalog: Codable, Sendable, Equatable {
         self.schemaVersion = try c.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? 2
         self.coveredPrimitives = try c.decodeIfPresent([String].self, forKey: .coveredPrimitives) ?? []
         self.sections = try c.decodeIfPresent([GallerySection].self, forKey: .sections) ?? []
-        self.prebundledMacros = try c.decodeIfPresent([String: GalleryPrebundledMacro].self, forKey: .prebundledMacros) ?? [:]
         self.components = try c.decodeIfPresent([GalleryComponentDoc].self, forKey: .components) ?? []
         self.macros = try c.decodeIfPresent([GalleryComponentDoc].self, forKey: .macros) ?? []
         self.items = try c.decodeIfPresent([GalleryItem].self, forKey: .items) ?? []
@@ -85,11 +83,6 @@ public struct GallerySection: Codable, Sendable, Equatable, Identifiable {
     }
 }
 
-public struct GalleryPrebundledMacro: Codable, Sendable, Equatable {
-    public let version: String
-    public let source: String
-}
-
 public struct GalleryComponentPreset: Codable, Sendable, Equatable, Identifiable {
     public let id: String
     public let labelZh: String
@@ -117,7 +110,6 @@ public struct GalleryComponentDoc: Codable, Sendable, Equatable, Identifiable {
     public let enumProps: [String: [String]]
     public let macroOnlyProps: [String]
     public let macroOnlyEnumValues: [String: [String]]
-    public let enableHtmlView: Bool
     public let presets: [GalleryComponentPreset]
 
     public var id: String { tag }
@@ -125,7 +117,7 @@ public struct GalleryComponentDoc: Codable, Sendable, Equatable, Identifiable {
     private enum CodingKeys: String, CodingKey {
         case tag, jsxName, groupId, groupTitleZh, groupTitleEn
         case titleZh, titleEn, signature, summaryZh, summaryEn
-        case allowedProps, enumProps, macroOnlyProps, macroOnlyEnumValues, enableHtmlView, presets
+        case allowedProps, enumProps, macroOnlyProps, macroOnlyEnumValues, presets
     }
 
     public init(from decoder: Decoder) throws {
@@ -144,7 +136,6 @@ public struct GalleryComponentDoc: Codable, Sendable, Equatable, Identifiable {
         self.enumProps = try c.decodeIfPresent([String: [String]].self, forKey: .enumProps) ?? [:]
         self.macroOnlyProps = try c.decodeIfPresent([String].self, forKey: .macroOnlyProps) ?? []
         self.macroOnlyEnumValues = try c.decodeIfPresent([String: [String]].self, forKey: .macroOnlyEnumValues) ?? [:]
-        self.enableHtmlView = try c.decodeIfPresent(Bool.self, forKey: .enableHtmlView) ?? (tag == "html-view")
         self.presets = try c.decodeIfPresent([GalleryComponentPreset].self, forKey: .presets) ?? []
     }
 
@@ -157,11 +148,7 @@ public struct GalleryComponentDoc: Codable, Sendable, Equatable, Identifiable {
     }
 
     public var enabledExtendedPrimitives: Set<PrimitiveTag> {
-        var tags = PrimitiveRegistry.defaultEnabledExtendedTags
-        if enableHtmlView || tag == "html-view" {
-            tags.insert(.htmlView)
-        }
-        return tags
+        PrimitiveRegistry.defaultEnabledExtendedTags
     }
 }
 
@@ -173,11 +160,8 @@ public struct GalleryItem: Codable, Sendable, Equatable, Identifiable {
     public let subtitleZh: String
     public let subtitleEn: String
     public let primitives: [String]
-    public let enableHtmlView: Bool
-    public let supportsMacroEvolutionToggle: Bool
     public let mdx: String
     public let payload: UIProgramPayload
-    public let evolvedPayload: UIProgramPayload?
 
     public func localizedTitle(isEnglish: Bool) -> String {
         isEnglish ? titleEn : titleZh
@@ -193,11 +177,7 @@ public struct GalleryItem: Codable, Sendable, Equatable, Identifiable {
     }
 
     public var enabledExtendedPrimitives: Set<PrimitiveTag> {
-        var tags = PrimitiveRegistry.defaultEnabledExtendedTags
-        if enableHtmlView {
-            tags.insert(.htmlView)
-        }
-        return tags
+        PrimitiveRegistry.defaultEnabledExtendedTags
     }
 
     public func modeBadge(for activePayload: UIProgramPayload) -> String {
@@ -211,10 +191,7 @@ public struct GalleryItem: Codable, Sendable, Equatable, Identifiable {
         switch activePayload.body {
         case .staticOps:
             return "Static"
-        case let .interactive(_, _, componentRefs):
-            if let refs = componentRefs, !refs.isEmpty {
-                return "Hybrid Ref"
-            }
+        case .interactive:
             return "Interactive"
         }
     }

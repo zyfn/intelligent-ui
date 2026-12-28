@@ -11,11 +11,15 @@ import {
 import {
   DEFAULT_WEB_THEME_TOKENS,
   parseDeclarativeAction,
+  resolvedBodyLineHeight,
+  resolvedCaptionLineHeight,
   resolveHorizontalSpacing,
   resolveSemanticColor,
   resolveVerticalSpacing,
   type WebThemeTokens,
 } from "../core/index.js";
+import { renderChartElement, renderTableElement } from "./chart-table.js";
+import { renderProgressElement, renderTimelineElement } from "./progress-timeline.js";
 
 export type CreateElementFn<TNode = unknown> = (
   tag: string,
@@ -26,7 +30,6 @@ export type CreateElementFn<TNode = unknown> = (
 export interface WebRenderConfig {
   readonly tokens?: WebThemeTokens;
   readonly baseUrl?: string;
-  readonly enableHtmlView?: boolean;
   readonly onCallback?: (callbackId: number, args: readonly PropValue[]) => void;
   readonly onAction?: (action: ActionEnvelope) => void;
   readonly onImagePreview?: (url: string, alt: string) => void;
@@ -77,7 +80,7 @@ function escapeHtml(raw: string): string {
 }
 
 /**
- * Framework-agnostic Web VNode renderer covering all 30 Core + 5 Extended = 35 primitives.
+ * Framework-agnostic Web VNode renderer covering all 31 Core + 6 Extended = 37 pure native primitives.
  * Works directly with React (`React.createElement`), Preact (`h`), or the built-in HTML5 serializer.
  */
 export function renderStoreToVNode<TNode>(
@@ -93,15 +96,31 @@ export function renderStoreToVNode<TNode>(
     return n.kind === "element" ? n.type : "text";
   };
 
+  const resolveScalePx = (raw: PropValue | undefined): number | undefined => {
+    switch (str(raw)) {
+      case "none": return 0;
+      case "xs": return tokens.spacing.xs;
+      case "sm": return tokens.spacing.sm;
+      case "md": return tokens.spacing.md;
+      case "lg": return tokens.spacing.lg;
+      case "xl": return tokens.spacing.xl;
+      default: return undefined;
+    }
+  };
+
   const renderVStack = (
     childIds: readonly number[],
     align: string,
     inGrid = false,
     extraStyle: Record<string, unknown> = {},
-    justify?: string
+    justify?: string,
+    explicitGap?: number
   ): TNode => {
     const items = childIds.map((id, idx) => {
-      const topGap = idx === 0 ? 0 : resolveVerticalSpacing(nodeType(childIds[idx - 1]!), nodeType(id), inGrid);
+      const topGap =
+        idx === 0
+          ? 0
+          : (explicitGap ?? resolveVerticalSpacing(nodeType(childIds[idx - 1]!), nodeType(id), inGrid, tokens.spacing));
       const child = renderNode(id, false, inGrid);
       return topGap > 0 ? h("div", { key: `v-${id}`, style: { marginTop: `${topGap}px` } }, child) : child;
     });
@@ -119,7 +138,11 @@ export function renderStoreToVNode<TNode>(
   };
 
   const renderHStack = (el: VirtualElementNode): TNode => {
-    const wrap = str(el.props.wrap) === "wrap";
+    const scrollable = bool(el.props.scrollable);
+    const wrap = !scrollable && str(el.props.wrap) === "wrap";
+    const explicitGap = resolveScalePx(el.props.gap);
+    const explicitPad = resolveScalePx(el.props.padding);
+    const hasBorder = str(el.props.border) === "subtle";
     const justifyMap: Record<string, string> = {
       start: "flex-start",
       center: "center",
@@ -141,25 +164,43 @@ export function renderStoreToVNode<TNode>(
       const c = store.getNode(cid);
       return c?.kind === "element" && c.type === "divider" && str(c.props.variant) === "dashed";
     });
-    const gap = wrap ? 8 : isTrack ? 4 : resolveHorizontalSpacing(
-      el.children[0] ? nodeType(el.children[0]) : "text",
-      el.children[1] ? nodeType(el.children[1]) : "text",
-      isTrack
-    );
-    const items = el.children.map((cid) => renderNode(cid, true, false));
+    const gap =
+      explicitGap ??
+      (scrollable
+        ? Math.max(tokens.spacing.xs, tokens.spacing.sm - 2)
+        : wrap
+          ? tokens.spacing.sm
+          : isTrack
+            ? tokens.spacing.xs
+            : resolveHorizontalSpacing(
+                el.children[0] ? nodeType(el.children[0]) : "text",
+                el.children[1] ? nodeType(el.children[1]) : "text",
+                isTrack,
+                tokens.spacing
+              ));
+    const items = el.children.map((cid) => {
+      const rendered = renderNode(cid, true, false);
+      if (!scrollable) return rendered;
+      return h("div", { key: `sr-${cid}`, style: { flex: "0 0 auto", minWidth: "62px" } }, rendered);
+    });
     return h(
       "div",
       {
         "data-iui": "row",
+        ...(scrollable ? { "data-scrollable": "true" } : {}),
+        ...(hasBorder ? { "data-border": "subtle" } : {}),
         style: {
           display: "flex",
           flexDirection: "row",
           flexWrap: wrap ? "wrap" : "nowrap",
-          justifyContent,
+          overflowX: scrollable ? "auto" : undefined,
+          padding: explicitPad !== undefined ? `${explicitPad}px` : scrollable ? `${tokens.spacing.xs}px 0` : undefined,
+          border: hasBorder ? `1px solid ${tokens.cardBorder}` : undefined,
+          justifyContent: scrollable ? "flex-start" : justifyContent,
           alignItems,
           gap: `${gap}px`,
           flex: bool(el.props.grow) ? "1 1 0%" : undefined,
-          width: wrap || el.props.justify || isTrack ? "100%" : undefined,
+          width: scrollable || wrap || el.props.justify || isTrack || hasBorder ? "100%" : undefined,
         },
       },
       ...items
@@ -171,17 +212,23 @@ export function renderStoreToVNode<TNode>(
     switch (el.type) {
       case "row":
         return renderHStack(el);
-      case "col":
+      case "col": {
+        const colPad = resolveScalePx(el.props.padding);
+        const colBorder = str(el.props.border) === "subtle";
         return renderVStack(
           el.children,
           str(el.props.align, "start"),
           insideGrid,
           {
             flex: bool(el.props.grow) ? "1 1 0%" : undefined,
-            width: insideRow && !bool(el.props.grow) ? undefined : "100%",
+            width: insideRow && !bool(el.props.grow) && !colBorder ? undefined : "100%",
+            padding: colPad !== undefined ? `${colPad}px` : undefined,
+            border: colBorder ? `1px solid ${tokens.cardBorder}` : undefined,
           },
-          str(el.props.justify) || undefined
+          str(el.props.justify) || undefined,
+          resolveScalePx(el.props.gap)
         );
+      }
       case "stack":
         return h(
           "div",
@@ -226,6 +273,32 @@ export function renderStoreToVNode<TNode>(
         const variant = isRedundantWrapper ? "clear" : rawVariant;
         const isDefault = variant === "default";
         const isSoft = variant === "soft";
+        const cardPad =
+          variant === "clear"
+            ? 0
+            : isSoft
+              ? tokens.spacing.md
+              : tokens.spacing.lg;
+        const mediaInset = tokens.spacing.sm;
+        const firstChildNode = el.children.length > 0 ? store.getNode(el.children[0]!) : undefined;
+        const firstImgSize = firstChildNode?.kind === "element" ? str(firstChildNode.props.size) : "";
+        const hasLeadingCoverMedia =
+          variant !== "clear" &&
+          firstChildNode?.kind === "element" &&
+          firstChildNode.type === "image" &&
+          (!firstImgSize || firstImgSize === "full");
+        const hasLeadingSideMedia =
+          variant !== "clear" &&
+          !hasLeadingCoverMedia &&
+          el.children.length === 1 &&
+          firstChildNode?.kind === "element" &&
+          firstChildNode.type === "row" &&
+          str(firstChildNode.props.align) === "stretch" &&
+          firstChildNode.children.length > 0 &&
+          (() => {
+            const firstRowChild = store.getNode(firstChildNode.children[0]!);
+            return firstRowChild?.kind === "element" && firstRowChild.type === "image";
+          })();
         const cardStyle: Record<string, unknown> = {
           width: "100%",
           boxSizing: "border-box",
@@ -233,9 +306,29 @@ export function renderStoreToVNode<TNode>(
           background: isDefault ? tokens.cardSurface : isSoft ? tokens.cardSoftSurface : "transparent",
           border: isDefault ? `0.5px solid ${tokens.cardBorder}` : "none",
           boxShadow: isDefault ? "0 2px 8px rgba(0,0,0,0.045)" : "none",
-          padding: variant === "clear" ? "0" : isSoft ? "14px" : "16px",
+          padding: hasLeadingCoverMedia
+            ? "0"
+            : hasLeadingSideMedia
+              ? `${mediaInset}px ${cardPad}px ${mediaInset}px ${mediaInset}px`
+              : `${cardPad}px`,
           overflow: variant === "clear" ? "visible" : "hidden",
         };
+        if (hasLeadingCoverMedia) {
+          const restIds = el.children.slice(1);
+          const bodyTop = Math.max(mediaInset, tokens.spacing.md);
+          return h(
+            "section",
+            { key, "data-iui": "card", style: cardStyle },
+            h(
+              "div",
+              { style: { padding: `${mediaInset}px ${mediaInset}px 0 ${mediaInset}px` } },
+              renderNode(el.children[0]!, false, false)
+            ),
+            restIds.length > 0
+              ? h("div", { style: { padding: `${bodyTop}px ${cardPad}px ${cardPad}px ${cardPad}px` } }, renderVStack(restIds, "start", false))
+              : null
+          );
+        }
         return h("section", { key, "data-iui": "card", style: cardStyle }, renderVStack(el.children, "start", false));
       }
       case "grid": {
@@ -246,7 +339,12 @@ export function renderStoreToVNode<TNode>(
           {
             key,
             "data-iui": "grid",
-            style: { display: "grid", gridTemplateColumns: `repeat(auto-fit, minmax(${minW}px, 1fr))`, gap: "8px", width: "100%" },
+            style: {
+              display: "grid",
+              gridTemplateColumns: `repeat(auto-fit, minmax(${minW}px, 1fr))`,
+              gap: `${tokens.spacing.md}px`,
+              width: "100%",
+            },
           },
           ...el.children.map((cid) => renderNode(cid, false, true))
         );
@@ -257,58 +355,20 @@ export function renderStoreToVNode<TNode>(
           {
             key,
             "data-iui": "carousel",
-            style: { display: "flex", gap: "8px", overflowX: "auto", scrollSnapType: "x mandatory", padding: "4px 0" },
+            style: {
+              display: "flex",
+              gap: `${Math.max(10, tokens.spacing.md)}px`,
+              overflowX: "auto",
+              scrollSnapType: "x mandatory",
+              padding: `${tokens.spacing.xs}px 0`,
+            },
           },
           ...el.children.map((cid) =>
             h("div", { key: `c-${cid}`, style: { flex: "0 0 276px", scrollSnapAlign: "start", display: "flex" } }, renderNode(cid, false, false))
           )
         );
-      case "table": {
-        const cols = Array.isArray(el.props.columns) ? (el.props.columns as Record<string, PropValue>[]) : [];
-        const rows = Array.isArray(el.props.rows) ? (el.props.rows as Record<string, PropValue>[]) : [];
-        return h(
-          "div",
-          {
-            key,
-            "data-iui": "table",
-            style: {
-              overflowX: "auto",
-              borderRadius: `${tokens.radiusTable}px`,
-              background: tokens.cardSurface,
-              border: `0.5px solid ${tokens.tableGridColor}`,
-              width: "100%",
-            },
-          },
-          h(
-            "table",
-            { style: { width: "100%", borderCollapse: "collapse", fontSize: `${tokens.captionSize + 1}px` } },
-            h(
-              "thead",
-              null,
-              h(
-                "tr",
-                { style: { background: tokens.tableHeaderSurface } },
-                ...cols.map((c, i) =>
-                  h("th", { key: `h-${i}`, style: { textAlign: str(c.align, "left"), padding: "10px 14px", color: tokens.textSecondary, fontWeight: 600 } }, str(c.label, str(c.key)))
-                )
-              )
-            ),
-            h(
-              "tbody",
-              null,
-              ...rows.map((r, ri) =>
-                h(
-                  "tr",
-                  { key: `r-${ri}`, style: { borderTop: `0.5px solid ${tokens.tableGridColor}` } },
-                  ...cols.map((c, ci) =>
-                    h("td", { key: `d-${ri}-${ci}`, style: { textAlign: str(c.align, "left"), padding: "10px 14px", fontVariantNumeric: "tabular-nums" } }, str(r[str(c.key)]))
-                  )
-                )
-              )
-            )
-          )
-        );
-      }
+      case "table":
+        return renderTableElement(el, key, h, tokens);
       case "divider": {
         const isVertical = str(el.props.orientation) === "vertical";
         const isDashed = str(el.props.variant) === "dashed";
@@ -358,6 +418,12 @@ export function renderStoreToVNode<TNode>(
           fontStyle: bool(el.props.italic) ? "italic" : undefined,
           textDecoration: bool(el.props.strikethrough) ? "line-through" : undefined,
           fontVariantNumeric: bool(el.props.tabularNums) || isNum ? "tabular-nums" : undefined,
+          lineHeight:
+            variant === "body"
+              ? resolvedBodyLineHeight(tokens)
+              : variant === "caption"
+                ? resolvedCaptionLineHeight(tokens)
+                : undefined,
         };
         const hasInlineText = el.children.some((cid) => {
           const c = store.getNode(cid);
@@ -392,14 +458,26 @@ export function renderStoreToVNode<TNode>(
         );
       }
       case "markdown":
-        return h("div", { key, "data-iui": "markdown", style: { fontSize: `${tokens.bodySize}px`, color: tokens.textPrimary, lineHeight: 1.5 } }, str(el.props.children) || store.collectPlainText(el.id));
+        return h(
+          "div",
+          {
+            key,
+            "data-iui": "markdown",
+            style: {
+              fontSize: `${tokens.bodySize}px`,
+              color: tokens.textPrimary,
+              lineHeight: resolvedBodyLineHeight(tokens),
+            },
+          },
+          str(el.props.children) || store.collectPlainText(el.id)
+        );
       case "button": {
         const label = str(el.props.label) || store.collectPlainText(el.id);
         const variant = str(el.props.variant, "solid");
         const colorName = str(el.props.color, "primary");
+        const iconStart = str(el.props.iconStart);
         const iconEnd = str(el.props.iconEnd);
         const tint = colorName === "danger" ? tokens.dangerColor : colorName === "secondary" ? tokens.textSecondary : tokens.accentColor;
-        const isElevated = variant === "elevated";
         const isBlockGhost = variant === "ghost" && bool(el.props.block);
         const cb = isCallbackHandle(el.props.onClick) ? el.props.onClick.$cb : undefined;
         const declAction = parseDeclarativeAction(el.props.action);
@@ -411,6 +489,7 @@ export function renderStoreToVNode<TNode>(
             type: "button",
             "data-iui": "button",
             "data-variant": variant,
+            "data-icon-start": iconStart || undefined,
             "data-icon-end": iconEnd || undefined,
             disabled: bool(el.props.disabled) || bool(el.props.loading),
             onClick: () => {
@@ -422,19 +501,19 @@ export function renderStoreToVNode<TNode>(
               alignItems: "center",
               justifyContent: isBlockGhost ? "space-between" : "center",
               textAlign: isBlockGhost ? "left" : "center",
-              gap: iconEnd ? "8px" : undefined,
-              padding: isBlockGhost ? "10px 2px" : isElevated ? "9px 16px" : "7px 14px",
+              gap: iconStart || iconEnd ? "8px" : undefined,
+              padding: isBlockGhost ? "10px 2px" : "7px 14px",
               borderRadius: bool(el.props.pill) ? "999px" : `${tokens.radiusMedium}px`,
-              border: isElevated ? `0.5px solid ${tokens.cardBorder}` : variant === "outline" ? `1px solid ${tint}` : "none",
-              background: isElevated ? tokens.cardSurface : variant === "solid" ? tint : variant === "soft" ? `${tint}22` : "transparent",
-              boxShadow: isElevated ? "0 1px 4px rgba(0,0,0,0.06)" : undefined,
-              color: isBlockGhost ? tokens.textPrimary : isElevated ? tokens.textPrimary : variant === "solid" ? tokens.onAccentColor : tint,
+              border: variant === "outline" ? `1px solid ${tint}` : "none",
+              background: variant === "solid" ? tint : variant === "soft" ? `${tint}22` : "transparent",
+              color: isBlockGhost ? tokens.textPrimary : variant === "solid" ? tokens.onAccentColor : tint,
               fontWeight: isBlockGhost ? 400 : 500,
               fontSize: `${Math.max(13, tokens.captionSize + 1)}px`,
               width: bool(el.props.block) ? "100%" : undefined,
               cursor: "pointer",
             },
           },
+          iconStart ? h("span", { "aria-hidden": "true", "data-iui-icon": iconStart }, "•") : null,
           label,
           endGlyph ? h("span", { "aria-hidden": "true", style: isBlockGhost ? { color: tokens.textTertiary } : undefined }, endGlyph) : null
         );
@@ -580,6 +659,29 @@ export function renderStoreToVNode<TNode>(
           onChange: (ev: { target?: { value?: string } }) => cb !== undefined && config.onCallback?.(cb, [ev.target?.value ?? ""]),
         });
       }
+      case "collapsible": {
+        const title = str(el.props.title);
+        const subtitle = str(el.props.subtitle);
+        const isOpen = el.props.open !== undefined ? bool(el.props.open) : bool(el.props.defaultOpen);
+        const cb = isCallbackHandle(el.props.onOpenChange) ? el.props.onOpenChange.$cb : undefined;
+        return h(
+          "details",
+          {
+            key,
+            "data-iui": "collapsible",
+            open: isOpen ? true : undefined,
+            onToggle: cb !== undefined ? () => config.onCallback?.(cb, [!isOpen]) : undefined,
+            style: { borderBottom: `1px solid ${tokens.separatorColor}`, width: "100%" },
+          },
+          h(
+            "summary",
+            { style: { cursor: "pointer", padding: `${tokens.spacing.md}px 0`, fontWeight: 600, fontSize: `${tokens.bodySize}px`, color: tokens.textPrimary } },
+            title,
+            subtitle ? h("div", { style: { fontSize: `${tokens.captionSize}px`, fontWeight: 400, color: tokens.textSecondary } }, subtitle) : null
+          ),
+          h("div", { style: { paddingBottom: `${tokens.spacing.md}px` } }, renderVStack(el.children, "start", false))
+        );
+      }
       case "image": {
         const safeUrl = resolveUrl(str(el.props.src), config.baseUrl);
         if (!safeUrl) return bool(el.props.hideOnFailure) ? h("span", { key }) : h("div", { key, "data-iui": "image-fallback" }, str(el.props.alt, "Image"));
@@ -587,11 +689,20 @@ export function renderStoreToVNode<TNode>(
         const sizeToken = str(el.props.size, "full");
         const ratio = el.props.aspectRatio ? num(el.props.aspectRatio, 1.77) : undefined;
         const sizeWidth =
-          sizeToken === "thumb" ? (ratio && ratio < 0.85 ? "96px" : "88px")
+          sizeToken === "thumb" ? (ratio && ratio < 0.85 ? "104px" : "88px")
           : sizeToken === "sm" ? "120px"
           : sizeToken === "md" ? "180px"
           : sizeToken === "lg" ? "260px"
           : "100%";
+        const radiusProp = str(el.props.radius);
+        const imgRadius =
+          radiusProp === "none" ? 0
+          : radiusProp === "sm" ? tokens.radiusSmall
+          : radiusProp === "md" ? tokens.radiusMedium
+          : radiusProp === "lg" ? tokens.radiusMedia
+          : radiusProp === "xl" ? tokens.radiusCard
+          : radiusProp === "full" ? 999
+          : tokens.radiusMedia;
         return h("img", {
           key,
           "data-iui": "image",
@@ -603,7 +714,7 @@ export function renderStoreToVNode<TNode>(
             width: sizeWidth,
             aspectRatio: ratio ? String(ratio) : undefined,
             objectFit: str(el.props.fit, "cover"),
-            borderRadius: `${tokens.radiusMedia}px`,
+            borderRadius: `${imgRadius}px`,
             display: "block",
           },
         });
@@ -611,12 +722,24 @@ export function renderStoreToVNode<TNode>(
       case "icon": {
         const iconSizeMap: Record<string, string> = { xs: "8px", sm: "12px", md: "16px", lg: "22px" };
         const iconSize = str(el.props.size, "md");
+        const iconName = str(el.props.name);
+        const weatherGlyphs: Record<string, string> = {
+          sun: "☀",
+          cloud: "☁",
+          "cloud-sun": "⛅",
+          "cloud-rain": "☂",
+          "cloud-snow": "❄",
+          "cloud-bolt": "⚡",
+          wind: "≋",
+          droplets: "💧",
+        };
+        const glyph = weatherGlyphs[iconName] ?? (iconName === "circle" ? "○" : "•");
         return h(
           "span",
           {
             key,
             "data-iui": "icon",
-            "data-icon": str(el.props.name),
+            "data-icon": iconName,
             "data-size": iconSize,
             "aria-hidden": "true",
             style: {
@@ -624,7 +747,7 @@ export function renderStoreToVNode<TNode>(
               color: resolveSemanticColor(str(el.props.color) || undefined, tokens),
             },
           },
-          str(el.props.name) === "circle" ? (iconSize === "xs" ? "●" : "○") : "•"
+          glyph
         );
       }
       case "loading":
@@ -634,7 +757,7 @@ export function renderStoreToVNode<TNode>(
       case "popover-content":
         return h("div", { key, "data-iui": el.type }, ...el.children.map((cid) => renderNode(cid, false, insideGrid)));
       case "chart":
-        return h("figure", { key, "data-iui": "chart", style: { margin: "0", width: "100%" } }, h("figcaption", { style: { fontSize: `${tokens.captionSize}px`, color: tokens.textSecondary } }, store.exportMarkdown()));
+        return renderChartElement(el, key, h, tokens);
       case "map": {
         const markers = Array.isArray(el.props.markers) ? (el.props.markers as Record<string, PropValue>[]) : [];
         return h(
@@ -655,8 +778,10 @@ export function renderStoreToVNode<TNode>(
       }
       case "math":
         return h("code", { key, "data-iui": "math", style: { fontFamily: "serif", fontStyle: "italic" } }, str(el.props.value));
-      case "html-view":
-        return h("div", { key, "data-iui": "html-view" }, config.enableHtmlView ? str(el.props.title, "Embedded Content") : str(el.props.title, "Disabled"));
+      case "progress":
+        return renderProgressElement(el, key, h, tokens);
+      case "timeline":
+        return renderTimelineElement(el, key, h, tokens);
       default:
         return h("span", { key });
     }

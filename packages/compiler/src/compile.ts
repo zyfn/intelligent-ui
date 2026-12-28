@@ -2,9 +2,7 @@ import { generate } from "astring";
 import {
   resolvePrimitiveTag,
   STATE_LIMITS,
-  VirtualNodeStore,
   type AsyncDataEnvelope,
-  type ClientMacroCapabilities,
   type UIProgramPayload,
 } from "@intelligent-ui/protocol";
 import { createSandboxHost } from "@intelligent-ui/sandbox-runtime";
@@ -21,6 +19,21 @@ import {
   type CompositeRegistry,
 } from "./composite-inliner.js";
 import { preprocessRestrictedMdx } from "./mdx-preprocessor.js";
+import {
+  buildMarkdownFallbackPayload,
+  checkNonSignalValueAccess,
+  errorToRepairDiagnostics,
+  evaluateRenderedTreeQuality,
+  stripResidualToolMarkup,
+  type CompileRepairFn,
+  type CompileWithRepairOutput,
+} from "./quality-guard.js";
+import {
+  astContainsJsx,
+  computeRenderScopedStatements,
+  extractJsxStatementExpr,
+  isJsxStatement,
+} from "./render-scope.js";
 import { injectStepGuard } from "./step-guard.js";
 import { closeStreamingMdx } from "./stream-closer.js";
 
@@ -31,12 +44,15 @@ export interface CompileOptions {
   readonly constants?: Record<string, unknown>;
   readonly asyncData?: Record<string, AsyncDataEnvelope>;
   readonly composites?: CompositeRegistry;
-  readonly clientCapabilities?: ClientMacroCapabilities;
-  readonly externalComponentRefs?: boolean;
   readonly streaming?: boolean;
-  readonly allowHtmlView?: boolean;
   readonly stripDisallowedProps?: boolean;
   readonly validateInitialRender?: boolean;
+  /**
+   * When true (default when `validateInitialRender` is enabled), fails compilation with
+   * `RENDER_ANOMALY` if the initial render produces `NaN`, `Infinity`, `[object Object]`,
+   * or standalone `undefined`. Set `false` to collect `RENDER_ANOMALY` as warning diagnostics.
+   */
+  readonly failOnRenderAnomaly?: boolean;
   readonly autoGenerateFallbackMarkdown?: boolean;
   readonly maxSteps?: number;
 }
@@ -274,24 +290,6 @@ function attachSignalVariableNames(stmt: AstNode): AstNode {
   return decl;
 }
 
-function astContainsJsx(node: AstNode | null | undefined): boolean {
-  if (!node || typeof node !== "object") return false;
-  if (node.type === "JSXElement" || node.type === "JSXFragment") return true;
-  for (const [key, val] of Object.entries(node)) {
-    if (key === "type" || key === "start" || key === "end" || key === "loc") continue;
-    if (Array.isArray(val)) {
-      for (const item of val) {
-        if (item && typeof item === "object" && "type" in item && astContainsJsx(item as AstNode)) {
-          return true;
-        }
-      }
-    } else if (val && typeof val === "object" && "type" in val && astContainsJsx(val as AstNode)) {
-      return true;
-    }
-  }
-  return false;
-}
-
 function findImplicitRootExpression(bodyStmts: AstNode[]): { expr: AstNode; consumeIdx: number } | null {
   for (let i = bodyStmts.length - 1; i >= 0; i--) {
     const stmt = bodyStmts[i]!;
@@ -350,220 +348,19 @@ function findImplicitRootExpression(bodyStmts: AstNode[]): { expr: AstNode; cons
   return null;
 }
 
-function isJsxStatement(stmt: AstNode): boolean {
-  if (stmt.type === "ReturnStatement") {
-    const arg = stmt.argument as AstNode | null;
-    return arg !== null && (arg.type === "JSXElement" || arg.type === "JSXFragment");
-  }
-  if (stmt.type !== "ExpressionStatement") return false;
-  const expr = stmt.expression as AstNode;
-  return expr.type === "JSXElement" || expr.type === "JSXFragment";
-}
-
-function extractJsxStatementExpr(stmt: AstNode): AstNode {
-  return stmt.type === "ReturnStatement" ? (stmt.argument as AstNode) : (stmt.expression as AstNode);
-}
-
-const RENDER_ONLY_IDENTIFIERS: ReadonlySet<string> = new Set([
-  "useState",
-  "useAppData",
-  "useAction",
-  "theme",
-  "breakpoint",
-  "locale",
-]);
-
-function collectDeclaredNames(pattern: AstNode | null | undefined, out: Set<string>): void {
-  if (!pattern || typeof pattern !== "object") return;
-  switch (pattern.type) {
-    case "Identifier":
-      out.add(String(pattern.name));
-      return;
-    case "ArrayPattern":
-      for (const el of (pattern.elements as (AstNode | null)[]) ?? []) {
-        collectDeclaredNames(el, out);
-      }
-      return;
-    case "ObjectPattern":
-      for (const prop of (pattern.properties as AstNode[]) ?? []) {
-        if (prop.type === "RestElement") collectDeclaredNames(prop.argument as AstNode, out);
-        else collectDeclaredNames(prop.value as AstNode, out);
-      }
-      return;
-    case "AssignmentPattern":
-      collectDeclaredNames(pattern.left as AstNode, out);
-      return;
-    case "RestElement":
-      collectDeclaredNames(pattern.argument as AstNode, out);
-      return;
-  }
-}
-
-function expressionReadsReactiveOrRenderState(
-  expr: AstNode | null | undefined,
-  renderBindings: ReadonlySet<string>
-): boolean {
-  let reactive = false;
-  const walk = (node: AstNode | null | undefined): void => {
-    if (reactive || !node || typeof node !== "object") return;
-    if (node.type === "Identifier") {
-      const name = String(node.name);
-      if (RENDER_ONLY_IDENTIFIERS.has(name) || renderBindings.has(name)) {
-        reactive = true;
-      }
-      return;
-    }
-    if (node.type === "MemberExpression") {
-      const prop = node.property as AstNode | undefined;
-      if (node.computed === false && prop?.type === "Identifier" && prop.name === "value") {
-        reactive = true;
-        return;
-      }
-      walk(node.object as AstNode);
-      if (node.computed) walk(prop);
-      return;
-    }
-    for (const [key, val] of Object.entries(node)) {
-      if (key === "type" || key === "start" || key === "end" || key === "loc") continue;
-      if (node.type === "Property" && key === "key" && node.computed === false) continue;
-      if (Array.isArray(val)) {
-        for (const item of val) {
-          if (item && typeof item === "object" && "type" in item) walk(item as AstNode);
-        }
-      } else if (val && typeof val === "object" && "type" in val) {
-        walk(val as AstNode);
-      }
-    }
-  };
-  walk(expr);
-  return reactive;
-}
-
-function astReferencesAnyBinding(
-  root: AstNode | null | undefined,
-  bindings: ReadonlySet<string>
-): boolean {
-  if (bindings.size === 0 || !root) return false;
-  let hit = false;
-  const walk = (node: AstNode | null | undefined): void => {
-    if (hit || !node || typeof node !== "object") return;
-    if (node.type === "Identifier") {
-      if (bindings.has(String(node.name))) hit = true;
-      return;
-    }
-    if (node.type === "MemberExpression") {
-      walk(node.object as AstNode);
-      if (node.computed) walk(node.property as AstNode);
-      return;
-    }
-    for (const [key, val] of Object.entries(node)) {
-      if (key === "type" || key === "start" || key === "end" || key === "loc") continue;
-      if (node.type === "Property" && key === "key" && node.computed === false) continue;
-      if ((node.type === "FunctionDeclaration" || node.type === "FunctionExpression" || node.type === "ArrowFunctionExpression") && (key === "id" || key === "params")) {
-        continue;
-      }
-      if (node.type === "VariableDeclarator" && key === "id") continue;
-      if (Array.isArray(val)) {
-        for (const item of val) {
-          if (item && typeof item === "object" && "type" in item) walk(item as AstNode);
-        }
-      } else if (val && typeof val === "object" && "type" in val) {
-        walk(val as AstNode);
-      }
-    }
-  };
-  walk(root);
-  return hit;
-}
-
-function collectStmtDeclaredNames(stmt: AstNode, out: Set<string>): void {
-  if (stmt.type === "FunctionDeclaration" && (stmt.id as AstNode | null)?.type === "Identifier") {
-    out.add(String((stmt.id as AstNode).name));
-    return;
-  }
-  if (stmt.type === "VariableDeclaration") {
-    for (const d of (stmt.declarations as AstNode[]) ?? []) {
-      collectDeclaredNames(d.id as AstNode, out);
-    }
-  }
-}
-
-function isModuleCandidateIgnoringDeps(stmt: AstNode): boolean {
-  if (stmt.type === "ExportNamedDeclaration") return true;
-  if (stmt.type === "FunctionDeclaration") return true;
-  if (stmt.type === "ExpressionStatement") {
-    const expr = stmt.expression as AstNode;
-    if (expr.type === "CallExpression") {
-      const callee = expr.callee as AstNode;
-      if (callee.type === "Identifier" && callee.name === "effect") return true;
-    }
-    return false;
-  }
-  if (stmt.type !== "VariableDeclaration" || stmt.kind !== "const") return false;
-  const declarations = (stmt.declarations as AstNode[]) ?? [];
-  return declarations.every((d) => {
-    const init = d.init as AstNode | null;
-    if (!init) return false;
-    if (astContainsJsx(init)) return false;
-    if (init.type === "ArrowFunctionExpression" || init.type === "FunctionExpression") return true;
-    if (init.type === "CallExpression") {
-      const callee = init.callee as AstNode;
-      if (callee.type === "Identifier" && (callee.name === "signal" || callee.name === "computed")) {
-        return true;
-      }
-    }
-    return !expressionReadsReactiveOrRenderState(init, new Set());
-  });
-}
-
-/**
- * Computes the fixed-point set of statements that MUST stay inside `DIL.render(() => { ... })`
- * in exact authored lexical order so no hoisted function or `computed()` can ever reference a
- * render-local variable and throw `ReferenceError` at runtime.
- */
-function computeRenderScopedStatements(
-  bodyStmts: readonly AstNode[],
-  consumedIdx: number
-): Set<AstNode> {
-  const renderStmts = new Set<AstNode>();
-  const renderBindings = new Set<string>();
-
-  for (let i = 0; i < bodyStmts.length; i++) {
-    if (i === consumedIdx) continue;
-    const stmt = bodyStmts[i]!;
-    if (isJsxStatement(stmt)) continue;
-    if (!isModuleCandidateIgnoringDeps(stmt)) {
-      renderStmts.add(stmt);
-      collectStmtDeclaredNames(stmt, renderBindings);
-    }
-  }
-
-  let changed = true;
-  while (changed) {
-    changed = false;
-    for (let i = 0; i < bodyStmts.length; i++) {
-      if (i === consumedIdx) continue;
-      const stmt = bodyStmts[i]!;
-      if (isJsxStatement(stmt) || renderStmts.has(stmt)) continue;
-      if (astReferencesAnyBinding(stmt, renderBindings)) {
-        renderStmts.add(stmt);
-        collectStmtDeclaredNames(stmt, renderBindings);
-        changed = true;
-      }
-    }
-  }
-
-  return renderStmts;
-}
-
 export function compileMdx(source: string, options: CompileOptions): CompileOutput {
   const maxSteps = options.maxSteps ?? STATE_LIMITS.maxExecutionSteps;
   const registeredComposites = new Set(Object.keys(options.composites ?? {}));
+  const collectedDiagnostics: CompilerDiagnostic[] = [];
 
   let effectiveSource = source;
+  const scrubbed = stripResidualToolMarkup(effectiveSource);
+  effectiveSource = scrubbed.cleaned;
+  collectedDiagnostics.push(...scrubbed.diagnostics);
+
   let wasAutoClosed = false;
   if (options.streaming) {
-    const closed = closeStreamingMdx(source);
+    const closed = closeStreamingMdx(effectiveSource);
     effectiveSource = closed.closed;
     wasAutoClosed = closed.wasAutoClosed;
   }
@@ -573,20 +370,18 @@ export function compileMdx(source: string, options: CompileOptions): CompileOutp
 
   const ast = parseRestrictedMdx(effectiveSource);
   const guardReport = validateAst(ast, {
-    allowHtmlView: options.allowHtmlView ?? false,
     registeredComposites,
     compositeProps: extractCompositePropsMap(options.composites),
     stripDisallowedProps: options.stripDisallowedProps ?? false,
   });
+  if (guardReport.diagnostics?.length) {
+    collectedDiagnostics.push(...guardReport.diagnostics);
+  }
+  collectedDiagnostics.push(...checkNonSignalValueAccess(ast));
 
   const compositeResult = resolveComposites(
     guardReport.usedComposites,
-    options.composites,
-    {
-      allowHtmlView: options.allowHtmlView ?? false,
-      clientCapabilities: options.clientCapabilities,
-      allowExternalRefs: options.externalComponentRefs ?? false,
-    }
+    options.composites
   );
 
   const requiredPrimitives = [
@@ -741,25 +536,13 @@ export function compileMdx(source: string, options: CompileOptions): CompileOutp
     "const { signal, computed, batch, effect, useState, useAppData, useAction, theme, breakpoint, locale, constants } = DIL;\n";
   const generatedCode = preamble + generate(finalProgramAst as never);
 
-  const buildDryRunCode = (): string => {
-    if (compositeResult.externalizedDeclarations.length === 0) return generatedCode;
-    const extAstStmts: AstNode[] = [];
-    for (const ext of compositeResult.externalizedDeclarations) {
-      const extAst = parseRestrictedMdx(`const ${ext.name} = ${ext.source};`);
-      extAstStmts.push(...((extAst.body as AstNode[]) ?? []));
-    }
-    const extProgram: AstNode = { type: "Program", sourceType: "script", body: extAstStmts };
-    transformJsxToDilCalls(extProgram, registeredComposites);
-    injectStepGuard(extProgram, maxSteps);
-    return preamble + generate(extProgram as never) + "\n" + generate(finalProgramAst as never);
-  };
-
   const hasDynamicInputs =
     guardReport.isInteractive ||
     compositeResult.isInteractive ||
     (options.constants !== undefined && Object.keys(options.constants).length > 0) ||
-    (options.asyncData !== undefined && Object.keys(options.asyncData).length > 0) ||
-    Object.keys(compositeResult.componentRefs).length > 0;
+    (options.asyncData !== undefined && Object.keys(options.asyncData).length > 0);
+
+  const failOnAnomaly = options.failOnRenderAnomaly ?? Boolean(options.validateInitialRender);
 
   if (!hasDynamicInputs) {
     // Pure static card: evaluate once on the server and emit zero-sandbox `mode: "static"` ops!
@@ -770,15 +553,18 @@ export function compileMdx(source: string, options: CompileOptions): CompileOutp
       throw new CompilerError(result.error.code, result.error.message);
     }
     let resolvedFallback = options.fallbackMarkdown;
-    if (options.autoGenerateFallbackMarkdown) {
-      const store = new VirtualNodeStore();
-      store.apply(result.ops, 1);
-      const exported = store.exportMarkdown().trim();
-      if (exported.length > 0) resolvedFallback = exported;
+    if ((options.validateInitialRender && !options.streaming) || options.autoGenerateFallbackMarkdown) {
+      const quality = evaluateRenderedTreeQuality(result.ops, {
+        failOnRenderAnomaly: Boolean(options.validateInitialRender && !options.streaming && failOnAnomaly),
+        autoGenerateFallbackMarkdown: Boolean(options.autoGenerateFallbackMarkdown),
+        extraTagNames: [...registeredComposites],
+      });
+      collectedDiagnostics.push(...quality.diagnostics);
+      if (quality.exportedMarkdown) resolvedFallback = quality.exportedMarkdown;
     }
     return {
       wasAutoClosed,
-      ...(guardReport.diagnostics?.length ? { diagnostics: guardReport.diagnostics } : {}),
+      ...(collectedDiagnostics.length > 0 ? { diagnostics: collectedDiagnostics } : {}),
       payload: {
         version: 1,
         programId: options.programId,
@@ -798,7 +584,7 @@ export function compileMdx(source: string, options: CompileOptions): CompileOutp
     const evaluator = createSandboxHost({ maxContexts: 1, maxSteps });
     const dryRun = evaluator.mount(
       "interactive-dry-run",
-      buildDryRunCode(),
+      generatedCode,
       options.constants,
       options.asyncData
     );
@@ -813,17 +599,18 @@ export function compileMdx(source: string, options: CompileOptions): CompileOutp
         `${firstErr.component}: ${firstErr.message}`
       );
     }
-    if (options.autoGenerateFallbackMarkdown) {
-      const store = new VirtualNodeStore();
-      store.apply(dryRun.ops, 1);
-      const exported = store.exportMarkdown().trim();
-      if (exported.length > 0) resolvedInteractiveFallback = exported;
-    }
+    const quality = evaluateRenderedTreeQuality(dryRun.ops, {
+      failOnRenderAnomaly: failOnAnomaly,
+      autoGenerateFallbackMarkdown: Boolean(options.autoGenerateFallbackMarkdown),
+      extraTagNames: [...registeredComposites],
+    });
+    collectedDiagnostics.push(...quality.diagnostics);
+    if (quality.exportedMarkdown) resolvedInteractiveFallback = quality.exportedMarkdown;
   }
 
   return {
     wasAutoClosed,
-    ...(guardReport.diagnostics?.length ? { diagnostics: guardReport.diagnostics } : {}),
+    ...(collectedDiagnostics.length > 0 ? { diagnostics: collectedDiagnostics } : {}),
     payload: {
       version: 1,
       programId: options.programId,
@@ -832,13 +619,54 @@ export function compileMdx(source: string, options: CompileOptions): CompileOutp
         mode: "interactive",
         code: generatedCode,
         ...(options.constants ? { constants: options.constants } : {}),
-        ...(Object.keys(compositeResult.componentRefs).length > 0
-          ? { componentRefs: compositeResult.componentRefs }
-          : {}),
       },
       ...(options.asyncData ? { asyncData: options.asyncData } : {}),
       ...(requiredPrimitives.length > 0 ? { requiredPrimitives } : {}),
       fallbackMarkdown: resolvedInteractiveFallback,
     },
   };
+}
+
+/**
+ * Compiles Restricted MDX with 1 bounded self-repair round on syntax, guard, or render-anomaly
+ * failure, falling back cleanly to a guaranteed-valid static Markdown payload if repair fails.
+ */
+export async function compileWithRepair(
+  mdx: string,
+  options: CompileOptions,
+  repairFn?: CompileRepairFn
+): Promise<CompileWithRepairOutput> {
+  try {
+    const first = compileMdx(mdx, options);
+    return { ...first, repaired: false, fellBackToMarkdown: false };
+  } catch (initialError) {
+    const repairDiagnostics = errorToRepairDiagnostics(initialError);
+    if (repairFn) {
+      try {
+        const candidate = await repairFn(repairDiagnostics, mdx);
+        if (typeof candidate === "string" && candidate.trim().length > 0) {
+          const second = compileMdx(candidate, options);
+          return {
+            ...second,
+            repaired: true,
+            fellBackToMarkdown: false,
+            repairDiagnostics,
+          };
+        }
+      } catch (repairErr) {
+        repairDiagnostics.push(...errorToRepairDiagnostics(repairErr));
+      }
+    }
+    return {
+      payload: buildMarkdownFallbackPayload(
+        options.programId,
+        options.generation ?? 1,
+        options.fallbackMarkdown
+      ),
+      wasAutoClosed: false,
+      repaired: false,
+      fellBackToMarkdown: true,
+      repairDiagnostics,
+    };
+  }
 }

@@ -10,6 +10,7 @@ examples/gallery/.output/
 examples/gallery/.build/
 examples/chat-agent/.env
 examples/chat-agent/.data/
+.eval-runs/
 .derived*/
 DerivedData/
 xcuserdata/

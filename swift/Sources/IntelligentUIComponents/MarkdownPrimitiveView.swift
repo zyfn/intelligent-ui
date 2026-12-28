@@ -28,15 +28,16 @@ public struct MarkdownBlockContentView: View {
 
     public var body: some View {
         let active = config.resolved(for: colorScheme, fontScale: Double(typeScale))
+        let spacing = active.tokens.spacing
         let blocks = parseBlocks(raw)
         if blocks.count == 1, case let .paragraph(single) = blocks[0] {
             inlineMarkdownText(single, size: CGFloat(active.tokens.bodySize), config: active)
-                .lineSpacing(4.5)
+                .lineSpacing(CGFloat(spacing.bodyLineSpacing))
                 .frame(maxWidth: .infinity, alignment: .leading)
         } else {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(blocks.enumerated()), id: \.offset) { idx, block in
-                    let topGap = idx == 0 ? 0 : blockTopGap(previous: blocks[idx - 1], current: block)
+                    let topGap = idx == 0 ? 0 : blockTopGap(previous: blocks[idx - 1], current: block, spacing: spacing)
                     renderBlock(block, config: active)
                         .padding(.top, topGap)
                 }
@@ -45,29 +46,30 @@ public struct MarkdownBlockContentView: View {
         }
     }
 
-    private func blockTopGap(previous: BlockItem, current: BlockItem) -> CGFloat {
+    private func blockTopGap(previous: BlockItem, current: BlockItem, spacing: AutoSpacingTokens) -> CGFloat {
         switch current {
         case let .heading(level, _):
-            return level <= 2 ? 18 : 14
+            return level <= 2
+                ? CGFloat(spacing.sectionGap)
+                : CGFloat(max(spacing.paragraphGap, spacing.sectionGap - spacing.unit))
         case .rule:
-            return 14
-        case .table, .codeBlock, .displayMath:
-            return 12
-        case .quote:
-            return 12
+            return CGFloat(spacing.aroundVerticalDivider)
+        case .table, .codeBlock, .displayMath, .quote:
+            return CGFloat(max(spacing.paragraphGap, spacing.sectionGap - spacing.unit))
         default:
             if case .heading = previous {
-                return 6
+                return CGFloat(spacing.headingToBodyGap)
             }
             if case .rule = previous {
-                return 14
+                return CGFloat(spacing.aroundVerticalDivider)
             }
-            return 12
+            return CGFloat(spacing.paragraphGap)
         }
     }
 
     @ViewBuilder
     private func renderBlock(_ block: BlockItem, config: IntelligentUIRenderConfig) -> some View {
+        let spacing = config.tokens.spacing
         switch block {
         case let .heading(level, text):
             let titleSize: CGFloat = switch min(max(level, 1), 4) {
@@ -83,44 +85,44 @@ public struct MarkdownBlockContentView: View {
                 config: config
             )
             .foregroundStyle(config.tokens.semanticForegroundColor(for: "default"))
-            .lineSpacing(3.5)
+            .lineSpacing(CGFloat(spacing.captionLineSpacing))
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityAddTraits(.isHeader)
         case let .paragraph(text):
             inlineMarkdownText(text, size: CGFloat(config.tokens.bodySize), config: config)
-                .lineSpacing(4.5)
+                .lineSpacing(CGFloat(spacing.bodyLineSpacing))
                 .frame(maxWidth: .infinity, alignment: .leading)
         case let .bulletList(items):
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: CGFloat(spacing.listItemGap)) {
                 ForEach(Array(items.enumerated()), id: \.offset) { _, body in
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    HStack(alignment: .firstTextBaseline, spacing: CGFloat(spacing.horizontalDefault)) {
                         SwiftUI.Text("\u{2022}")
                             .font(.system(size: CGFloat(config.tokens.bodySize), weight: .semibold))
                             .foregroundStyle(config.tokens.semanticForegroundColor(for: "default").opacity(0.75))
                             .frame(minWidth: 14, alignment: .center)
                         inlineMarkdownText(body, size: CGFloat(config.tokens.bodySize), config: config)
-                            .lineSpacing(4.5)
+                            .lineSpacing(CGFloat(spacing.bodyLineSpacing))
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
             }
         case let .orderedList(items):
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: CGFloat(spacing.listItemGap)) {
                 ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    HStack(alignment: .firstTextBaseline, spacing: CGFloat(spacing.horizontalDefault)) {
                         SwiftUI.Text(item.marker)
                             .font(.system(size: CGFloat(config.tokens.bodySize), weight: .medium))
                             .monospacedDigit()
                             .foregroundStyle(config.tokens.semanticForegroundColor(for: "default"))
                             .frame(minWidth: 18, alignment: .trailing)
                         inlineMarkdownText(item.text, size: CGFloat(config.tokens.bodySize), config: config)
-                            .lineSpacing(4.5)
+                            .lineSpacing(CGFloat(spacing.bodyLineSpacing))
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
             }
         case let .quote(body):
-            HStack(alignment: .top, spacing: 14) {
+            HStack(alignment: .top, spacing: CGFloat(spacing.paragraphGap)) {
                 Rectangle()
                     .fill(Color.primary.opacity(0.15))
                     .frame(width: 1)
@@ -131,7 +133,7 @@ public struct MarkdownBlockContentView: View {
                     config: config
                 )
                 .foregroundStyle(config.tokens.semanticForegroundColor(for: "secondary"))
-                .lineSpacing(4.5)
+                .lineSpacing(CGFloat(spacing.bodyLineSpacing))
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -139,7 +141,7 @@ public struct MarkdownBlockContentView: View {
             let blockFill = cardDepth == 0
                 ? config.tokens.cardSurface.swiftUIColor
                 : config.tokens.cardSoftSurface.swiftUIColor
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: CGFloat(spacing.controlToControl)) {
                 if !language.isEmpty {
                     SwiftUI.Text(language)
                         .font(.system(size: CGFloat(config.tokens.microSize), weight: .semibold, design: .monospaced))
@@ -152,7 +154,7 @@ public struct MarkdownBlockContentView: View {
                         .fixedSize(horizontal: true, vertical: true)
                 }
             }
-            .padding(12)
+            .padding(CGFloat(spacing.cardSoftPadding))
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(blockFill, in: RoundedRectangle(cornerRadius: CGFloat(config.tokens.radiusMedium), style: .continuous))
             .overlay {
@@ -179,8 +181,8 @@ public struct MarkdownBlockContentView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .center)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
+            .padding(.horizontal, CGFloat(spacing.cardSoftPadding))
+            .padding(.vertical, CGFloat(max(spacing.unit * 2, spacing.cardSoftPadding - 2)))
             .background(blockFill, in: RoundedRectangle(cornerRadius: CGFloat(config.tokens.radiusMedium), style: .continuous))
             .overlay {
                 if cardDepth == 0 {
@@ -206,7 +208,7 @@ public struct MarkdownBlockContentView: View {
                 .fill(config.tokens.separatorColor.swiftUIColor)
                 .frame(maxWidth: .infinity)
                 .frame(height: 0.5)
-                .padding(.vertical, 4)
+                .padding(.vertical, CGFloat(spacing.unit))
         }
     }
 

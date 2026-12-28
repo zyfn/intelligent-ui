@@ -364,6 +364,40 @@ public final class JavaScriptCoreSandbox: @unchecked Sendable {
         _ = await sendRPC(UnmountReq(contextId: contextId))
     }
 
+    /// Exports a bounded copy of persisted `mdx-signals` state for the given mounted context.
+    public func exportStateSnapshot(contextId: String) async -> [String: PropValue]? {
+        struct SnapshotReq: Encodable {
+            let method = "exportStateSnapshot"
+            let contextId: String
+        }
+        struct SnapshotResp: Decodable {
+            let state: [String: PropValue]?
+        }
+        guard let reqData = try? encoder.encode(SnapshotReq(contextId: contextId)),
+              let reqJson = String(data: reqData, encoding: .utf8) else {
+            return nil
+        }
+        let worker = currentWorker()
+        return await withCheckedContinuation { continuation in
+            worker.queue.async { [weak self] in
+                let (ctx, _) = worker.ensureBootedLocked()
+                guard let self, let ctx,
+                      let bridge = ctx.objectForKeyedSubscript("__IUI_SANDBOX__"),
+                      let handleFn = bridge.objectForKeyedSubscript("handleMessage"),
+                      let raw = handleFn.call(withArguments: [reqJson])?.toString(),
+                      !WidgetStateValidator.containsLoneSurrogateEscape(in: raw),
+                      let data = raw.data(using: .utf8),
+                      let decoded = try? self.decoder.decode(SnapshotResp.self, from: data),
+                      let state = decoded.state,
+                      (try? WidgetStateValidator.validate(state)) != nil else {
+                    continuation.resume(returning: nil)
+                    return
+                }
+                continuation.resume(returning: state)
+            }
+        }
+    }
+
     public func hardenReport() async -> SandboxHardenReport? {
         let worker = currentWorker()
         return await withCheckedContinuation { continuation in

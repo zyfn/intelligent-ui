@@ -156,6 +156,19 @@ public final class ChatMessageRuntime: ObservableObject {
         }
     }
 
+    public var isInteractiveActive: Bool {
+        controller != nil
+    }
+
+    public func exportStateSnapshot() async -> [String: PropValue] {
+        guard let activeController = controller else { return [:] }
+        let raw = await activeController.exportStateSnapshot()
+        if let signals = raw[WidgetStateLimits.signalStorageKey]?.objectValue {
+            return signals
+        }
+        return raw
+    }
+
     public func teardown() {
         loadTask?.cancel()
         loadTask = nil
@@ -213,21 +226,22 @@ public final class ChatViewModel: ObservableObject {
     }
 
     public func runtime(for message: ChatMessage, hostContext: HostContext) -> ChatMessageRuntime {
-        if let existing = runtimes[message.id] {
+        let messageId = message.id
+        if let existing = runtimes[messageId] {
             if let program = message.uiProgram {
                 existing.apply(payload: program, hostContext: hostContext) { [weak self] action in
                     guard let self else { return }
-                    self.handleAction(action, hostContext: self.lastHostContext)
+                    self.handleAction(action, sourceMessageId: messageId, hostContext: self.lastHostContext)
                 }
             }
             return existing
         }
-        let created = ChatMessageRuntime(messageId: message.id)
-        runtimes[message.id] = created
+        let created = ChatMessageRuntime(messageId: messageId)
+        runtimes[messageId] = created
         if let program = message.uiProgram {
             created.apply(payload: program, hostContext: hostContext) { [weak self] action in
                 guard let self else { return }
-                self.handleAction(action, hostContext: self.lastHostContext)
+                self.handleAction(action, sourceMessageId: messageId, hostContext: self.lastHostContext)
             }
         }
         return created
@@ -322,6 +336,7 @@ public final class ChatViewModel: ObservableObject {
 
     public func send(
         prompt rawPrompt: String,
+        context explicitContext: [String: PropValue]? = nil,
         hostContext: HostContext,
         onOpenURL: ((URL) -> Void)? = nil
     ) {
@@ -335,6 +350,7 @@ public final class ChatViewModel: ObservableObject {
 
         let settingsSnapshot = settings
         let chosenModel = selectedModelId
+        let fallbackRuntime = (explicitContext == nil) ? latestInteractiveRuntime() : nil
 
         activeStreamTask?.cancel()
         activeStreamTask = Task { @MainActor [weak self] in
@@ -342,6 +358,16 @@ public final class ChatViewModel: ObservableObject {
             defer { self.isStreaming = false }
 
             do {
+                let resolvedContext: [String: PropValue]?
+                if let explicitContext, !explicitContext.isEmpty {
+                    resolvedContext = explicitContext
+                } else if let fallbackRuntime {
+                    let snapshot = await fallbackRuntime.exportStateSnapshot()
+                    resolvedContext = snapshot.isEmpty ? nil : snapshot
+                } else {
+                    resolvedContext = nil
+                }
+
                 let targetSession: ChatSession
                 if let existing = self.activeSession {
                     targetSession = existing
@@ -370,7 +396,8 @@ public final class ChatViewModel: ObservableObject {
                     settings: settingsSnapshot,
                     sessionId: targetSession.id,
                     content: prompt,
-                    modelId: chosenModel
+                    modelId: chosenModel,
+                    context: resolvedContext
                 ) { [weak self] event in
                     guard let self else { return }
                     self.applyStreamEvent(
@@ -402,7 +429,12 @@ public final class ChatViewModel: ObservableObject {
         }
     }
 
-    public func handleAction(_ action: ActionEnvelope, hostContext: HostContext, openURL: ((URL) -> Void)? = nil) {
+    public func handleAction(
+        _ action: ActionEnvelope,
+        sourceMessageId: String? = nil,
+        hostContext: HostContext,
+        openURL: ((URL) -> Void)? = nil
+    ) {
         if let openURL { self.onOpenURL = openURL }
         let payload = action.payload ?? [:]
         switch action.type {
@@ -428,16 +460,40 @@ public final class ChatViewModel: ObservableObject {
                 ?? ""
             let cleaned = text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !cleaned.isEmpty else { return }
-            let extra = payload.filter { !["text", "message", "prompt", "label"].contains($0.key) }
-            let outbound: String
-            if !extra.isEmpty,
-               let data = try? JSONEncoder().encode(extra),
-               let json = String(data: data, encoding: .utf8) {
-                outbound = "\(cleaned)\n<context>\(json)</context>"
+
+            var resolvedContext: [String: PropValue] = [:]
+            if let explicitObj = payload["context"]?.objectValue {
+                resolvedContext = explicitObj
             } else {
-                outbound = cleaned
+                let extra = payload.filter { !["text", "message", "prompt", "label", "context"].contains($0.key) }
+                if !extra.isEmpty {
+                    resolvedContext = extra
+                }
             }
-            send(prompt: outbound, hostContext: hostContext, onOpenURL: openURL ?? onOpenURL)
+
+            if resolvedContext.isEmpty,
+               let runtime = sourceMessageId.flatMap({ runtimes[$0] }) ?? latestInteractiveRuntime(),
+               runtime.isInteractiveActive {
+                let urlHandler = openURL ?? onOpenURL
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    let snapshot = await runtime.exportStateSnapshot()
+                    self.send(
+                        prompt: cleaned,
+                        context: snapshot.isEmpty ? nil : snapshot,
+                        hostContext: hostContext,
+                        onOpenURL: urlHandler
+                    )
+                }
+                return
+            }
+
+            send(
+                prompt: cleaned,
+                context: resolvedContext.isEmpty ? nil : resolvedContext,
+                hostContext: hostContext,
+                onOpenURL: openURL ?? onOpenURL
+            )
         case "copy", "copy_text":
             if let text = payload["text"]?.stringValue, !text.isEmpty {
                 copyToClipboard(text)
@@ -445,6 +501,16 @@ public final class ChatViewModel: ObservableObject {
         default:
             break
         }
+    }
+
+    private func latestInteractiveRuntime() -> ChatMessageRuntime? {
+        guard let messages = activeSession?.messages else { return nil }
+        for msg in messages.reversed() where !msg.isUser {
+            if let rt = runtimes[msg.id], rt.isInteractiveActive {
+                return rt
+            }
+        }
+        return nil
     }
 
     public func copyToClipboard(_ text: String) {
@@ -526,9 +592,10 @@ public final class ChatViewModel: ObservableObject {
             }
             activeSession = session
             let rt = runtime(for: session.messages[idx], hostContext: hostContext)
+            let msgId = session.messages[idx].id
             rt.apply(payload: program, hostContext: hostContext) { [weak self] action in
                 guard let self else { return }
-                self.handleAction(action, hostContext: self.lastHostContext)
+                self.handleAction(action, sourceMessageId: msgId, hostContext: self.lastHostContext)
             }
 
         case let .done(_, serverMessageId, content, uiProgram, toolEvents, mode):
@@ -558,9 +625,10 @@ public final class ChatViewModel: ObservableObject {
             activeSession = session
             if let finalProgram = session.messages[idx].uiProgram {
                 let rt = runtime(for: session.messages[idx], hostContext: hostContext)
+                let msgId = session.messages[idx].id
                 rt.apply(payload: finalProgram, hostContext: hostContext) { [weak self] action in
                     guard let self else { return }
-                    self.handleAction(action, hostContext: self.lastHostContext)
+                    self.handleAction(action, sourceMessageId: msgId, hostContext: self.lastHostContext)
                 }
             }
             upsertSummary(session.summary)
@@ -577,9 +645,10 @@ public final class ChatViewModel: ObservableObject {
         for msg in session.messages where !msg.isUser {
             if let program = msg.uiProgram {
                 let rt = runtime(for: msg, hostContext: hostContext)
+                let msgId = msg.id
                 rt.apply(payload: program, hostContext: hostContext) { [weak self] action in
                     guard let self else { return }
-                    self.handleAction(action, hostContext: self.lastHostContext)
+                    self.handleAction(action, sourceMessageId: msgId, hostContext: self.lastHostContext)
                 }
             }
         }

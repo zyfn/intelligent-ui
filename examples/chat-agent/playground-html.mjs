@@ -147,7 +147,7 @@ export function renderPlaygroundHtml(health, modelsPayload = { defaultModelId: "
     .tool-summary[open] summary::after { transform: rotate(90deg); }
     .tool-summary ul { margin: 6px 0 4px; padding-left: 16px; color: var(--text-tertiary); font-size: 12.5px; line-height: 1.55; }
     .status-line { font-size: 13px; color: var(--text-tertiary); }
-    .surface { width: 100%; font-size: 15px; line-height: 1.55; }
+    .surface { width: 100%; font-size: 15px; line-height: 1.65; }
     .surface img { max-width: 100%; }
     .surface button { font: inherit; cursor: pointer; }
     .msg-footer { display: flex; align-items: center; gap: 4px; margin-top: 2px; }
@@ -361,13 +361,46 @@ export function renderPlaygroundHtml(health, modelsPayload = { defaultModelId: "
         if (!res.ok) return;
         const data = await res.json();
         targetEl.innerHTML = data.html || "";
+        const msgNode = targetEl.closest("[data-msg-id]");
+        const ownerMsg = msgNode ? messages.find((m) => m.id === msgNode.dataset.msgId) : null;
+        if (ownerMsg && data.stateSnapshot && typeof data.stateSnapshot === "object") {
+          ownerMsg.stateSnapshot = data.stateSnapshot;
+        }
         if (Array.isArray(data.emittedActions)) {
-          for (const action of data.emittedActions) handleAction(action);
+          for (const action of data.emittedActions) handleAction(action, ownerMsg);
         }
       } catch {}
     }
 
-    function handleAction(action) {
+    function openExpandModal(sourceEl, kind) {
+      const existing = document.getElementById("iui-expand-overlay");
+      if (existing) existing.remove();
+      const overlay = document.createElement("div");
+      overlay.id = "iui-expand-overlay";
+      overlay.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.58);display:flex;align-items:center;justify-content:center;padding:24px;";
+      const panel = document.createElement("div");
+      panel.style.cssText = "background:var(--bg);color:var(--ink);border:1px solid var(--border);border-radius:16px;max-width:92vw;max-height:88vh;width:min(960px,92vw);overflow:auto;padding:18px;box-shadow:0 20px 60px rgba(0,0,0,0.35);";
+      const bar = document.createElement("div");
+      bar.style.cssText = "display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;";
+      const heading = document.createElement("strong");
+      heading.textContent = kind === "table" ? "Expanded Table" : "Expanded Chart";
+      const closeBtn = document.createElement("button");
+      closeBtn.type = "button";
+      closeBtn.textContent = "×";
+      closeBtn.setAttribute("aria-label", "Close");
+      closeBtn.style.cssText = "border:1px solid var(--border);background:var(--surface);color:var(--ink);border-radius:8px;width:28px;height:28px;cursor:pointer;font-size:16px;";
+      const close = () => overlay.remove();
+      closeBtn.addEventListener("click", close);
+      overlay.addEventListener("click", (e) => { if (e.target === overlay) close(); });
+      const clone = sourceEl.cloneNode(true);
+      clone.querySelectorAll("[data-iui-expand]").forEach((b) => b.remove());
+      bar.append(heading, closeBtn);
+      panel.append(bar, clone);
+      overlay.appendChild(panel);
+      document.body.appendChild(overlay);
+    }
+
+    function handleAction(action, ownerMsg) {
       if (!action || typeof action !== "object") return;
       const payload = action.payload || {};
       if (action.type === "open_url" && typeof payload.url === "string") {
@@ -377,11 +410,20 @@ export function renderPlaygroundHtml(health, modelsPayload = { defaultModelId: "
         } catch {}
       } else if (action.type === "continue_conversation") {
         const text = payload.message || payload.text || payload.prompt || payload.label;
-        if (typeof text === "string" && text.trim()) sendMessage(text.trim());
+        const ctx = (payload.context && typeof payload.context === "object")
+          ? payload.context
+          : (ownerMsg && ownerMsg.stateSnapshot && Object.keys(ownerMsg.stateSnapshot).length > 0 ? ownerMsg.stateSnapshot : undefined);
+        if (typeof text === "string" && text.trim()) sendMessage(text.trim(), ctx);
       }
     }
 
     threadEl.addEventListener("click", (ev) => {
+      const expandBtn = ev.target.closest("[data-iui-expand]");
+      if (expandBtn) {
+        const target = expandBtn.closest('[data-iui="chart"],[data-iui="table"]');
+        if (target) openExpandModal(target, expandBtn.dataset.iuiExpand);
+        return;
+      }
       const btn = ev.target.closest("[data-iui-action],[data-iui-cb]");
       if (!btn) return;
       const msgNode = btn.closest("[data-msg-id]");
@@ -394,7 +436,7 @@ export function renderPlaygroundHtml(health, modelsPayload = { defaultModelId: "
         return;
       }
       if (btn.dataset.iuiAction) {
-        try { handleAction(JSON.parse(btn.dataset.iuiAction)); } catch {}
+        try { handleAction(JSON.parse(btn.dataset.iuiAction), msg); } catch {}
       }
     });
 
@@ -422,7 +464,7 @@ export function renderPlaygroundHtml(health, modelsPayload = { defaultModelId: "
         get_weather: "Checked weather",
         search_places: "Looked up places",
         search_images: "Found images",
-        search_wikipedia: "Read references",
+        search_wikipedia: "Checked Wikipedia",
         flyai_search_hotels: "Searched hotels",
         flyai_search_poi: "Searched places",
         flyai_search_flight: "Searched flights",
@@ -538,7 +580,7 @@ export function renderPlaygroundHtml(health, modelsPayload = { defaultModelId: "
       }
     });
 
-    async function sendMessage(text) {
+    async function sendMessage(text, context) {
       if (activeAbort || !text.trim()) return;
       settingsDrawer.classList.remove("open");
 
@@ -565,6 +607,7 @@ export function renderPlaygroundHtml(health, modelsPayload = { defaultModelId: "
       const msgEl = () => threadEl.querySelector('[data-msg-id="' + assistantMsg.id + '"]');
       try {
         const body = { content: text.trim(), modelId: modelSelectEl.value };
+        if (context && typeof context === "object" && Object.keys(context).length > 0) body.context = context;
         if (cfgKey.value.trim()) body.apiKey = cfgKey.value.trim();
         if (cfgBase.value.trim()) body.baseUrl = cfgBase.value.trim();
         if (cfgModel.value.trim()) body.model = cfgModel.value.trim();

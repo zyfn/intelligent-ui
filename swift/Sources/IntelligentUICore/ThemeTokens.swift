@@ -15,72 +15,91 @@ public struct SemanticRGBA: Sendable, Equatable, Codable {
     }
 }
 
+/// Clean 5-step linear spacing ruler (`xs / sm / md / lg / xl`) plus reading line spacing,
+/// aligned with Liquid Sphere / OpenUI's single-scale design (`4 / 8 / 12 / 16 / 24pt`).
 public struct AutoSpacingTokens: Sendable, Equatable {
-    public let unit: Double
-    public let verticalDefault: Double
-    public let beforeTitleDefault: Double
-    public let afterTitleDefault: Double
-    public let afterTitleToText: Double
-    public let beforeTextDefault: Double
-    public let textToText: Double
-    public let beforeButtonDefault: Double
-    public let buttonToButton: Double
-    public let afterMediaDefault: Double
-    public let afterMediaInGridToTypography: Double
-    public let aroundVerticalDivider: Double
-
-    public let horizontalDefault: Double
-    public let controlToControl: Double
-    public let ghostOrIconToSame: Double
-    public let aroundHorizontalDivider: Double
-
-    public let cardDefaultPadding: Double
-    public let cardSoftPadding: Double
-    public let cardClearPadding: Double
+    /// Tight intra-group spacing (`4pt` standard): micro metadata, icon tracks, label-to-detail.
+    public let xs: Double
+    /// Compact element spacing (`8pt` standard): inline gaps, heading-to-body, card media inset.
+    public let sm: Double
+    /// Default vertical rhythm (`12pt` standard): block stack gap, list items, soft card inset.
+    public let md: Double
+    /// Container & paragraph breathing (`16pt` standard): paragraphs, dividers, default card padding.
+    public let lg: Double
+    /// Section separation (`24pt` standard): major visual blocks and headings.
+    public let xl: Double
+    /// Additional line spacing for body prose & Markdown (`6pt` standard, ~1.5× visual leading).
+    public let bodyLineSpacing: Double
+    /// Additional line spacing for captions & secondary metadata (`4pt` standard).
+    public let captionLineSpacing: Double
 
     public init(
-        unit: Double = 4,
-        verticalDefault: Double = 8,
-        beforeTitleDefault: Double = 18,
-        afterTitleDefault: Double = 16,
-        afterTitleToText: Double = 8,
-        beforeTextDefault: Double = 12,
-        textToText: Double = 4,
-        beforeButtonDefault: Double = 12,
-        buttonToButton: Double = 8,
-        afterMediaDefault: Double = 16,
-        afterMediaInGridToTypography: Double = 8,
-        aroundVerticalDivider: Double = 16,
-        horizontalDefault: Double = 8,
-        controlToControl: Double = 6,
-        ghostOrIconToSame: Double = 2,
-        aroundHorizontalDivider: Double = 12,
-        cardDefaultPadding: Double = 16,
-        cardSoftPadding: Double = 12,
-        cardClearPadding: Double = 0
+        xs: Double = 4,
+        sm: Double = 8,
+        md: Double = 12,
+        lg: Double = 16,
+        xl: Double = 24,
+        bodyLineSpacing: Double = 6,
+        captionLineSpacing: Double = 4
     ) {
-        self.unit = unit
-        self.verticalDefault = verticalDefault
-        self.beforeTitleDefault = beforeTitleDefault
-        self.afterTitleDefault = afterTitleDefault
-        self.afterTitleToText = afterTitleToText
-        self.beforeTextDefault = beforeTextDefault
-        self.textToText = textToText
-        self.beforeButtonDefault = beforeButtonDefault
-        self.buttonToButton = buttonToButton
-        self.afterMediaDefault = afterMediaDefault
-        self.afterMediaInGridToTypography = afterMediaInGridToTypography
-        self.aroundVerticalDivider = aroundVerticalDivider
-        self.horizontalDefault = horizontalDefault
-        self.controlToControl = controlToControl
-        self.ghostOrIconToSame = ghostOrIconToSame
-        self.aroundHorizontalDivider = aroundHorizontalDivider
-        self.cardDefaultPadding = cardDefaultPadding
-        self.cardSoftPadding = cardSoftPadding
-        self.cardClearPadding = cardClearPadding
+        self.xs = xs
+        self.sm = sm
+        self.md = md
+        self.lg = lg
+        self.xl = xl
+        self.bodyLineSpacing = bodyLineSpacing
+        self.captionLineSpacing = captionLineSpacing
     }
 
+    public static let compact = AutoSpacingTokens(
+        xs: 4,
+        sm: 6,
+        md: 8,
+        lg: 12,
+        xl: 18,
+        bodyLineSpacing: 4,
+        captionLineSpacing: 3
+    )
+
     public static let standard = AutoSpacingTokens()
+
+    public static let relaxed = AutoSpacingTokens(
+        xs: 6,
+        sm: 10,
+        md: 16,
+        lg: 20,
+        xl: 28,
+        bodyLineSpacing: 8,
+        captionLineSpacing: 6
+    )
+
+    // Semantic role projections derived deterministically from the 5-step ruler.
+    public var unit: Double { xs }
+    public var sectionGap: Double { xl }
+    public var paragraphGap: Double { lg }
+    public var headingToBodyGap: Double { sm }
+    public var listItemGap: Double { md }
+
+    public var verticalDefault: Double { md }
+    public var beforeTitleDefault: Double { xl }
+    public var afterTitleDefault: Double { md }
+    public var afterTitleToText: Double { sm }
+    public var beforeTextDefault: Double { md }
+    public var textToText: Double { xs }
+    public var beforeButtonDefault: Double { md }
+    public var buttonToButton: Double { sm }
+    public var afterMediaDefault: Double { lg }
+    public var afterMediaInGridToTypography: Double { sm }
+    public var aroundVerticalDivider: Double { lg }
+
+    public var horizontalDefault: Double { sm }
+    public var controlToControl: Double { max(xs, sm - 2) }
+    public var ghostOrIconToSame: Double { max(2, xs / 2) }
+    public var aroundHorizontalDivider: Double { md }
+
+    public var cardDefaultPadding: Double { lg }
+    public var cardSoftPadding: Double { md }
+    public var cardClearPadding: Double { 0 }
 }
 
 public struct ThemeTokens: Sendable, Equatable {
@@ -128,50 +147,50 @@ public struct ThemeTokens: Sendable, Equatable {
     public init(
         spacing: AutoSpacingTokens = .standard,
         radiusSmall: Double = 6,
-        radiusMedium: Double = 10,
-        radiusLarge: Double = 12,
-        radiusXL: Double = 16,
-        radiusCard: Double = 16,
+        radiusMedium: Double = 8,
+        radiusLarge: Double = 10,
+        radiusXL: Double = 12,
+        radiusCard: Double = 20,
         radiusMedia: Double = 12,
-        radiusTable: Double = 12,
-        title1Size: Double = 20,
-        title2Size: Double = 17.5,
-        title3Size: Double = 15.5,
-        bodySize: Double = 15,
-        captionSize: Double = 13,
-        microSize: Double = 11.5,
-        numberSmSize: Double = 14,
-        numberMdSize: Double = 19.5,
-        numberLgSize: Double = 25,
+        radiusTable: Double = 20,
+        title1Size: Double = 22,
+        title2Size: Double = 20,
+        title3Size: Double = 17,
+        bodySize: Double = 16,
+        captionSize: Double = 14,
+        microSize: Double = 11,
+        numberSmSize: Double = 16,
+        numberMdSize: Double = 21,
+        numberLgSize: Double = 28,
         displayNumberFontFamily: String? = nil,
         bodyFontFamily: String? = nil,
         titleFontFamily: String? = nil,
-        accentColor: SemanticRGBA = SemanticRGBA(r: 0.0510, g: 0.0510, b: 0.0510),
+        accentColor: SemanticRGBA = SemanticRGBA(r: 0.0, g: 0.0, b: 0.0),
         onAccentColor: SemanticRGBA = SemanticRGBA(r: 1.0, g: 1.0, b: 1.0),
-        dangerColor: SemanticRGBA = SemanticRGBA(r: 0.8510, g: 0.1765, b: 0.1255),
-        successColor: SemanticRGBA = SemanticRGBA(r: 0.0000, g: 0.5020, b: 0.2510),
-        warningColor: SemanticRGBA = SemanticRGBA(r: 0.6980, g: 0.3137, b: 0.0000),
-        infoColor: SemanticRGBA = SemanticRGBA(r: 0.0078, g: 0.3961, b: 0.8627),
-        discoveryColor: SemanticRGBA = SemanticRGBA(r: 0.4275, g: 0.1569, b: 0.8510),
-        highlightColor: SemanticRGBA = SemanticRGBA(r: 0.7608, g: 0.2549, b: 0.0471),
+        dangerColor: SemanticRGBA = SemanticRGBA(r: 1.0, g: 0.2000, b: 0.2000),
+        successColor: SemanticRGBA = SemanticRGBA(r: 0.1020, g: 0.6784, b: 0.3647),
+        warningColor: SemanticRGBA = SemanticRGBA(r: 1.0, g: 0.3333, b: 0.2000),
+        infoColor: SemanticRGBA = SemanticRGBA(r: 0.0157, g: 0.5059, b: 1.0),
+        discoveryColor: SemanticRGBA = SemanticRGBA(r: 0.3608, g: 0.3725, b: 0.4000),
+        highlightColor: SemanticRGBA = SemanticRGBA(r: 1.0, g: 0.4863, b: 0.0353),
         cardSurface: SemanticRGBA = SemanticRGBA(r: 1.0, g: 1.0, b: 1.0),
-        cardSoftSurface: SemanticRGBA = SemanticRGBA(r: 0.9608, g: 0.9608, b: 0.9686),
-        cardBorder: SemanticRGBA = SemanticRGBA(r: 0.0, g: 0.0, b: 0.0, a: 0.085),
-        separatorColor: SemanticRGBA = SemanticRGBA(r: 0.0, g: 0.0, b: 0.0, a: 0.08),
-        tableHeaderSurface: SemanticRGBA = SemanticRGBA(r: 0.9686, g: 0.9686, b: 0.9725),
-        tableGridColor: SemanticRGBA = SemanticRGBA(r: 0.0, g: 0.0, b: 0.0, a: 0.07),
-        cardShadowOpacity: Double = 0.03,
-        textPrimary: SemanticRGBA? = SemanticRGBA(r: 0.0510, g: 0.0510, b: 0.0510),
-        textSecondary: SemanticRGBA? = SemanticRGBA(r: 0.3647, g: 0.3647, b: 0.3647),
-        textTertiary: SemanticRGBA? = SemanticRGBA(r: 0.5608, g: 0.5608, b: 0.5608),
-        linkColor: SemanticRGBA? = SemanticRGBA(r: 0.0078, g: 0.3961, b: 0.8627),
+        cardSoftSurface: SemanticRGBA = SemanticRGBA(r: 0.7843, g: 0.8039, b: 0.8196, a: 0.20),
+        cardBorder: SemanticRGBA = SemanticRGBA(r: 0.4, g: 0.4, b: 0.4, a: 0.07),
+        separatorColor: SemanticRGBA = SemanticRGBA(r: 0.4, g: 0.4, b: 0.4, a: 0.07),
+        tableHeaderSurface: SemanticRGBA = SemanticRGBA(r: 0.9686, g: 0.9725, b: 0.9804),
+        tableGridColor: SemanticRGBA = SemanticRGBA(r: 0.9255, g: 0.9255, b: 0.9137, a: 0.50),
+        cardShadowOpacity: Double = 0.025,
+        textPrimary: SemanticRGBA? = SemanticRGBA(r: 0.0, g: 0.0, b: 0.0),
+        textSecondary: SemanticRGBA? = SemanticRGBA(r: 0.4, g: 0.4, b: 0.4),
+        textTertiary: SemanticRGBA? = SemanticRGBA(r: 0.5490, g: 0.5490, b: 0.5490),
+        linkColor: SemanticRGBA? = SemanticRGBA(r: 1.0, g: 0.4863, b: 0.0353),
         chartPalette: [SemanticRGBA] = [
-            SemanticRGBA(r: 0.145, g: 0.388, b: 0.922),
-            SemanticRGBA(r: 0.878, g: 0.424, b: 0.118),
-            SemanticRGBA(r: 0.086, g: 0.588, b: 0.310),
-            SemanticRGBA(r: 0.455, g: 0.278, b: 0.835),
-            SemanticRGBA(r: 0.859, g: 0.153, b: 0.467),
-            SemanticRGBA(r: 0.031, g: 0.569, b: 0.698),
+            SemanticRGBA(r: 0.9020, g: 0.7255, b: 0.2980),
+            SemanticRGBA(r: 0.7608, g: 0.5451, b: 0.2157),
+            SemanticRGBA(r: 0.4902, g: 0.6078, b: 0.5451),
+            SemanticRGBA(r: 0.4118, g: 0.5098, b: 0.6275),
+            SemanticRGBA(r: 0.7255, g: 0.4784, b: 0.4196),
+            SemanticRGBA(r: 0.6039, g: 0.5647, b: 0.5098),
         ]
     ) {
         self.spacing = spacing
@@ -219,32 +238,32 @@ public struct ThemeTokens: Sendable, Equatable {
     public static let light = ThemeTokens()
 
     public static let dark = ThemeTokens(
-        accentColor: SemanticRGBA(r: 0.9608, g: 0.9608, b: 0.9686),
-        onAccentColor: SemanticRGBA(r: 0.0510, g: 0.0510, b: 0.0510),
-        dangerColor: SemanticRGBA(r: 0.9725, g: 0.4431, b: 0.4431),
-        successColor: SemanticRGBA(r: 0.2039, g: 0.8275, b: 0.6000),
-        warningColor: SemanticRGBA(r: 0.9843, g: 0.7490, b: 0.1412),
-        infoColor: SemanticRGBA(r: 0.3020, g: 0.6392, b: 1.0000),
-        discoveryColor: SemanticRGBA(r: 0.6549, g: 0.5451, b: 0.9804),
-        highlightColor: SemanticRGBA(r: 0.9843, g: 0.5725, b: 0.2353),
-        cardSurface: SemanticRGBA(r: 0.1490, g: 0.1490, b: 0.1608),
-        cardSoftSurface: SemanticRGBA(r: 0.1843, g: 0.1843, b: 0.2000),
-        cardBorder: SemanticRGBA(r: 1.0, g: 1.0, b: 1.0, a: 0.09),
-        separatorColor: SemanticRGBA(r: 1.0, g: 1.0, b: 1.0, a: 0.09),
-        tableHeaderSurface: SemanticRGBA(r: 0.1765, g: 0.1765, b: 0.1922),
-        tableGridColor: SemanticRGBA(r: 1.0, g: 1.0, b: 1.0, a: 0.09),
+        accentColor: SemanticRGBA(r: 0.9608, g: 0.9647, b: 0.9804),
+        onAccentColor: SemanticRGBA(r: 0.0588, g: 0.0745, b: 0.1020),
+        dangerColor: SemanticRGBA(r: 1.0, g: 0.4392, b: 0.4392),
+        successColor: SemanticRGBA(r: 0.5255, g: 0.9373, b: 0.6745),
+        warningColor: SemanticRGBA(r: 1.0, g: 0.5216, b: 0.4196),
+        infoColor: SemanticRGBA(r: 0.5765, g: 0.7725, b: 0.9922),
+        discoveryColor: SemanticRGBA(r: 0.7608, g: 0.7686, b: 0.8000),
+        highlightColor: SemanticRGBA(r: 1.0, g: 0.6235, b: 0.2627),
+        cardSurface: SemanticRGBA(r: 0.1412, g: 0.1569, b: 0.2039),
+        cardSoftSurface: SemanticRGBA(r: 0.1216, g: 0.1216, b: 0.1412),
+        cardBorder: SemanticRGBA(r: 0.2039, g: 0.2235, b: 0.2706),
+        separatorColor: SemanticRGBA(r: 0.2039, g: 0.2235, b: 0.2706),
+        tableHeaderSurface: SemanticRGBA(r: 0.2000, g: 0.2157, b: 0.2549),
+        tableGridColor: SemanticRGBA(r: 0.2941, g: 0.3137, b: 0.3529),
         cardShadowOpacity: 0.16,
-        textPrimary: SemanticRGBA(r: 0.9569, g: 0.9569, b: 0.9608),
-        textSecondary: SemanticRGBA(r: 0.6314, g: 0.6314, b: 0.6667),
-        textTertiary: SemanticRGBA(r: 0.4431, g: 0.4431, b: 0.4784),
-        linkColor: SemanticRGBA(r: 0.3765, g: 0.6471, b: 0.9804),
+        textPrimary: SemanticRGBA(r: 0.9608, g: 0.9647, b: 0.9804),
+        textSecondary: SemanticRGBA(r: 0.7608, g: 0.7686, b: 0.8000),
+        textTertiary: SemanticRGBA(r: 0.6275, g: 0.6431, b: 0.6863),
+        linkColor: SemanticRGBA(r: 1.0, g: 0.6235, b: 0.2627),
         chartPalette: [
-            SemanticRGBA(r: 0.376, g: 0.647, b: 0.980),
-            SemanticRGBA(r: 0.984, g: 0.573, b: 0.235),
-            SemanticRGBA(r: 0.204, g: 0.827, b: 0.600),
-            SemanticRGBA(r: 0.655, g: 0.545, b: 0.980),
-            SemanticRGBA(r: 0.957, g: 0.447, b: 0.714),
-            SemanticRGBA(r: 0.176, g: 0.831, b: 0.749),
+            SemanticRGBA(r: 0.9647, g: 0.8314, b: 0.4667),
+            SemanticRGBA(r: 0.9020, g: 0.6980, b: 0.3765),
+            SemanticRGBA(r: 0.5255, g: 0.7608, b: 0.6392),
+            SemanticRGBA(r: 0.5412, g: 0.7059, b: 0.9098),
+            SemanticRGBA(r: 0.8902, g: 0.6078, b: 0.5451),
+            SemanticRGBA(r: 0.7451, g: 0.7098, b: 0.6588),
         ]
     )
 
@@ -272,6 +291,52 @@ public struct ThemeTokens: Sendable, Equatable {
             numberSmSize: (numberSmSize * clamped).rounded(),
             numberMdSize: (numberMdSize * clamped).rounded(),
             numberLgSize: (numberLgSize * clamped).rounded(),
+            displayNumberFontFamily: displayNumberFontFamily,
+            bodyFontFamily: bodyFontFamily,
+            titleFontFamily: titleFontFamily,
+            accentColor: accentColor,
+            onAccentColor: onAccentColor,
+            dangerColor: dangerColor,
+            successColor: successColor,
+            warningColor: warningColor,
+            infoColor: infoColor,
+            discoveryColor: discoveryColor,
+            highlightColor: highlightColor,
+            cardSurface: cardSurface,
+            cardSoftSurface: cardSoftSurface,
+            cardBorder: cardBorder,
+            separatorColor: separatorColor,
+            tableHeaderSurface: tableHeaderSurface,
+            tableGridColor: tableGridColor,
+            cardShadowOpacity: cardShadowOpacity,
+            textPrimary: textPrimary,
+            textSecondary: textSecondary,
+            textTertiary: textTertiary,
+            linkColor: linkColor,
+            chartPalette: chartPalette
+        )
+    }
+
+    /// Returns a copy with a different density preset (`AutoSpacingTokens.compact`, `.standard`, `.relaxed`, or custom).
+    public func withSpacing(_ nextSpacing: AutoSpacingTokens) -> ThemeTokens {
+        ThemeTokens(
+            spacing: nextSpacing,
+            radiusSmall: radiusSmall,
+            radiusMedium: radiusMedium,
+            radiusLarge: radiusLarge,
+            radiusXL: radiusXL,
+            radiusCard: radiusCard,
+            radiusMedia: radiusMedia,
+            radiusTable: radiusTable,
+            title1Size: title1Size,
+            title2Size: title2Size,
+            title3Size: title3Size,
+            bodySize: bodySize,
+            captionSize: captionSize,
+            microSize: microSize,
+            numberSmSize: numberSmSize,
+            numberMdSize: numberMdSize,
+            numberLgSize: numberLgSize,
             displayNumberFontFamily: displayNumberFontFamily,
             bodyFontFamily: bodyFontFamily,
             titleFontFamily: titleFontFamily,
@@ -338,6 +403,10 @@ public struct IntelligentUITheme: Sendable, Equatable {
     public func resolve(isDark: Bool) -> ThemeTokens {
         isDark ? dark : light
     }
+
+    public func withSpacing(_ spacing: AutoSpacingTokens) -> IntelligentUITheme {
+        IntelligentUITheme(light: light.withSpacing(spacing), dark: dark.withSpacing(spacing))
+    }
 }
 
 /// Deterministic contextual auto-spacing resolver owned 100% by the renderer.
@@ -347,6 +416,10 @@ public enum AutoSpacingResolver {
         "tabs", "select", "slider", "date-picker",
     ]
 
+    public static let majorBlockTypes: Set<String> = [
+        "card", "table", "chart", "map", "carousel", "progress", "timeline",
+    ]
+
     public static func verticalSpacing(
         previousType: String,
         nextType: String,
@@ -354,30 +427,30 @@ public enum AutoSpacingResolver {
         tokens: AutoSpacingTokens = .standard
     ) -> Double {
         if previousType == "divider" || nextType == "divider" {
-            return tokens.aroundVerticalDivider
+            return tokens.lg
         }
         if nextType == "title" && previousType != "title" && previousType != "image" && previousType != "map" {
-            return inGrid ? tokens.verticalDefault : tokens.beforeTitleDefault
+            return inGrid ? tokens.md : tokens.xl
         }
         if previousType == "title" {
-            return nextType == "text" ? tokens.afterTitleToText : tokens.afterTitleDefault
+            return nextType == "text" ? tokens.sm : tokens.md
+        }
+        if !inGrid && (majorBlockTypes.contains(previousType) || majorBlockTypes.contains(nextType)) {
+            return tokens.xl
         }
         if previousType == "image" || previousType == "map" {
-            if inGrid && (nextType == "title" || nextType == "text") {
-                return tokens.afterMediaInGridToTypography
-            }
-            return tokens.afterMediaDefault
+            return (inGrid && (nextType == "title" || nextType == "text")) ? tokens.sm : tokens.lg
         }
         if previousType == "text" && nextType == "text" {
-            return tokens.textToText
+            return tokens.xs
         }
         if nextType == "text" {
-            return tokens.beforeTextDefault
+            return tokens.md
         }
         if nextType == "button" {
-            return previousType == "button" ? tokens.buttonToButton : tokens.beforeButtonDefault
+            return previousType == "button" ? tokens.sm : tokens.md
         }
-        return tokens.verticalDefault
+        return tokens.md
     }
 
     public static func horizontalSpacing(
@@ -388,7 +461,7 @@ public enum AutoSpacingResolver {
         tokens: AutoSpacingTokens = .standard
     ) -> Double {
         if previousType == "divider" || nextType == "divider" {
-            return tokens.aroundHorizontalDivider
+            return tokens.md
         }
         if (previousIsGhostButton && nextIsGhostButton) || (previousType == "icon" && nextType == "icon") {
             return tokens.ghostOrIconToSame
@@ -396,6 +469,6 @@ public enum AutoSpacingResolver {
         if formControlTypes.contains(previousType) && formControlTypes.contains(nextType) {
             return tokens.controlToControl
         }
-        return tokens.horizontalDefault
+        return tokens.sm
     }
 }

@@ -90,7 +90,7 @@ struct PrimitiveNodeView: View {
                 isDark: colorScheme == .dark
             )
             .foregroundStyle(config.tokens.semanticForegroundColor(for: "default"))
-            .lineSpacing(5.2)
+            .lineSpacing(CGFloat(config.tokens.spacing.bodyLineSpacing))
             .fixedSize(horizontal: false, vertical: true)
         case let .element(el):
             renderElement(el)
@@ -154,6 +154,8 @@ struct PrimitiveNodeView: View {
                 SliderPrimitiveView(element: el, config: config)
             case .datePicker: // tag:date-picker
                 DatePickerPrimitiveView(element: el, config: config)
+            case .collapsible: // tag:collapsible
+                CollapsiblePrimitiveView(store: store, element: el, config: config)
 
             // Core: Media & Overlay (6)
             case .image: // tag:image
@@ -170,7 +172,7 @@ struct PrimitiveNodeView: View {
             case .popoverContent: // tag:popover-content
                 AutoSpacedVStack(store: store, childIds: el.children, alignment: .leading, config: config)
 
-            // Extended (5)
+            // Extended (6)
             case .chart: // tag:chart
                 ChartPrimitiveView(element: el, config: config)
             case .map: // tag:map
@@ -179,8 +181,10 @@ struct PrimitiveNodeView: View {
                 SvgPrimitiveView(store: store, element: el, config: config)
             case .math: // tag:math
                 MathPrimitiveView(element: el, config: config)
-            case .htmlView: // tag:html-view
-                HtmlViewPrimitiveView(element: el, config: config)
+            case .progress: // tag:progress
+                ProgressPrimitiveView(element: el, config: config)
+            case .timeline: // tag:timeline
+                TimelinePrimitiveView(element: el, config: config)
             }
         } else {
             // Node-level isolation: unknown tags degrade safely to empty without crashing siblings.

@@ -2,38 +2,29 @@ import Foundation
 import IntelligentUICore
 
 /// UI-framework-free controller orchestrating `UIProgramPayload`, `JavaScriptCoreSandbox`,
-/// `VirtualNodeStore`, Stale-While-Error fallback, verified external `componentRefs`,
-/// live `HostContext` updates, and persisted state snapshots.
+/// `VirtualNodeStore`, Stale-While-Error fallback, live `HostContext` updates, and persisted state snapshots.
 public actor ProgramSessionController {
-    public typealias ComponentRefLoader = @Sendable (ComponentRef) async throws -> String
-
     public let contextId: String
     private let sandbox: JavaScriptCoreSandbox
     private let enabledExtended: Set<PrimitiveTag>
-    private let macroStore: ClientMacroStore?
-    private let componentRefLoader: ComponentRefLoader?
 
     public private(set) var store = VirtualNodeStore()
     public private(set) var fallbackMarkdown: String = ""
     public private(set) var savedState: [String: PropValue]?
     public private(set) var emittedActions: [ActionEnvelope] = []
+    public private(set) var lastAnomalies: [RenderAnomaly] = []
     private var isInteractiveMounted = false
-    private var verifiedComponentCache: [String: String] = [:]
 
     public init(
         contextId: String,
         sandbox: JavaScriptCoreSandbox = .shared,
         enabledExtended: Set<PrimitiveTag> = PrimitiveRegistry.defaultEnabledExtendedTags,
-        initialSavedState: [String: PropValue]? = nil,
-        macroStore: ClientMacroStore? = nil,
-        componentRefLoader: ComponentRefLoader? = nil
+        initialSavedState: [String: PropValue]? = nil
     ) {
         self.contextId = contextId
         self.sandbox = sandbox
         self.enabledExtended = enabledExtended
         self.savedState = initialSavedState
-        self.macroStore = macroStore
-        self.componentRefLoader = componentRefLoader
     }
 
     public var shouldRenderFallbackMarkdown: Bool {
@@ -76,33 +67,20 @@ public actor ProgramSessionController {
             store.apply(ops, generation: payload.generation)
             return store
 
-        case let .interactive(code, constants, componentRefs):
-            let resolvedCode: String
-            if let componentRefs, !componentRefs.isEmpty {
-                switch await resolveComponentRefs(componentRefs) {
-                case let .success(prelude):
-                    resolvedCode = prelude + "\n" + code
-                case let .failure(err):
-                    store.recordError(err, fatal: true)
-                    return store
-                }
-            } else {
-                resolvedCode = code
-            }
-
+        case let .interactive(code, constants):
             let result: SandboxStepResult
             if isInteractiveMounted {
                 result = await sandbox.updateGeneration(
                     contextId: contextId,
                     generation: payload.generation,
-                    code: resolvedCode,
+                    code: code,
                     constants: constants,
                     hostContext: hostContext
                 )
             } else {
                 result = await sandbox.mount(
                     contextId: contextId,
-                    code: resolvedCode,
+                    code: code,
                     constants: constants,
                     asyncData: payload.asyncData,
                     savedState: savedState,
@@ -150,77 +128,21 @@ public actor ProgramSessionController {
         return store
     }
 
+    /// Returns a clean, bounded copy of persisted `mdx-signals` state for bidirectional host loopback.
+    public func exportStateSnapshot() async -> [String: PropValue] {
+        if isInteractiveMounted,
+           let liveSnapshot = await sandbox.exportStateSnapshot(contextId: contextId) {
+            self.savedState = liveSnapshot
+            return liveSnapshot
+        }
+        return savedState ?? [:]
+    }
+
     public func unmount() async {
         if isInteractiveMounted {
             await sandbox.unmount(contextId: contextId)
             isInteractiveMounted = false
         }
-    }
-
-    private func resolveComponentRefs(_ refs: [String: ComponentRef]) async -> Result<String, SandboxError> {
-        var chunks: [String] = []
-        for name in refs.keys.sorted() {
-            guard let ref = refs[name] else { continue }
-            let source: String
-            if let macroStore {
-                let bridgedFetcher: ClientMacroStore.RemoteMacroFetcher?
-                if let loader = componentRefLoader {
-                    bridgedFetcher = { _ in try await loader(ref) }
-                } else {
-                    bridgedFetcher = nil
-                }
-                switch await macroStore.resolve(name: name, ref: ref, remoteFetcher: bridgedFetcher) {
-                case let .success(resolved):
-                    source = resolved
-                case let .failure(err):
-                    return .failure(err)
-                }
-            } else {
-                guard let loader = componentRefLoader else {
-                    return .failure(SandboxError(
-                        code: "COMPONENT_REF_UNRESOLVED",
-                        message: "Payload requires external componentRefs but neither macroStore nor componentRefLoader was configured"
-                    ))
-                }
-                let expectedHex = ClientMacroStore.normalizedHash(ref.hash)
-                guard !expectedHex.isEmpty else {
-                    return .failure(SandboxError(
-                        code: "COMPONENT_REF_HASH_INVALID",
-                        message: "Component ref '\(name)' is missing a SHA-256 hash"
-                    ))
-                }
-                let cacheKey = "\(name)::\(expectedHex)"
-                if let cached = verifiedComponentCache[cacheKey] {
-                    source = cached
-                } else {
-                    let loaded: String
-                    do {
-                        loaded = try await loader(ref)
-                    } catch {
-                        return .failure(SandboxError(
-                            code: "COMPONENT_REF_LOAD_FAILED",
-                            message: "Failed to load component ref '\(name)': \(error.localizedDescription)"
-                        ))
-                    }
-                    let actualHex = ClientMacroStore.sha256Hex(loaded)
-                    guard actualHex == expectedHex else {
-                        return .failure(SandboxError(
-                            code: "COMPONENT_REF_HASH_MISMATCH",
-                            message: "SHA-256 mismatch for component ref '\(name)'"
-                        ))
-                    }
-                    verifiedComponentCache[cacheKey] = loaded
-                    source = loaded
-                }
-            }
-            let trimmed = source.trimmingCharacters(in: .whitespacesAndNewlines)
-            if trimmed.hasPrefix("function ") || trimmed.hasPrefix("const ") || trimmed.hasPrefix("var ") || trimmed.hasPrefix("let ") {
-                chunks.append(trimmed)
-            } else {
-                chunks.append("const \(name) = (\(trimmed));")
-            }
-        }
-        return .success(chunks.joined(separator: "\n"))
     }
 
     private func applySandboxResult(_ result: SandboxStepResult, generation: Int) {
@@ -235,6 +157,9 @@ public actor ProgramSessionController {
         if let nodeErrors = result.nodeErrors {
             store.recordNodeErrors(nodeErrors)
         }
+        let anomalies = result.anomalies ?? []
+        self.lastAnomalies = anomalies
+        store.recordAnomalies(anomalies)
         if let snapshot = result.stateSnapshot {
             self.savedState = snapshot
         }

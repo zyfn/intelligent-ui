@@ -23,6 +23,9 @@
     "agent": "node examples/chat-agent/server.mjs",
     "agent:ios": "xcodebuild -project examples/chat-agent/apple/IUIChat.xcodeproj -scheme IUIChat -configuration Debug -destination \"generic/platform=iOS Simulator\" -derivedDataPath examples/chat-agent/apple/.derived ARCHS=arm64 ONLY_ACTIVE_ARCH=YES build",
     "test:agent": "node --test examples/chat-agent/test/agent.test.mjs",
+    "eval:quick": "node scripts/eval-natural.mjs --suite quick",
+    "eval:full": "node scripts/eval-natural.mjs --suite full",
+    "eval:dashboard": "node scripts/eval-dashboard.mjs --open",
     "check:architecture": "node scripts/check-architecture.mjs",
     "verify": "node scripts/verify.mjs"
   },

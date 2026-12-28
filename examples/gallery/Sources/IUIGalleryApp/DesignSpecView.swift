@@ -11,13 +11,13 @@ public struct DesignSpecView: View {
 
     private var backdrop: Color {
         preferences.isDarkMode
-            ? Color(red: 0.071, green: 0.071, blue: 0.078)
-            : Color(red: 0.953, green: 0.953, blue: 0.961)
+            ? Color(red: 0.0784, green: 0.0902, blue: 0.1255)
+            : Color(red: 0.9608, green: 0.9608, blue: 0.9529)
     }
 
     private var cardBg: Color {
         preferences.isDarkMode
-            ? Color(red: 0.110, green: 0.110, blue: 0.118)
+            ? Color(red: 0.1412, green: 0.1569, blue: 0.2039)
             : Color.white
     }
 
@@ -83,7 +83,7 @@ public struct DesignSpecView: View {
                 }
             }
 
-            specCard(title: preferences.isEnglish ? "6-Color High-Contrast Chart Palettes" : "6 色高对比图表色板") {
+            specCard(title: preferences.isEnglish ? "Liquid Sphere Warm Gold Chart Palette" : "Liquid Sphere 暖金协调图表色板") {
                 VStack(alignment: .leading, spacing: 10) {
                     paletteRow(label: "Light", colors: ThemeTokens.light.chartPalette)
                     paletteRow(label: "Dark", colors: ThemeTokens.dark.chartPalette)
@@ -98,12 +98,11 @@ public struct DesignSpecView: View {
             ("cardSoftSurface", tokens.cardSoftSurface),
             ("accentColor", tokens.accentColor),
             ("onAccentColor", tokens.onAccentColor),
+            ("linkColor", tokens.linkColor ?? tokens.infoColor),
             ("infoColor", tokens.infoColor),
             ("successColor", tokens.successColor),
             ("warningColor", tokens.warningColor),
             ("dangerColor", tokens.dangerColor),
-            ("discoveryColor", tokens.discoveryColor),
-            ("highlightColor", tokens.highlightColor),
         ]
         return VStack(alignment: .leading, spacing: 7) {
             Text(label)
@@ -200,32 +199,25 @@ public struct DesignSpecView: View {
     private var spacingSection: some View {
         let t = ThemeTokens.default
         let s = t.spacing
-        let radii: [(String, Double)] = [
-            ("sm", t.radiusSmall),
-            ("md", t.radiusMedium),
-            ("lg", t.radiusLarge),
-            ("xl", t.radiusXL),
-            ("card", t.radiusCard),
-            ("media", t.radiusMedia),
-            ("table", t.radiusTable),
+        let radii: [(String, Double, String)] = [
+            ("sm", t.radiusSmall, preferences.isEnglish ? "Tags" : "小标签"),
+            ("md", t.radiusMedium, preferences.isEnglish ? "Controls" : "控件"),
+            ("lg", t.radiusLarge, preferences.isEnglish ? "Inputs" : "输入框"),
+            ("xl / media", t.radiusMedia, preferences.isEnglish ? "Artwork" : "图片/浮层"),
+            ("card / table", t.radiusCard, preferences.isEnglish ? "Cards & Tables" : "卡片与表格"),
         ]
-        let matrix: [(String, Double)] = [
-            ("card → card (vertical)", AutoSpacingResolver.verticalSpacing(previousType: "card", nextType: "card")),
-            ("title → card (vertical)", AutoSpacingResolver.verticalSpacing(previousType: "title", nextType: "card")),
-            ("title → text (vertical)", AutoSpacingResolver.verticalSpacing(previousType: "title", nextType: "text")),
-            ("text → button (vertical)", AutoSpacingResolver.verticalSpacing(previousType: "text", nextType: "button")),
-            ("button → button (vertical)", AutoSpacingResolver.verticalSpacing(previousType: "button", nextType: "button")),
-            ("image → text (vertical)", AutoSpacingResolver.verticalSpacing(previousType: "image", nextType: "text")),
-            ("text → divider (vertical)", AutoSpacingResolver.verticalSpacing(previousType: "text", nextType: "divider")),
-            ("badge → badge (horizontal)", AutoSpacingResolver.horizontalSpacing(previousType: "badge", nextType: "badge")),
-            ("button → button (horizontal)", AutoSpacingResolver.horizontalSpacing(previousType: "button", nextType: "button")),
-            ("icon → icon (horizontal)", AutoSpacingResolver.horizontalSpacing(previousType: "icon", nextType: "icon")),
+        let scaleRows: [(String, Double, String)] = [
+            ("xs", s.xs, preferences.isEnglish ? "Tight intra-group (metadata, icon tracks)" : "组内紧贴（时间/日期、价格明细、虚线轨）"),
+            ("sm", s.sm, preferences.isEnglish ? "Compact inline & 8pt card media inset" : "紧凑行内间距、标题到正文、卡片封面 8pt 边距"),
+            ("md", s.md, preferences.isEnglish ? "Default stack rhythm, list items & soft cards" : "默认块内间距、列表项、软底卡片内边距"),
+            ("lg", s.lg, preferences.isEnglish ? "Paragraphs, dividers & default card padding" : "段落呼吸、分割线留白、默认卡片内边距"),
+            ("xl", s.xl, preferences.isEnglish ? "Section breaks & major visual blocks" : "区块分隔、独立卡片/图表/地图上下留白"),
         ]
         return VStack(alignment: .leading, spacing: 16) {
-            specCard(title: preferences.isEnglish ? "Continuous Corner Radii" : "连续圆角规范") {
+            specCard(title: preferences.isEnglish ? "Liquid Sphere Continuous Corner Radii" : "Liquid Sphere 连续圆角规范") {
                 HStack(spacing: 12) {
-                    ForEach(radii, id: \.0) { name, r in
-                        VStack(spacing: 6) {
+                    ForEach(radii, id: \.0) { name, r, usage in
+                        VStack(spacing: 5) {
                             RoundedRectangle(cornerRadius: CGFloat(r), style: .continuous)
                                 .fill(Color.primary.opacity(0.05))
                                 .overlay {
@@ -235,37 +227,46 @@ public struct DesignSpecView: View {
                                 .frame(height: 44)
                             Text("\(name) · \(Int(r))pt")
                                 .font(.system(size: 10.5, design: .monospaced))
+                                .foregroundStyle(.primary)
+                            Text(usage)
+                                .font(.system(size: 10))
                                 .foregroundStyle(.secondary)
                         }
                     }
                 }
             }
 
-            specCard(title: preferences.isEnglish ? "Contextual Auto-Spacing Matrix (Zero Margin Props)" : "上下文自动间距矩阵（零 margin/padding 样式属性）") {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(
-                        preferences.isEnglish
-                            ? "Card Padding: default \(Int(s.cardDefaultPadding))pt · soft \(Int(s.cardSoftPadding))pt · clear \(Int(s.cardClearPadding))pt"
-                            : "卡片内边距：default \(Int(s.cardDefaultPadding))pt · soft \(Int(s.cardSoftPadding))pt · clear \(Int(s.cardClearPadding))pt"
-                    )
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .padding(.bottom, 4)
-
-                    ForEach(matrix, id: \.0) { pair, pts in
+            specCard(title: preferences.isEnglish ? "5-Step Linear Spacing Scale" : "5 档线性间距标尺（单一真源）") {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(scaleRows, id: \.0) { name, pts, usage in
                         HStack(spacing: 12) {
-                            Text(pair)
-                                .font(.system(size: 11.5, design: .monospaced))
-                                .frame(width: 220, alignment: .leading)
-                            RoundedRectangle(cornerRadius: 3, style: .continuous)
-                                .fill(Color.primary.opacity(0.72))
-                                .frame(width: max(4, CGFloat(pts) * 8), height: 10)
+                            Text(name)
+                                .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                                .frame(width: 34, alignment: .leading)
                             Text("\(Int(pts)) pt")
                                 .font(.system(size: 11, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 44, alignment: .trailing)
+                            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                .fill(Color.primary.opacity(0.75))
+                                .frame(width: max(8, CGFloat(pts) * 5), height: 8)
+                            Text(usage)
+                                .font(.system(size: 12))
                                 .foregroundStyle(.secondary)
                             Spacer()
                         }
                     }
+
+                    Divider()
+                        .padding(.vertical, 4)
+
+                    Text(
+                        preferences.isEnglish
+                            ? "Reading Line Spacing: body \(Int(s.bodyLineSpacing))pt · caption \(Int(s.captionLineSpacing))pt  |  Density Presets: .compact (4/6/8/12/18) · .standard (4/8/12/16/24) · .relaxed (6/10/16/20/28)"
+                            : "统一行距：正文 \(Int(s.bodyLineSpacing))pt · 说明 \(Int(s.captionLineSpacing))pt  |  密度预设：.compact (4/6/8/12/18) · .standard (4/8/12/16/24) · .relaxed (6/10/16/20/28)"
+                    )
+                    .font(.system(size: 11.5, design: .monospaced))
+                    .foregroundStyle(.secondary)
                 }
             }
         }
@@ -317,8 +318,8 @@ public struct DesignSpecView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(
                         preferences.isEnglish
-                            ? "30 Core + 5 Extended = 35 zero-redundancy primitives. Micro-layout tuning props are hidden from LLM prompts and rejected with MACRO_ONLY_PROP unless compiled inside host-audited Tier-2 macros."
-                            : "30 个核心原语 + 5 个扩展原语 = 35 个零冗余原语。底层布局微调属性对 LLM 隐藏并以 MACRO_ONLY_PROP 拦截，仅对宿主审计注册的 Tier-2 动态业务宏开放。"
+                            ? "31 Core + 6 Extended = 37 zero-redundancy pure native primitives. Micro-layout tuning props are hidden from LLM prompts and rejected unless compiled inside host-audited Tier-2 macros."
+                            : "31 个核心原语 + 6 个扩展原语 = 37 个零冗余纯原生原语。底层布局微调属性对 LLM 隐藏拦截，仅对宿主审计注册的 Tier-2 动态业务宏开放。"
                     )
                     .font(.system(size: 12.5))
                     .foregroundStyle(.secondary)
@@ -356,12 +357,10 @@ public struct DesignSpecView: View {
                 }
             }
 
-            specCard(title: preferences.isEnglish ? "Hybrid Macro Distribution Negotiation" : "混合宏分发协商机制") {
+            specCard(title: preferences.isEnglish ? "Zero-Release Server Macro Compilation" : "零发版服务端宏编译管道") {
                 let tiers: [(String, String)] = [
-                    ("1. Default Static Fold / Inline", preferences.isEnglish ? "Zero client setup — stateless macros fold to mode: static ops; interactive macros inline cleanly." : "零客户端配置 — 无状态宏静态折叠为 static ops，交互宏自动内联，永不破坏老版本。"),
-                    ("2. Prebundled (client-latest)", preferences.isEnglish ? "Zero macro bandwidth — historical messages evolve automatically when client binary updates." : "零宏传输带宽 — 客户端升级预置宏后，历史消息自动以新版本渲染（见场景 #18）。"),
-                    ("3. SHA-256 Hash Cache", preferences.isEnglish ? "Exact-hash zero-network hit backed by ClientMacroStore memory + atomic disk cache." : "基于 ClientMacroStore 内存与磁盘缓存的精确哈希零网络命中，读取时二次校验 SHA-256。"),
-                    ("4. Remote CDN Ref + Fallback", preferences.isEnglish ? "Verified via CryptoKit SHA-256; tampered or unresolved refs fail closed to fallbackMarkdown." : "远程拉取经 CryptoKit SHA-256 验签，篡改或缺失时 fail-closed 优雅降级为 Markdown。"),
+                    ("1. Server Static Fold (mode: static)", preferences.isEnglish ? "Stateless macros evaluate once on the server into pure 6-op PatchOp[] over the 36 native primitives — 0 ms client JS and instant visual updates with zero App Store release." : "无状态宏在服务端一次性求值为基于 36 个纯原生原语的 6-op PatchOp[]，客户端 0 ms JS、改版即刻生效且零发版。"),
+                    ("2. Interactive Inlining (mode: interactive)", preferences.isEnglish ? "Macros with reactive signals or callbacks inline cleanly into step-guarded ES2020 run in the singleton JSC sandbox, emitting the exact same 36 pure native primitives." : "含响应式信号或回调的交互宏自动内联为带步数预算的 ES2020 并在单例 JSC 沙箱运行，最终输出同样 100% 落在 36 个原生原语内。"),
                 ]
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(tiers, id: \.0) { heading, desc in

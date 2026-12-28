@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "coreCount": 30,
-  "extendedCount": 5,
-  "totalCount": 35,
+  "coreCount": 31,
+  "extendedCount": 6,
+  "totalCount": 37,
   "forbiddenProps": [
     "gap",
     "padding",
@@ -25,30 +25,16 @@
     "image"
   ],
   "autoSpacing": {
-    "unitPt": 4,
-    "vertical": {
-      "default": 8,
-      "beforeTitleDefault": 18,
-      "afterTitleDefault": 16,
-      "afterTitleToText": 8,
-      "beforeTextDefault": 12,
-      "textToText": 4,
-      "beforeButtonDefault": 12,
-      "buttonToButton": 8,
-      "afterMediaDefault": 16,
-      "afterMediaInGridToTypography": 8,
-      "aroundDivider": 16
+    "scale": {
+      "xs": 4,
+      "sm": 8,
+      "md": 12,
+      "lg": 16,
+      "xl": 24
     },
-    "horizontal": {
-      "default": 8,
-      "controlToControl": 6,
-      "ghostOrIconToSame": 2,
-      "aroundDivider": 12
-    },
-    "cardPadding": {
-      "default": 16,
-      "soft": 12,
-      "clear": 0
+    "typography": {
+      "bodyLineSpacing": 6,
+      "captionLineSpacing": 4
     }
   },
   "svgAllowedTags": [
@@ -78,7 +64,13 @@
     "circle",
     "clock",
     "close",
+    "cloud",
+    "cloud-bolt",
+    "cloud-rain",
+    "cloud-snow",
+    "cloud-sun",
     "copy",
+    "droplets",
     "external-link",
     "filter",
     "flame",
@@ -103,12 +95,14 @@
     "ship",
     "sparkles",
     "star",
+    "sun",
     "tag",
     "train",
     "trash",
     "trending-up",
     "user",
-    "warning"
+    "warning",
+    "wind"
   ],
   "primitives": [
     {
@@ -117,12 +111,16 @@
       "tier": "core",
       "category": "layout",
       "copySemantics": "inline_join",
-      "macroOnlyProps": ["grow"],
+      "macroOnlyProps": ["grow", "scrollable", "gap", "padding", "border"],
       "props": {
         "align": { "type": "enum", "values": ["start", "center", "end", "stretch", "baseline"] },
         "justify": { "type": "enum", "values": ["start", "center", "end", "between", "around", "evenly"] },
         "wrap": { "type": "enum", "values": ["nowrap", "wrap"] },
         "grow": { "type": "boolean" },
+        "scrollable": { "type": "boolean" },
+        "gap": { "type": "enum", "values": ["none", "xs", "sm", "md", "lg", "xl"] },
+        "padding": { "type": "enum", "values": ["none", "xs", "sm", "md", "lg"] },
+        "border": { "type": "enum", "values": ["none", "subtle"] },
         "surface": { "type": "enum", "values": ["clear", "subtle", "elevated"] },
         "radius": { "type": "enum", "values": ["none", "sm", "md", "lg", "xl", "full"] },
         "clip": { "type": "boolean" }
@@ -134,12 +132,14 @@
       "tier": "core",
       "category": "layout",
       "copySemantics": "block_join",
-      "macroOnlyProps": ["grow"],
+      "macroOnlyProps": ["grow", "gap", "padding", "border"],
       "props": {
         "align": { "type": "enum", "values": ["start", "center", "end", "stretch"] },
         "justify": { "type": "enum", "values": ["start", "center", "end", "between", "around", "evenly"] },
-        "wrap": { "type": "enum", "values": ["nowrap", "wrap"] },
         "grow": { "type": "boolean" },
+        "gap": { "type": "enum", "values": ["none", "xs", "sm", "md", "lg", "xl"] },
+        "padding": { "type": "enum", "values": ["none", "xs", "sm", "md", "lg"] },
+        "border": { "type": "enum", "values": ["none", "subtle"] },
         "surface": { "type": "enum", "values": ["clear", "subtle", "elevated"] },
         "radius": { "type": "enum", "values": ["none", "sm", "md", "lg", "xl", "full"] },
         "clip": { "type": "boolean" }
@@ -319,15 +319,13 @@
       "category": "interactive",
       "copySemantics": "label_omit_decorative",
       "macroOnlyProps": ["iconEnd"],
-      "macroOnlyEnumValues": {
-        "variant": ["elevated"]
-      },
       "props": {
-        "variant": { "type": "enum", "values": ["solid", "soft", "outline", "ghost", "elevated"] },
+        "variant": { "type": "enum", "values": ["solid", "soft", "outline", "ghost"] },
         "color": { "type": "enum", "values": ["primary", "secondary", "danger"] },
         "pill": { "type": "boolean" },
         "block": { "type": "boolean" },
         "label": { "type": "string" },
+        "iconStart": { "type": "string" },
         "iconEnd": { "type": "string" },
         "disabled": { "type": "boolean" },
         "loading": { "type": "boolean" },
@@ -528,6 +526,20 @@
       }
     },
     {
+      "tag": "collapsible",
+      "jsxName": "Collapsible",
+      "tier": "core",
+      "category": "interactive",
+      "copySemantics": "collapsible",
+      "props": {
+        "title": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "open": { "type": "boolean" },
+        "defaultOpen": { "type": "boolean" },
+        "onOpenChange": { "type": "callback", "payload": "boolean" }
+      }
+    },
+    {
       "tag": "image",
       "jsxName": "Image",
       "tier": "core",
@@ -621,13 +633,16 @@
             "type": "object",
             "required": ["type", "dataKey"],
             "properties": {
-              "type": { "type": "enum", "values": ["line", "bar", "area", "pie"] },
+              "type": { "type": "enum", "values": ["line", "bar", "area", "pie", "scatter"] },
               "dataKey": { "type": "string" },
               "label": { "type": "string" },
-              "color": { "type": "string" }
+              "color": { "type": "string" },
+              "yAxis": { "type": "enum", "values": ["left", "right"] }
             }
           }
         },
+        "orientation": { "type": "enum", "values": ["vertical", "horizontal"] },
+        "stacked": { "type": "boolean" },
         "showValues": { "type": "boolean" },
         "valuePrefix": { "type": "string" },
         "valueSuffix": { "type": "string" }
@@ -714,15 +729,45 @@
       }
     },
     {
-      "tag": "html-view",
-      "jsxName": "HtmlView",
+      "tag": "progress",
+      "jsxName": "Progress",
       "tier": "extended",
       "category": "extended",
-      "copySemantics": "html_title",
-      "defaultEnabled": false,
+      "copySemantics": "progress_summary",
       "props": {
-        "html": { "type": "string" },
-        "title": { "type": "string" }
+        "value": { "type": "number" },
+        "max": { "type": "number" },
+        "label": { "type": "string" },
+        "subtext": { "type": "string" }
+      }
+    },
+    {
+      "tag": "timeline",
+      "jsxName": "Timeline",
+      "tier": "extended",
+      "category": "extended",
+      "copySemantics": "timeline_list",
+      "props": {
+        "title": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["title"],
+            "properties": {
+              "time": { "type": "string" },
+              "step": { "type": "string" },
+              "title": { "type": "string" },
+              "subtitle": { "type": "string" },
+              "description": { "type": "string" },
+              "tags": {
+                "type": "array",
+                "items": { "type": "string" }
+              }
+            }
+          }
+        }
       }
     }
   ]

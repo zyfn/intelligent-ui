@@ -36,8 +36,8 @@ public struct ChatRootView: View {
 
     private var canvasBackground: Color {
         effectiveIsDark
-            ? Color(red: 0.1294, green: 0.1294, blue: 0.1294)
-            : Color.white
+            ? Color(red: 0.0784, green: 0.0902, blue: 0.1255)
+            : Color(red: 0.9608, green: 0.9608, blue: 0.9529)
     }
 
     private var currentHostContext: HostContext {
@@ -249,7 +249,7 @@ public struct ChatRootView: View {
         VStack(spacing: 0) {
             ScrollViewReader { proxy in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 22) {
+                    VStack(alignment: .leading, spacing: 28) {
                         if !viewModel.isServerOnline {
                             offlineBanner
                         }
@@ -279,8 +279,8 @@ public struct ChatRootView: View {
 
                         Color.clear.frame(height: 12).id("chat-bottom")
                     }
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 16)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 24)
                     .frame(maxWidth: 740, alignment: .leading)
                     .frame(maxWidth: .infinity)
                 }

@@ -215,3 +215,38 @@ test("updateHostContext updates theme, breakpoint, and locale reactively without
   assert.equal(wideRes.error, undefined);
   assert.equal(wideRes.ops.find((op: unknown[]) => op[0] === 6)[2], "7:dark:expanded:fr-FR");
 });
+
+test("exportStateSnapshot returns live persisted signal state and runtime reports render anomalies without blanking tree", () => {
+  const { call } = bootIsolatedSandbox();
+  const code = `
+    const { signal } = DIL;
+    const packed = signal(false, "packed");
+    const denom = signal(2, "denom");
+    DIL.render(() =>
+      DIL.jsx("col", null,
+        DIL.jsx("button", {
+          label: "Toggle",
+          onClick: () => { packed.set(true); denom.set(0); }
+        }),
+        DIL.jsx("text", null, "Ratio: " + (0 / denom.value))
+      )
+    );
+  `;
+  const mounted = call({ method: "mount", contextId: "ctx-snap", code });
+  assert.equal(mounted.error, undefined);
+  assert.equal(mounted.anomalies, undefined);
+  assert.deepEqual(call({ method: "exportStateSnapshot", contextId: "ctx-snap" }), {
+    state: { "mdx-signals": { packed: false, denom: 2 } },
+  });
+
+  const setPropOp = mounted.ops.find((op: unknown[]) => op[0] === 5 && op[2] === "onClick");
+  const cbId = (setPropOp[3] as { $cb: number }).$cb;
+  const updated = call({ method: "dispatchCallback", contextId: "ctx-snap", callbackId: cbId, args: [] });
+  assert.equal(updated.error, undefined);
+  assert.ok(Array.isArray(updated.anomalies) && updated.anomalies.length === 1);
+  assert.equal(updated.anomalies[0].pattern, "NaN");
+  assert.ok(updated.ops.length > 0, "Stale-While-Error: ops still emitted cleanly alongside anomaly metadata");
+  assert.deepEqual(call({ method: "exportStateSnapshot", contextId: "ctx-snap" }), {
+    state: { "mdx-signals": { packed: true, denom: 0 } },
+  });
+});

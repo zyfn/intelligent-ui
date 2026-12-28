@@ -6,6 +6,7 @@ struct TablePrimitiveView: View {
     let config: IntelligentUIRenderConfig
 
     @Environment(\.colorScheme) private var colorScheme
+    @State private var isExpanded = false
 
     private struct TableCol: Identifiable {
         let id: String
@@ -102,6 +103,99 @@ struct TablePrimitiveView: View {
                 .strokeBorder(config.tokens.cardBorder.swiftUIColor, lineWidth: 0.5)
                 .allowsHitTesting(false)
         }
+        .contextMenu {
+            if !columns.isEmpty && !rowItems.isEmpty {
+                Button {
+                    isExpanded = true
+                } label: {
+                    Label(config.strings.tableExpand, systemImage: "arrow.up.left.and.arrow.down.right")
+                }
+            }
+        }
+        .sheet(isPresented: $isExpanded) {
+            fullscreenTableSheet(
+                columns: columns,
+                rows: rowItems,
+                dividers: dividers,
+                emptyLabel: emptyLabel,
+                rawRows: rawRows
+            )
+        }
+    }
+
+    @ViewBuilder
+    private func fullscreenTableSheet(
+        columns: [TableCol],
+        rows: [TableRowItem],
+        dividers: Bool,
+        emptyLabel: String,
+        rawRows: [PropValue]
+    ) -> some View {
+        let wideWidths = computeFullscreenWidths(columns: columns, rows: rawRows)
+
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                SwiftUI.Text(columns.prefix(3).map(\.label).joined(separator: " · "))
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(config.tokens.semanticForegroundColor(for: "default"))
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                Button {
+                    isExpanded = false
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(config.tokens.semanticForegroundColor(for: "secondary"))
+                        .frame(width: 30, height: 30)
+                        .background(config.tokens.cardSoftSurface.swiftUIColor, in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(config.strings.tableClose)
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 14)
+
+            Rectangle()
+                .fill(config.tokens.separatorColor.swiftUIColor)
+                .frame(height: 0.5)
+
+            ScrollView([.horizontal, .vertical], showsIndicators: true) {
+                scrollableTableContent(
+                    columns: columns,
+                    rows: rows,
+                    dividers: dividers,
+                    stickyHeader: false,
+                    emptyLabel: emptyLabel,
+                    fixedWidths: wideWidths,
+                    colSpacing: 14,
+                    hPad: 16
+                )
+                .padding(.vertical, 8)
+            }
+        }
+        .background(config.tokens.cardSurface.swiftUIColor.ignoresSafeArea())
+        #if os(iOS)
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+        #else
+        .frame(minWidth: 620, minHeight: 440)
+        #endif
+    }
+
+    private func computeFullscreenWidths(columns: [TableCol], rows: [PropValue]) -> [String: CGFloat] {
+        var out: [String: CGFloat] = [:]
+        for col in columns {
+            let hUnits = max(3, displayUnits(col.label))
+            var maxUnits = hUnits
+            for row in rows {
+                if let text = row.objectValue?[col.key]?.displayString {
+                    maxUnits = max(maxUnits, displayUnits(text))
+                }
+            }
+            let minHeader = max(72, CGFloat(min(hUnits, 14)) * 7.5 + 10)
+            out[col.id] = min(220, max(minHeader, CGFloat(min(maxUnits, 32)) * 7.2 + 12))
+        }
+        return out
     }
 
     @ViewBuilder

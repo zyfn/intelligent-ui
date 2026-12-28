@@ -16,6 +16,10 @@ struct ButtonPrimitiveView: View {
         let block = element.props["block"]?.boolValue ?? false
         let label = element.props["label"]?.stringValue ?? store.collectPlainText(nodeId: element.id)
         let trimmedLabel = label.trimmingCharacters(in: .whitespacesAndNewlines)
+        let iconStartName = element.props["iconStart"]?.stringValue
+        let iconStartSymbol: String? = iconStartName.flatMap { name in
+            PrimitiveRegistry.iconAllowlist.contains(name) ? IconPrimitiveView.sfSymbolName(for: name) : nil
+        }
         let iconEndName = element.props["iconEnd"]?.stringValue
         let iconEndSymbol: String? = iconEndName.flatMap { name in
             PrimitiveRegistry.iconAllowlist.contains(name) ? IconPrimitiveView.sfSymbolName(for: name) : nil
@@ -25,8 +29,8 @@ struct ButtonPrimitiveView: View {
         let interactionDisabled = isDisabled || loading
         let onClickCb = element.props["onClick"]?.callbackId
         let declarativeAction = ActionEnvelope.from(propValue: element.props["action"])
-        let isElevated = variant == "elevated"
-        let isIconOnly = !block && trimmedLabel.isEmpty && iconEndSymbol != nil
+        let iconOnlySymbol = iconStartSymbol ?? iconEndSymbol
+        let isIconOnly = !block && trimmedLabel.isEmpty && iconOnlySymbol != nil
 
         let baseSolidFill: Color = switch colorName {
         case "danger": config.tokens.dangerColor.swiftUIColor
@@ -45,7 +49,6 @@ struct ButtonPrimitiveView: View {
 
         let cornerRadius = Self.resolvedCornerRadius(
             isIconOnly: isIconOnly,
-            isElevated: isElevated,
             pill: pill,
             radiusMedium: config.tokens.radiusMedium
         )
@@ -60,7 +63,7 @@ struct ButtonPrimitiveView: View {
                 config.onAction(declarativeAction)
             }
         } label: {
-            if isIconOnly, let iconEndSymbol {
+            if isIconOnly, let iconOnlySymbol {
                 Group {
                     if loading {
                         ProgressView()
@@ -68,7 +71,7 @@ struct ButtonPrimitiveView: View {
                             .tint(variant == "solid" ? solidForeground : nonSolidForeground)
                             .colorScheme(spinnerScheme)
                     } else {
-                        Image(systemName: iconEndSymbol)
+                        Image(systemName: iconOnlySymbol)
                             .font(.system(size: 15, weight: .semibold))
                     }
                 }
@@ -78,47 +81,9 @@ struct ButtonPrimitiveView: View {
                 .overlay {
                     if variant == "outline" {
                         shape.strokeBorder(Color.primary.opacity(0.22), lineWidth: 0.85)
-                    } else if variant == "soft" || variant == "elevated" {
+                    } else if variant == "soft" {
                         shape.strokeBorder(config.tokens.cardBorder.swiftUIColor, lineWidth: 0.5)
                     }
-                }
-                .contentShape(shape)
-            } else if isElevated {
-                HStack(spacing: 6) {
-                    if loading {
-                        ProgressView()
-                            .controlSize(.small)
-                            .tint(nonSolidForeground)
-                    }
-                    SwiftUI.Text(label)
-                        .font(config.tokens.fontForBody(size: max(14, config.tokens.bodySize - 1), weight: .medium))
-                        .multilineTextAlignment(.leading)
-                        .lineSpacing(3)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if let iconEndSymbol {
-                        Image(systemName: iconEndSymbol)
-                            .font(.system(size: 14, weight: .semibold))
-                            .frame(width: 20, height: 20)
-                    }
-                }
-                .frame(maxWidth: block ? .infinity : nil, minHeight: 36, alignment: .leading)
-                .padding(.horizontal, 13)
-                .padding(.vertical, 8.5)
-                .foregroundStyle(nonSolidForeground)
-                .background {
-                    shape
-                        .fill(config.tokens.cardSurface.swiftUIColor)
-                        .shadow(
-                            color: Color.black.opacity(config.tokens.cardShadowOpacity),
-                            radius: 4,
-                            x: 0,
-                            y: 1
-                        )
-                }
-                .overlay {
-                    shape
-                        .strokeBorder(config.tokens.cardBorder.swiftUIColor, lineWidth: 0.5)
-                        .allowsHitTesting(false)
                 }
                 .contentShape(shape)
             } else if variant == "ghost" && block && iconEndSymbol != nil {
@@ -127,6 +92,10 @@ struct ButtonPrimitiveView: View {
                         ProgressView()
                             .controlSize(.small)
                             .tint(nonSolidForeground)
+                    } else if let iconStartSymbol {
+                        Image(systemName: iconStartSymbol)
+                            .font(.system(size: 13.5, weight: .medium))
+                            .foregroundStyle(config.tokens.semanticForegroundColor(for: "secondary"))
                     }
                     SwiftUI.Text(label)
                         .font(.system(
@@ -155,6 +124,9 @@ struct ButtonPrimitiveView: View {
                             .controlSize(.small)
                             .tint(variant == "solid" ? solidForeground : nonSolidForeground)
                             .colorScheme(spinnerScheme)
+                    } else if let iconStartSymbol {
+                        Image(systemName: iconStartSymbol)
+                            .font(.system(size: 13, weight: .semibold))
                     }
                     SwiftUI.Text(label)
                         .font(.system(
@@ -192,16 +164,12 @@ struct ButtonPrimitiveView: View {
 
     static func resolvedCornerRadius(
         isIconOnly: Bool,
-        isElevated: Bool,
         pill: Bool,
         radiusMedium: Double
     ) -> CGFloat {
         let crispRect = min(8, CGFloat(radiusMedium))
         if isIconOnly {
             return pill ? 999 : crispRect
-        }
-        if isElevated {
-            return pill ? 20 : CGFloat(radiusMedium)
         }
         return pill ? 999 : crispRect
     }
@@ -210,8 +178,6 @@ struct ButtonPrimitiveView: View {
         switch variant {
         case "solid":
             return solidFill
-        case "elevated":
-            return config.tokens.cardSurface.swiftUIColor
         case "soft":
             if colorName == "danger" {
                 return config.tokens.dangerColor.swiftUIColor.opacity(0.12)
@@ -619,6 +585,92 @@ struct RadioGroupPrimitiveView: View {
                             lineWidth: selected ? 5.0 : 1.5
                         )
                 }
+        }
+    }
+}
+
+/// Native 0-JS expandable disclosure section supporting uncontrolled (`defaultOpen`) and controlled (`open` + `onOpenChange`) modes.
+struct CollapsiblePrimitiveView: View {
+    let store: VirtualNodeStore
+    let element: VirtualElementNode
+    let config: IntelligentUIRenderConfig
+
+    @State private var localOpen: Bool
+
+    init(store: VirtualNodeStore, element: VirtualElementNode, config: IntelligentUIRenderConfig) {
+        self.store = store
+        self.element = element
+        self.config = config
+        let initial = element.props["open"]?.boolValue ?? element.props["defaultOpen"]?.boolValue ?? false
+        self._localOpen = State(initialValue: initial)
+    }
+
+    var body: some View {
+        let title = element.props["title"]?.stringValue ?? ""
+        let subtitle = element.props["subtitle"]?.stringValue
+        let controlled = element.props["open"]?.boolValue
+        let onOpenChange = element.props["onOpenChange"]?.callbackId
+        let isExpanded = controlled ?? localOpen
+
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                let next = !isExpanded
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    localOpen = next
+                }
+                if let onOpenChange {
+                    config.onCallback(onOpenChange, [.bool(next)])
+                }
+            } label: {
+                HStack(alignment: .center, spacing: CGFloat(config.tokens.spacing.sm)) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        SwiftUI.Text(title)
+                            .font(config.tokens.fontForBody(size: config.tokens.bodySize, weight: .semibold))
+                            .foregroundStyle(config.tokens.semanticForegroundColor(for: "default"))
+                            .multilineTextAlignment(.leading)
+                        if let subtitle, !subtitle.isEmpty {
+                            SwiftUI.Text(subtitle)
+                                .font(config.tokens.fontForBody(size: config.tokens.captionSize, weight: .regular))
+                                .foregroundStyle(config.tokens.semanticForegroundColor(for: "secondary"))
+                                .multilineTextAlignment(.leading)
+                        }
+                    }
+                    Spacer(minLength: CGFloat(config.tokens.spacing.sm))
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(config.tokens.semanticForegroundColor(for: "tertiary"))
+                        .rotationEffect(.degrees(isExpanded ? 180 : 0))
+                }
+                .padding(.vertical, CGFloat(config.tokens.spacing.md))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(title)
+
+            if isExpanded && !element.children.isEmpty {
+                AutoSpacedVStack(
+                    store: store,
+                    childIds: element.children,
+                    alignment: .leading,
+                    config: config
+                )
+                .padding(.bottom, CGFloat(config.tokens.spacing.md))
+                .transition(.opacity)
+            }
+
+            Rectangle()
+                .fill(config.tokens.separatorColor.swiftUIColor)
+                .frame(maxWidth: .infinity)
+                .frame(height: 0.5)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onChange(of: controlled) { _, newValue in
+            if let newValue {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    localOpen = newValue
+                }
+            }
         }
     }
 }
