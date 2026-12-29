@@ -51,6 +51,9 @@ final class IUIChatUITests: XCTestCase {
         expectText("¥2,580", in: app)
         expectText("3 晚合计", in: app)
         expectText("含清洁费和可退押金", in: app)
+        let condition = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "示例报价")).firstMatch
+        let firstCost = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "¥3,520")).firstMatch
+        XCTAssertLessThan(condition.frame.maxY, firstCost.frame.minY)
         expectText("余 ¥120", in: app)
         expectText("超出 ¥820", in: app)
         keep("ChatThree")

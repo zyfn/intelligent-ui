@@ -1524,7 +1524,8 @@ test("Personal examples recalculate real local edits and preserve results across
     }
     if (sample.id === "rooms") {
       assert.equal(store.findElementsByType("table").length,0);
-      assert.ok(store.exportMarkdown().includes("1 晚合计 · 含清洁费，到店另备押金"));
+      assert.ok(store.exportMarkdown().includes("示例报价 · 1 晚合计 · 含清洁费，到店另备押金"));
+      assert.ok(store.exportMarkdown().indexOf("示例报价") < store.exportMarkdown().indexOf("湖景大床房"));
     }
     if(sample.id==="packing"){
       assert.equal(store.findElementsByType("checkbox").length,4);

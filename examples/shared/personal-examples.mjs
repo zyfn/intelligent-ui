@@ -55,7 +55,7 @@ const balance = cost => (cost<=budget.value?"余 ¥":"超出 ¥")+Math.abs(budge
 
 <Col>
   <Title level={2}>{available.value===2?"两家都够，优先选湖景":available.value===1?"只有庭院房在预算内":"两家都超出预算"}</Title>
-  <Text variant="caption" color="secondary">{stay.value+" 晚合计 · "+(reserve.value?"含清洁费和可退押金":"含清洁费，到店另备押金")}</Text>
+  <Text variant="caption" color="secondary">{"示例报价 · "+stay.value+" 晚合计 · "+(reserve.value?"含清洁费和可退押金":"含清洁费，到店另备押金")}</Text>
 </Col>
 
 <Grid columns="sm">
@@ -91,7 +91,7 @@ const balance = cost => (cost<=budget.value?"余 ¥":"超出 ¥")+Math.abs(budge
     reserve.value?{fee:"含可退押金",a:"¥200",b:"¥100"}:{fee:"住宿合计",a:"¥"+a.value,b:"¥"+b.value},
     reserve.value?{fee:"到店需备",a:"¥"+a.value,b:"¥"+b.value}:{fee:"另备押金",a:"¥200",b:"¥100"}
   ]} /> : null}
-<Text variant="caption" color="secondary">{reserve.value?"示例报价，清洁费只收一次。":"示例报价，到店另备押金。湖景 ¥200，庭院 ¥100。"}</Text>`,[
+<Text variant="caption" color="secondary">{reserve.value?"清洁费只收一次，押金可退。":"到店另备押金。湖景 ¥200，庭院 ¥100。"}</Text>`,[
     ["tabs","onChange","3","只有庭院房在预算内"],
     ["checkbox","onChange",false,"到店另备押金"],
     ["button","onClick",null,"收起明细"],
