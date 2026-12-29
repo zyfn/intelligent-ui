@@ -22,7 +22,7 @@ export function createPresenter({ scrollArea, darkQuery, handleAction, visibleAs
         old.nodeName !== next.nodeName ||
         old.nodeType !== next.nodeType ||
         (old.nodeType === 1 &&
-          ["data-iui", "data-iui-cb", "type"].some((k) => old.getAttribute(k) !== next.getAttribute(k)))
+          ["data-iui", "data-iui-cb", "data-chart-id", "type"].some((k) => old.getAttribute(k) !== next.getAttribute(k)))
       ) {
         old.replaceWith(next.cloneNode(true));
         continue;
@@ -35,9 +35,12 @@ export function createPresenter({ scrollArea, darkQuery, handleAction, visibleAs
       const field = old.matches("input,textarea,select");
       const keep =
         field && (protect || (old === document.activeElement && old.type !== "range" && old.type !== "checkbox"));
-      for (const a of Array.from(old.attributes))
+      const disclosure = old.matches('details[data-iui="chart-values"]');
+      for (const a of Array.from(old.attributes)) {
+        if (disclosure && a.name === "open") continue;
         if (!next.hasAttribute(a.name) && !(keep && (a.name === "value" || a.name === "checked")))
           old.removeAttribute(a.name);
+      }
       for (const a of Array.from(next.attributes)) {
         if (keep && (a.name === "value" || a.name === "checked")) continue;
         if (old.getAttribute(a.name) !== a.value) old.setAttribute(a.name, a.value);

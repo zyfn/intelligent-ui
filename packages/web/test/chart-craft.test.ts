@@ -98,3 +98,30 @@ test("Scale finite extremes before computing geometry or totals", () => {
   });
   assert.match(render("pie", rows), /50%/);
 });
+
+test("The expandable table preserves repeated categories, raw precision, negative amounts and missing observations", () => {
+  const html = render("line", [
+    { x: "first", y: 0 },
+    { x: "first", y: -73.5 },
+    { x: "<label>", y: null },
+    { x: "fourth", y: 1.000025, hidden: "unplotted property" },
+  ]);
+  const details = html.slice(html.indexOf("<details"));
+  assert.match(details, /data-iui="chart-values"/);
+  assert.match(details, /<summary[^>]*>View data \(4\)<\/summary>/);
+  assert.equal((details.match(/scope="row"/g) ?? []).length, 4);
+  for (const ink of ["¥0", "−¥73.50", "¥1.000025", "—", "&lt;label&gt;", "A dash means no value."]) {
+    assert.ok(details.includes(ink), ink);
+  }
+  assert.doesNotMatch(details, /unplotted property/);
+});
+
+test("A malformed chart observation retains its position without making the whole reply unreadable", () => {
+  const html = render("line", [], {
+    data: [{ x: "one", y: 2 }, null, { x: "three", y: 4 }],
+    series: [null, { type: "line", dataKey: "y", label: "Valid" }],
+  });
+  assert.match(html, /View data \(3\)/);
+  assert.match(html, />—<\/td>/);
+  assert.doesNotMatch(html, /<path /);
+});

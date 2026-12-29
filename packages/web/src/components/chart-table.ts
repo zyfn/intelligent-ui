@@ -160,6 +160,51 @@ function scalar(value: PropValue | undefined): number | undefined {
   return typeof value === "number" && Number.isFinite(value) ? value : undefined;
 }
 
+// Native disclosure works for both DOM hosts and exported markup. Use only
+// the plotted columns and source values, keeping repeated categories and
+// gaps. Dense cells inherit common styles rather than repeating a card theme.
+function chartValues<TNode>(
+  rows: Record<string, PropValue>[], series: ChartSeriesDef[], xAxis: string,
+  prefix: string, suffix: string, id: number, h: VNodeCreateElement<TNode>, tokens: WebThemeTokens,
+): TNode | null {
+  if (!rows.length || !series.length) return null;
+  let missing = false;
+  const category = {
+    position: "sticky", insetInlineStart: 0, background: tokens.cardSurface, textAlign: "start",
+    maxWidth: "8em", whiteSpace: "normal", overflowWrap: "anywhere", fontWeight: 500, paddingBlock: "6px",
+  };
+  const currency = /^\p{Sc}$/u.test(prefix);
+  const body = rows.map((row, index) =>
+    h("tr", { key: index },
+      h("th", { scope: "row", style: category }, str(row[xAxis], String(index + 1)) || "—"),
+      ...series.map((field, offset) => {
+        const value = scalar(row[field.dataKey]);
+        if (value === undefined) {
+          missing = true;
+          return h("td", { key: offset }, "—");
+        }
+        const digits = String(Math.abs(value));
+        const amount = currency && /^\d+\.\d$/.test(digits) ? digits + "0" : digits;
+        return h("td", { key: offset }, (value < 0 ? "−" : "") + prefix + amount + suffix);
+      }),
+    )
+  );
+  return h("details", { key: "values", "data-iui": "chart-values", "data-chart-id": String(id),
+    style: { minWidth: 0, fontSize: tokens.captionSize + "px" } },
+    h("summary", { style: { cursor: "pointer", minHeight: "44px", lineHeight: "44px", fontWeight: 500 } },
+      "View data (" + rows.length + ")"),
+    h("div", { style: { maxHeight: "20em", overflow: "auto", overscrollBehavior: "contain" },
+      tabIndex: 0, role: "region", "aria-label": "Chart data" },
+      h("table", { style: { borderSpacing: "10px 0", width: "100%", textAlign: "end",
+        fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", background: tokens.cardSurface } },
+        h("thead", { style: { position: "sticky", top: 0, zIndex: 1, background: tokens.cardSurface } },
+          h("tr", {}, h("th", { scope: "col", style: category }, "Category"),
+            ...series.map((field,i) => h("th", { key: i, scope: "col" }, field.label)))),
+        h("tbody", {}, ...body))),
+    missing ? h("div", { style: { color: tokens.textSecondary, paddingTop: "6px" } },
+      "A dash means no value. Zeros are shown explicitly.") : null);
+}
+
 // Positive and negative stacks have independent baselines. A missing sample
 // is a hole, never a zero or a connecting line across an unknown interval.
 function domain(data: Record<string, PropValue>[], series: ChartSeriesDef[], stacked: boolean) {
@@ -198,14 +243,20 @@ export function renderChartElement<TNode>(
   h: VNodeCreateElement<TNode>,
   tokens: WebThemeTokens,
 ): TNode {
-  const data = Array.isArray(el.props.data) ? (el.props.data as Record<string, PropValue>[]) : [];
+  const isRecord = (row: PropValue): row is Record<string, PropValue> =>
+    !!row && typeof row === "object" && !Array.isArray(row);
+  // A malformed observation is still a gap in the series. Preserve the
+  // original position so the chart and the readable values agree.
+  const data: Record<string, PropValue>[] = Array.isArray(el.props.data)
+    ? el.props.data.map(row => isRecord(row) ? row : {})
+    : [];
   const xAxis = str(el.props.xAxis, "x");
   const orientation = str(el.props.orientation) === "horizontal" ? "horizontal" : "vertical";
   const stacked = bool(el.props.stacked);
   const showValues = bool(el.props.showValues);
   const prefix = str(el.props.valuePrefix);
   const suffix = str(el.props.valueSuffix);
-  const rawSeries = Array.isArray(el.props.series) ? (el.props.series as Record<string, PropValue>[]) : [];
+  const rawSeries = Array.isArray(el.props.series) ? el.props.series.filter(isRecord) : [];
   const palette = tokens.chartPalette.length > 0 ? tokens.chartPalette : [tokens.accentColor];
   const series: ChartSeriesDef[] = rawSeries.map((s, idx) => ({
     type: str(s.type, "bar").toLowerCase(),
@@ -750,5 +801,6 @@ export function renderChartElement<TNode>(
     },
     legend,
     ...contentNodes,
+    chartValues(data, series, xAxis, prefix, suffix, el.id, h, tokens),
   );
 }
