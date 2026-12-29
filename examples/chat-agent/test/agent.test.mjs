@@ -1489,3 +1489,40 @@ test("Assistant examples ground costs and trips and demonstrate changed, tied an
   }
   host.unmount(tool.programId);
 });
+
+
+test("Personal examples recalculate real local edits and preserve results across a fresh mount", async()=>{
+  const { personalExamples } = await import("../../shared/personal-examples.mjs");
+  const host=createSandboxHost();
+  let updates = 0;
+  for (const sample of personalExamples) {
+    const {payload}=compileMdx(sample.mdx,{programId:sample.id,validateInitialRender:true,autoGenerateFallbackMarkdown:true,fallbackMarkdown:""});
+    const store=new VirtualNodeStore();
+    const first=host.mount(sample.id,payload.code);
+    assert.equal(first.error,undefined);
+    store.apply(first.ops,1);
+    for(const [tag,event,arg,copy] of sample.checks) {
+      const control=store.findElementsByType(tag)[0];
+      const step=host.dispatchCallback(sample.id,control.props[event].$cb,arg===null?[]:[arg],true);
+      assert.equal(step.error,undefined);
+      assert.ok(step.ops.length>0);
+      assert.equal(step.emittedActions?.length??0,0);
+      store.apply(step.ops,1);
+      assert.ok(store.exportMarkdown().includes(copy),sample.id+" "+copy);
+      updates++;
+    }
+    if(sample.id==="packing"){
+      assert.equal(store.findElementsByType("checkbox").length,4);
+      assert.equal(store.findElementsByType("button")[0].props.disabled,true);
+    }
+    const state=host.exportWidgetState(sample.id);
+    host.unmount(sample.id);
+    const fresh=host.mount(sample.id,payload.code,undefined,undefined,state);
+    const cold=new VirtualNodeStore();
+    cold.apply(fresh.ops,1);
+    assert.equal(fresh.error,undefined);
+    assert.equal(cold.exportMarkdown(),store.exportMarkdown());
+    host.unmount(sample.id);
+  }
+  assert.equal(updates,13);
+});

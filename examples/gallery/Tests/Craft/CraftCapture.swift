@@ -8,9 +8,16 @@ import XCTest
 @testable import IUIGalleryiOS
 
 struct CraftInput: Decodable {
+    struct Interaction: Decodable {
+        let tag: String
+        let event: String
+        let args: [PropValue]
+        let expected: String
+    }
     struct Sample: Decodable {
         let id: String
         let payload: UIProgramPayload
+        let steps: [Interaction]?
     }
     struct Step: Decodable {
         let read: Int
@@ -145,7 +152,7 @@ extension IUIGallerySnapshotTests {
             let id = sample.id
             let session = makeSession(id)
             var store = await session.load(payload: sample.payload, hostContext: light)
-            let widths = ["stay","product","train","ledger","chart","math","tool","reader","itinerary","lake","garden","lamp","red-eye","columns","weather","week","loss","notations"].contains(id)
+            let widths = ["stay","product","train","ledger","chart","math","tool","reader","itinerary","lake","garden","lamp","red-eye","columns","weather","week","loss","notations","rooms","packing","agenda","study","flows","supper"].contains(id)
                 ? [280,320,350] : [320]
             for width in widths {
                 try await save("\(id)-\(width)-light", store: store, fallback: sample.payload.fallbackMarkdown, width: width, requireFit: id == "week")
@@ -166,6 +173,27 @@ extension IUIGallerySnapshotTests {
             }
             store = await session.updateHostContext(HostContext(theme: .dark, breakpoint: .compact, locale: "zh-CN"))
             try await save("\(id)-320-dark", store: store, fallback: sample.payload.fallbackMarkdown, dark: true)
+            if let steps = sample.steps {
+                store = await session.updateHostContext(light)
+                for (index, step) in steps.enumerated() {
+                    let control = try XCTUnwrap(store.findElements(ofType: step.tag).first)
+                    let callback = try XCTUnwrap(control.props[step.event]?.callbackId)
+                    store = await session.dispatchCallback(callbackId: callback, args: step.args)
+                    XCTAssertNil(store.surfaceState.lastError)
+                    XCTAssertTrue(store.exportMarkdown().contains(step.expected),
+                                  "Unexpected \(id) state at \(index): \(store.exportMarkdown())")
+                    try await save("\(id)-step-\(index+1)", store: store, fallback: sample.payload.fallbackMarkdown)
+                }
+                let saved = await session.exportWidgetState()
+                let restored = ProgramSessionController(
+                    contextId: "restore-" + id, sandbox: .shared,
+                    enabledExtended: PrimitiveRegistry.extendedTags, initialWidgetState: saved
+                )
+                let cold = await restored.load(payload: sample.payload, hostContext: light)
+                XCTAssertNil(cold.surfaceState.lastError)
+                XCTAssertEqual(cold.exportMarkdown(), store.exportMarkdown(), "Cold state mismatch for \(id)")
+                await restored.unmount()
+            }
             await session.unmount()
         }
 
