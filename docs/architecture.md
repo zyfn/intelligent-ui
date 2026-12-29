@@ -3,27 +3,27 @@
 `intelligent-ui` is a cross-platform declarative generative UI infrastructure built around a **strict two-tier component model**:
 
 1. **Tier 1 — 33 Pure Native Semantic Primitives (`28 Core + 5 Extended`)**: domain-agnostic native primitives with renderer-owned contextual spacing, adaptive Light & Dark tokens, zero WebViews, and zero client-side business logic or AST heuristics.
-2. **Tier 2 — Server-Compiled Composite Macros (`defineComposite`)**: vertical domain components (product cards, transit tickets, weather views, follow-up suggestions, interactive calculators) authored once on the server as pure JSX compositions over the 33 primitives—compiled down into a single flat step-guarded ES2020 payload so clients only ever receive pure native primitives via incremental Tree Diff.
+2. **Tier 2 — Server-Compiled Host Components (`defineComponent`)**: vertical domain components (product cards, transit tickets, weather views, follow-up suggestions, interactive calculators) authored once on the server as real `.jsx` compositions over the 33 primitives—compiled into deduplicated `UIProgramPayload.definitions` alongside the flat step-guarded ES2020 `code` so clients only ever receive pure native primitives via incremental Tree Diff.
 
 ---
 
 ## 1. End-to-End Pipeline
 
 ```text
-Assistant Restricted MDX (Markdown + 33 Primitives + Host Composite Macros)
+Assistant Restricted MDX (Markdown + 33 Primitives + Host Components)
         │
         ▼  @intelligent-ui/compiler (`createUISession` / `compileMdx`)
   ┌─────────────────────────────────────────────────────────────────────┐
   │ 1. Code-fence-aware streaming closure & CommonMark/GFM AST fusion   │
   │ 2. Two-level AST guard:                                             │
-  │    • LLM MDX (trustedMacro: false)  -> hides macro-only layout props│
+  │    • LLM MDX (allowInternalProps: false) -> hides internal props    │
   │      and blocks raw `open_url` / map marker URL fabrication         │
-  │    • Host macros (trustedMacro: true)-> full surface + (line, col)  │
-  │ 3. Server macro compilation (topological AST validation & inlining) │
+  │    • Host components (allowInternalProps: true) -> full surface     │
+  │ 3. Component compilation (topological AST validation & definitions) │
   │ 4. Deterministic step-budget instrumentation (50,000 steps / turn)  │
   │ 5. Single flat UIProgramPayload (zero static/interactive branching) │
   └─────────────────────────────────────────────────────────────────────┘
-        │  UIProgramPayload (JSON: version, programId, generation, code, ...)
+        │  UIProgramPayload (JSON: version, programId, generation, code, definitions?, ...)
         ▼
   ┌────────────────────────────────┐  Incremental 6-Op  ┌───────────────────────────────┐
   │ Client Singleton Sandbox       │ ──── Tree Diff ──► │ Native Primitive Renderer     │
@@ -63,28 +63,28 @@ The complete contract lives in `spec/schema/primitives.schema.json` and is mecha
 Restricted MDX is the **compile-time authoring format**, whereas `markdown` is a **runtime virtual-tree target primitive**. Keeping `markdown` in the 33-primitive set solves three concrete architectural problems cleanly:
 
 1. **Zero-redundancy inline & prose consolidation**: Rather than shipping 10+ separate primitives for inline and prose formatting (`bold`, `italic`, `underline`, `strikethrough`, `code`, `blockquote`, `list`, `list-item`, `link`, `text-only-markdown`), the MDX preprocessor fuses CommonMark/GFM prose—including headings, bullet/ordered lists, standard `>` blockquotes, links, clickable `[1] [2]` citation badges, inline code, and fenced code blocks—into native `markdown` virtual nodes.
-2. **Dynamic runtime strings inside interactive programs**: A reactive widget or Tier-2 macro can render dynamic Markdown strings coming from `componentResults`, `constants`, or computed signals (`<Markdown>{summary.value}</Markdown>`) without re-invoking the server MDX compiler.
+2. **Dynamic runtime strings inside interactive programs**: A reactive widget or Tier-2 host component can render dynamic Markdown strings coming from `componentResults` or computed signals (`<Markdown>{summary.value}</Markdown>`) without re-invoking the server MDX compiler.
 3. **Nested rich copy inside structured containers**: Cards and tab panels can host rich formatted copy while preserving native text selection, links, citations, and live `exportMarkdown()` copy semantics.
 
 ---
 
-## 3. Two-Level Compiler Visibility (LLM-Strict, Macro-Open)
+## 3. Two-Level Compiler Visibility (LLM-Strict, Host-Component Open)
 
 Exposing raw spacing (`gap`, `padding`, `margin`, `width`, `height`, `fontSize`, `style`, `className`) to language models produces inconsistent layouts. Those 15 props are globally forbidden (`FORBIDDEN_PROPS`).
 
-At the same time, host engineers writing audited Tier-2 macros need a small set of orthogonal layout primitives to craft dense domain cards (such as leading-thumbnail product cards, dashed multi-leg transit tracks, scrollable weather strips, and hairline follow-up rows). `intelligent-ui` solves this with **two-level compiler visibility**:
+At the same time, host engineers writing audited Tier-2 components need a small set of orthogonal layout primitives to craft dense domain cards (such as leading-thumbnail product cards, dashed multi-leg transit tracks, scrollable weather strips, and hairline follow-up rows). `intelligent-ui` solves this with **two-level compiler visibility**:
 
-| Primitive | Macro-Only Surface | Purpose Inside Host Macros |
+| Primitive | Internal Surface | Purpose Inside Host Components |
 | --- | --- | --- |
 | `<Row>` | `grow`, `scrollable`, `gap`, `padding`, `border` | Flexible expansion, horizontal strips, semantic scale spacing/padding & hairline border |
 | `<Col>` | `grow`, `gap`, `padding`, `border` | Flexible expansion, semantic scale spacing/padding & hairline border |
 | `<Icon>` | `size` (`xs\|sm\|md\|lg`) | Exact optical indicator sizing (`6pt`, `12pt`, `16pt`, `22pt`) |
 | `<Image>` | `size` (`thumb\|sm\|md\|lg\|full`) | Leading thumbnails (`104×156` portrait / `88×88` square) & constrained widths |
 | `<Button>` | `iconEnd` | Trailing directional icon for follow-up rows and guided CTAs |
-| `<Loading>` | `aspectRatio`, `lines` | CLS-safe skeleton media ratio & line count in macro `pending` states |
+| `<Loading>` | `aspectRatio`, `lines` | CLS-safe skeleton media ratio & line count in component `pending` states |
 
-- **Assistant MDX (`trustedMacro: false`)**: `generateSystemPromptSchema()` automatically hides `macroOnlyProps` and `macroOnlyEnumValues`, and `ast-guard.ts` rejects them with `MACRO_ONLY_PROP` (or strips them gracefully when `stripDisallowedProps: true`).
-- **Host macros (`defineComposite`, `trustedMacro: true`)**: validated with pinpoint `Macro "<Name>": ... (line X, col Y)` diagnostics, unlocking the macro-only surface while continuing to enforce the 33-primitive allowlist, enum values, and security boundaries.
+- **Assistant MDX (`allowInternalProps: false`)**: `generateSystemPromptSchema()` automatically hides `internalProps` and `internalEnumValues`, and `ast-guard.ts` rejects them with `INTERNAL_PROP_DISALLOWED` (or strips them gracefully when `stripDisallowedProps: true`).
+- **Host components (`defineComponent`, `allowInternalProps: true`)**: validated with pinpoint `Component "<Name>": ... (line X, col Y)` diagnostics, unlocking the internal surface while continuing to enforce the 33-primitive allowlist, enum values, and security boundaries. Internal helper components (`internal: true`) are hidden from LLM prompts and callable only by other host components.
 
 ---
 
@@ -105,7 +105,7 @@ All updates between the sandbox reconciler and the native UI layer flow through 
 
 ### Single Straight Execution Path (Zero Mode Branching)
 
-- Every compiled `UIProgramPayload` is flat (`{ version: 1, programId, generation, code, constants?, componentResults?, requiredPrimitives?, fallbackMarkdown }`)—zero `body.mode` branching between stateless cards and interactive widgets.
+- Every compiled `UIProgramPayload` is flat (`{ version: 1, programId, generation, code, definitions?, componentResults?, requiredPrimitives?, fallbackMarkdown }`)—zero `body.mode` branching between stateless cards and interactive widgets.
 - Every frame executes in the client's pre-warmed singleton sandbox (~0.5–1 ms per render in Apple `JavaScriptCore`). Because every streaming frame calls `updateGeneration` against the live virtual tree, the reconciler **always** emits minimal incremental Tree Diff `PatchOp[]`—eliminating `store.reset()`, full-tree re-mounts, and UI flicker.
 
 ### Streaming & Stale-While-Error Resilience
@@ -132,13 +132,13 @@ All safety bounds are codified in `spec/schema/state-limits.json`, `spec/schema/
 
 ---
 
-## 6. Server-Side Macro Compilation (Zero Client Releases)
+## 6. Server-Side Component Compilation (Zero Client Releases)
 
-Every Tier-2 composite macro is registered on the server via `defineComposite(...)`, topologically validated under `trustedMacro: true`, and inlined cleanly into the flat `UIProgramPayload.code` bundle:
+Every Tier-2 host component is registered on the server via `defineComponent(...)`, topologically validated under `allowInternalProps: true`, and shipped as deduplicated `UIProgramPayload.definitions` (cached by `(name, source)` inside the client sandbox across streaming frames):
 
-- **Zero client macro store**: clients never download or version domain macro registries.
-- **Zero App Store releases**: updating `ProductCard`, `TransportCard`, `WeatherCard`, or any host macro on the server immediately changes the layout across all iOS, macOS, and Web clients.
-- **100% incremental streaming**: macro outputs diff node-by-node across streaming generations inside the singleton sandbox, emitting only minimal 6-op `PatchOp[]` mutations over the 33 native primitives.
+- **Zero client component store**: clients never download or version domain component registries.
+- **Zero App Store releases**: updating `ProductCard`, `TransportCard`, `WeatherCard`, or any host component on the server immediately changes the layout across all iOS, macOS, and Web clients.
+- **100% incremental streaming**: component outputs diff node-by-node across streaming generations inside the singleton sandbox, emitting only minimal 6-op `PatchOp[]` mutations over the 33 native primitives.
 
 ---
 

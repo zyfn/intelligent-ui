@@ -148,9 +148,9 @@ public final class ChatMessageRuntime: ObservableObject {
         controller != nil
     }
 
-    public func exportStateSnapshot() async -> [String: PropValue] {
+    public func exportWidgetState() async -> [String: PropValue] {
         guard let activeController = controller else { return [:] }
-        let raw = await activeController.exportStateSnapshot()
+        let raw = await activeController.exportWidgetState()
         if let signals = raw[WidgetStateLimits.signalStorageKey]?.objectValue {
             return signals
         }
@@ -427,60 +427,36 @@ public final class ChatViewModel: ObservableObject {
         openURL: ((URL) -> Void)? = nil
     ) {
         if let openURL { self.onOpenURL = openURL }
-        let payload = action.payload ?? [:]
-        switch action.type {
-        case "open_url":
-            if let raw = payload["url"]?.stringValue,
+        switch action.standardAction {
+        case let .openURL(raw):
+            if let url = URL(string: raw),
+               let scheme = url.scheme?.lowercased(),
+               scheme == "http" || scheme == "https" {
+                (openURL ?? onOpenURL)?(url)
+            }
+        case let .openCitation(_, rawUrl):
+            if let raw = rawUrl,
                let url = URL(string: raw),
                let scheme = url.scheme?.lowercased(),
                scheme == "http" || scheme == "https" {
                 (openURL ?? onOpenURL)?(url)
             }
-        case "open_citation":
-            if let raw = payload["url"]?.stringValue,
-               let url = URL(string: raw),
-               let scheme = url.scheme?.lowercased(),
-               scheme == "http" || scheme == "https" {
-                (openURL ?? onOpenURL)?(url)
-            }
-        case "continue_conversation":
-            let text = payload["text"]?.stringValue
-                ?? payload["message"]?.stringValue
-                ?? payload["prompt"]?.stringValue
-                ?? payload["label"]?.stringValue
-                ?? ""
-            let cleaned = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !cleaned.isEmpty else { return }
-
-            var resolvedContext: [String: PropValue] = [:]
-            if let explicitObj = payload["context"]?.objectValue {
-                resolvedContext = explicitObj
-            } else {
-                let extra = payload.filter { !["text", "message", "prompt", "label", "context"].contains($0.key) }
-                if !extra.isEmpty {
-                    resolvedContext = extra
-                }
-            }
-
+        case let .continueConversation(message, context):
             send(
-                prompt: cleaned,
-                context: resolvedContext.isEmpty ? nil : resolvedContext,
+                prompt: message,
+                context: context,
                 hostContext: hostContext,
                 onOpenURL: openURL ?? onOpenURL
             )
-        case "open_image_lightbox":
-            if let raw = payload["src"]?.stringValue,
-               ActionValidator.isAllowedActionURL(raw),
-               let url = raw.hasPrefix("/")
-                ? URL(string: raw, relativeTo: settings.resolvedBaseURL)?.absoluteURL
-                : URL(string: raw) {
-                let alt = payload["alt"]?.stringValue ?? ""
-                lightboxItem = ChatLightboxItem(url: url, alt: alt)
+        case let .openImageLightbox(src, alt, _):
+            if ActionValidator.isAllowedActionURL(src),
+               let url = src.hasPrefix("/")
+                ? URL(string: src, relativeTo: settings.resolvedBaseURL)?.absoluteURL
+                : URL(string: src) {
+                lightboxItem = ChatLightboxItem(url: url, alt: alt ?? "")
             }
-        case "copy", "copy_text":
-            if let text = payload["text"]?.stringValue, !text.isEmpty {
-                copyToClipboard(text)
-            }
+        case let .copyText(text):
+            copyToClipboard(text)
         default:
             break
         }

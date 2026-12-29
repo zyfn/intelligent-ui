@@ -7,7 +7,7 @@ import Testing
 @MainActor
 func weatherStripScrollableRowAndBundledIcons() throws {
     #expect(PrimitiveRegistry.allowedProps(for: .row).contains("scrollable"))
-    #expect(PrimitiveRegistry.macroOnlyProps(for: .row).contains("scrollable"))
+    #expect(PrimitiveRegistry.internalProps(for: .row).contains("scrollable"))
     #expect(!PrimitiveRegistry.llmVisibleProps(for: .row).contains("scrollable"))
     #expect(IconPrimitiveView.bundledWeatherImage(for: "cloud-sun") != nil)
 

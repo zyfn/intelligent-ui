@@ -1,5 +1,9 @@
 import { captureFunctionConstructor, hardenRealm } from "./harden.js";
-import { createSandboxHost, type CompiledProgramRunner } from "./runtime.js";
+import {
+  createSandboxHost,
+  type CompiledDefinitionRunner,
+  type CompiledProgramRunner,
+} from "./runtime.js";
 import { utf8ByteLength } from "./state-guard.js";
 
 const MAX_RPC_RESPONSE_BYTES = 2 * 1024 * 1024;
@@ -26,9 +30,12 @@ const bridge = Object.freeze({
   getContextCount: host.getContextCount,
   getContextIds: host.getContextIds,
   inspectState: host.inspectState,
-  exportStateSnapshot: host.exportStateSnapshot,
-  registerPrecompiled: (runner: CompiledProgramRunner): void => {
-    host.registerPrecompiledRunner?.(runner);
+  exportWidgetState: host.exportWidgetState,
+  registerPrecompiled: (
+    runner: CompiledProgramRunner,
+    definitions?: Record<string, CompiledDefinitionRunner>
+  ): void => {
+    host.registerPrecompiledRunner?.(runner, definitions);
   },
   hardenReport: Object.freeze(hardenReport),
   handleMessage(rawJson: string): string {
@@ -37,9 +44,9 @@ const bridge = Object.freeze({
         method: string;
         contextId?: string;
         code?: string;
-        constants?: Record<string, unknown>;
+        definitions?: Record<string, string>;
         componentResults?: Record<string, unknown>;
-        savedState?: Record<string, unknown>;
+        widgetState?: Record<string, unknown>;
         hostContext?: { theme?: "light" | "dark"; breakpoint?: "compact" | "regular" | "expanded"; locale?: string };
         generation?: number;
         callbackId?: number;
@@ -58,9 +65,9 @@ const bridge = Object.freeze({
           result = host.mount(
             req.contextId ?? "",
             req.code ?? "",
-            req.constants,
+            req.definitions,
             req.componentResults as never,
-            req.savedState,
+            req.widgetState,
             req.hostContext
               ? {
                   theme: req.hostContext.theme ?? "light",
@@ -75,7 +82,7 @@ const bridge = Object.freeze({
             req.contextId ?? "",
             req.generation ?? 0,
             req.code ?? "",
-            req.constants,
+            req.definitions,
             req.hostContext
               ? {
                   theme: req.hostContext.theme ?? "light",
@@ -109,8 +116,8 @@ const bridge = Object.freeze({
         case "inspectState":
           result = { state: host.inspectState(req.contextId ?? "") };
           break;
-        case "exportStateSnapshot":
-          result = { state: host.exportStateSnapshot(req.contextId ?? "") };
+        case "exportWidgetState":
+          result = { state: host.exportWidgetState(req.contextId ?? "") };
           break;
         case "hardenReport":
           result = hardenReport;
@@ -125,16 +132,19 @@ const bridge = Object.freeze({
           ops: [],
           error: {
             code: "RPC_PAYLOAD_TOO_LARGE",
-            message: `Sandbox RPC response exceeded maximum ${MAX_RPC_RESPONSE_BYTES} bytes`,
+            message: `Sandbox response exceeded ${MAX_RPC_RESPONSE_BYTES} byte limit`,
           },
         });
       }
       return serialized;
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
+      const e = err as Error & { code?: string };
       return JSON.stringify({
         ops: [],
-        error: { code: "SANDBOX_RPC_ERROR", message: msg },
+        error: {
+          code: e?.code ?? "SANDBOX_RPC_ERROR",
+          message: e?.message ?? String(err),
+        },
       });
     }
   },
@@ -143,6 +153,6 @@ const bridge = Object.freeze({
 Object.defineProperty(globalThis, "__IUI_SANDBOX__", {
   value: bridge,
   writable: false,
-  enumerable: false,
   configurable: false,
+  enumerable: false,
 });

@@ -1,15 +1,13 @@
 #!/usr/bin/env node
 /**
  * Compiles the full IUIGallery Schema v2 catalog:
- *  - All 37 canonical primitives (`components`, 4 groups: 9 + 7 + 15 + 6) with 2–3 curated presets each
- *  - All 5 canonical Tier-2 Composite Extension Macros (`macros`) with 2–3 curated presets each
+ *  - All canonical primitives and Tier-2 macros with curated presets
  *  - All 18 rich end-to-end scenarios (`items`, 6 sections) + Tier-2 macros
  *  - Machine-readable `designSpec` metadata sourced directly from `spec/schema/*.json`
  *
  * Writes `examples/gallery/Resources/gallery-catalog.json` and mechanically asserts:
- *  - Exactly 37/37 primitives in `components` matching `@intelligent-ui/protocol` `PRIMITIVES` 1:1
- *  - Exactly 5/5 canonical Tier-2 macros in `macros` matching `CANONICAL_MACROS` 1:1
- *  - Exactly 37/37 primitives emitted across the 18 scenarios (`coveredPrimitives`)
+ *  - Complete primitive and macro documentation matching PRIMITIVES and CANONICAL_MACROS
+ *  - Every primitive emitted across the 18 scenarios (`coveredPrimitives`)
  *  - Every preset, macro preset, and scene payload validates & mounts cleanly
  *  - Zero product-specific terms leak into the generated JSON
  */
@@ -25,9 +23,9 @@ import {
 import { compileMdx } from "../../../packages/compiler/dist-ts/index.js";
 import { createSandboxHost } from "../../../packages/sandbox-runtime/dist-ts/index.js";
 import {
-  CANONICAL_MACROS,
-  DEMO_COMPOSITES,
   MEDIA,
+  PUBLIC_COMPONENT_NAMES,
+  STANDARD_COMPONENTS,
 } from "./gallery-macros.mjs";
 import { COMPONENT_GROUPS, COMPONENT_SPECS } from "./component-specs.mjs";
 import { MACRO_GROUP, MACRO_SPECS } from "./macro-specs.mjs";
@@ -250,7 +248,7 @@ Pure semantic primitives keep assistant prose crisp while preserving **native te
 
 ### Key Architectural Guarantees
 
-- **Zero client business logic**: all 38 primitives remain domain-agnostic [1].
+- **Zero client business logic**: all ${PRIMITIVES.length} primitives remain domain-agnostic [1].
 - **Incremental tree diff**: every streaming frame diffs cleanly into minimal 6-op patches inside one singleton sandbox.
 - **Native accessibility**: headings, citations, tables, and lists preserve VoiceOver and Dynamic Type.
 
@@ -505,7 +503,7 @@ const { payload } = compileMdx(source, { programId: "brief-1", fallbackMarkdown:
       { tag: "line", x1: 240, y1: 58, x2: 266, y2: 58, stroke: "#64748B", strokeWidth: 1.5 },
       { tag: "polygon", points: "266,53 274,58 266,63", fill: "#64748B" },
       { tag: "rect", x: 274, y: 24, width: 78, height: 68, rx: 12, fill: "#F3F4F6", stroke: "#334155", strokeWidth: 1.4 },
-      { tag: "text", x: 313, y: 52, text: "37 Native", textAnchor: "middle", fontSize: 11, fontWeight: "600", fill: "#0F172A" },
+      { tag: "text", x: 313, y: 52, text: "${PRIMITIVES.length} Native", textAnchor: "middle", fontSize: 11, fontWeight: "600", fill: "#0F172A" },
       { tag: "text", x: 313, y: 70, text: "Primitives", textAnchor: "middle", fontSize: 10, fill: "#64748B" }
     ]}
   />
@@ -1122,7 +1120,7 @@ function evaluatePayloadPrimitives(payload) {
   const res = host.mount(
     `verify-${payload.programId}`,
     payload.code,
-    payload.constants,
+    payload.definitions,
     payload.componentResults
   );
   host.unmount(`verify-${payload.programId}`);
@@ -1205,12 +1203,12 @@ function buildDesignSpec() {
   };
 
   const macroOnlyMatrix = PRIMITIVES.filter(
-    (p) => (p.macroOnlyProps && p.macroOnlyProps.length > 0) || p.macroOnlyEnumValues
+    (p) => (p.internalProps && p.internalProps.length > 0) || p.internalEnumValues
   ).map((p) => ({
     tag: p.tag,
     jsxName: p.jsxName,
-    props: [...(p.macroOnlyProps ?? [])],
-    enumValues: stringifyEnumMap(p.macroOnlyEnumValues),
+    props: [...(p.internalProps ?? [])],
+    enumValues: stringifyEnumMap(p.internalEnumValues),
     purposeZh: macroOnlyPurpose[p.tag]?.purposeZh ?? "",
     purposeEn: macroOnlyPurpose[p.tag]?.purposeEn ?? "",
   }));
@@ -1307,7 +1305,7 @@ function main() {
   const canonicalTags = new Set(PRIMITIVES.map((p) => p.tag));
   const groupMap = Object.fromEntries(COMPONENT_GROUPS.map((g) => [g.id, g]));
 
-  // 1. Compile all 37 primitives (`components`) with 2–3 curated presets each
+  // 1. Compile all primitive presets
   const seenCompTags = new Set();
   const components = [];
   let totalPresets = 0;
@@ -1336,7 +1334,7 @@ function main() {
       const { payload } = compileMdx(mdx, {
         programId: `comp-${spec.tag}-${preset.id}`,
         fallbackMarkdown: `${prim.jsxName} (${preset.labelEn})`,
-        composites: DEMO_COMPOSITES,
+        components: STANDARD_COMPONENTS,
         validateInitialRender: true,
         autoGenerateFallbackMarkdown: true,
       });
@@ -1371,8 +1369,8 @@ function main() {
       summaryEn: spec.summaryEn,
       allowedProps: prim.allowedProps.filter((p) => p !== "key"),
       enumProps: stringifyEnumMap(prim.enumProps),
-      macroOnlyProps: [...(prim.macroOnlyProps ?? [])],
-      macroOnlyEnumValues: stringifyEnumMap(prim.macroOnlyEnumValues),
+      internalProps: [...(prim.internalProps ?? [])],
+      internalEnumValues: stringifyEnumMap(prim.internalEnumValues),
       presets: compiledPresets,
     });
   }
@@ -1384,8 +1382,8 @@ function main() {
     );
   }
 
-  // 1b. Compile all 4 canonical Tier-2 Composite Extension Macros (`macros`)
-  const canonicalMacroNames = new Set(Object.keys(CANONICAL_MACROS));
+  // 1b. Compile all 4 standard Tier-2 host components (`macros`)
+  const canonicalMacroNames = new Set(PUBLIC_COMPONENT_NAMES);
   const seenMacroTags = new Set();
   const macros = [];
   let totalMacroPresets = 0;
@@ -1412,9 +1410,8 @@ function main() {
       const { payload } = compileMdx(mdx, {
         programId: `macro-${spec.tag.toLowerCase()}-${preset.id}`,
         fallbackMarkdown: `${spec.jsxName} (${preset.labelEn})`,
-        ...(preset.constants ? { constants: preset.constants } : {}),
         ...(preset.componentResults ? { componentResults: preset.componentResults } : {}),
-        composites: DEMO_COMPOSITES,
+        components: STANDARD_COMPONENTS,
         validateInitialRender: true,
         autoGenerateFallbackMarkdown: true,
       });
@@ -1447,8 +1444,8 @@ function main() {
       summaryEn: spec.summaryEn,
       allowedProps: [...(spec.allowedProps ?? [])],
       enumProps: stringifyEnumMap(spec.enumProps),
-      macroOnlyProps: [],
-      macroOnlyEnumValues: {},
+      internalProps: [],
+      internalEnumValues: {},
       presets: compiledPresets,
     });
   }
@@ -1468,9 +1465,8 @@ function main() {
     const compileOpts = {
       programId: spec.id,
       fallbackMarkdown: spec.fallbackMarkdown ?? `${spec.titleEn}: ${spec.subtitleEn}`,
-      ...(spec.constants ? { constants: spec.constants } : {}),
       ...(spec.componentResults ? { componentResults: spec.componentResults } : {}),
-      composites: DEMO_COMPOSITES,
+      components: STANDARD_COMPONENTS,
       validateInitialRender: true,
       autoGenerateFallbackMarkdown: !spec.fallbackMarkdown,
     };

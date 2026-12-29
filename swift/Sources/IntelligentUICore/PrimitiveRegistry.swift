@@ -228,9 +228,9 @@ public enum PrimitiveRegistry {
         "map.crs": ["gcj02", "wgs84"],
     ]
 
-    /// Layout micro-tuning props open to host-audited macros but hidden from LLM output.
+    /// Layout micro-tuning props open to host-registered components (`allowInternalProps: true`) but hidden from LLM output.
     /// Machine-checked 1:1 with `spec/schema/primitives.schema.json`.
-    public static let macroOnlyPropsByTag: [String: Set<String>] = [
+    public static let internalPropsByTag: [String: Set<String>] = [
         "row": ["grow", "scrollable", "gap", "padding", "border"],
         "col": ["grow", "gap", "padding", "border"],
         "icon": ["size"],
@@ -239,9 +239,9 @@ public enum PrimitiveRegistry {
         "loading": ["aspectRatio", "lines"],
     ]
 
-    /// Enum values open to host-audited macros but hidden from LLM output.
+    /// Enum values open to host-registered components but hidden from LLM output.
     /// Machine-checked 1:1 with `spec/schema/primitives.schema.json`.
-    public static let macroOnlyEnumValuesByProp: [String: [String]] = [:]
+    public static let internalEnumValuesByProp: [String: [String]] = [:]
 
     public static let coreTags: Set<PrimitiveTag> = Set(
         descriptors.values.filter { $0.tier == .core }.map(\.tag)
@@ -294,12 +294,12 @@ public enum PrimitiveRegistry {
         allowedPropsByTag[tag.rawValue] ?? []
     }
 
-    public static func macroOnlyProps(for tag: PrimitiveTag) -> Set<String> {
-        macroOnlyPropsByTag[tag.rawValue] ?? []
+    public static func internalProps(for tag: PrimitiveTag) -> Set<String> {
+        internalPropsByTag[tag.rawValue] ?? []
     }
 
     public static func llmVisibleProps(for tag: PrimitiveTag) -> Set<String> {
-        allowedProps(for: tag).subtracting(macroOnlyProps(for: tag))
+        allowedProps(for: tag).subtracting(internalProps(for: tag))
     }
 
     public static func copySemantics(for tagName: String) -> CopySemantics {

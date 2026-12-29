@@ -7,7 +7,7 @@ public struct AgentHealthResponse: Decodable, Sendable, Equatable {
     public let defaultModelId: String?
     public let modelCount: Int?
     public let toolCount: Int?
-    public let macros: [String]?
+    public let components: [String]?
     public let sessionsCount: Int?
 }
 

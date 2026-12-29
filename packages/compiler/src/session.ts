@@ -4,7 +4,7 @@ import {
   type UIProgramPayload,
 } from "@intelligent-ui/protocol";
 import { compileMdx, compileWithRepair } from "./compile.js";
-import type { CompositeRegistry } from "./composite-inliner.js";
+import type { ComponentRegistry } from "./component-resolver.js";
 import {
   buildMarkdownFallbackPayload,
   type CompileRepairFn,
@@ -22,9 +22,9 @@ const PRESERVED_NON_UI_LANG_RE =
 
 const PRIMITIVE_JSX_NAMES = PRIMITIVES.flatMap((p) => [p.jsxName, ...(p.aliases ?? [])]);
 
-function buildUiTagRegex(composites?: CompositeRegistry): RegExp {
-  const names = composites
-    ? [...PRIMITIVE_JSX_NAMES, ...Object.keys(composites)]
+function buildUiTagRegex(components?: ComponentRegistry): RegExp {
+  const names = components
+    ? [...PRIMITIVE_JSX_NAMES, ...Object.keys(components)]
     : PRIMITIVE_JSX_NAMES;
   const escaped = names
     .filter((n) => /^[A-Za-z][A-Za-z0-9_-]*$/.test(n))
@@ -34,13 +34,13 @@ function buildUiTagRegex(composites?: CompositeRegistry): RegExp {
 
 /**
  * Unwraps outer or inline ```` ```mdx / ```jsx / ```tsx ```` fences whenever their body
- * contains signals or known UI primitive / composite macro JSX tags, while preserving
+ * contains signals or known UI primitive / host component JSX tags, while preserving
  * genuine non-UI programming snippets (Python, bash, JSON, SQL, plain JS examples, etc.).
  */
-export function unwrapMdxFences(text: string, composites?: CompositeRegistry): string {
+export function unwrapMdxFences(text: string, components?: ComponentRegistry): string {
   const lines = String(text || "").trim().split("\n");
   const dropLines = new Set<number>();
-  const uiTagRe = buildUiTagRegex(composites);
+  const uiTagRe = buildUiTagRegex(components);
   let openIdx = -1;
   let openChar = "";
   let openLen = 0;
@@ -95,10 +95,28 @@ export function unwrapMdxFences(text: string, composites?: CompositeRegistry): s
   return (dropLines.size > 0 ? lines.filter((_, idx) => !dropLines.has(idx)) : lines).join("\n").trim();
 }
 
+/**
+ * Prunes `componentResults` to ONLY the exact resource IDs read via `useComponentResult(id)`
+ * during runtime evaluation (zero regex guessing over MDX text).
+ */
+export function pruneComponentResultsByAccessedIds(
+  componentResults: Record<string, ComponentResultEnvelope>,
+  accessedIds: readonly string[] | undefined
+): Record<string, ComponentResultEnvelope> | undefined {
+  if (!accessedIds || accessedIds.length === 0) return undefined;
+  const accessed = new Set(accessedIds);
+  const pruned: Record<string, ComponentResultEnvelope> = {};
+  for (const [key, envelope] of Object.entries(componentResults)) {
+    if (accessed.has(key)) {
+      pruned[key] = envelope;
+    }
+  }
+  return Object.keys(pruned).length > 0 ? pruned : undefined;
+}
+
 export interface UISessionOptions {
   readonly programId: string;
-  readonly composites?: CompositeRegistry;
-  readonly constants?: Record<string, unknown>;
+  readonly components?: ComponentRegistry;
   readonly componentResults?: Record<string, ComponentResultEnvelope>;
   /** Minimum milliseconds between streaming compilations (default `150`). Pass `0` to compile on every push. */
   readonly throttleMs?: number;
@@ -122,89 +140,39 @@ export interface UISessionOptions {
    * if final compilation fails. Set `false` to return `null` on failure.
    */
   readonly fallbackOnError?: boolean;
+  /**
+   * When `true` (default), `finish()` and `finishWithRepair()` prune `componentResults` to ONLY
+   * the exact IDs read by `useComponentResult(id)` during the dry-run render so persisted snapshots
+   * never bloat with unused tool items.
+   */
+  readonly pruneUnusedComponentResults?: boolean;
   readonly maxSteps?: number;
-  /**
-   * Optional hook invoked on `finish()` / `finishWithRepair()` to prune unused entries from
-   * `componentResults` before emitting the final persisted `UIProgramPayload` (e.g. `pruneComponentResultsByReferencedIds`).
-   */
-  readonly pruneComponentResults?: (
-    componentResults: Record<string, ComponentResultEnvelope>,
-    source: string
-  ) => Record<string, ComponentResultEnvelope>;
-  /**
-   * Optional hook invoked on `finish()` / `finishWithRepair()` to prune `constants` before persistence.
-   */
-  readonly pruneConstants?: (constants: Record<string, unknown>, source: string) => Record<string, unknown>;
   /** Injectable clock for deterministic tests (defaults to `Date.now`). */
   readonly now?: () => number;
-}
-
-function escapeRegExp(raw: string): string {
-  return raw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function sameComponentResultsMap(
-  a: Record<string, ComponentResultEnvelope> | undefined,
-  b: Record<string, ComponentResultEnvelope> | undefined
-): boolean {
-  if (a === b) return true;
-  if (!a || !b) return false;
-  const aKeys = Object.keys(a);
-  const bKeys = Object.keys(b);
-  if (aKeys.length !== bKeys.length) return false;
-  for (const k of aKeys) {
-    if (!Object.prototype.hasOwnProperty.call(b, k) || a[k] !== b[k]) return false;
-  }
-  return true;
-}
-
-/**
- * Default persistence & streaming pruner for `componentResults`: keeps only entries whose id
- * appears as a whole token in the compiled MDX source (preventing substring false positives such
- * as `h12` matching `h1`).
- */
-export function pruneComponentResultsByReferencedIds(
-  componentResults: Record<string, ComponentResultEnvelope>,
-  mdxSource: string
-): Record<string, ComponentResultEnvelope> {
-  const pruned: Record<string, ComponentResultEnvelope> = {};
-  for (const [key, envelope] of Object.entries(componentResults)) {
-    if (!key) continue;
-    const tokenRe = new RegExp(`(?<![A-Za-z0-9_-])${escapeRegExp(key)}(?![A-Za-z0-9_-])`);
-    if (tokenRe.test(mdxSource)) {
-      pruned[key] = envelope;
-    }
-  }
-  return pruned;
 }
 
 export interface UISession {
   readonly programId: string;
   readonly generation: number;
   readonly source: string;
-  readonly constants: Record<string, unknown> | undefined;
   readonly componentResults: Record<string, ComponentResultEnvelope> | undefined;
   readonly lastPayload: UIProgramPayload | null;
   readonly lastError: Error | null;
   /**
-   * Updates session `constants` out-of-band without resetting streaming state.
-   * The next emitted streaming frame includes the updated `constants`; subsequent unchanged
-   * streaming frames omit `constants` so clients reuse their mounted snapshot.
-   */
-  setConstants(next: Record<string, unknown>, opts?: { readonly merge?: boolean }): void;
-  /**
    * Updates session `componentResults` out-of-band (default shallow merge).
+   * The next emitted streaming frame includes the updated `componentResults`; subsequent unchanged
+   * streaming frames omit `componentResults` so clients reuse their mounted snapshot.
    */
   setComponentResults(next: Record<string, ComponentResultEnvelope>, opts?: { readonly merge?: boolean }): void;
   /**
    * Appends a streaming LLM text delta, throttles compilation, auto-closes partial MDX,
-   * and returns the next monotonically increasing `UIProgramPayload` (or `null` when throttled
-   * or waiting for a syntactically recoverable boundary).
+   * deduplicates compiled `definitions`, and returns the next monotonically increasing
+   * `UIProgramPayload` (or `null` when throttled or waiting for a recoverable boundary).
    */
   push(delta: string): UIProgramPayload | null;
   /**
-   * Runs the final complete compile with initial-render anomaly checks and automatic fallback
-   * Markdown export. Returns `null` when empty (or plain prose with `onlyWhenRichUI: true`).
+   * Runs the final complete compile with initial-render validation, exact runtime pruning of
+   * `componentResults`, self-contained `definitions`, and automatic fallback Markdown export.
    */
   finish(fallbackMarkdown?: string): UIProgramPayload | null;
   /**
@@ -226,7 +194,7 @@ export interface UISession {
  * High-level server streaming session facade.
  *
  * ```ts
- * const ui = createUISession({ programId: messageId, composites });
+ * const ui = createUISession({ programId: messageId, components });
  * for await (const delta of llmStream) {
  *   const payload = ui.push(delta);
  *   if (payload) sendSSE({ type: "ui_program", payload });
@@ -243,6 +211,7 @@ export function createUISession(options: UISessionOptions): UISession {
   const shouldUnwrapFences = options.unwrapFences ?? true;
   const onlyWhenRichUI = options.onlyWhenRichUI ?? false;
   const fallbackOnError = options.fallbackOnError ?? true;
+  const pruneUnusedComponentResults = options.pruneUnusedComponentResults ?? true;
   const clock = options.now ?? Date.now;
 
   let buffer = "";
@@ -250,39 +219,35 @@ export function createUISession(options: UISessionOptions): UISession {
   let lastCompileAt: number | null = null;
   let lastPayload: UIProgramPayload | null = null;
   let lastError: Error | null = null;
-  let currentConstants: Record<string, unknown> | undefined = options.constants
-    ? { ...options.constants }
-    : undefined;
   let currentComponentResults: Record<string, ComponentResultEnvelope> | undefined = options.componentResults
     ? { ...options.componentResults }
     : undefined;
-  let constantsDirty = currentConstants !== undefined && Object.keys(currentConstants).length > 0;
-  let componentResultsDirty = currentComponentResults !== undefined && Object.keys(currentComponentResults).length > 0;
-  let lastSentComponentResults: Record<string, ComponentResultEnvelope> | undefined = undefined;
+  let componentResultsVersion = currentComponentResults ? 1 : 0;
+  let lastSentResultKeys: string | null = null;
+  let lastSentResultVersion = -1;
+  const sentDefinitions = new Map<string, string>();
 
   const prepareSource = (): string | null => {
-    const text = shouldUnwrapFences ? unwrapMdxFences(buffer, options.composites) : buffer.trim();
+    const text = shouldUnwrapFences ? unwrapMdxFences(buffer, options.components) : buffer.trim();
     if (!text) return null;
     if (onlyWhenRichUI && !RICH_UI_SYNTAX_RE.test(text)) return null;
     return text;
   };
 
-  const resolveFinalConstants = (preparedSource: string): Record<string, unknown> | undefined => {
-    if (!currentConstants || Object.keys(currentConstants).length === 0) return undefined;
-    const resolved = options.pruneConstants
-      ? options.pruneConstants(currentConstants, preparedSource)
-      : currentConstants;
-    return Object.keys(resolved).length > 0 ? resolved : undefined;
-  };
-
-  const resolveFinalComponentResults = (
-    preparedSource: string
-  ): Record<string, ComponentResultEnvelope> | undefined => {
-    if (!currentComponentResults || Object.keys(currentComponentResults).length === 0) return undefined;
-    const resolved = options.pruneComponentResults
-      ? options.pruneComponentResults(currentComponentResults, preparedSource)
-      : currentComponentResults;
-    return Object.keys(resolved).length > 0 ? resolved : undefined;
+  const applyPrunedComponentResults = (
+    payload: UIProgramPayload,
+    accessedIds: readonly string[] | undefined
+  ): UIProgramPayload => {
+    if (!pruneUnusedComponentResults || !currentComponentResults) return payload;
+    const pruned = pruneComponentResultsByAccessedIds(currentComponentResults, accessedIds);
+    const next: UIProgramPayload = {
+      ...payload,
+      ...(pruned ? { componentResults: pruned } : {}),
+    };
+    if (!pruned && "componentResults" in next) {
+      delete (next as { componentResults?: unknown }).componentResults;
+    }
+    return next;
   };
 
   return {
@@ -295,9 +260,6 @@ export function createUISession(options: UISessionOptions): UISession {
     get source() {
       return buffer;
     },
-    get constants() {
-      return currentConstants;
-    },
     get componentResults() {
       return currentComponentResults;
     },
@@ -308,15 +270,10 @@ export function createUISession(options: UISessionOptions): UISession {
       return lastError;
     },
 
-    setConstants(next: Record<string, unknown>, opts?: { readonly merge?: boolean }): void {
-      currentConstants = opts?.merge ? { ...(currentConstants ?? {}), ...next } : { ...next };
-      constantsDirty = true;
-    },
-
     setComponentResults(next: Record<string, ComponentResultEnvelope>, opts?: { readonly merge?: boolean }): void {
       const shouldMerge = opts?.merge ?? true;
       currentComponentResults = shouldMerge ? { ...(currentComponentResults ?? {}), ...next } : { ...next };
-      componentResultsDirty = true;
+      componentResultsVersion += 1;
     },
 
     push(delta: string): UIProgramPayload | null {
@@ -331,41 +288,61 @@ export function createUISession(options: UISessionOptions): UISession {
       if (!prepared) return null;
 
       const nextGen = generation + 1;
-      let streamingComponentResults: Record<string, ComponentResultEnvelope> | undefined;
-      if (options.pruneComponentResults) {
-        const referenced = resolveFinalComponentResults(prepared);
-        if (referenced !== undefined && !sameComponentResultsMap(referenced, lastSentComponentResults)) {
-          streamingComponentResults = referenced;
-        }
-      } else if (componentResultsDirty) {
-        streamingComponentResults = currentComponentResults;
-      }
 
       try {
-        const { payload } = compileMdx(prepared, {
+        const compiledOut = compileMdx(prepared, {
           programId: options.programId,
           generation: nextGen,
           streaming: true,
           fallbackMarkdown: prepared,
-          constants: constantsDirty ? currentConstants : undefined,
-          componentResults: streamingComponentResults,
-          composites: options.composites,
+          components: options.components,
           stripDisallowedProps,
           validateInitialRender: false,
           autoGenerateFallbackMarkdown: false,
           maxSteps: options.maxSteps,
         });
+        const compiled = compiledOut.payload;
+
+        // Deduplicate compiled host component definitions across streaming frames.
+        let payload = compiled;
+        const hasCompiledDefs = Boolean(compiled.definitions && Object.keys(compiled.definitions).length > 0);
+        if (compiled.definitions) {
+          const deltaDefs: Record<string, string> = {};
+          for (const [name, src] of Object.entries(compiled.definitions)) {
+            if (sentDefinitions.get(name) !== src) {
+              deltaDefs[name] = src;
+              sentDefinitions.set(name, src);
+            }
+          }
+          if (Object.keys(deltaDefs).length === 0) {
+            const { definitions: _omitted, ...rest } = compiled;
+            payload = rest;
+          } else if (Object.keys(deltaDefs).length < Object.keys(compiled.definitions).length) {
+            payload = { ...compiled, definitions: deltaDefs };
+          }
+        }
+
+        // Lazily attach only referenced componentResults on stream (exact AST refs, fail-open on dynamic props).
+        if (currentComponentResults && (hasCompiledDefs || sentDefinitions.size > 0)) {
+          const refs = compiledOut.staticComponentResultRefs;
+          const slice =
+            !pruneUnusedComponentResults || !refs || refs.hasDynamicProps
+              ? currentComponentResults
+              : pruneComponentResultsByAccessedIds(currentComponentResults, refs.ids);
+          if (slice && Object.keys(slice).length > 0) {
+            const sliceKey = Object.keys(slice).sort().join("\0");
+            if (sliceKey !== lastSentResultKeys || componentResultsVersion !== lastSentResultVersion) {
+              payload = { ...payload, componentResults: slice };
+              lastSentResultKeys = sliceKey;
+              lastSentResultVersion = componentResultsVersion;
+            }
+          }
+        }
+
         generation = nextGen;
         lastCompileAt = now;
         lastPayload = payload;
         lastError = null;
-        constantsDirty = false;
-        if (streamingComponentResults !== undefined) {
-          lastSentComponentResults = streamingComponentResults;
-          componentResultsDirty = false;
-        } else if (!options.pruneComponentResults) {
-          componentResultsDirty = false;
-        }
         return payload;
       } catch (err) {
         lastError = err instanceof Error ? err : new Error(String(err));
@@ -379,31 +356,37 @@ export function createUISession(options: UISessionOptions): UISession {
 
       const nextGen = generation + 1;
       const fallback = fallbackMarkdown ?? prepared;
-      const finalConstants = resolveFinalConstants(prepared);
-      const finalComponentResults = resolveFinalComponentResults(prepared);
+      const needDryRunForPruning =
+        pruneUnusedComponentResults &&
+        currentComponentResults !== undefined &&
+        Object.keys(currentComponentResults).length > 0;
       try {
-        const { payload } = compileMdx(prepared, {
+        const compiled = compileMdx(prepared, {
           programId: options.programId,
           generation: nextGen,
           streaming: false,
           fallbackMarkdown: fallback,
-          constants: finalConstants,
-          componentResults: finalComponentResults,
-          composites: options.composites,
+          componentResults: currentComponentResults,
+          components: options.components,
           stripDisallowedProps,
-          validateInitialRender,
+          validateInitialRender: validateInitialRender || needDryRunForPruning,
           failOnRenderAnomaly,
           autoGenerateFallbackMarkdown,
           maxSteps: options.maxSteps,
         });
+        const finalPayload = applyPrunedComponentResults(
+          compiled.payload,
+          compiled.accessedComponentResultIds
+        );
         generation = nextGen;
         lastCompileAt = clock();
-        lastPayload = payload;
+        lastPayload = finalPayload;
         lastError = null;
-        constantsDirty = false;
-        componentResultsDirty = false;
-        lastSentComponentResults = finalComponentResults;
-        return payload;
+        lastSentResultKeys = finalPayload.componentResults
+          ? Object.keys(finalPayload.componentResults).sort().join("\0")
+          : null;
+        lastSentResultVersion = componentResultsVersion;
+        return finalPayload;
       } catch (err) {
         lastError = err instanceof Error ? err : new Error(String(err));
         if (!fallbackOnError) return null;
@@ -423,16 +406,10 @@ export function createUISession(options: UISessionOptions): UISession {
 
       const nextGen = generation + 1;
       const fallback = fallbackMarkdown ?? prepared;
-      let repairedSource: string | null = null;
-      const wrappedRepairFn: CompileRepairFn | undefined = repairFn
-        ? async (diagnostics, previousMdx) => {
-            const candidate = await repairFn(diagnostics, previousMdx);
-            if (typeof candidate === "string" && candidate.trim().length > 0) {
-              repairedSource = candidate.trim();
-            }
-            return candidate;
-          }
-        : undefined;
+      const needDryRunForPruning =
+        pruneUnusedComponentResults &&
+        currentComponentResults !== undefined &&
+        Object.keys(currentComponentResults).length > 0;
       const outcome = await compileWithRepair(
         prepared,
         {
@@ -440,33 +417,22 @@ export function createUISession(options: UISessionOptions): UISession {
           generation: nextGen,
           streaming: false,
           fallbackMarkdown: fallback,
-          constants: currentConstants,
           componentResults: currentComponentResults,
-          composites: options.composites,
+          components: options.components,
           stripDisallowedProps,
-          validateInitialRender,
+          validateInitialRender: validateInitialRender || needDryRunForPruning,
           failOnRenderAnomaly,
           autoGenerateFallbackMarkdown,
           maxSteps: options.maxSteps,
         },
-        wrappedRepairFn
+        repairFn
       );
-      const effectiveSource = outcome.repaired && repairedSource ? repairedSource : prepared;
       let finalPayload = outcome.payload;
       if (!outcome.fellBackToMarkdown) {
-        const prunedConstants = resolveFinalConstants(effectiveSource);
-        const prunedComponentResults = resolveFinalComponentResults(effectiveSource);
-        finalPayload = {
-          ...outcome.payload,
-          ...(prunedConstants !== undefined ? { constants: prunedConstants } : { constants: undefined }),
-          ...(prunedComponentResults !== undefined
-            ? { componentResults: prunedComponentResults }
-            : { componentResults: undefined }),
-        };
-        if (finalPayload.constants === undefined) delete (finalPayload as { constants?: unknown }).constants;
-        if (finalPayload.componentResults === undefined) {
-          delete (finalPayload as { componentResults?: unknown }).componentResults;
-        }
+        finalPayload = applyPrunedComponentResults(
+          outcome.payload,
+          outcome.accessedComponentResultIds
+        );
       }
       const finalOutcome: CompileWithRepairOutput =
         finalPayload === outcome.payload ? outcome : { ...outcome, payload: finalPayload };
@@ -474,9 +440,10 @@ export function createUISession(options: UISessionOptions): UISession {
       lastCompileAt = clock();
       lastPayload = finalOutcome.payload;
       lastError = null;
-      constantsDirty = false;
-      componentResultsDirty = false;
-      lastSentComponentResults = finalOutcome.payload.componentResults;
+      lastSentResultKeys = finalOutcome.payload.componentResults
+        ? Object.keys(finalOutcome.payload.componentResults).sort().join("\0")
+        : null;
+      lastSentResultVersion = componentResultsVersion;
       return finalOutcome;
     },
 
@@ -485,8 +452,9 @@ export function createUISession(options: UISessionOptions): UISession {
       lastCompileAt = null;
       lastPayload = null;
       lastError = null;
-      lastSentComponentResults = undefined;
-      componentResultsDirty = currentComponentResults !== undefined && Object.keys(currentComponentResults).length > 0;
+      sentDefinitions.clear();
+      lastSentResultKeys = null;
+      lastSentResultVersion = -1;
     },
   };
 }

@@ -56,20 +56,20 @@ test("mdx-signals preserves named state across streaming signal insertion and ga
   const { call } = bootIsolatedSandbox();
 
   const gen1Code = `
-    const { signal, effect } = DIL;
+    const { signal, effect } = __iui;
     const effectLog = [];
     const budget = signal(500, "budget");
     effect(() => {
       effectLog.push("budget=" + budget.value);
     });
-    DIL.render(() => DIL.jsx("text", null, effectLog.join(",") + "|v=" + budget.value));
+    __iui.render(() => __iui.jsx("text", null, effectLog.join(",") + "|v=" + budget.value));
   `;
 
   const mounted = call({
     method: "mount",
     contextId: "ctx-signals",
     code: gen1Code,
-    savedState: { "mdx-signals": { budget: 900 } },
+    widgetState: { "mdx-signals": { budget: 900 } },
   });
   assert.equal(mounted.error, undefined);
   // Effect ran ONCE after hydration (with hydrated value 900, NOT initial 500!)
@@ -78,10 +78,10 @@ test("mdx-signals preserves named state across streaming signal insertion and ga
 
   // Streaming update adds a brand-new `sortBy` signal BEFORE `budget` — `budget` MUST stay 900!
   const gen2Code = `
-    const { signal } = DIL;
+    const { signal } = __iui;
     const sortBy = signal("rating", "sortBy");
     const budget = signal(500, "budget");
-    DIL.render(() => DIL.jsx("text", null, sortBy.value + ":" + budget.value));
+    __iui.render(() => __iui.jsx("text", null, sortBy.value + ":" + budget.value));
   `;
   const updated = call({
     method: "updateGeneration",
@@ -92,7 +92,7 @@ test("mdx-signals preserves named state across streaming signal insertion and ga
   assert.equal(updated.error, undefined);
   const setTextOp = updated.ops.find((op: unknown[]) => op[0] === 6);
   assert.equal(setTextOp[2], "rating:900");
-  assert.deepEqual(updated.stateSnapshot, { "mdx-signals": { budget: 900, sortBy: "rating" } });
+  assert.deepEqual(updated.widgetState, { "mdx-signals": { budget: 900, sortBy: "rating" } });
 });
 
 test("sandbox enforces gesture gate on sensitive actions, cyclic fallbackAction rejection, and node error isolation", () => {
@@ -103,10 +103,10 @@ test("sandbox enforces gesture gate on sensitive actions, cyclic fallbackAction 
     method: "mount",
     contextId: "ctx-gesture",
     code: `
-      const dispatch = DIL.useAction();
-      DIL.render(() => {
+      const dispatch = __iui.useAction();
+      __iui.render(() => {
         dispatch({ type: "open_url", payload: { url: "https://example.com" } });
-        return DIL.jsx("text", null, "hi");
+        return __iui.jsx("text", null, "hi");
       });
     `,
   });
@@ -114,10 +114,10 @@ test("sandbox enforces gesture gate on sensitive actions, cyclic fallbackAction 
 
   // Sensitive action inside user click callback MUST succeed, while cyclic fallbackAction MUST fail
   const clickCode = `
-    const dispatch = DIL.useAction();
-    DIL.render(() => DIL.jsx("col", null,
-      DIL.jsx("button", { label: "Open", onClick: () => dispatch({ type: "open_url", payload: { url: "https://example.com" } }) }),
-      DIL.jsx("button", { label: "Cycle", onClick: () => {
+    const dispatch = __iui.useAction();
+    __iui.render(() => __iui.jsx("col", null,
+      __iui.jsx("button", { label: "Open", onClick: () => dispatch({ type: "open_url", payload: { url: "https://example.com" } }) }),
+      __iui.jsx("button", { label: "Cycle", onClick: () => {
         const a = { type: "copy_text" };
         a.fallbackAction = a;
         dispatch(a);
@@ -155,9 +155,9 @@ test("sandbox enforces gesture gate on sensitive actions, cyclic fallbackAction 
     contextId: "ctx-isolation",
     code: `
       const BrokenWidget = () => { throw new Error("boom"); };
-      DIL.render(() => DIL.jsx("col", null,
-        DIL.jsx(BrokenWidget, null),
-        DIL.jsx("text", null, "Sibling survives")
+      __iui.render(() => __iui.jsx("col", null,
+        __iui.jsx(BrokenWidget, null),
+        __iui.jsx("text", null, "Sibling survives")
       ));
     `,
   });
@@ -169,7 +169,7 @@ test("sandbox enforces gesture gate on sensitive actions, cyclic fallbackAction 
 
 test("sandbox enforces LRU eviction at 32 contexts", () => {
   const { call } = bootIsolatedSandbox();
-  const trivial = `DIL.render(() => DIL.jsx("text", null, "ok"));`;
+  const trivial = `__iui.render(() => __iui.jsx("text", null, "ok"));`;
   for (let i = 0; i < 35; i++) {
     call({ method: "mount", contextId: `ctx-${i}`, code: trivial });
   }
@@ -183,10 +183,10 @@ test("sandbox enforces LRU eviction at 32 contexts", () => {
 test("updateHostContext updates theme, breakpoint, and locale reactively without resetting signals", () => {
   const { call } = bootIsolatedSandbox();
   const code = `
-    const { signal, theme, breakpoint, locale } = DIL;
+    const { signal, theme, breakpoint, locale } = __iui;
     const count = signal(7, "count");
-    DIL.render(() =>
-      DIL.jsx("text", null, count.value + ":" + theme.value + ":" + breakpoint.value + ":" + locale.value)
+    __iui.render(() =>
+      __iui.jsx("text", null, count.value + ":" + theme.value + ":" + breakpoint.value + ":" + locale.value)
     );
   `;
   const mounted = call({
@@ -205,7 +205,7 @@ test("updateHostContext updates theme, breakpoint, and locale reactively without
   });
   assert.equal(darkRes.error, undefined);
   assert.equal(darkRes.ops.find((op: unknown[]) => op[0] === 6)[2], "7:dark:compact:en-US");
-  assert.deepEqual(darkRes.stateSnapshot, { "mdx-signals": { count: 7 } });
+  assert.deepEqual(darkRes.widgetState, { "mdx-signals": { count: 7 } });
 
   const wideRes = call({
     method: "updateHostContext",
@@ -216,26 +216,26 @@ test("updateHostContext updates theme, breakpoint, and locale reactively without
   assert.equal(wideRes.ops.find((op: unknown[]) => op[0] === 6)[2], "7:dark:expanded:fr-FR");
 });
 
-test("exportStateSnapshot returns live persisted signal state and runtime reports render anomalies without blanking tree", () => {
+test("exportWidgetState returns live persisted signal state and runtime reports render anomalies without blanking tree", () => {
   const { call } = bootIsolatedSandbox();
   const code = `
-    const { signal } = DIL;
+    const { signal } = __iui;
     const packed = signal(false, "packed");
     const denom = signal(2, "denom");
-    DIL.render(() =>
-      DIL.jsx("col", null,
-        DIL.jsx("button", {
+    __iui.render(() =>
+      __iui.jsx("col", null,
+        __iui.jsx("button", {
           label: "Toggle",
           onClick: () => { packed.set(true); denom.set(0); }
         }),
-        DIL.jsx("text", null, "Ratio: " + (0 / denom.value))
+        __iui.jsx("text", null, "Ratio: " + (0 / denom.value))
       )
     );
   `;
   const mounted = call({ method: "mount", contextId: "ctx-snap", code });
   assert.equal(mounted.error, undefined);
   assert.equal(mounted.anomalies, undefined);
-  assert.deepEqual(call({ method: "exportStateSnapshot", contextId: "ctx-snap" }), {
+  assert.deepEqual(call({ method: "exportWidgetState", contextId: "ctx-snap" }), {
     state: { "mdx-signals": { packed: false, denom: 2 } },
   });
 
@@ -246,7 +246,7 @@ test("exportStateSnapshot returns live persisted signal state and runtime report
   assert.ok(Array.isArray(updated.anomalies) && updated.anomalies.length === 1);
   assert.equal(updated.anomalies[0].pattern, "NaN");
   assert.ok(updated.ops.length > 0, "Stale-While-Error: ops still emitted cleanly alongside anomaly metadata");
-  assert.deepEqual(call({ method: "exportStateSnapshot", contextId: "ctx-snap" }), {
+  assert.deepEqual(call({ method: "exportWidgetState", contextId: "ctx-snap" }), {
     state: { "mdx-signals": { packed: true, denom: 0 } },
   });
 });
@@ -276,12 +276,12 @@ test("P0-2 & P1-1/P1-3/P1-4/P1-6/P1-7/P1-10: hardened intrinsics, action TOCTOU,
     method: "mount",
     contextId: "ctx-toctou",
     code: `
-      const dispatch = DIL.useAction();
+      const dispatch = __iui.useAction();
       const act = { type: "copy_text", payload: { text: "ok" } };
       dispatch(act);
       act.type = "open_url";
       act.payload.url = "https://evil.example";
-      DIL.render(() => DIL.jsx("text", null, "ok"));
+      __iui.render(() => __iui.jsx("text", null, "ok"));
     `,
   });
   assert.equal(toctouMount.error, undefined);
@@ -291,9 +291,9 @@ test("P0-2 & P1-1/P1-3/P1-4/P1-6/P1-7/P1-10: hardened intrinsics, action TOCTOU,
     method: "mount",
     contextId: "ctx-fb-bypass",
     code: `
-      const dispatch = DIL.useAction();
+      const dispatch = __iui.useAction();
       dispatch({ type: "copy_text", fallbackAction: { type: "payment" } });
-      DIL.render(() => DIL.jsx("text", null, "ok"));
+      __iui.render(() => __iui.jsx("text", null, "ok"));
     `,
   });
   assert.equal(fallbackBypass.error?.code, "ACTION_GESTURE_REQUIRED");
@@ -302,8 +302,8 @@ test("P0-2 & P1-1/P1-3/P1-4/P1-6/P1-7/P1-10: hardened intrinsics, action TOCTOU,
     method: "mount",
     contextId: "ctx-bad-url",
     code: `
-      const dispatch = DIL.useAction();
-      DIL.render(() => DIL.jsx("button", {
+      const dispatch = __iui.useAction();
+      __iui.render(() => __iui.jsx("button", {
         label: "Go",
         onClick: () => dispatch({ type: "open_url", payload: { url: "javascript:alert(1)" } })
       }));
@@ -317,16 +317,16 @@ test("P0-2 & P1-1/P1-3/P1-4/P1-6/P1-7/P1-10: hardened intrinsics, action TOCTOU,
     method: "mount",
     contextId: "ctx-lightbox",
     code: `
-      const dispatch = DIL.useAction();
-      DIL.render(() => DIL.jsx("col", null,
-        DIL.jsx("button", {
+      const dispatch = __iui.useAction();
+      __iui.render(() => __iui.jsx("col", null,
+        __iui.jsx("button", {
           label: "Preview",
           onClick: () => dispatch({
             type: "open_image_lightbox",
             payload: { src: "https://cdn.example.com/a.jpg", alt: "Photo", images: [{ src: "/media/b.jpg" }] }
           })
         }),
-        DIL.jsx("button", {
+        __iui.jsx("button", {
           label: "BadPreview",
           onClick: () => dispatch({
             type: "open_image_lightbox",
@@ -348,29 +348,29 @@ test("P0-2 & P1-1/P1-3/P1-4/P1-6/P1-7/P1-10: hardened intrinsics, action TOCTOU,
   const rawMalformed = vm.runInContext(`globalThis.__IUI_SANDBOX__.handleMessage("{bad json")`, realm);
   assert.equal(JSON.parse(rawMalformed).error?.code, "SANDBOX_RPC_ERROR");
 
-  // P1-3: Forbidden signal key rejected & DIL frozen
+  // P1-3: Forbidden signal key rejected & __iui frozen
   const protoSig = call({
     method: "mount",
     contextId: "ctx-proto-sig",
     code: `
-      const s = DIL.signal(1, "__proto__");
-      DIL.render(() => DIL.jsx("text", null, String(s.value)));
+      const s = __iui.signal(1, "__proto__");
+      __iui.render(() => __iui.jsx("text", null, String(s.value)));
     `,
   });
   assert.equal(protoSig.error?.code, "STATE_FORBIDDEN_KEY");
 
   // P1-4: Keyed reconciler list reordering [X, A] -> [A, C] and [A, B, C] -> [C, D, A]
   const listCode = `
-    const step = DIL.signal(0, "step");
+    const step = __iui.signal(0, "step");
     const lists = [
       [{ k: "X", t: "X" }, { k: "A", t: "A" }],
       [{ k: "A", t: "A" }, { k: "C", t: "C" }],
       [{ k: "A", t: "A" }, { k: "B", t: "B" }, { k: "C", t: "C" }],
       [{ k: "C", t: "C" }, { k: "D", t: "D" }, { k: "A", t: "A" }],
     ];
-    DIL.render(() => DIL.jsx("col", null,
-      DIL.jsx("button", { label: "Next", onClick: () => step.set((step.value + 1) % lists.length) }),
-      DIL.jsx("row", null, ...lists[step.value].map((item) => DIL.jsx("text", { key: item.k }, item.t)))
+    __iui.render(() => __iui.jsx("col", null,
+      __iui.jsx("button", { label: "Next", onClick: () => step.set((step.value + 1) % lists.length) }),
+      __iui.jsx("row", null, ...lists[step.value].map((item) => __iui.jsx("text", { key: item.k }, item.t)))
     ));
   `;
   const listMount = call({ method: "mount", contextId: "ctx-list-order", code: listCode });
@@ -411,10 +411,10 @@ test("P0-2 & P1-1/P1-3/P1-4/P1-6/P1-7/P1-10: hardened intrinsics, action TOCTOU,
     method: "mount",
     contextId: "ctx-computed-batch",
     code: `
-      const qty = DIL.signal(1, "qty");
-      const total = DIL.computed(() => qty.value * 100);
-      const dispatch = DIL.useAction();
-      DIL.render(() => DIL.jsx("button", {
+      const qty = __iui.signal(1, "qty");
+      const total = __iui.computed(() => qty.value * 100);
+      const dispatch = __iui.useAction();
+      __iui.render(() => __iui.jsx("button", {
         label: "Buy",
         onClick: () => {
           qty.set(3);
@@ -433,11 +433,11 @@ test("P0-2 & P1-1/P1-3/P1-4/P1-6/P1-7/P1-10: hardened intrinsics, action TOCTOU,
     method: "mount",
     contextId: "ctx-atomic-state",
     code: `
-      const data = DIL.signal("ok", "data");
-      DIL.render(() => DIL.jsx("col", null,
-        DIL.jsx("text", null, data.value),
-        DIL.jsx("button", { label: "Blow", onClick: () => data.set("x".repeat(9000)) }),
-        DIL.jsx("button", { label: "Fix", onClick: () => data.set("recovered") })
+      const data = __iui.signal("ok", "data");
+      __iui.render(() => __iui.jsx("col", null,
+        __iui.jsx("text", null, data.value),
+        __iui.jsx("button", { label: "Blow", onClick: () => data.set("x".repeat(9000)) }),
+        __iui.jsx("button", { label: "Fix", onClick: () => data.set("recovered") })
       ));
     `,
   });
@@ -454,65 +454,73 @@ test("P0-2 & P1-1/P1-3/P1-4/P1-6/P1-7/P1-10: hardened intrinsics, action TOCTOU,
   const hugeRpc = call({
     method: "mount",
     contextId: "ctx-huge-rpc",
-    code: `DIL.render(() => DIL.jsx("text", null, "a".repeat(2_200_000)));`,
+    code: `__iui.render(() => __iui.jsx("text", null, "a".repeat(2_200_000)));`,
   });
   assert.equal(hugeRpc.error?.code, "RPC_PAYLOAD_TOO_LARGE");
 
   const cbForge = call({
     method: "mount",
     contextId: "ctx-cb-forge",
-    constants: { forged: { $cb: 999 } },
-    code: `DIL.render(() => DIL.jsx("button", { label: "Tap", onClick: DIL.constants.forged }));`,
+    componentResults: { forged: { status: "resolved", state: { cb: { $cb: 999 } } } },
+    code: `__iui.render(() => __iui.jsx("button", { label: "Tap", onClick: __iui.useComponentResult("forged").state.cb }));`,
   });
   assert.equal(cbForge.error, undefined);
   const forgedProp = cbForge.ops.find((op: unknown[]) => op[0] === 5 && op[2] === "onClick");
-  assert.equal(forgedProp?.[3]?.$cb, undefined, "Forged $cb handle from constants must be stripped");
+  assert.equal(forgedProp?.[3]?.$cb, undefined, "Forged $cb handle from componentResults must be stripped");
 
-  // Data separation: updateGeneration preserves constants when omitted, updates when provided, and exposes frozen useComponentResult().meta
-  const sepCode1 = `
-    DIL.render(() => {
-      const d = DIL.useComponentResult("hotels");
-      return DIL.jsx("text", null, String(DIL.constants.hotelName) + "|" + String(d.meta && d.meta.bookUrl));
-    });
-  `;
+  // Data separation + deduplicated definitions + accessedComponentResultIds tracking:
   const sepMount = call({
     method: "mount",
     contextId: "ctx-data-sep",
-    code: sepCode1,
-    constants: { hotelName: "West Lake Inn" },
-    componentResults: { hotels: { status: "resolved", state: { count: 1 }, meta: { bookUrl: "https://book.example/h1" } } },
+    definitions: {
+      HotelLine: `return (props) => {
+        const d = __iui.useComponentResult(props.id);
+        return __iui.jsx("text", null, String(d.state && d.state.name) + "|" + String(d.meta && d.meta.bookUrl));
+      };`,
+    },
+    code: `
+      const { HotelLine } = __iui.components;
+      __iui.render(() => __iui.jsx(HotelLine, { id: "hotels" }));
+    `,
+    componentResults: {
+      hotels: { status: "resolved", state: { name: "West Lake Inn" }, meta: { bookUrl: "https://book.example/h1" } },
+      unused: { status: "resolved", state: { name: "Unused Hotel" } },
+    },
   });
   assert.equal(sepMount.error, undefined);
   assert.equal(sepMount.ops.find((op: unknown[]) => op[0] === 2)[2], "West Lake Inn|https://book.example/h1");
+  assert.deepEqual(sepMount.accessedComponentResultIds, ["hotels"]);
 
-  // Streaming updateGeneration OMITS constants -> must preserve "West Lake Inn" (NOT wipe with {})
-  const sepCode2 = `
-    DIL.render(() => {
-      const d = DIL.useComponentResult("hotels");
-      return DIL.jsx("text", null, "v2:" + String(DIL.constants.hotelName) + "|" + String(d.meta && d.meta.bookUrl));
-    });
-  `;
-  const sepGen2 = call({ method: "updateGeneration", contextId: "ctx-data-sep", generation: 2, code: sepCode2 });
-  assert.equal(sepGen2.error, undefined);
-  assert.equal(sepGen2.ops.find((op: unknown[]) => op[0] === 6)[2], "v2:West Lake Inn|https://book.example/h1");
-
-  // Explicit constants update replaces ctx.constants cleanly
-  const sepGen3 = call({
+  // Streaming updateGeneration OMITS definitions & componentResults -> must preserve cached definition & data
+  const sepGen2 = call({
     method: "updateGeneration",
     contextId: "ctx-data-sep",
-    generation: 3,
-    code: sepCode2,
-    constants: { hotelName: "Kyoto Ryokan" },
+    generation: 2,
+    code: `
+      const { HotelLine } = __iui.components;
+      __iui.render(() => __iui.jsx("col", null, __iui.jsx("text", null, "v2"), __iui.jsx(HotelLine, { id: "hotels" })));
+    `,
+  });
+  assert.equal(sepGen2.error, undefined);
+  assert.deepEqual(sepGen2.accessedComponentResultIds, ["hotels"]);
+
+  // Explicit componentResults update replaces entry cleanly
+  const sepGen3 = call({
+    method: "updateComponentResults",
+    contextId: "ctx-data-sep",
+    componentResults: {
+      hotels: { status: "resolved", state: { name: "Kyoto Ryokan" }, meta: { bookUrl: "https://book.example/h2" } },
+    },
   });
   assert.equal(sepGen3.error, undefined);
-  assert.equal(sepGen3.ops.find((op: unknown[]) => op[0] === 6)[2], "v2:Kyoto Ryokan|https://book.example/h1");
+  assert.equal(sepGen3.ops.find((op: unknown[]) => op[0] === 6)[2], "Kyoto Ryokan|https://book.example/h2");
 
   // Single-channel useComponentResult(id): pending -> resolved (with hidden meta) -> failed, and fail-closed unknown ID
   const resolvedCode = `
-    DIL.render(() => {
-      const a = DIL.useComponentResult("async-item");
-      const s = DIL.useComponentResult("sync-item");
-      const u = DIL.useComponentResult("hallucinated-id");
+    __iui.render(() => {
+      const a = __iui.useComponentResult("async-item");
+      const s = __iui.useComponentResult("sync-item");
+      const u = __iui.useComponentResult("hallucinated-id");
       const aLabel = a.status === "pending"
         ? "A:pending"
         : a.status === "resolved"
@@ -520,7 +528,7 @@ test("P0-2 & P1-1/P1-3/P1-4/P1-6/P1-7/P1-10: hardened intrinsics, action TOCTOU,
           : "A:failed:" + String(a.code);
       const sLabel = s.status === "resolved" ? "S:" + String(s.state.title) : "S:" + s.status;
       const uLabel = "U:" + u.status + ":" + String(u.code);
-      return DIL.jsx("text", null, aLabel + "|" + sLabel + "|" + uLabel);
+      return __iui.jsx("text", null, aLabel + "|" + sLabel + "|" + uLabel);
     });
   `;
   const rMount = call({

@@ -22,9 +22,9 @@ Compile streaming Restricted MDX into native **SwiftUI** & **Web** UI—with **o
 
 ## Core Capabilities
 
-- **Server-Side Data Separation (`componentResults` + `useComponentResult(id)`)** — Your host Tool Gateway keeps long signed image URLs, checkout links, forecasts, and opaque trade parameters out of the LLM context and feeds them directly into `UISession.setComponentResults(entityResults)` (and a session-scoped store such as Redis or SQL `tool_artifacts` for stateless multi-turn continuity). Models pass only a short `id` (`<ProductCard id="h1" />`, `<TransportCard id="t1" />`, `<WeatherCard id="w1" />`) hydrated via three-state `useComponentResult(id)` (`pending` skeleton → `resolved` → `failed`), while AST guards block model-authored `open_url` links and raw map marker URLs—eliminating URL hallucination, lazily transmitting only referenced IDs during streaming, and pruning unreferenced IDs on persistence.
-- **Zero-Release Server Macros (`defineComposite`)** — Ship 33 pure native primitives (`28 Core + 5 Extended`, zero WebViews) once on iOS/macOS/Web, and compose or update domain cards and reusable macros (`ProductCard`, `TransportCard`, `WeatherCard`, `FollowUp`, calculators) purely on the server with zero mobile releases.
-- **Unified Incremental Sandbox** — Single straight pipeline (no `static`/`interactive` split) executing in a hardened singleton `JavaScriptCore` / isolated `node:vm` / Web Worker runtime with 100% incremental 6-op Tree Diff, 60 fps local `signal()` interactivity, frozen built-ins/intrinsics, and a 50k step budget.
+- **Server-Side Data Separation (MCP `CallToolResult` + `componentResults` + `useComponentResult(id)`)** — Tools return standard MCP `CallToolResult` (`content` / `structuredContent` for the model, `_meta.componentResults` for trusted UI media, checkout links, and forecasts). The host feeds `_meta.componentResults` out-of-band into `UISession.setComponentResults(...)` (and a session store such as Redis or SQL `tool_artifacts` for stateless multi-turn continuity). Models pass only a short `id` (`<ProductCard id="h1" />`, `<TransportCard id="t1" />`, `<WeatherCard id="w1" />`) hydrated via three-state `useComponentResult(id)` (`pending` skeleton → `resolved` → `failed`), while AST guards block model-authored `open_url` links and raw map marker URLs—eliminating URL hallucination, lazily streaming only referenced IDs, and pruning unreferenced IDs by exact runtime `accessedComponentResultIds`.
+- **Zero-Release Host Components (`defineComponent`)** — Ship 33 pure native primitives (`28 Core + 5 Extended`, zero WebViews) once on iOS/macOS/Web, and author or update reusable `.jsx` domain components (`ProductCard`, `TransportCard`, `WeatherCard`, `FollowUp`, calculators) purely on the server, shipped as deduplicated `UIProgramPayload.definitions` with zero mobile releases.
+- **Unified Incremental Sandbox** — Single straight pipeline (no `static`/`interactive` split) executing in a hardened singleton `JavaScriptCore` / isolated `node:vm` / Web Worker runtime with 100% incremental 6-op Tree Diff, 60 fps local `signal()` interactivity, `widgetState` persistence, frozen built-ins/intrinsics, and a 50k step budget.
 
 ---
 
@@ -53,18 +53,18 @@ Captured from `examples/chat-agent` (`IUIChat.app`) on iPhone Simulator with a l
 
 ```mermaid
 flowchart LR
-  TOOLS["Host Tool Gateway<br/>(forModel + entityResults)"]
-  MDX["LLM Restricted MDX<br/>(33 Primitives + Short-ID Macros)"]
+  TOOLS["MCP CallToolResult<br/>(structuredContent + _meta.componentResults)"]
+  MDX["LLM Restricted MDX<br/>(33 Primitives + Short-ID Components)"]
   subgraph Server["Server · @intelligent-ui/compiler"]
     direction TB
-    BIND["setComponentResults() — Decoupled<br/>Out-of-Band Entity Channel"]
-    PIPE["Streaming Closer → AST Guard<br/>→ Macro Inline &amp; Step-Guard → Lazy ID Pruning"]
+    BIND["setComponentResults() — Out-of-Band<br/>componentResults Channel"]
+    PIPE["Streaming Closer → AST Guard<br/>→ Component Definitions &amp; Step-Guard → Runtime Pruning"]
     BIND --> PIPE
   end
-  TOOLS -->|"forModel (zero URLs/_meta)"| MDX
-  TOOLS -->|"entityResults"| BIND
+  TOOLS -->|"structuredContent (zero URLs/_meta)"| MDX
+  TOOLS -->|"_meta.componentResults"| BIND
   MDX --> Server
-  PIPE -->|"Code Diff + Decoupled Data Channel"| SBX["Singleton Sandbox<br/>(JavaScriptCore / Isolated VM / Worker)"]
+  PIPE -->|"Code + Deduplicated Definitions + componentResults"| SBX["Singleton Sandbox<br/>(JavaScriptCore / Isolated VM / Worker)"]
   SBX -->|"6-op PatchOp[] Tree Diff"| STORE["VirtualNodeStore"]
   STORE --> SWIFT["SwiftUI · MapKit · Swift Charts"]
   STORE --> WEB["@intelligent-ui/web"]
@@ -79,13 +79,12 @@ flowchart LR
 ```ts
 import {
   createUISession,
-  defineComposite,
+  defineComponent,
   generateSystemPromptSchema,
-  pruneComponentResultsByReferencedIds,
 } from "@intelligent-ui/compiler";
 
-const composites = {
-  ProductCard: defineComposite({
+const components = {
+  ProductCard: defineComponent({
     description: "Commerce card hydrated by short tool id",
     props: { id: { type: "string", required: true } },
     source: `(props) => {
@@ -104,10 +103,10 @@ const composites = {
   }),
 };
 
-const systemPrompt = generateSystemPromptSchema({ registeredComposites: composites });
-const ui = createUISession({ programId: messageId, composites, pruneComponentResults: pruneComponentResultsByReferencedIds });
+const systemPrompt = generateSystemPromptSchema({ components });
+const ui = createUISession({ programId: messageId, components });
 
-// 1. Your Tool Gateway keeps URLs/secrets out of LLM context and supplies out-of-band `componentResults`
+// 1. Extract `_meta.componentResults` from MCP CallToolResult (keeping URLs/secrets out of LLM context)
 ui.setComponentResults({
   h1: {
     status: "resolved",
@@ -119,13 +118,13 @@ ui.setComponentResults({
   },
 });
 
-// 2. Stream tokens — referenced componentResults emit lazily once; subsequent frames stream code diffs only
+// 2. Stream tokens — definitions deduplicate and referenced componentResults emit lazily once
 for await (const delta of llmStream) {
   const payload = ui.push(delta);
   if (payload) sendSSE({ type: "ui_program", payload });
 }
 
-// 3. Finalize — isolated VM validation + unreferenced ID pruning
+// 3. Finalize — isolated VM validation + exact runtime accessedComponentResultIds pruning
 const finalPayload = ui.finish();
 if (finalPayload) sendSSE({ type: "ui_program", payload: finalPayload });
 ```
@@ -148,8 +147,15 @@ IntelligentUIView(payload: payload) { action in
 npm install && npm run build
 npm run agent          # Full-stack assistant (Web UI at http://127.0.0.1:8787 + iOS/macOS app)
 npm run gallery        # macOS/iOS native Component & Macro Studio (33 primitives, 4 macros)
+npm run eval:golden    # Offline compiler, Web replay, entity and grading regression tests
 node scripts/verify.mjs && npm run test:agent   # Cross-language gates & tests
 ```
+
+## Evaluation
+
+[Evaluation guide](docs/evaluation.md) · [Compiler goldens](packages/compiler/test/eval-corpus.test.ts) · [Agent cases](scripts/eval/cases.mjs) · [Paired reference answers](scripts/eval/references.mjs)
+
+Run `npm run eval:golden` for reproducible inputs, `npm run gallery:export` for iOS light and dark screenshots, and `npm run eval:quick` or `npm run eval:full` against a running IUIChat server for generation quality. Each reports a different kind of evidence.
 
 ## Documentation & License
 

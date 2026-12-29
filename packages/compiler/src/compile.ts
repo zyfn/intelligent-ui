@@ -15,10 +15,14 @@ import {
   type CompilerDiagnostic,
 } from "./ast-guard.js";
 import {
-  extractCompositePropsMap,
-  resolveComposites,
-  type CompositeRegistry,
-} from "./composite-inliner.js";
+  extractComponentPropsMap,
+  extractStaticComponentResultRefs,
+  getPublicComponentNames,
+  resolveComponents,
+  type ComponentRegistry,
+  type ResolvedComponentDeclaration,
+  type StaticComponentResultRefs,
+} from "./component-resolver.js";
 import { preprocessRestrictedMdx } from "./mdx-preprocessor.js";
 import {
   buildMarkdownFallbackPayload,
@@ -30,9 +34,9 @@ import {
   type CompileWithRepairOutput,
 } from "./quality-guard.js";
 import {
-  astContainsJsx,
   computeRenderScopedStatements,
   extractJsxStatementExpr,
+  findImplicitRootExpression,
   isJsxStatement,
 } from "./render-scope.js";
 import { injectStepGuard } from "./step-guard.js";
@@ -42,17 +46,12 @@ export interface CompileOptions {
   readonly programId: string;
   readonly generation?: number;
   readonly fallbackMarkdown: string;
-  readonly constants?: Record<string, unknown>;
   readonly componentResults?: Record<string, ComponentResultEnvelope>;
-  readonly composites?: CompositeRegistry;
+  readonly components?: ComponentRegistry;
   readonly streaming?: boolean;
   readonly stripDisallowedProps?: boolean;
   readonly validateInitialRender?: boolean;
-  /**
-   * When true (default when `validateInitialRender` is enabled), fails compilation with
-   * `RENDER_ANOMALY` if the initial render produces `NaN`, `Infinity`, `[object Object]`,
-   * or standalone `undefined`. Set `false` to collect `RENDER_ANOMALY` as warning diagnostics.
-   */
+  /** Fail on NaN/Infinity/[object Object]/undefined anomalies; set false to emit warnings. */
   readonly failOnRenderAnomaly?: boolean;
   readonly autoGenerateFallbackMarkdown?: boolean;
   readonly maxSteps?: number;
@@ -62,6 +61,10 @@ export interface CompileOutput {
   readonly payload: UIProgramPayload;
   readonly wasAutoClosed: boolean;
   readonly diagnostics?: readonly CompilerDiagnostic[];
+  /** Exact resource IDs read via `useComponentResult(id)` during initial dry-run render. */
+  readonly accessedComponentResultIds?: readonly string[];
+  /** Static AST prop references on host components (used for lazy streaming delivery). */
+  readonly staticComponentResultRefs?: StaticComponentResultRefs;
 }
 
 function cleanJsxText(raw: string): string | null {
@@ -95,7 +98,7 @@ function makeMarkdownElementCall(text: string): AstNode {
     type: "CallExpression",
     callee: {
       type: "MemberExpression",
-      object: { type: "Identifier", name: "DIL" },
+      object: { type: "Identifier", name: "__iui" },
       property: { type: "Identifier", name: "jsx" },
       computed: false,
       optional: false,
@@ -109,7 +112,7 @@ function makeMarkdownElementCall(text: string): AstNode {
   };
 }
 
-function transformJsxToDilCalls(node: AstNode, registeredComposites: ReadonlySet<string>): AstNode {
+function transformJsxToRuntimeCalls(node: AstNode, registeredComponents: ReadonlySet<string>): AstNode {
   const convert = (n: AstNode): AstNode => {
     if (!n || typeof n !== "object") return n;
 
@@ -119,7 +122,7 @@ function transformJsxToDilCalls(node: AstNode, registeredComposites: ReadonlySet
       const spec = resolvePrimitiveTag(rawTag);
 
       let typeExpr: AstNode;
-      if (registeredComposites.has(rawTag)) {
+      if (registeredComponents.has(rawTag)) {
         typeExpr = { type: "Identifier", name: rawTag };
       } else {
         const canonical = spec ? spec.tag : rawTag;
@@ -180,7 +183,7 @@ function transformJsxToDilCalls(node: AstNode, registeredComposites: ReadonlySet
 
       const childArgs: AstNode[] = [];
       const wrapContainerMarkdownText =
-        !registeredComposites.has(rawTag) &&
+        !registeredComponents.has(rawTag) &&
         spec !== undefined &&
         LAYOUT_CONTAINERS_WITH_MARKDOWN_TEXT.has(spec.tag);
       for (const child of (n.children as AstNode[]) ?? []) {
@@ -207,7 +210,7 @@ function transformJsxToDilCalls(node: AstNode, registeredComposites: ReadonlySet
         type: "CallExpression",
         callee: {
           type: "MemberExpression",
-          object: { type: "Identifier", name: "DIL" },
+          object: { type: "Identifier", name: "__iui" },
           property: { type: "Identifier", name: "jsx" },
           computed: false,
           optional: false,
@@ -238,7 +241,7 @@ function transformJsxToDilCalls(node: AstNode, registeredComposites: ReadonlySet
         type: "CallExpression",
         callee: {
           type: "MemberExpression",
-          object: { type: "Identifier", name: "DIL" },
+          object: { type: "Identifier", name: "__iui" },
           property: { type: "Identifier", name: "jsx" },
           computed: false,
           optional: false,
@@ -246,7 +249,7 @@ function transformJsxToDilCalls(node: AstNode, registeredComposites: ReadonlySet
         arguments: [
           {
             type: "MemberExpression",
-            object: { type: "Identifier", name: "DIL" },
+            object: { type: "Identifier", name: "__iui" },
             property: { type: "Identifier", name: "Fragment" },
             computed: false,
             optional: false,
@@ -303,12 +306,7 @@ function attachSignalVariableNames(stmt: AstNode): AstNode {
 
 const SAFE_STATIC_MEMBER_FORBIDDEN = new Set(["__proto__", "constructor", "prototype"]);
 
-/**
- * Rewrites every dynamic computed `obj[expr]` property access into `obj[DIL.safeKey(expr)]`
- * so expressions like `f["con" + "structor"]` or `obj[dynamicKey]` can never reach
- * `constructor`, `__proto__`, `prototype`, or Symbol intrinsics at runtime while preserving
- * `this` binding, optional chaining, and assignment targets.
- */
+/** Rewrites computed `obj[expr]` to `obj[__iui.safeKey(expr)]` to block prototype/symbol escapes. */
 function guardDynamicMemberAccess(ast: AstNode): AstNode {
   const walk = (node: AstNode | null | undefined): void => {
     if (!node || typeof node !== "object") return;
@@ -340,7 +338,7 @@ function guardDynamicMemberAccess(ast: AstNode): AstNode {
         type: "CallExpression",
         callee: {
           type: "MemberExpression",
-          object: { type: "Identifier", name: "DIL" },
+          object: { type: "Identifier", name: "__iui" },
           property: { type: "Identifier", name: "safeKey" },
           computed: false,
           optional: false,
@@ -404,20 +402,29 @@ const DRY_RUN_TIMEOUT_MS = 1000;
 
 function runIsolatedDryRun(
   generatedCode: string,
+  definitions: Record<string, string> | undefined,
   options: CompileOptions,
   maxSteps: number
 ): SandboxStepResult {
   const nodeVm = getIsolatedNodeVmRuntime();
   if (nodeVm) {
-    // Disposable V8 vm context with zero host objects, V8 codeGeneration disabled (strings: false, wasm: false),
-    // full realm hardening inside the VM, and a hard wall-clock interrupt timeout.
     const vmCtx = nodeVm.vm.createContext(Object.create(null), {
       codeGeneration: { strings: false, wasm: false },
     });
     try {
       nodeVm.script.runInContext(vmCtx, { timeout: DRY_RUN_TIMEOUT_MS });
+      const defEntries = Object.entries(definitions ?? {});
+      const precompiledDefsExpr =
+        defEntries.length > 0
+          ? `{${defEntries
+              .map(
+                ([name, src]) =>
+                  `${JSON.stringify(name)}: function(__iui, __budget, globalThis, window, self, Function) {"use strict";\n${src}\n}`
+              )
+              .join(",\n")}}`
+          : "undefined";
       nodeVm.vm.runInContext(
-        `__IUI_SANDBOX__.registerPrecompiled(function(DIL, __budget, globalThis, window, self, Function) {"use strict";\n${generatedCode}\n});`,
+        `__IUI_SANDBOX__.registerPrecompiled(function(__iui, __budget, globalThis, window, self, Function) {"use strict";\n${generatedCode}\n}, ${precompiledDefsExpr});`,
         vmCtx,
         { timeout: DRY_RUN_TIMEOUT_MS, filename: "dry-run-program.js" }
       );
@@ -425,7 +432,7 @@ function runIsolatedDryRun(
         method: "mount",
         contextId: "compile-dry-run",
         code: "__precompiled__",
-        constants: options.constants ?? {},
+        ...(definitions && Object.keys(definitions).length > 0 ? { definitions } : {}),
         componentResults: options.componentResults ?? {},
       });
       const rawOut = nodeVm.vm.runInContext(
@@ -452,79 +459,52 @@ function runIsolatedDryRun(
     }
   }
 
-  // Fallback for non-Node environments (e.g. Apple JavaScriptCore compiler-bundle.js, which already runs inside an isolated JSVirtualMachine).
+  // Non-Node fallback (e.g. Apple JavaScriptCore compiler-bundle.js inside an isolated JSVirtualMachine).
   const evaluator = createSandboxHost({ maxContexts: 1, maxSteps });
   const dryRun = evaluator.mount(
     "compile-dry-run",
     generatedCode,
-    options.constants,
+    definitions,
     options.componentResults
   );
   evaluator.unmount("compile-dry-run");
   return dryRun;
 }
 
-function findImplicitRootExpression(bodyStmts: AstNode[]): { expr: AstNode; consumeIdx: number } | null {
-  for (let i = bodyStmts.length - 1; i >= 0; i--) {
-    const stmt = bodyStmts[i]!;
-    if (stmt.type === "ExpressionStatement" && astContainsJsx(stmt.expression as AstNode)) {
-      return { expr: stmt.expression as AstNode, consumeIdx: i };
-    }
-    if (
-      stmt.type === "FunctionDeclaration" &&
-      ((stmt.params as AstNode[]) ?? []).length === 0 &&
-      (stmt.id as AstNode | null)?.type === "Identifier" &&
-      astContainsJsx(stmt.body as AstNode)
-    ) {
-      const name = String((stmt.id as AstNode).name);
-      return {
-        expr: {
-          type: "CallExpression",
-          callee: { type: "Identifier", name },
-          arguments: [],
-          optional: false,
-        },
-        consumeIdx: -1,
-      };
-    }
-    if (stmt.type === "VariableDeclaration") {
-      const decls = (stmt.declarations as AstNode[]) ?? [];
-      for (let j = decls.length - 1; j >= 0; j--) {
-        const d = decls[j]!;
-        const id = d.id as AstNode | null;
-        const init = d.init as AstNode | null;
-        if (
-          id?.type === "Identifier" &&
-          init &&
-          (init.type === "ArrowFunctionExpression" || init.type === "FunctionExpression") &&
-          ((init.params as AstNode[]) ?? []).length === 0 &&
-          astContainsJsx(init.body as AstNode)
-        ) {
-          return {
-            expr: {
-              type: "CallExpression",
-              callee: { type: "Identifier", name: String(id.name) },
-              arguments: [],
-              optional: false,
-            },
-            consumeIdx: -1,
-          };
-        }
-        if (id?.type === "Identifier" && init && astContainsJsx(init)) {
-          return {
-            expr: { type: "Identifier", name: String(id.name) },
-            consumeIdx: -1,
-          };
-        }
-      }
-    }
+const RUNTIME_PREAMBLE =
+  "const { signal, computed, batch, effect, useState, useComponentResult, useAction, theme, breakpoint, locale } = __iui;\n";
+
+function compileComponentDefinition(
+  decl: ResolvedComponentDeclaration,
+  allComponentNames: ReadonlySet<string>,
+  maxSteps: number
+): string {
+  const compAst = parseRestrictedMdx(`const __def = ${decl.source};`);
+  const varDecl = (compAst.body as AstNode[])?.[0];
+  const initExpr = ((varDecl?.declarations as AstNode[])?.[0]?.init as AstNode | undefined);
+  if (!initExpr) {
+    throw new CompilerError("INVALID_COMPONENT_DEFINITION", `Component "${decl.name}" must be a function expression`);
   }
-  return null;
+  const wrapperAst: AstNode = {
+    type: "Program",
+    sourceType: "script",
+    body: [{ type: "ReturnStatement", argument: initExpr }],
+  };
+  transformJsxToRuntimeCalls(wrapperAst, allComponentNames);
+  guardDynamicMemberAccess(wrapperAst);
+  injectStepGuard(wrapperAst, maxSteps);
+
+  const depsLine =
+    decl.dependencies.length > 0
+      ? `const { ${decl.dependencies.join(", ")} } = __iui.components;\n`
+      : "";
+  return RUNTIME_PREAMBLE + depsLine + generate(wrapperAst as never);
 }
 
 export function compileMdx(source: string, options: CompileOptions): CompileOutput {
   const maxSteps = options.maxSteps ?? STATE_LIMITS.maxExecutionSteps;
-  const registeredComposites = new Set(Object.keys(options.composites ?? {}));
+  const publicComponents = getPublicComponentNames(options.components);
+  const allComponents = new Set(Object.keys(options.components ?? {}));
   const collectedDiagnostics: CompilerDiagnostic[] = [];
 
   let effectiveSource = source;
@@ -544,8 +524,8 @@ export function compileMdx(source: string, options: CompileOptions): CompileOutp
 
   const ast = parseRestrictedMdx(effectiveSource);
   const guardReport = validateAst(ast, {
-    registeredComposites,
-    compositeProps: extractCompositePropsMap(options.composites),
+    registeredComponents: publicComponents,
+    componentProps: extractComponentPropsMap(options.components),
     stripDisallowedProps: options.stripDisallowedProps ?? false,
   });
   if (guardReport.diagnostics?.length) {
@@ -553,13 +533,17 @@ export function compileMdx(source: string, options: CompileOptions): CompileOutp
   }
   collectedDiagnostics.push(...checkNonSignalValueAccess(ast));
 
-  const compositeResult = resolveComposites(
-    guardReport.usedComposites,
-    options.composites
+  const componentResult = resolveComponents(
+    guardReport.usedComponents,
+    options.components
   );
+  const staticComponentResultRefs =
+    guardReport.usedComponents.length > 0
+      ? extractStaticComponentResultRefs(ast, publicComponents)
+      : undefined;
 
   const requiredPrimitives = [
-    ...new Set([...guardReport.requiredPrimitives, ...compositeResult.requiredPrimitives]),
+    ...new Set([...guardReport.requiredPrimitives, ...componentResult.requiredPrimitives]),
   ].sort();
 
   const rawBodyStmts = [...((ast.body as AstNode[]) ?? [])];
@@ -612,10 +596,7 @@ export function compileMdx(source: string, options: CompileOptions): CompileOutp
     }
   }
 
-  // Split statements into:
-  // 1) Module-level persistent state (signal/computed declarations & pure constants/helpers whose
-  //    transitive closure does NOT depend on render-local reactive bindings)
-  // 2) Reactive render statements — executed in exact authored lexical order inside `DIL.render`!
+  // Split top-level module bindings from render-scoped statements evaluated inside `__iui.render`.
   const moduleStmts: AstNode[] = [];
   const renderStmts: AstNode[] = [];
   const jsxRoots: AstNode[] = [];
@@ -656,17 +637,16 @@ export function compileMdx(source: string, options: CompileOptions): CompileOutp
           children: jsxRoots,
         };
 
-  const compositeAstStmts: AstNode[] = [];
-  for (const inlined of compositeResult.inlinedDeclarations) {
-    const compAst = parseRestrictedMdx(`const ${inlined.name} = ${inlined.source};`);
-    compositeAstStmts.push(...((compAst.body as AstNode[]) ?? []));
+  const definitions: Record<string, string> = {};
+  for (const decl of componentResult.declarations) {
+    definitions[decl.name] = compileComponentDefinition(decl, allComponents, maxSteps);
   }
+  const hasDefinitions = Object.keys(definitions).length > 0;
 
   const finalProgramAst: AstNode = {
     type: "Program",
     sourceType: "script",
     body: [
-      ...compositeAstStmts,
       ...rewrittenModuleStmts,
       {
         type: "ExpressionStatement",
@@ -674,7 +654,7 @@ export function compileMdx(source: string, options: CompileOptions): CompileOutp
           type: "CallExpression",
           callee: {
             type: "MemberExpression",
-            object: { type: "Identifier", name: "DIL" },
+            object: { type: "Identifier", name: "__iui" },
             property: { type: "Identifier", name: "render" },
             computed: false,
             optional: false,
@@ -703,13 +683,15 @@ export function compileMdx(source: string, options: CompileOptions): CompileOutp
     ],
   };
 
-  transformJsxToDilCalls(finalProgramAst, registeredComposites);
+  transformJsxToRuntimeCalls(finalProgramAst, publicComponents);
   guardDynamicMemberAccess(finalProgramAst);
   injectStepGuard(finalProgramAst, maxSteps);
 
-  const preamble =
-    "const { signal, computed, batch, effect, useState, useComponentResult, useAction, theme, breakpoint, locale, constants } = DIL;\n";
-  const generatedCode = preamble + generate(finalProgramAst as never);
+  const rootComponentsLine =
+    guardReport.usedComponents.length > 0
+      ? `const { ${guardReport.usedComponents.join(", ")} } = __iui.components;\n`
+      : "";
+  const generatedCode = RUNTIME_PREAMBLE + rootComponentsLine + generate(finalProgramAst as never);
 
   const failOnAnomaly = options.failOnRenderAnomaly ?? Boolean(options.validateInitialRender);
   const shouldDryRun =
@@ -717,8 +699,14 @@ export function compileMdx(source: string, options: CompileOptions): CompileOutp
     (Boolean(options.validateInitialRender) || Boolean(options.autoGenerateFallbackMarkdown));
 
   let resolvedFallback = options.fallbackMarkdown;
+  let accessedComponentResultIds: readonly string[] | undefined;
   if (shouldDryRun) {
-    const dryRun = runIsolatedDryRun(generatedCode, options, maxSteps);
+    const dryRun = runIsolatedDryRun(
+      generatedCode,
+      hasDefinitions ? definitions : undefined,
+      options,
+      maxSteps
+    );
     if (dryRun.error) {
       throw new CompilerError(dryRun.error.code, dryRun.error.message);
     }
@@ -729,10 +717,11 @@ export function compileMdx(source: string, options: CompileOptions): CompileOutp
         `${firstErr.component}: ${firstErr.message}`
       );
     }
+    accessedComponentResultIds = dryRun.accessedComponentResultIds;
     const quality = evaluateRenderedTreeQuality(dryRun.ops, {
       failOnRenderAnomaly: Boolean(options.validateInitialRender && !options.streaming && failOnAnomaly),
       autoGenerateFallbackMarkdown: Boolean(options.autoGenerateFallbackMarkdown),
-      extraTagNames: [...registeredComposites],
+      extraTagNames: [...publicComponents],
     });
     collectedDiagnostics.push(...quality.diagnostics);
     if (quality.exportedMarkdown) resolvedFallback = quality.exportedMarkdown;
@@ -741,12 +730,16 @@ export function compileMdx(source: string, options: CompileOptions): CompileOutp
   return {
     wasAutoClosed,
     ...(collectedDiagnostics.length > 0 ? { diagnostics: collectedDiagnostics } : {}),
+    ...(accessedComponentResultIds && accessedComponentResultIds.length > 0
+      ? { accessedComponentResultIds }
+      : {}),
+    ...(staticComponentResultRefs ? { staticComponentResultRefs } : {}),
     payload: {
       version: 1,
       programId: options.programId,
       generation: options.generation ?? 1,
       code: generatedCode,
-      ...(options.constants ? { constants: options.constants } : {}),
+      ...(hasDefinitions ? { definitions } : {}),
       ...(options.componentResults ? { componentResults: options.componentResults } : {}),
       ...(requiredPrimitives.length > 0 ? { requiredPrimitives } : {}),
       fallbackMarkdown: resolvedFallback,

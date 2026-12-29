@@ -335,14 +335,14 @@ function parseQuotedOrNumericLiterals(listText) {
 
 function parseProtocolPrimitivesTs(content) {
   const startMatch = /export\s+const\s+PRIMITIVES\b[^=]*=\s*\[/.exec(content);
-  if (!startMatch) return { propsByTag: {}, enumsByKey: {}, macroOnlyPropsByTag: {}, macroOnlyEnumsByKey: {} };
+  if (!startMatch) return { propsByTag: {}, enumsByKey: {}, internalPropsByTag: {}, internalEnumsByKey: {} };
   const body = extractBalancedSection(content, startMatch.index + startMatch[0].length - 1, "[", "]");
-  if (!body) return { propsByTag: {}, enumsByKey: {}, macroOnlyPropsByTag: {}, macroOnlyEnumsByKey: {} };
+  if (!body) return { propsByTag: {}, enumsByKey: {}, internalPropsByTag: {}, internalEnumsByKey: {} };
 
   const propsByTag = {};
   const enumsByKey = {};
-  const macroOnlyPropsByTag = {};
-  const macroOnlyEnumsByKey = {};
+  const internalPropsByTag = {};
+  const internalEnumsByKey = {};
   let i = 0;
   while (i < body.length) {
     const braceIdx = body.indexOf("{", i);
@@ -361,11 +361,11 @@ function parseProtocolPrimitivesTs(content) {
       propsByTag[tag] = arrText ? parseQuotedOrNumericLiterals(arrText) : [];
     }
 
-    const macroPropsStart = /\bmacroOnlyProps:\s*\[/.exec(objText);
-    if (macroPropsStart) {
-      const arrText = extractBalancedSection(objText, macroPropsStart.index + macroPropsStart[0].length - 1, "[", "]");
+    const internalPropsStart = /\binternalProps:\s*\[/.exec(objText);
+    if (internalPropsStart) {
+      const arrText = extractBalancedSection(objText, internalPropsStart.index + internalPropsStart[0].length - 1, "[", "]");
       const vals = arrText ? parseQuotedOrNumericLiterals(arrText) : [];
-      if (vals.length > 0) macroOnlyPropsByTag[tag] = vals;
+      if (vals.length > 0) internalPropsByTag[tag] = vals;
     }
 
     const enumStart = /\benumProps:\s*\{/.exec(objText);
@@ -380,19 +380,19 @@ function parseProtocolPrimitivesTs(content) {
       }
     }
 
-    const macroEnumStart = /\bmacroOnlyEnumValues:\s*\{/.exec(objText);
-    if (macroEnumStart) {
-      const enumBody = extractBalancedSection(objText, macroEnumStart.index + macroEnumStart[0].length - 1, "{", "}");
+    const internalEnumStart = /\binternalEnumValues:\s*\{/.exec(objText);
+    if (internalEnumStart) {
+      const enumBody = extractBalancedSection(objText, internalEnumStart.index + internalEnumStart[0].length - 1, "{", "}");
       if (enumBody) {
         const entryRe = /([A-Za-z0-9_]+)\s*:\s*\[([^\]]*)\]/g;
         let em;
         while ((em = entryRe.exec(enumBody)) !== null) {
-          macroOnlyEnumsByKey[`${tag}.${em[1]}`] = parseQuotedOrNumericLiterals(em[2]);
+          internalEnumsByKey[`${tag}.${em[1]}`] = parseQuotedOrNumericLiterals(em[2]);
         }
       }
     }
   }
-  return { propsByTag, enumsByKey, macroOnlyPropsByTag, macroOnlyEnumsByKey };
+  return { propsByTag, enumsByKey, internalPropsByTag, internalEnumsByKey };
 }
 
 function parseSwiftStringListDict(content, propertyName) {
@@ -544,8 +544,8 @@ function main() {
   const semanticSizeAllowed = new Set(primitivesSpec.semanticSizeEnumPrimitives ?? ["icon", "image"]);
   const expectedPropsByTag = {};
   const expectedEnumsByKey = {};
-  const expectedMacroOnlyPropsByTag = {};
-  const expectedMacroOnlyEnumsByKey = {};
+  const expectedInternalPropsByTag = {};
+  const expectedInternalEnumsByKey = {};
 
   for (const p of primitivesSpec.primitives) {
     if (!p.copySemantics) {
@@ -557,13 +557,13 @@ function main() {
     }
     const propEntries = Object.entries(p.props ?? {});
     expectedPropsByTag[p.tag] = propEntries.map(([k]) => k);
-    if (Array.isArray(p.macroOnlyProps) && p.macroOnlyProps.length > 0) {
-      expectedMacroOnlyPropsByTag[p.tag] = p.macroOnlyProps.map(String);
+    if (Array.isArray(p.internalProps) && p.internalProps.length > 0) {
+      expectedInternalPropsByTag[p.tag] = p.internalProps.map(String);
     }
-    if (p.macroOnlyEnumValues && typeof p.macroOnlyEnumValues === "object") {
-      for (const [propName, vals] of Object.entries(p.macroOnlyEnumValues)) {
+    if (p.internalEnumValues && typeof p.internalEnumValues === "object") {
+      for (const [propName, vals] of Object.entries(p.internalEnumValues)) {
         if (Array.isArray(vals) && vals.length > 0) {
-          expectedMacroOnlyEnumsByKey[`${p.tag}.${propName}`] = vals.map(String);
+          expectedInternalEnumsByKey[`${p.tag}.${propName}`] = vals.map(String);
         }
       }
     }
@@ -574,13 +574,13 @@ function main() {
       if (forbiddenPropSet.has(propName)) {
         const allowedSemanticSize =
           propName === "size" && semanticSizeAllowed.has(p.tag) && propDef?.type === "enum";
-        const allowedMacroSpacingToken =
+        const allowedInternalSpacingToken =
           (propName === "gap" || propName === "padding") &&
           (p.tag === "row" || p.tag === "col") &&
           propDef?.type === "enum" &&
-          Array.isArray(p.macroOnlyProps) &&
-          p.macroOnlyProps.includes(propName);
-        if (!allowedSemanticSize && !allowedMacroSpacingToken) {
+          Array.isArray(p.internalProps) &&
+          p.internalProps.includes(propName);
+        if (!allowedSemanticSize && !allowedInternalSpacingToken) {
           violations.push({
             ruleId: "SPEC_FORBIDDEN_PROP",
             file: "spec/schema/primitives.schema.json",
@@ -667,11 +667,11 @@ function main() {
         parsedProto.enumsByKey
       ),
       ...checkPropAndEnumSync(
-        "packages/protocol/src/primitives.ts (macroOnly)",
-        expectedMacroOnlyPropsByTag,
-        expectedMacroOnlyEnumsByKey,
-        parsedProto.macroOnlyPropsByTag,
-        parsedProto.macroOnlyEnumsByKey
+        "packages/protocol/src/primitives.ts (internal)",
+        expectedInternalPropsByTag,
+        expectedInternalEnumsByKey,
+        parsedProto.internalPropsByTag,
+        parsedProto.internalEnumsByKey
       )
     );
   }
@@ -691,13 +691,13 @@ function main() {
       : [];
     const swiftProps = parseSwiftStringListDict(registryContent, "allowedPropsByTag");
     const swiftEnums = parseSwiftStringListDict(registryContent, "enumValuesByProp");
-    const swiftMacroProps = parseSwiftStringListDict(registryContent, "macroOnlyPropsByTag");
-    const swiftMacroEnums = parseSwiftStringListDict(registryContent, "macroOnlyEnumValuesByProp");
-    if (!swiftProps || !swiftEnums || !swiftMacroProps || !swiftMacroEnums) {
+    const swiftInternalProps = parseSwiftStringListDict(registryContent, "internalPropsByTag");
+    const swiftInternalEnums = parseSwiftStringListDict(registryContent, "internalEnumValuesByProp");
+    if (!swiftProps || !swiftEnums || !swiftInternalProps || !swiftInternalEnums) {
       violations.push({
         ruleId: "SWIFT_PROP_ENUM_TABLE_MISSING",
         file: "swift/Sources/IntelligentUICore/PrimitiveRegistry.swift",
-        message: "PrimitiveRegistry.swift must declare allowedPropsByTag, enumValuesByProp, macroOnlyPropsByTag, and macroOnlyEnumValuesByProp for SSOT verification",
+        message: "PrimitiveRegistry.swift must declare allowedPropsByTag, enumValuesByProp, internalPropsByTag, and internalEnumValuesByProp for SSOT verification",
       });
     } else {
       violations.push(
@@ -709,11 +709,11 @@ function main() {
           swiftEnums
         ),
         ...checkPropAndEnumSync(
-          "swift/Sources/IntelligentUICore/PrimitiveRegistry.swift (macroOnly)",
-          expectedMacroOnlyPropsByTag,
-          expectedMacroOnlyEnumsByKey,
-          swiftMacroProps,
-          swiftMacroEnums
+          "swift/Sources/IntelligentUICore/PrimitiveRegistry.swift (internal)",
+          expectedInternalPropsByTag,
+          expectedInternalEnumsByKey,
+          swiftInternalProps,
+          swiftInternalEnums
         )
       );
     }

@@ -11,7 +11,8 @@ const steps = [
   { name: "2. Fail-Closed architecture & sync gate", cmd: "node", args: ["scripts/check-architecture.mjs"] },
   { name: "3. TypeScript strict typecheck", cmd: "npm", args: ["run", "typecheck"] },
   { name: "4. TypeScript unit & golden fixture tests", cmd: "npm", args: ["run", "test:ts"] },
-  { name: "5. Swift host unit, JSC sandbox & component tests", cmd: "swift", args: ["test"] },
+  { name: "5. Gallery replay, agent fixtures and evaluation calibration", cmd: "npm", args: ["run", "test:eval"] },
+  { name: "6. Swift host unit, JSC sandbox & component tests", cmd: "swift", args: ["test"] },
 ];
 
 for (const step of steps) {

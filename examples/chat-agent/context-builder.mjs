@@ -3,14 +3,14 @@
  *
  * Reconstructs the LLM `messages[]` array from the persisted `messages` table trajectory:
  * - Preserves `user` turns (with client interactive state context) and visible `assistant` replies.
- * - Retains recent `assistant(tool_calls)` + `role='tool'` (`forModel` ONLY) exchanges as atomic
+ * - Retains recent `assistant(tool_calls)` + `role='tool'` (MCP `structuredContent` / `content` ONLY) exchanges as atomic
  *   pairs so Turn 2+ models remember every returned candidate ID (e.g. `h1..h10`) without re-calling
  *   tools or hallucinating, while pruning older bulky tool outputs to bound prompt token growth.
  * - Defense-in-depth: strips `_meta` if ever present in a tool message and never emits orphaned
  *   `role='tool'` or unmatched `assistant.tool_calls` messages (guaranteeing strict Chat Completions
  *   wire compatibility across all LLM providers).
  */
-import { formatContextForModel } from "./prompt.mjs";
+import { formatClientContext } from "./prompt.mjs";
 
 const DEFAULT_MAX_RECENT_TOOL_EXCHANGES = 4;
 const DEFAULT_MAX_TOOL_CONTENT_CHARS = 16_000;
@@ -58,7 +58,7 @@ export function buildModelContext(trajectoryRows, options = {}) {
         kind: "message",
         message: {
           role: "user",
-          content: row.context ? formatContextForModel(row.content, row.context) : String(row.content ?? ""),
+          content: row.context ? formatClientContext(row.content, row.context) : String(row.content ?? ""),
         },
       });
       continue;

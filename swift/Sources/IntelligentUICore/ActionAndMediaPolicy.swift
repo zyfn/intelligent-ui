@@ -35,6 +35,88 @@ public final class ActionEnvelope: Sendable, Equatable, Codable {
         let fallback = obj["fallbackAction"].flatMap { from(propValue: $0, maxDepth: maxDepth - 1) }
         return ActionEnvelope(type: type, payload: payload, fallbackAction: fallback)
     }
+
+    /// Strongly-typed decoding of standard built-in host actions (`spec/schema/actions.schema.json`).
+    public var standardAction: StandardAction {
+        let p = payload ?? [:]
+        func nonEmpty(_ key: String) -> String? {
+            guard let raw = p[key]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !raw.isEmpty else { return nil }
+            return raw
+        }
+        switch type {
+        case "open_url":
+            if let url = nonEmpty("url") {
+                return .openURL(url)
+            }
+        case "open_citation":
+            if let index = nonEmpty("index") {
+                return .openCitation(index: index, url: nonEmpty("url"))
+            }
+        case "open_image_lightbox":
+            if let src = nonEmpty("src") {
+                var items: [LightboxImageItem] = []
+                if let rawImages = p["images"]?.arrayValue {
+                    for entry in rawImages {
+                        if let itemSrc = entry.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
+                           !itemSrc.isEmpty {
+                            items.append(LightboxImageItem(src: itemSrc, alt: nil))
+                        } else if let obj = entry.objectValue,
+                                  let itemSrc = obj["src"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
+                                  !itemSrc.isEmpty {
+                            let itemAlt = obj["alt"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
+                            items.append(LightboxImageItem(src: itemSrc, alt: itemAlt?.isEmpty == false ? itemAlt : nil))
+                        }
+                    }
+                }
+                return .openImageLightbox(src: src, alt: nonEmpty("alt"), images: items)
+            }
+        case "continue_conversation":
+            if let message = nonEmpty("message") {
+                return .continueConversation(message: message, context: p["context"]?.objectValue)
+            }
+        case "copy_text":
+            if let text = nonEmpty("text") {
+                return .copyText(text)
+            }
+        case "share":
+            return .share(title: nonEmpty("title"), text: nonEmpty("text"), url: nonEmpty("url"))
+        case "request_permission":
+            if let permission = nonEmpty("permission") {
+                return .requestPermission(permission)
+            }
+        case "voice_input":
+            return .voiceInput
+        case "payment":
+            return .payment
+        default:
+            break
+        }
+        return .custom(type: type, payload: payload)
+    }
+}
+
+public struct LightboxImageItem: Sendable, Equatable, Codable {
+    public let src: String
+    public let alt: String?
+
+    public init(src: String, alt: String? = nil) {
+        self.src = src
+        self.alt = alt
+    }
+}
+
+public enum StandardAction: Sendable, Equatable {
+    case openURL(String)
+    case openCitation(index: String, url: String?)
+    case openImageLightbox(src: String, alt: String?, images: [LightboxImageItem])
+    case continueConversation(message: String, context: [String: PropValue]?)
+    case copyText(String)
+    case share(title: String?, text: String?, url: String?)
+    case requestPermission(String)
+    case voiceInput
+    case payment
+    case custom(type: String, payload: [String: PropValue]?)
 }
 
 public enum ActionValidationError: Error, Sendable, Equatable {

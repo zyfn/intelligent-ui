@@ -11,9 +11,12 @@
         "method": { "const": "mount" },
         "contextId": { "type": "string", "minLength": 1 },
         "code": { "type": "string" },
-        "constants": { "type": "object" },
+        "definitions": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        },
         "componentResults": { "type": "object" },
-        "savedState": { "type": "object" },
+        "widgetState": { "type": "object" },
         "hostContext": { "$ref": "#/$defs/HostContext" }
       }
     },
@@ -25,7 +28,10 @@
         "contextId": { "type": "string", "minLength": 1 },
         "generation": { "type": "integer", "minimum": 0 },
         "code": { "type": "string" },
-        "constants": { "type": "object" },
+        "definitions": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        },
         "componentResults": { "type": "object" },
         "hostContext": { "$ref": "#/$defs/HostContext" }
       }
@@ -86,7 +92,7 @@
       "type": "object",
       "required": ["method", "contextId"],
       "properties": {
-        "method": { "const": "exportStateSnapshot" },
+        "method": { "const": "exportWidgetState" },
         "contextId": { "type": "string", "minLength": 1 }
       }
     },
@@ -121,7 +127,11 @@
       "required": ["ops"],
       "properties": {
         "ops": { "type": "array", "items": { "$ref": "./patch-ops.schema.json" } },
-        "stateSnapshot": { "type": "object" },
+        "widgetState": { "type": "object" },
+        "accessedComponentResultIds": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
         "emittedActions": { "type": "array", "items": { "$ref": "./actions.schema.json" } },
         "error": {
           "type": "object",

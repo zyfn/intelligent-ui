@@ -10,23 +10,28 @@
  * - 4 zero-key public tools + 4 optional FlyAI travel tools
  * - Built-in calm monochrome Web UI (`GET /`) + backward-compatible `POST /api/chat`
  */
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createUISession, pruneComponentResultsByReferencedIds } from "@intelligent-ui/compiler";
+import { createUISession } from "@intelligent-ui/compiler";
 import { EmbeddedWebSandboxHost, WebProgramSessionController } from "@intelligent-ui/web";
-import { AGENT_COMPOSITES, AGENT_MACRO_NAMES } from "./composites.mjs";
+import { AGENT_COMPONENT_NAMES, AGENT_COMPONENTS } from "./components.mjs";
 import { buildModelContext } from "./context-builder.mjs";
 import { chunkMdxForStreaming, matchDemoScenario } from "./demo-scenarios.mjs";
 import { createFlyaiExecutor, isFlyaiToolName } from "./flyai-tools.mjs";
+import {
+  createLocalIdAllocator,
+  extractComponentResults,
+  serializeToolResultForContext,
+} from "./mcp-tool-bridge.mjs";
 import { loadModelCatalog, resolveModelExecution } from "./model-catalog.mjs";
 import { renderDemoMediaSvg, renderPlaygroundHtml } from "./playground-html.mjs";
 import { renderInteractivePlaygroundHtml } from "./playground-renderer.mjs";
 import {
   buildRepairPrompt,
-  formatContextForModel,
+  formatClientContext,
   sanitizeClientContext,
   SYSTEM_PROMPT,
   unwrapMdxFences,
@@ -37,7 +42,6 @@ import {
   SessionStore,
   toSessionMeta,
 } from "./session-store.mjs";
-import { adaptToolResult, createLocalIdAllocator } from "./tool-gateway.mjs";
 import {
   AGENT_TOOL_DEFINITIONS,
   executeAgentTool,
@@ -170,6 +174,10 @@ export function createAgentServer(options = {}) {
   const flyai = createFlyaiExecutor(env);
   const activeToolDefinitions = [...AGENT_TOOL_DEFINITIONS, ...flyai.toolDefinitions];
   const activeToolNames = activeToolDefinitions.map((t) => t.function.name);
+  const systemContent = flyai.enabled
+    ? `${SYSTEM_PROMPT}\n\nFlyAI travel tools (${flyai.toolNames.join(", ")}) are enabled; use crs="gcj02" when plotting FlyAI coordinates on <Map>.`
+    : SYSTEM_PROMPT;
+  const promptHash = createHash("sha256").update(systemContent).digest("hex");
   const sessionsDir = resolve(options.sessionsDir || env.SESSIONS_DIR || DEFAULT_SESSIONS_DIR);
   const sessionStore = new SessionStore(sessionsDir);
   const storeReady = sessionStore.load();
@@ -207,7 +215,8 @@ export function createAgentServer(options = {}) {
       modelCount: catalog.models.length,
       toolCount: activeToolNames.length,
       tools: activeToolNames,
-      macros: AGENT_MACRO_NAMES,
+      promptHash,
+      components: AGENT_COMPONENT_NAMES,
       sessionsCount: sessionStore.count(),
     };
   };
@@ -252,7 +261,7 @@ export function createAgentServer(options = {}) {
     const persistedArtifacts = session ? sessionStore.getArtifacts(session.id, { userId }) : undefined;
     const uiSession = createUISession({
       programId,
-      composites: AGENT_COMPOSITES,
+      components: AGENT_COMPONENTS,
       ...(persistedArtifacts && Object.keys(persistedArtifacts).length > 0
         ? { componentResults: persistedArtifacts }
         : {}),
@@ -263,7 +272,6 @@ export function createAgentServer(options = {}) {
       autoGenerateFallbackMarkdown: true,
       onlyWhenRichUI: true,
       fallbackOnError: false,
-      pruneComponentResults: pruneComponentResultsByReferencedIds,
     });
     let accumulated = "";
     const toolEvents = [];
@@ -321,9 +329,6 @@ export function createAgentServer(options = {}) {
           }
         }
       } else {
-        const systemContent = flyai.enabled
-          ? `${SYSTEM_PROMPT}\n\nFlyAI travel tools (${flyai.toolNames.join(", ")}) are enabled; use crs="gcj02" when plotting FlyAI coordinates on <Map>.`
-          : SYSTEM_PROMPT;
         const conversation = [{ role: "system", content: systemContent }, ...messages];
         liveConversation = conversation;
         const localAllocator = createLocalIdAllocator();
@@ -384,45 +389,44 @@ export function createAgentServer(options = {}) {
               : summarizeToolCall(tc.function.name, parsedArgs);
             sendEvent({ type: "tool_start", toolId, name: tc.function.name, summary: startSummary });
             sendEvent({ type: "status", text: startSummary });
-            const result = isFlyai
-              ? await flyai.execute(tc.function.name, parsedArgs, abortController.signal)
-              : await executeAgentTool(tc.function.name, parsedArgs);
+            const toolResult = isFlyai
+              ? await flyai.execute(tc.function.name, parsedArgs, abortController.signal, { allocateIds })
+              : await executeAgentTool(tc.function.name, parsedArgs, { allocateIds });
             const record = {
               toolId,
               name: tc.function.name,
-              ok: Boolean(result?.ok),
+              ok: !toolResult?.isError && toolResult?.structuredContent?.ok !== false,
               summary: isFlyai
-                ? flyai.summarizeResult(tc.function.name, result)
-                : summarizeToolResult(tc.function.name, result),
+                ? flyai.summarizeResult(tc.function.name, toolResult)
+                : summarizeToolResult(tc.function.name, toolResult),
             };
             toolEvents.push(record);
             sendEvent({ type: "tool_end", ...record });
 
-            // Layer 2 (Tool Gateway): split raw tool result into model-safe `forModel` and
-            // out-of-band `entityResults`, persist trusted snapshots in `tool_artifacts`, and
-            // feed ONLY `forModel` to the LLM.
-            const { forModel, entityResults } = adaptToolResult(tc.function.name, result, { allocateIds });
-            if (Object.keys(entityResults).length > 0) {
-              uiSession.setComponentResults(entityResults);
+            // Layer 2 (MCP Tool Bridge): extract `_meta.componentResults` out-of-band into
+            // `tool_artifacts` + `uiSession`, and forward ONLY model-safe content to the LLM.
+            const componentResults = extractComponentResults(toolResult);
+            if (Object.keys(componentResults).length > 0) {
+              uiSession.setComponentResults(componentResults);
               if (session) {
-                sessionStore.putArtifacts(session.id, entityResults, {
+                sessionStore.putArtifacts(session.id, componentResults, {
                   userId,
                   toolCallId: toolId,
                   toolName: tc.function.name,
                 });
               }
             }
-            const serializedForModel = JSON.stringify(forModel);
+            const serializedToolContent = serializeToolResultForContext(toolResult);
             roundToolCalls.push(tc);
             roundToolMessages.push({
               toolCallId: tc.id,
               toolName: tc.function.name,
-              content: serializedForModel,
+              content: serializedToolContent,
             });
             conversation.push({
               role: "tool",
               tool_call_id: tc.id,
-              content: serializedForModel,
+              content: serializedToolContent,
             });
           }
           if (session && roundToolCalls.length > 0 && roundToolMessages.length > 0) {
@@ -437,6 +441,8 @@ export function createAgentServer(options = {}) {
       }
 
       let finalPayload = null;
+      // A null program alone cannot distinguish intentional prose from failed repair.
+      let uiValidation = { repair: "none", diagnosticCodes: [] };
       if (execution.mode === "demo") {
         finalPayload = abortController.signal.aborted ? uiSession.lastPayload : uiSession.finish();
       } else if (abortController.signal.aborted) {
@@ -466,6 +472,10 @@ export function createAgentServer(options = {}) {
           return candidate || null;
         });
         if (repairOutcome) {
+          uiValidation = {
+            repair: repairOutcome.fellBackToMarkdown ? "fallback" : repairOutcome.repaired ? "repaired" : "none",
+            diagnosticCodes: (repairOutcome.repairDiagnostics ?? []).map((d) => d.code),
+          };
           if (repairOutcome.repaired && repairedSource) {
             accumulated = repairedSource;
           }
@@ -503,6 +513,7 @@ export function createAgentServer(options = {}) {
           ...(assistantMessageId ? { messageId: assistantMessageId } : {}),
           content: accumulated,
           uiProgram: finalPayload,
+          uiValidation,
           toolEvents,
           mode: execution.mode,
         });
@@ -659,7 +670,7 @@ export function createAgentServer(options = {}) {
         await sessionStore.appendMessage(session, userMessage, userId);
 
         // Layer 1 (Context Builder): reconstruct valid multi-turn LLM context including
-        // recent sanitized tool turns (`forModel` only; never `_meta`).
+        // recent sanitized MCP tool turns (`structuredContent`/`content` only; never `_meta`).
         const history = buildModelContext(sessionStore.getTrajectory(session.id, userId));
         const assistantMessageId = randomUUID();
         await runAssistantTurn({
@@ -697,12 +708,12 @@ export function createAgentServer(options = {}) {
           emittedActions = step.emittedActions ?? [];
         }
         const html = renderInteractivePlaygroundHtml(controller.store, body?.theme === "dark");
-        const stateSnapshot = await controller.exportStateSnapshot();
+        const widgetState = await controller.exportWidgetState();
         return sendJson(response, 200, {
           html,
           fallbackMarkdown: uiProgram.fallbackMarkdown ?? "",
           emittedActions,
-          stateSnapshot,
+          widgetState,
         });
       } catch (error) {
         return sendJson(response, 400, { error: error instanceof Error ? error.message : String(error) });
@@ -734,7 +745,7 @@ export function createAgentServer(options = {}) {
         if (sanitizedMessages[lastIdx].role === "user") {
           sanitizedMessages[lastIdx] = {
             ...sanitizedMessages[lastIdx],
-            content: formatContextForModel(sanitizedMessages[lastIdx].content, checkedContext.value),
+            content: formatClientContext(sanitizedMessages[lastIdx].content, checkedContext.value),
           };
         }
       }
@@ -786,7 +797,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   server.listen(port, host, () => {
     const h = buildHealth();
     console.log(
-      `[intelligent-ui/chat-agent] Listening on http://${host}:${port} (mode=${h.mode}, defaultModel=${h.defaultModelId}, tools=${h.toolCount}, macros=${h.macros.length}, sessions=${h.sessionsCount})`
+      `[intelligent-ui/chat-agent] Listening on http://${host}:${port} (mode=${h.mode}, defaultModel=${h.defaultModelId}, tools=${h.toolCount}, components=${h.components.length}, sessions=${h.sessionsCount})`
     );
   });
   const shutdown = () => {

@@ -2,7 +2,7 @@ import Foundation
 import IntelligentUICore
 
 /// UI-framework-free controller orchestrating `UIProgramPayload`, `JavaScriptCoreSandbox`,
-/// `VirtualNodeStore`, Stale-While-Error fallback, live `HostContext` updates, persisted state snapshots,
+/// `VirtualNodeStore`, Stale-While-Error fallback, live `HostContext` updates, persisted `widgetState`,
 /// FIFO non-reentrant mutation serialization, and transparent auto-remount on LRU eviction or VM recycle.
 public actor ProgramSessionController {
     public let contextId: String
@@ -11,13 +11,13 @@ public actor ProgramSessionController {
 
     public private(set) var store = VirtualNodeStore()
     public private(set) var fallbackMarkdown: String = ""
-    public private(set) var savedState: [String: PropValue]?
+    public private(set) var widgetState: [String: PropValue]?
     public private(set) var emittedActions: [ActionEnvelope] = []
     public private(set) var lastAnomalies: [RenderAnomaly] = []
     private var isMounted = false
     private var lastPayload: UIProgramPayload?
     private var lastHostContext = HostContext()
-    private var lastConstants: [String: PropValue]?
+    private var lastDefinitions: [String: String] = [:]
     private var lastComponentResults: [String: ComponentResultEnvelope] = [:]
 
     // Non-reentrant FIFO mutex preventing actor interleaving across `await sandbox.*` suspensions.
@@ -28,12 +28,12 @@ public actor ProgramSessionController {
         contextId: String,
         sandbox: JavaScriptCoreSandbox = .shared,
         enabledExtended: Set<PrimitiveTag> = PrimitiveRegistry.defaultEnabledExtendedTags,
-        initialSavedState: [String: PropValue]? = nil
+        initialWidgetState: [String: PropValue]? = nil
     ) {
         self.contextId = contextId
         self.sandbox = sandbox
         self.enabledExtended = enabledExtended
-        self.savedState = initialSavedState
+        self.widgetState = initialWidgetState
     }
 
     public var shouldRenderFallbackMarkdown: Bool {
@@ -59,18 +59,18 @@ public actor ProgramSessionController {
         }
     }
 
-    /// Re-mounts the last known payload onto a fresh `VirtualNodeStore` using `savedState`
+    /// Re-mounts the last known payload onto a fresh `VirtualNodeStore` using `widgetState`
     /// after an LRU context eviction or watchdog VM recycle (`CONTEXT_NOT_FOUND`).
     private func remountFromCachedPayload() async -> Bool {
         guard let cached = lastPayload else { return false }
-        let mergedConstants = lastConstants ?? cached.constants
+        let mergedDefs: [String: String]? = lastDefinitions.isEmpty ? cached.definitions : lastDefinitions
         let mergedAsync = lastComponentResults.isEmpty ? cached.componentResults : lastComponentResults
         let remounted = await sandbox.mount(
             contextId: contextId,
             code: cached.code,
-            constants: mergedConstants,
+            definitions: mergedDefs,
             componentResults: mergedAsync,
-            savedState: savedState,
+            widgetState: widgetState,
             hostContext: lastHostContext
         )
         guard remounted.error == nil else {
@@ -91,12 +91,10 @@ public actor ProgramSessionController {
         self.fallbackMarkdown = payload.fallbackMarkdown
         self.lastHostContext = hostContext
 
-        // Reject out-of-order stale generation immediately
         if payload.generation < store.generation {
             return store
         }
 
-        // Capability negotiation: downgrade cleanly if required extended primitive is unavailable
         let missing = PrimitiveRegistry.missingCapabilities(
             requiredPrimitives: payload.requiredPrimitives,
             enabledExtended: enabledExtended
@@ -113,10 +111,12 @@ public actor ProgramSessionController {
         }
 
         self.lastPayload = payload
-        if let incomingConstants = payload.constants {
-            lastConstants = incomingConstants
+        if let incomingDefs = payload.definitions {
+            for (k, v) in incomingDefs {
+                lastDefinitions[k] = v
+            }
         }
-        let mergedConstants = payload.constants ?? lastConstants
+        let mergedDefs: [String: String]? = lastDefinitions.isEmpty ? payload.definitions : lastDefinitions
         if let incomingAsync = payload.componentResults {
             for (k, v) in incomingAsync {
                 if case .pending = v, let existing = lastComponentResults[k], existing != .pending {
@@ -133,7 +133,7 @@ public actor ProgramSessionController {
                 contextId: contextId,
                 generation: payload.generation,
                 code: payload.code,
-                constants: payload.constants,
+                definitions: payload.definitions,
                 hostContext: hostContext,
                 componentResults: payload.componentResults
             )
@@ -143,9 +143,9 @@ public actor ProgramSessionController {
                 result = await sandbox.mount(
                     contextId: contextId,
                     code: payload.code,
-                    constants: mergedConstants,
+                    definitions: mergedDefs,
                     componentResults: mergedAsync,
-                    savedState: savedState,
+                    widgetState: widgetState,
                     hostContext: hostContext
                 )
                 if result.error == nil {
@@ -156,9 +156,9 @@ public actor ProgramSessionController {
             result = await sandbox.mount(
                 contextId: contextId,
                 code: payload.code,
-                constants: mergedConstants,
+                definitions: mergedDefs,
                 componentResults: mergedAsync,
-                savedState: savedState,
+                widgetState: widgetState,
                 hostContext: hostContext
             )
             if result.error == nil {
@@ -235,18 +235,18 @@ public actor ProgramSessionController {
         return store
     }
 
-    /// Returns a clean, bounded copy of persisted `mdx-signals` state for bidirectional host loopback.
-    public func exportStateSnapshot() async -> [String: PropValue] {
+    /// Returns a clean, bounded copy of persisted `mdx-signals` widget state for host persistence.
+    public func exportWidgetState() async -> [String: PropValue] {
         await acquireLock()
         defer { releaseLock() }
 
         if isMounted,
-           let liveSnapshot = await sandbox.exportStateSnapshot(contextId: contextId),
-           !liveSnapshot.isEmpty {
-            self.savedState = liveSnapshot
-            return liveSnapshot
+           let liveState = await sandbox.exportWidgetState(contextId: contextId),
+           !liveState.isEmpty {
+            self.widgetState = liveState
+            return liveState
         }
-        return savedState ?? [:]
+        return widgetState ?? [:]
     }
 
     public func unmount() async {
@@ -265,7 +265,6 @@ public actor ProgramSessionController {
                 || err.code == "SANDBOX_TIMEOUT"
                 || err.code == "SANDBOX_CIRCUIT_OPEN"
                 || err.code == "RUNTIME_BUNDLE_MISSING"
-            // Stale-While-Error: keeps last valid tree on non-fatal streaming errors!
             store.recordError(err, fatal: fatal)
             return
         }
@@ -275,8 +274,8 @@ public actor ProgramSessionController {
         let anomalies = result.anomalies ?? []
         self.lastAnomalies = anomalies
         store.recordAnomalies(anomalies)
-        if let snapshot = result.stateSnapshot {
-            self.savedState = snapshot
+        if let state = result.widgetState {
+            self.widgetState = state
         }
         if let actions = result.emittedActions {
             self.emittedActions.append(contentsOf: actions)

@@ -4,7 +4,7 @@ import {
   SVG_ALLOWED_TAGS,
   type PrimitiveSpec,
 } from "@intelligent-ui/protocol";
-import type { CompositeDefinition, CompositeRegistry } from "./composite-inliner.js";
+import type { ComponentDefinition, ComponentRegistry } from "./component-resolver.js";
 import {
   DEFAULT_PROMPT_EXAMPLES,
   filterApplicablePromptExamples,
@@ -18,8 +18,8 @@ export interface PromptGeneratorOptions {
   /** Optional host-specific rules appended to `## Rules`. */
   readonly additionalRules?: readonly string[];
   readonly enabledExtendedPrimitives?: readonly string[];
-  readonly registeredCompositeNames?: readonly string[];
-  readonly registeredComposites?: CompositeRegistry;
+  readonly registeredComponentNames?: readonly string[];
+  readonly components?: ComponentRegistry;
   /**
    * Optional concrete few-shot examples.
    * - `undefined` (default): includes domain-agnostic `DEFAULT_PROMPT_EXAMPLES` filtered to active capabilities.
@@ -68,7 +68,7 @@ const INTERACTIVE_FORM_TAGS: ReadonlySet<string> = new Set([
 /**
  * Non-enum structured/format prop shapes (`"<tag>.<prop>"`).
  * Enum props are NEVER hand-written here; they are derived directly from `PRIMITIVES[].enumProps`
- * (minus `macroOnlyProps` and `macroOnlyEnumValues`) so the prompt can never drift from the protocol SSOT.
+ * (minus `internalProps` and `internalEnumValues`) so the prompt can never drift from the protocol SSOT.
  */
 const STRUCTURED_PROP_SHAPES: Readonly<Record<string, string>> = {
   "table.columns": 'columns=[{ key, label, align?: "start"|"center"|"end" }]',
@@ -132,7 +132,7 @@ const PRIMITIVE_DESCRIPTIONS: Readonly<Record<string, string>> = {
   "date-picker": "Calendar date input (YYYY-MM-DD)",
 };
 
-function formatCompositeProps(def: CompositeDefinition): string | undefined {
+function formatComponentProps(def: ComponentDefinition): string | undefined {
   if (def.propsSummary) return def.propsSummary;
   if (!def.props) return undefined;
   const entries = Object.entries(def.props).map(([name, spec]) => {
@@ -153,7 +153,7 @@ function formatEnumProp(propName: string, values: readonly (string | number)[]):
 }
 
 function formatPrimitiveLine(p: PrimitiveSpec, includeInteractiveForms: boolean): string {
-  const hiddenProps = new Set<string>(["key", ...(p.macroOnlyProps ?? [])]);
+  const hiddenProps = new Set<string>(["key", ...(p.internalProps ?? [])]);
   if (!includeInteractiveForms) {
     hiddenProps.add("onClick");
   }
@@ -170,7 +170,7 @@ function formatPrimitiveLine(p: PrimitiveSpec, includeInteractiveForms: boolean)
 
     const rawEnums = p.enumProps?.[propName];
     if (rawEnums && rawEnums.length > 0) {
-      const hiddenEnumVals = new Set<string | number>(p.macroOnlyEnumValues?.[propName] ?? []);
+      const hiddenEnumVals = new Set<string | number>(p.internalEnumValues?.[propName] ?? []);
       const visibleEnums = rawEnums.filter((v) => !hiddenEnumVals.has(v));
       if (visibleEnums.length > 0) {
         formattedProps.push(formatEnumProp(propName, visibleEnums));
@@ -202,14 +202,14 @@ export function generateSystemPromptSchema(options: PromptGeneratorOptions = {})
     options.enabledExtendedPrimitives ?? ["chart", "map", "svg", "math", "timeline"]
   );
   const includeInteractiveForms = options.includeInteractiveForms !== false;
-  const composites = options.registeredComposites;
-  const rawNames = composites
-    ? Object.keys(composites)
-    : [...(options.registeredCompositeNames ?? [])];
-  const compositeNames = composites
-    ? [...rawNames].sort((a, b) => (composites[a]?.priority ?? 2) - (composites[b]?.priority ?? 2))
+  const components = options.components;
+  const rawNames = components
+    ? Object.keys(components).filter((name) => !components[name]?.internal)
+    : [...(options.registeredComponentNames ?? [])];
+  const componentNames = components
+    ? [...rawNames].sort((a, b) => (components[a]?.priority ?? 2) - (components[b]?.priority ?? 2))
     : rawNames;
-  const registeredCompositeSet = new Set(compositeNames);
+  const registeredComponentSet = new Set(componentNames);
   const hasExamples = options.examples !== false;
 
   const lines: string[] = [];
@@ -242,11 +242,11 @@ export function generateSystemPromptSchema(options: PromptGeneratorOptions = {})
   // 2. Component Signatures (100% SSOT-driven)
   lines.push("", "## Components");
 
-  if (compositeNames.length > 0) {
+  if (componentNames.length > 0) {
     lines.push("", "### Host Components");
-    for (const name of compositeNames) {
-      const def = composites?.[name];
-      const formattedProps = def ? formatCompositeProps(def) : undefined;
+    for (const name of componentNames) {
+      const def = components?.[name];
+      const formattedProps = def ? formatComponentProps(def) : undefined;
       if (def && (def.description || formattedProps)) {
         lines.push(def.description ? `- <${name}>: ${def.description}` : `- <${name}>`);
         if (formattedProps) lines.push(`  Props: ${formattedProps}`);
@@ -331,7 +331,7 @@ export function generateSystemPromptSchema(options: PromptGeneratorOptions = {})
     const sourceExamples = isCustom ? options.examples : DEFAULT_PROMPT_EXAMPLES;
     const selected = filterApplicablePromptExamples(
       sourceExamples,
-      registeredCompositeSet,
+      registeredComponentSet,
       enabledExtended,
       includeInteractiveForms,
       !isCustom

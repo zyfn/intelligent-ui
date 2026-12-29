@@ -1709,7 +1709,7 @@ const end = signal("2026-10-18");
   items={[
     {
       title: "Register Host Macros",
-      description: "Define reusable domain cards with defineComposite() over the 37 pure primitives.",
+      description: "Define reusable domain components with defineComponent() over the 33 pure primitives.",
       tags: ["Server", "AST Guarded"]
     },
     {

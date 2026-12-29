@@ -80,8 +80,8 @@ public struct InspectorPaneView: View {
                         .overlay {
                             Capsule().strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.5)
                         }
-                } else if sidebarMode == .components, let comp = selectedComponent, !comp.macroOnlyProps.isEmpty || !comp.macroOnlyEnumValues.isEmpty {
-                    Text("Macro-Only")
+                } else if sidebarMode == .components, let comp = selectedComponent, !comp.internalProps.isEmpty || !comp.internalEnumValues.isEmpty {
+                    Text("Internal")
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 6.5)
@@ -112,33 +112,33 @@ public struct InspectorPaneView: View {
                     .fixedSize(horizontal: false, vertical: true)
 
                 if !comp.allowedProps.isEmpty {
-                    let macroSet = Set(comp.macroOnlyProps)
+                    let internalSet = Set(comp.internalProps)
                     FlowChipWrap(spacing: 5) {
                         ForEach(comp.allowedProps, id: \.self) { prop in
-                            let isMacro = macroSet.contains(prop)
-                            let macroEnums = comp.macroOnlyEnumValues[prop]
+                            let isInternal = internalSet.contains(prop)
+                            let internalEnums = comp.internalEnumValues[prop]
                             HStack(spacing: 3) {
                                 Text(prop)
                                     .font(.system(size: 10.5, weight: .medium, design: .monospaced))
-                                if isMacro {
-                                    Text("macro")
+                                if isInternal {
+                                    Text("internal")
                                         .font(.system(size: 9, weight: .semibold))
                                         .foregroundStyle(.secondary)
-                                } else if let macroEnums, !macroEnums.isEmpty {
-                                    Text("+\(macroEnums.joined(separator: "/"))")
+                                } else if let internalEnums, !internalEnums.isEmpty {
+                                    Text("+\(internalEnums.joined(separator: "/"))")
                                         .font(.system(size: 9, weight: .semibold))
                                         .foregroundStyle(.secondary)
                                 }
                             }
-                            .foregroundStyle(isMacro ? .primary : .secondary)
+                            .foregroundStyle(isInternal ? .primary : .secondary)
                             .padding(.horizontal, 7)
                             .padding(.vertical, 2.5)
                             .background(
-                                Color.primary.opacity(isMacro ? 0.08 : 0.05),
+                                Color.primary.opacity(isInternal ? 0.08 : 0.05),
                                 in: Capsule()
                             )
                             .overlay {
-                                if isMacro {
+                                if isInternal {
                                     Capsule().strokeBorder(Color.primary.opacity(0.16), lineWidth: 0.5)
                                 }
                             }

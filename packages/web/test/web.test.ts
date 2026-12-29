@@ -46,7 +46,7 @@ test("@intelligent-ui/web renders all 33 primitives safely through unified sandb
     {
       programId: "web-static-1",
       fallbackMarkdown: "Tea House",
-      composites: {
+      components: {
         TeaCard: {
           source: '() => <Card variant="default"><Title level={3}>Tea House</Title><Button label="Open" action={{ type: "open_url", payload: { url: "/api/redir/tea" } }} /></Card>',
         },
@@ -132,7 +132,7 @@ test("@intelligent-ui/web renders all 33 primitives safely through unified sandb
   const cbId = (btn.props.onClick as { $cb: number }).$cb;
   await ctrl2.dispatchCallback(cbId, []);
   assert.match(renderStoreToHtml(ctrl2.store), /Val 2/);
-  const snapshot = await ctrl2.exportStateSnapshot();
+  const snapshot = await ctrl2.exportWidgetState();
   assert.deepEqual(snapshot, { "mdx-signals": { n: 2 } });
   await ctrl2.unmount();
 
@@ -158,7 +158,7 @@ test("@intelligent-ui/web renders all 33 primitives safely through unified sandb
   const { payload: weatherMiniPayload } = compileMdx(`<StripDemo />`, {
     programId: "web-weather-mini",
     fallbackMarkdown: "Weather",
-    composites: {
+    components: {
       StripDemo: {
         source: `() => (
           <Row scrollable={true}>
@@ -180,7 +180,7 @@ test("@intelligent-ui/web renders all 33 primitives safely through unified sandb
     {
       programId: "web-orthogonal-props",
       fallbackMarkdown: "Step 1",
-      composites: {
+      components: {
         ActionRow: {
           source: `(props) => (
             <Row align="stretch">
@@ -381,29 +381,51 @@ test("P0-4 & P1-12: Web SVG/HTML XSS sanitization, CSS injection guard, protocol
   assert.ok(renderStoreToHtml(mbCtrl.store, { nodeIds: mbCtrl.store.getMessageSegments()[2]!.nodeIds }).includes("当前选择：B"));
   await mbCtrl.unmount();
 
-  // Data separation on WebProgramSessionController: Gen 2 omits constants & LRU eviction remounts with cached lastConstants
+  // Data separation & deduplicated definitions on WebProgramSessionController:
+  // Gen 2 omits definitions & componentResults, and LRU eviction remounts cleanly from cached maps
   const sepWebHost = new EmbeddedWebSandboxHost();
   const sepCtrl = new WebProgramSessionController("web-data-sep", sepWebHost);
-  const { payload: w1 } = compileMdx(`<Text>{String(constants.label)}</Text>`, {
+  const { payload: w1 } = compileMdx(`<LabelCard id="e1" />`, {
     programId: "web-data-sep",
     generation: 1,
-    constants: { label: "BoundOnce" },
+    components: {
+      LabelCard: {
+        props: { id: { type: "string", required: true } },
+        source: `(props) => {
+          const r = useComponentResult(props.id);
+          return r.status === "resolved" ? <Text>{String(r.state.label)}</Text> : null;
+        }`,
+      },
+    },
+    componentResults: {
+      e1: { status: "resolved", state: { label: "BoundOnce" } },
+    },
     fallbackMarkdown: "BoundOnce",
   });
+  assert.ok(w1.definitions?.LabelCard);
   await sepCtrl.load(w1);
   assert.ok(renderStoreToHtml(sepCtrl.store).includes("BoundOnce"));
-  const { payload: w2Raw } = compileMdx(`<Text>{"Stream:" + String(constants.label)}</Text>`, {
+  const { payload: w2Raw } = compileMdx(`<Col><Text>Stream:</Text><LabelCard id="e1" /></Col>`, {
     programId: "web-data-sep",
     generation: 2,
+    components: {
+      LabelCard: {
+        props: { id: { type: "string", required: true } },
+        source: `(props) => {
+          const r = useComponentResult(props.id);
+          return r.status === "resolved" ? <Text>{String(r.state.label)}</Text> : null;
+        }`,
+      },
+    },
     streaming: true,
     fallbackMarkdown: "Stream",
   });
-  assert.equal(w2Raw.constants, undefined);
-  await sepCtrl.load(w2Raw);
-  assert.ok(renderStoreToHtml(sepCtrl.store).includes("Stream:BoundOnce"));
+  const w2WithoutDefs = { ...w2Raw, definitions: undefined, componentResults: undefined };
+  await sepCtrl.load(w2WithoutDefs);
+  assert.ok(renderStoreToHtml(sepCtrl.store).includes("Stream:") && renderStoreToHtml(sepCtrl.store).includes("BoundOnce"));
   await sepWebHost.unmount("web-data-sep");
   await sepCtrl.updateHostContext({ theme: "dark" });
-  assert.ok(renderStoreToHtml(sepCtrl.store).includes("Stream:BoundOnce"));
+  assert.ok(renderStoreToHtml(sepCtrl.store).includes("BoundOnce"));
   await sepCtrl.unmount();
 });
 
@@ -519,15 +541,15 @@ test("Production Web Icon (full Lucide library), LaTeX Math typesetter, Vector M
   assert.ok(renderStoreToHtml(mapCtrl.store).includes("Selected:pontocho"));
   await mapCtrl.unmount();
 
-  // 4. Macro-only Loading skeleton aspectRatio + lines render cleanly on Web (and stay blocked in raw LLM MDX)
+  // 4. Internal Loading skeleton aspectRatio + lines render cleanly on Web (and stay blocked in raw LLM MDX)
   assert.throws(
     () => compileMdx('<Loading variant="skeleton" aspectRatio={1.77} lines={3} />', { programId: "llm-bad-load", fallbackMarkdown: "" }),
-    { code: "MACRO_ONLY_PROP" }
+    { code: "INTERNAL_PROP_DISALLOWED" }
   );
   const { payload: skelPayload } = compileMdx("<SkelCard />", {
     programId: "web-skel-card",
     fallbackMarkdown: "Loading",
-    composites: {
+    components: {
       SkelCard: {
         source: '() => <Card><Loading variant="skeleton" aspectRatio={16 / 9} lines={3} label="Fetching..." /></Card>',
       },

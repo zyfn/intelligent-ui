@@ -55,7 +55,7 @@
       "tier": "core",
       "category": "layout",
       "copySemantics": "inline_join",
-      "macroOnlyProps": ["grow", "scrollable", "gap", "padding", "border"],
+      "internalProps": ["grow", "scrollable", "gap", "padding", "border"],
       "props": {
         "align": { "type": "enum", "values": ["start", "center", "end", "stretch", "baseline"] },
         "justify": { "type": "enum", "values": ["start", "center", "end", "between", "around", "evenly"] },
@@ -76,7 +76,7 @@
       "tier": "core",
       "category": "layout",
       "copySemantics": "block_join",
-      "macroOnlyProps": ["grow", "gap", "padding", "border"],
+      "internalProps": ["grow", "gap", "padding", "border"],
       "props": {
         "align": { "type": "enum", "values": ["start", "center", "end", "stretch"] },
         "justify": { "type": "enum", "values": ["start", "center", "end", "between", "around", "evenly"] },
@@ -270,7 +270,7 @@
       "tier": "core",
       "category": "interactive",
       "copySemantics": "label_omit_decorative",
-      "macroOnlyProps": ["iconEnd"],
+      "internalProps": ["iconEnd"],
       "props": {
         "variant": { "type": "enum", "values": ["solid", "soft", "outline", "ghost"] },
         "color": { "type": "enum", "values": ["primary", "secondary", "danger"] },
@@ -483,7 +483,7 @@
       "tier": "core",
       "category": "media_overlay",
       "copySemantics": "image_alt",
-      "macroOnlyProps": ["size"],
+      "internalProps": ["size"],
       "props": {
         "src": { "type": "string" },
         "alt": { "type": "string" },
@@ -501,7 +501,7 @@
       "tier": "core",
       "category": "media_overlay",
       "copySemantics": "omit",
-      "macroOnlyProps": ["size"],
+      "internalProps": ["size"],
       "props": {
         "name": { "type": "string" },
         "size": { "type": "enum", "values": ["xs", "sm", "md", "lg"] },
@@ -514,7 +514,7 @@
       "tier": "core",
       "category": "media_overlay",
       "copySemantics": "omit",
-      "macroOnlyProps": ["aspectRatio", "lines"],
+      "internalProps": ["aspectRatio", "lines"],
       "props": {
         "variant": { "type": "enum", "values": ["skeleton", "spinner"] },
         "label": { "type": "string" },

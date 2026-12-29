@@ -3,7 +3,7 @@
  * sanitization for the standalone chat-agent server.
  */
 import { generateSystemPromptSchema, unwrapMdxFences as compilerUnwrapMdxFences } from "@intelligent-ui/compiler";
-import { AGENT_COMPOSITES } from "./composites.mjs";
+import { AGENT_COMPONENTS } from "./components.mjs";
 
 export const CHAT_AGENT_EXAMPLES = [
   {
@@ -116,12 +116,12 @@ export const SYSTEM_PROMPT = generateSystemPromptSchema({
     "Call tools when live weather, places, images, or travel inventory are genuinely needed, and ground every detail in returned results.",
   ],
   enabledExtendedPrimitives: ["chart", "map", "svg", "math", "timeline"],
-  registeredComposites: AGENT_COMPOSITES,
+  components: AGENT_COMPONENTS,
   examples: CHAT_AGENT_EXAMPLES,
 });
 
 export function unwrapMdxFences(text) {
-  return compilerUnwrapMdxFences(text, AGENT_COMPOSITES);
+  return compilerUnwrapMdxFences(text, AGENT_COMPONENTS);
 }
 
 const MAX_CONTEXT_BYTES = 8192;
@@ -171,7 +171,7 @@ export function sanitizeClientContext(raw) {
   return { ok: true, value: cleaned };
 }
 
-export function formatContextForModel(content, context) {
+export function formatClientContext(content, context) {
   if (!context || typeof context !== "object" || Object.keys(context).length === 0) return content;
   return `${content}\n\n[User's current interactive UI state]: ${JSON.stringify(context)}`;
 }

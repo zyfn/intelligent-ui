@@ -1,7 +1,7 @@
 {
   "name": "intelligent-ui",
   "version": "0.1.0",
-  "description": "Two-tier declarative generative UI infrastructure: 34 pure semantic primitives, server-inlined MDX macros, and a hardened cross-platform sandbox runtime.",
+  "description": "Two-tier declarative generative UI infrastructure with 33 semantic primitives, server-inlined MDX macros, and a hardened cross-platform sandbox runtime.",
   "license": "MIT",
   "private": true,
   "type": "module",
@@ -24,6 +24,8 @@
     "agent": "node examples/chat-agent/server.mjs",
     "agent:ios": "xcodebuild -project examples/chat-agent/apple/IUIChat.xcodeproj -scheme IUIChat -configuration Debug -destination \"generic/platform=iOS Simulator\" -derivedDataPath examples/chat-agent/apple/.derived ARCHS=arm64 ONLY_ACTIVE_ARCH=YES build",
     "test:agent": "node --test examples/chat-agent/test/agent.test.mjs",
+    "test:eval": "node --test scripts/eval/*.test.mjs",
+    "eval:golden": "npm run build && node --test --test-reporter=spec packages/compiler/test/eval-corpus.test.ts scripts/eval/*.test.mjs",
     "eval:quick": "node scripts/eval-natural.mjs --suite quick",
     "eval:full": "node scripts/eval-natural.mjs --suite full",
     "eval:dashboard": "node scripts/eval-dashboard.mjs --open",

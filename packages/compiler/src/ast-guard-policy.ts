@@ -9,6 +9,7 @@ export const FORBIDDEN_IDENTIFIERS: ReadonlySet<string> = new Set([
   "constructor",
   "__proto__",
   "prototype",
+  "__iui",
   "DIL",
   "require",
   "module",
@@ -104,9 +105,9 @@ export const FORBIDDEN_NODE_TYPES: ReadonlySet<string> = new Set([
   "YieldExpression",
 ]);
 
-export const MACRO_ONLY_ACTION_TYPES: ReadonlySet<string> = new Set(["open_url"]);
-export const MACRO_ONLY_MAP_MARKER_KEYS: ReadonlySet<string> = new Set(["image", "url"]);
-export const MACRO_ONLY_IDENTIFIERS: ReadonlySet<string> = new Set(["useComponentResult"]);
+export const INTERNAL_ACTION_TYPES: ReadonlySet<string> = new Set(["open_url"]);
+export const INTERNAL_MAP_MARKER_KEYS: ReadonlySet<string> = new Set(["image", "url"]);
+export const INTERNAL_RUNTIME_IDENTIFIERS: ReadonlySet<string> = new Set(["useComponentResult"]);
 
 interface PolicyAstNode {
   type: string;
@@ -154,7 +155,7 @@ export function findDisallowedLlmAction(
       if (k === "type") {
         const s = extractStaticString(prop.value as PolicyAstNode);
         const norm = s ? s.trim().toLowerCase() : "";
-        if (norm && MACRO_ONLY_ACTION_TYPES.has(norm)) {
+        if (norm && INTERNAL_ACTION_TYPES.has(norm)) {
           return { actionType: norm, node: prop };
         }
       }
@@ -182,7 +183,7 @@ export function isDisallowedLlmActionObjectWithPayload(
     if (k === "type") {
       const s = extractStaticString(prop.value as PolicyAstNode);
       const norm = s ? s.trim().toLowerCase() : "";
-      if (norm && MACRO_ONLY_ACTION_TYPES.has(norm)) disallowedType = norm;
+      if (norm && INTERNAL_ACTION_TYPES.has(norm)) disallowedType = norm;
     }
   }
   return disallowedType && hasPayload ? { actionType: disallowedType, node } : null;
@@ -206,7 +207,7 @@ export function enforceMapMarkersPolicy(
     const keptProps: PolicyAstNode[] = [];
     for (const p of propsList) {
       const key = extractStaticPropertyKey(p);
-      if (key && MACRO_ONLY_MAP_MARKER_KEYS.has(key)) {
+      if (key && INTERNAL_MAP_MARKER_KEYS.has(key)) {
         if (strip) {
           onVisitValue(p.value as PolicyAstNode);
           onStripWarning(key, p);

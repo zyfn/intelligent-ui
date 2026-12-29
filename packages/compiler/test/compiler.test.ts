@@ -34,14 +34,14 @@ function bootIsolatedSandbox() {
 
 function renderPayloadToStore(
   call: (req: Record<string, unknown>) => Record<string, unknown>,
-  payload: { programId: string; generation: number; code: string; constants?: Record<string, unknown>; componentResults?: Record<string, unknown> },
+  payload: { programId: string; generation: number; code: string; definitions?: Record<string, string>; componentResults?: Record<string, unknown> },
   contextId = payload.programId
 ): { store: VirtualNodeStore; ops: unknown[]; res: Record<string, unknown> } {
   const res = call({
     method: "mount",
     contextId,
     code: payload.code,
-    ...(payload.constants ? { constants: payload.constants } : {}),
+    ...(payload.definitions ? { definitions: payload.definitions } : {}),
     ...(payload.componentResults ? { componentResults: payload.componentResults } : {}),
   });
   assert.equal(res.error, undefined, `Sandbox mount failed for ${contextId}: ${JSON.stringify(res.error)}`);
@@ -125,8 +125,8 @@ test("Fixture 02 (slider filter): minimal incremental diff + state persistence +
     const texts = store.findElementsByType("text").map((n) => store.collectPlainText(n.id));
     assert.ok(texts.includes(step.expectedSummaryText), `Expected "${step.expectedSummaryText}" in ${JSON.stringify(texts)}`);
     assert.equal(store.findElementsByType("row").length, step.expectedRowCount);
-    assert.deepEqual(res.stateSnapshot, step.expectedState);
-    lastState = res.stateSnapshot;
+    assert.deepEqual(res.widgetState, step.expectedState);
+    lastState = res.widgetState;
 
     if (step.expectedMarkdownContains) {
       const md = store.exportMarkdown();
@@ -136,12 +136,12 @@ test("Fixture 02 (slider filter): minimal incremental diff + state persistence +
     }
   }
 
-  // Restore into a brand-new context from savedState
+  // Restore into a brand-new context from widgetState
   const restored = call({
     method: "mount",
     contextId: `${scenario.programId}-restored`,
     code: payload.code,
-    savedState: lastState,
+    widgetState: lastState,
   });
   const restoredStore = new VirtualNodeStore();
   restoredStore.apply(restored.ops, 1);
@@ -159,7 +159,7 @@ test("Fixture 03 (async hydration): pending -> resolved -> failed without JS rec
     programId: scenario.programId,
     generation: scenario.generation,
     fallbackMarkdown: scenario.fallbackMarkdown,
-    composites: scenario.composites,
+    components: scenario.components,
     componentResults: scenario.phases[0].componentResults,
   });
   assert.ok(payload.code.length > 0);
@@ -175,6 +175,7 @@ test("Fixture 03 (async hydration): pending -> resolved -> failed without JS rec
             method: "mount",
             contextId: scenario.programId,
             code: payload.code,
+            definitions: payload.definitions,
             componentResults: phase.componentResults,
           })
         : call({
@@ -309,13 +310,14 @@ test("composite inlining and prompt generator work cleanly without product coupl
   const { payload } = compileMdx(`<PriceBadge label="Saver" amount="$99" />`, {
     programId: "composite-inline",
     fallbackMarkdown: "Saver $99",
-    composites: {
+    components: {
       PriceBadge: {
         source: `(props) => <Row justify="between"><Badge color="success">{props.label}</Badge><Text weight="bold">{props.amount}</Text></Row>`,
       },
     },
   });
-  assert.ok(payload.code.includes("const PriceBadge ="));
+  assert.ok(payload.definitions?.PriceBadge?.includes("__iui.jsx"));
+  assert.ok(payload.code.includes("const { PriceBadge } = __iui.components;"));
   const { store } = renderPayloadToStore(call, payload);
   assert.equal(store.exportMarkdown(), "[Saver] $99");
 
@@ -324,14 +326,14 @@ test("composite inlining and prompt generator work cleanly without product coupl
     {
       programId: "composite-interactive",
       fallbackMarkdown: "Count 1",
-      composites: {
+      components: {
         CounterChip: {
           source: `(props) => <Button label={"Count " + String(props.value)} onClick={props.onBump} />`,
         },
       },
     }
   );
-  assert.ok(interactivePayload.code.includes("const CounterChip ="));
+  assert.ok(interactivePayload.definitions?.CounterChip?.includes("__iui.jsx"));
   const { store: intStore } = renderPayloadToStore(call, interactivePayload);
   assert.ok(intStore.exportMarkdown().includes("Count 1"));
 
@@ -362,7 +364,7 @@ test("compiled cross-language fixtures stay 100% synced with live compiler outpu
     programId: sc3.programId,
     generation: sc3.generation,
     fallbackMarkdown: sc3.fallbackMarkdown,
-    composites: sc3.composites,
+    components: sc3.components,
     componentResults: sc3.phases[0].componentResults,
   }).payload;
   assert.deepEqual(live3, disk3);
@@ -749,7 +751,7 @@ export const bankTab = signal("south");
     fallbackMarkdown: "fallback",
     validateInitialRender: true,
     autoGenerateFallbackMarkdown: true,
-    composites: {
+    components: {
       FollowUpChip: {
         source: `(props) => <Button variant="ghost" block={true} iconEnd="arrow-right" label={String(props.label)} action={{ type: "continue_conversation", payload: { message: String(props.label) } }} />`,
       },
@@ -760,7 +762,7 @@ export const bankTab = signal("south");
   assert.ok(regCompiled.payload.fallbackMarkdown.includes("> Quick tip: stay on the south bank."));
   assert.ok(regCompiled.payload.fallbackMarkdown.includes("> **Bonus**: sunset views near the bridge."));
   assert.ok(regCompiled.payload.fallbackMarkdown.includes("<literal-tag>keep literal inside fence</literal-tag>"));
-  assert.ok(regCompiled.payload.code.includes('"arrow-right"'));
+  assert.ok(regCompiled.payload.definitions?.FollowUpChip?.includes('"arrow-right"'));
 
   // Undeclared signals are NOT synthesized behind the scenes
   assert.throws(

@@ -9,7 +9,7 @@
  *                        • `role = 'user'`      (user prompt + optional client state context)
  *                        • `role = 'assistant'` (tool-call dispatch stubs OR final visible reply with
  *                                                pruned, self-contained `ui_program_json`)
- *                        • `role = 'tool'`      (model-safe `forModel` tool output ONLY; never `_meta`)
+ *                        • `role = 'tool'`      (model-safe MCP `structuredContent`/`content` ONLY; never `_meta`)
  *  3. `tool_artifacts` — Out-of-band trusted UI entity snapshots keyed by `(session_id, entity_id)`
  *                        with `user_id` isolation and optional TTL (`expires_at`). Never returned to
  *                        client chat-history endpoints and never injected into LLM prompts.
@@ -394,7 +394,7 @@ export class SessionStore {
 
   /**
    * Atomically persists one Agent tool-call exchange (`assistant(tool_calls)` + sanitized `role='tool'`
-   * `forModel` rows) into `messages`. Never returned in client-facing `get(sessionId).messages`,
+   * `structuredContent` rows) into `messages`. Never returned in client-facing `get(sessionId).messages`,
    * but preserved for multi-turn LLM context reconstruction in `ContextBuilder`.
    */
   appendToolRound(sessionId, { userId = DEFAULT_USER_ID, assistantContent = "", toolCalls = [], toolMessages = [] }) {

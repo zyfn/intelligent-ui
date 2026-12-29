@@ -58,7 +58,7 @@ public struct UIProgramPayload: Sendable, Equatable, Codable {
     public let programId: String
     public let generation: Int
     public let code: String
-    public let constants: [String: PropValue]?
+    public let definitions: [String: String]?
     public let componentResults: [String: ComponentResultEnvelope]?
     public let requiredPrimitives: [String]?
     public let fallbackMarkdown: String
@@ -68,7 +68,7 @@ public struct UIProgramPayload: Sendable, Equatable, Codable {
         programId: String,
         generation: Int,
         code: String,
-        constants: [String: PropValue]? = nil,
+        definitions: [String: String]? = nil,
         componentResults: [String: ComponentResultEnvelope]? = nil,
         requiredPrimitives: [String]? = nil,
         fallbackMarkdown: String
@@ -77,7 +77,7 @@ public struct UIProgramPayload: Sendable, Equatable, Codable {
         self.programId = programId
         self.generation = generation
         self.code = code
-        self.constants = constants
+        self.definitions = definitions
         self.componentResults = componentResults
         self.requiredPrimitives = requiredPrimitives
         self.fallbackMarkdown = fallbackMarkdown
@@ -147,7 +147,8 @@ public struct RenderAnomaly: Sendable, Codable, Equatable {
 
 public struct SandboxStepResult: Sendable, Codable, Equatable {
     public let ops: [PatchOp]
-    public let stateSnapshot: [String: PropValue]?
+    public let widgetState: [String: PropValue]?
+    public let accessedComponentResultIds: [String]?
     public let emittedActions: [ActionEnvelope]?
     public let error: SandboxError?
     public let nodeErrors: [NodeErrorRecord]?
@@ -155,14 +156,16 @@ public struct SandboxStepResult: Sendable, Codable, Equatable {
 
     public init(
         ops: [PatchOp],
-        stateSnapshot: [String: PropValue]? = nil,
+        widgetState: [String: PropValue]? = nil,
+        accessedComponentResultIds: [String]? = nil,
         emittedActions: [ActionEnvelope]? = nil,
         error: SandboxError? = nil,
         nodeErrors: [NodeErrorRecord]? = nil,
         anomalies: [RenderAnomaly]? = nil
     ) {
         self.ops = ops
-        self.stateSnapshot = stateSnapshot
+        self.widgetState = widgetState
+        self.accessedComponentResultIds = accessedComponentResultIds
         self.emittedActions = emittedActions
         self.error = error
         self.nodeErrors = nodeErrors

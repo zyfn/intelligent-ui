@@ -54,7 +54,7 @@ import {
   FORBIDDEN_NODE_TYPES,
   FORBIDDEN_PROPERTIES,
   isDisallowedLlmActionObjectWithPayload,
-  MACRO_ONLY_IDENTIFIERS,
+  INTERNAL_RUNTIME_IDENTIFIERS,
   SVG_ALLOWED_ATTRS,
 } from "./ast-guard-policy.js";
 
@@ -62,29 +62,29 @@ export { SVG_ALLOWED_ATTRS };
 
 const JsxParser = Parser.extend(jsx());
 
-export interface CompositePropSpec {
+export interface ComponentPropSpec {
   readonly type?: string;
   readonly required?: boolean;
   readonly description?: string;
 }
 
 export interface GuardOptions {
-  readonly registeredComposites?: ReadonlySet<string>;
-  readonly compositeProps?: Readonly<Record<string, Readonly<Record<string, CompositePropSpec>>>>;
+  readonly registeredComponents?: ReadonlySet<string>;
+  readonly componentProps?: Readonly<Record<string, Readonly<Record<string, ComponentPropSpec>>>>;
   /**
-   * When true, validates a host-registered composite macro body: permits `macroOnlyProps`,
-   * `macroOnlyEnumValues`, and external `open_url` actions while still enforcing the 33-primitive
-   * allowlist, enums, and security rules.
+   * When true, validates a host-registered component body: permits `internalProps`,
+   * `internalEnumValues`, `useComponentResult`, and external `open_url` actions while still
+   * enforcing the 33-primitive allowlist, enums, and security rules.
    * Defaults to `false` (strict LLM-authored MDX).
    */
-  readonly trustedMacro?: boolean;
-  /** Optional macro name attached to diagnostics for pinpoint host macro error reporting. */
-  readonly macroName?: string;
-  /** Optional column offset on line 1 subtracted from reported locations (used for wrapped macro sources). */
+  readonly allowInternalProps?: boolean;
+  /** Optional component name attached to diagnostics for pinpoint host component error reporting. */
+  readonly componentName?: string;
+  /** Optional column offset on line 1 subtracted from reported locations (used for wrapped component sources). */
   readonly line1ColumnOffset?: number;
   /**
    * When true, harmless disallowed/layout props (e.g. `gap`, `padding`, `size`, `style`) and
-   * macro-only props on valid whitelisted primitives are stripped from the AST after security-checking
+   * internal props on valid whitelisted primitives are stripped from the AST after security-checking
    * their values, preserving renderer-owned spacing without discarding the entire card.
    * Defaults to `false` (strict rejection).
    */
@@ -101,7 +101,7 @@ export interface CompilerDiagnostic {
 
 export interface AstGuardReport {
   readonly requiredPrimitives: readonly string[];
-  readonly usedComposites: readonly string[];
+  readonly usedComponents: readonly string[];
   readonly exportedSignalNames: readonly string[];
   readonly diagnostics?: readonly CompilerDiagnostic[];
 }
@@ -447,10 +447,10 @@ function collectStaticEnumLiteralNodes(valueNode: AstNode | null | undefined): A
 
 export function validateAst(program: AstNode, options: GuardOptions = {}): AstGuardReport {
   const requiredExtended = new Set<string>();
-  const usedComposites = new Set<string>();
+  const usedComponents = new Set<string>();
   const exportedSignalNames: string[] = [];
   const diagnostics: CompilerDiagnostic[] = [];
-  const isTrustedMacro = options.trustedMacro === true;
+  const allowInternal = options.allowInternalProps === true;
   const colOffset = options.line1ColumnOffset ?? 0;
 
   const adjustedLocOf = (node?: AstNode | null): SourceLocation | undefined => {
@@ -461,7 +461,7 @@ export function validateAst(program: AstNode, options: GuardOptions = {}): AstGu
   };
 
   const makeError = (code: string, message: string, node?: AstNode | null): CompilerError => {
-    const prefix = options.macroName ? `Macro "<${options.macroName}>": ` : "";
+    const prefix = options.componentName ? `Component "<${options.componentName}>": ` : "";
     return new CompilerError(code, `${prefix}${message}`, adjustedLocOf(node));
   };
 
@@ -515,7 +515,7 @@ export function validateAst(program: AstNode, options: GuardOptions = {}): AstGu
       }
     }
 
-    if (node.type === "Literal" && "regex" in node && node.regex && !isTrustedMacro) {
+    if (node.type === "Literal" && "regex" in node && node.regex && !allowInternal) {
       throw makeError(
         "FORBIDDEN_SYNTAX",
         "Regular expression literals are forbidden in untrusted MDX to prevent backtracking DoS",
@@ -553,10 +553,10 @@ export function validateAst(program: AstNode, options: GuardOptions = {}): AstGu
       if (FORBIDDEN_IDENTIFIERS.has(name)) {
         throw makeError("FORBIDDEN_IDENTIFIER", `Identifier "${name}" is forbidden in sandboxed MDX`, node);
       }
-      if (!isTrustedMacro && MACRO_ONLY_IDENTIFIERS.has(name)) {
+      if (!allowInternal && INTERNAL_RUNTIME_IDENTIFIERS.has(name)) {
         throw makeError(
-          "MACRO_ONLY_API",
-          `API "${name}" is reserved for host-registered macros and cannot be called directly by LLM output.`,
+          "INTERNAL_API_DISALLOWED",
+          `API "${name}" is reserved for host-registered components and cannot be called directly by LLM output.`,
           node
         );
       }
@@ -577,25 +577,25 @@ export function validateAst(program: AstNode, options: GuardOptions = {}): AstGu
       }
     }
 
-    if (!isTrustedMacro && node.type === "CallExpression") {
+    if (!allowInternal && node.type === "CallExpression") {
       for (const arg of (node.arguments as AstNode[]) ?? []) {
         const badAction = findDisallowedLlmAction(arg);
         if (badAction) {
           throw makeError(
-            "MACRO_ONLY_ACTION",
-            `Action "${badAction.actionType}" is reserved for host-registered macros and cannot be authored directly by LLM output.`,
+            "INTERNAL_ACTION_DISALLOWED",
+            `Action "${badAction.actionType}" is reserved for host-registered components and cannot be authored directly by LLM output.`,
             badAction.node as AstNode
           );
         }
       }
     }
 
-    if (!isTrustedMacro && node.type === "ObjectExpression") {
+    if (!allowInternal && node.type === "ObjectExpression") {
       const badActionObj = isDisallowedLlmActionObjectWithPayload(node);
       if (badActionObj) {
         throw makeError(
-          "MACRO_ONLY_ACTION",
-          `Action "${badActionObj.actionType}" is reserved for host-registered macros and cannot be authored directly by LLM output.`,
+          "INTERNAL_ACTION_DISALLOWED",
+          `Action "${badActionObj.actionType}" is reserved for host-registered components and cannot be authored directly by LLM output.`,
           badActionObj.node as AstNode
         );
       }
@@ -630,24 +630,24 @@ export function validateAst(program: AstNode, options: GuardOptions = {}): AstGu
             );
           }
         }
-      } else if (options.registeredComposites?.has(rawTag)) {
-        usedComposites.add(rawTag);
-        const propSpecs = options.compositeProps?.[rawTag];
+      } else if (options.registeredComponents?.has(rawTag)) {
+        usedComponents.add(rawTag);
+        const propSpecs = options.componentProps?.[rawTag];
         if (propSpecs) {
-          const allowedCompositeProps = new Set(Object.keys(propSpecs));
-          allowedCompositeProps.add("key");
+          const allowedComponentProps = new Set(Object.keys(propSpecs));
+          allowedComponentProps.add("key");
           const present = new Set<string>();
           const keptAttrs: AstNode[] = [];
           for (const attr of openingAttrs) {
             const propName = String((attr.name as AstNode).name);
-            if (!allowedCompositeProps.has(propName)) {
+            if (!allowedComponentProps.has(propName)) {
               if (options.stripDisallowedProps === true && !propName.startsWith("on")) {
                 if (attr.value) visit(attr.value as AstNode, nextInsideSvg);
                 continue;
               }
               throw makeError(
                 "UNKNOWN_PROP",
-                `Prop "${propName}" is not allowed on composite "<${rawTag}>".`,
+                `Prop "${propName}" is not allowed on component "<${rawTag}>".`,
                 attr
               );
             }
@@ -659,7 +659,7 @@ export function validateAst(program: AstNode, options: GuardOptions = {}): AstGu
           }
           for (const [propKey, propSpec] of Object.entries(propSpecs)) {
             if (propSpec.required === true && !present.has(propKey)) {
-              throw makeError("MISSING_REQUIRED_PROP", `Composite "<${rawTag}>" is missing required prop "${propKey}".`, opening);
+              throw makeError("MISSING_REQUIRED_PROP", `Component "<${rawTag}>" is missing required prop "${propKey}".`, opening);
             }
           }
         }
@@ -680,7 +680,7 @@ export function validateAst(program: AstNode, options: GuardOptions = {}): AstGu
         }
 
         const allowedSet = new Set(spec.allowedProps);
-        const macroOnlyPropSet = new Set(spec.macroOnlyProps ?? []);
+        const internalPropSet = new Set(spec.internalProps ?? []);
         const attrs = (opening.attributes as AstNode[]) ?? [];
         const keptAttrs: AstNode[] = [];
         for (const attr of attrs) {
@@ -690,15 +690,15 @@ export function validateAst(program: AstNode, options: GuardOptions = {}): AstGu
           const attrNameNode = attr.name as AstNode;
           const propName = String(attrNameNode.name);
           const isAllowed = allowedSet.has(propName);
-          const isMacroOnlyProp = !isTrustedMacro && macroOnlyPropSet.has(propName);
+          const isInternalProp = !allowInternal && internalPropSet.has(propName);
           const isForbiddenLayout = !isAllowed && FORBIDDEN_PROPS.has(propName);
 
-          if (!isAllowed || isMacroOnlyProp) {
+          if (!isAllowed || isInternalProp) {
             if (options.stripDisallowedProps === true && !propName.startsWith("on")) {
               if (attr.value) visit(attr.value as AstNode, nextInsideSvg);
               continue;
             }
-            if (isMacroOnlyProp) {
+            if (isInternalProp) {
               if (FORBIDDEN_PROPS.has(propName) && (propName === "gap" || propName === "padding")) {
                 throw makeError(
                   "FORBIDDEN_PROP",
@@ -707,8 +707,8 @@ export function validateAst(program: AstNode, options: GuardOptions = {}): AstGu
                 );
               }
               throw makeError(
-                "MACRO_ONLY_PROP",
-                `Prop "${propName}" on <${rawTag}> is reserved for host-registered macros and cannot be emitted directly by LLM output.`,
+                "INTERNAL_PROP_DISALLOWED",
+                `Prop "${propName}" on <${rawTag}> is reserved for host-registered components and cannot be emitted directly by LLM output.`,
                 attr
               );
             }
@@ -723,7 +723,7 @@ export function validateAst(program: AstNode, options: GuardOptions = {}): AstGu
           }
 
           const allowedEnum = spec.enumProps?.[propName];
-          const macroOnlyEnumVals = !isTrustedMacro ? spec.macroOnlyEnumValues?.[propName] : undefined;
+          const internalEnumVals = !allowInternal ? spec.internalEnumValues?.[propName] : undefined;
           let strippedEnumAttr = false;
           if (allowedEnum && attr.value) {
             const literalNodes = collectStaticEnumLiteralNodes(attr.value as AstNode);
@@ -760,15 +760,15 @@ export function validateAst(program: AstNode, options: GuardOptions = {}): AstGu
                   attr
                 );
               }
-              if (macroOnlyEnumVals && macroOnlyEnumVals.includes(sv)) {
+              if (internalEnumVals && internalEnumVals.includes(sv)) {
                 if (options.stripDisallowedProps === true) {
                   if (attr.value) visit(attr.value as AstNode, nextInsideSvg);
                   strippedEnumAttr = true;
                   break;
                 }
                 throw makeError(
-                  "MACRO_ONLY_PROP",
-                  `Value ${JSON.stringify(sv)} for prop "${propName}" on <${rawTag}> is reserved for host-registered macros.`,
+                  "INTERNAL_PROP_DISALLOWED",
+                  `Value ${JSON.stringify(sv)} for prop "${propName}" on <${rawTag}> is reserved for host-registered components.`,
                   attr
                 );
               }
@@ -776,28 +776,28 @@ export function validateAst(program: AstNode, options: GuardOptions = {}): AstGu
           }
           if (strippedEnumAttr) continue;
 
-          if (!isTrustedMacro && propName === "action" && (spec.tag === "button" || spec.tag === "pressable") && attr.value) {
+          if (!allowInternal && propName === "action" && (spec.tag === "button" || spec.tag === "pressable") && attr.value) {
             const badAction = findDisallowedLlmAction(attr.value as AstNode);
             if (badAction) {
               throw makeError(
-                "MACRO_ONLY_ACTION",
-                `Action "${badAction.actionType}" is reserved for host-registered macros and cannot be authored directly by LLM output.`,
+                "INTERNAL_ACTION_DISALLOWED",
+                `Action "${badAction.actionType}" is reserved for host-registered components and cannot be authored directly by LLM output.`,
                 badAction.node as AstNode
               );
             }
           }
 
-          if (!isTrustedMacro && spec.tag === "map" && propName === "markers" && attr.value) {
+          if (!allowInternal && spec.tag === "map" && propName === "markers" && attr.value) {
             enforceMapMarkersPolicy(
               attr.value as AstNode,
               options.stripDisallowedProps === true,
               (val) => visit(val as AstNode, nextInsideSvg),
               (key, propNode) =>
-                pushWarning("DROPPED_MACRO_ONLY_MARKER_PROP", `Dropped macro-only marker field "${key}" on <${rawTag}>.`, propNode as AstNode),
+                pushWarning("DROPPED_INTERNAL_MARKER_PROP", `Dropped internal marker field "${key}" on <${rawTag}>.`, propNode as AstNode),
               (key, propNode) => {
                 throw makeError(
-                  "MACRO_ONLY_PROP",
-                  `Marker field "${key}" on <${rawTag}> is reserved for host-registered macros and cannot be emitted directly by LLM output.`,
+                  "INTERNAL_PROP_DISALLOWED",
+                  `Marker field "${key}" on <${rawTag}> is reserved for host-registered components and cannot be emitted directly by LLM output.`,
                   propNode as AstNode
                 );
               }
@@ -842,7 +842,7 @@ export function validateAst(program: AstNode, options: GuardOptions = {}): AstGu
 
   return {
     requiredPrimitives: [...requiredExtended].sort(),
-    usedComposites: [...usedComposites].sort(),
+    usedComponents: [...usedComponents].sort(),
     exportedSignalNames,
     ...(diagnostics.length > 0 ? { diagnostics } : {}),
   };

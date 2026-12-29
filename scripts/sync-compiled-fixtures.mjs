@@ -31,7 +31,7 @@ function writeJson(relPath, data) {
     programId: scenario.programId,
     generation: scenario.generation,
     fallbackMarkdown: scenario.fallbackMarkdown,
-    composites: scenario.composites,
+    components: scenario.components,
     componentResults: scenario.phases[0].componentResults,
   });
   writeJson("spec/fixtures/03-async-hydration/compiled.json", payload);

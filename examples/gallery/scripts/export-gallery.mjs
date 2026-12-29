@@ -2,19 +2,20 @@
 /**
  * One-command IUIGallery Light & Dark visual review exporter:
  *  1. Bundles `examples/gallery/Resources/compiler-bundle.js` (pure ES2020 JSC compiler)
- *  2. Compiles `examples/gallery/Resources/gallery-catalog.json` (Schema v2: 37 components + 18 scenes)
+ *  2. Compiles `examples/gallery/Resources/gallery-catalog.json`
  *  3. Runs `IUIGallerySnapshotTests` on an available iPhone Simulator to capture
- *     Light & Dark PNG snapshots of App Home + all 18 scenes
- *  4. Generates a self-contained interactive review page at
+ *     Light & Dark PNG snapshots of App Home + all catalog scenes
+ *  4. Generates an interactive review page alongside its screenshots at
  *     `examples/gallery/.output/gallery.html`
  *
  * Flags:
- *  --html-only      Skip xcodebuild and regenerate gallery.html from existing screenshots
+ *  --html-only      Regenerate gallery.html from the existing catalog and screenshots without builds
+ *  --output-dir     Directory for gallery.html, screenshots/ and DerivedData/ (default: .output)
  *  --allow-missing  Allow generating HTML even if some screenshot PNGs are missing
  *  --destination    Override xcodebuild -destination (default: auto-selected iPhone Simulator)
  */
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -25,23 +26,25 @@ const BUILD_COMPILER_SCRIPT = resolve(__dirname, "build-compiler-bundle.mjs");
 const BUILD_CATALOG_SCRIPT = resolve(__dirname, "build-catalog.mjs");
 const CATALOG_PATH = resolve(GALLERY_ROOT, "Resources/gallery-catalog.json");
 const PROJECT_PATH = resolve(GALLERY_ROOT, "IUIGallery.xcodeproj");
-const OUTPUT_DIR = resolve(GALLERY_ROOT, ".output");
-const SCREENSHOTS_DIR = resolve(OUTPUT_DIR, "screenshots");
-const DERIVED_DATA_DIR = resolve(OUTPUT_DIR, "DerivedData");
-const HTML_PATH = resolve(OUTPUT_DIR, "gallery.html");
 
 function parseArgs(argv) {
   const opts = {
     htmlOnly: false,
     allowMissing: false,
+    outputDir: resolve(GALLERY_ROOT, ".output"),
     destination: null,
   };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--html-only") opts.htmlOnly = true;
     else if (arg === "--allow-missing") opts.allowMissing = true;
-    else if (arg === "--destination" && argv[i + 1]) {
-      opts.destination = argv[++i];
+    else if (arg === "--destination" || arg === "--output-dir") {
+      const value = argv[++i];
+      if (!value || value.startsWith("--")) throw new Error(`${arg} needs a value`);
+      if (arg === "--destination") opts.destination = value;
+      else opts.outputDir = resolve(value);
+    } else {
+      throw new Error(`Unknown gallery export option: ${arg}`);
     }
   }
   return opts;
@@ -141,14 +144,43 @@ function buildPayloadSummary(payload) {
   };
 }
 
-function renderGalleryHtml(catalog, screenshotStatus) {
+// Visual checks for the actual pixels. Behavior is tested separately in
+// scripts/eval/gallery.test.mjs and the native host tests.
+const reviewFocus = {
+  "01-surfaces-layout": "Check grid edges and overlay placement. Badges should leave the subject visible.",
+  "02-carousel-snap": "Compare card heights and check that the next card is discoverable.",
+  "03-typography-badges-icons": "Check title hierarchy, number alignment and the contrast of secondary labels.",
+  "04-markdown-rich": "Find the inline equation between its surrounding words. Check citations, list indentation and table alignment.",
+  "05-media-images": "Compare crops and letterboxing. Distinguish the hidden failure, visible placeholder and loading states.",
+  "06-data-table": "Trace a row across all five columns. Keep signs, amounts and units together.",
+  "07-charts-suite": "Follow each series from its legend. Check the edge of the area fill against the dark background.",
+  "08-spatial-map": "Match pins to place names and the route. Check whether shortened labels still distinguish the stops.",
+  "09-svg-and-math": "Check arrowheads, diagram labels, fraction bars and formula baselines in both themes.",
+  "10-reactive-calculator": "Compare the displayed total, breakdown and chart. The selected controls should be identifiable.",
+  "11-form-controls": "Distinguish selected, editable and disabled states. Check that labels and input values fit.",
+  "12-tabs-inspector": "Identify the active tab and match it to the visible panel and disclosure state.",
+  "13-macro-product-top-carousel": "Match each photo with its title, current price and action. Compare original and current price emphasis.",
+  "14-macro-product-leading": "Check thumbnail crops and long currency amounts next to the action label.",
+  "15-macro-transport-multileg": "Follow each leg from departure to arrival. Check station labels, time baselines and next-day markers.",
+  "16-macro-timeline-weather-followup": "Match times to events. Separate forecast details and suggested replies from itinerary steps.",
+  "17-host-context-reactive": "Compare the theme badge with the displayed context. State preservation needs a separate interaction test.",
+  "18-fallback-resilience": "Expect readable Markdown including the table. A placeholder canvas or an empty surface is a failure.",
+};
+
+function renderGalleryHtml(catalog, screenshotStatus, evidence) {
   const generatedAt = new Date().toISOString().replace("T", " ").slice(0, 19) + " UTC";
-  const coveredCount = catalog.coveredPrimitives.length;
+  const primitiveTags = catalog.components.map((component) => component.tag);
+  const sceneTags = new Set(catalog.items.flatMap((item) => item.primitives));
+  const coveredPrimitives = primitiveTags.filter((tag) => sceneTags.has(tag));
+  const coverage = `${coveredPrimitives.length}/${primitiveTags.length} Primitives`;
+  const macroCount = catalog.macros.length;
   const totalScenes = catalog.items.length;
+  const snapshots = Object.values(screenshotStatus);
 
   const clientData = {
     sections: catalog.sections,
-    coveredPrimitives: catalog.coveredPrimitives,
+    primitiveTags,
+    coveredPrimitives,
     items: catalog.items.map((item, idx) => ({
       index: idx + 1,
       id: item.id,
@@ -157,7 +189,9 @@ function renderGalleryHtml(catalog, screenshotStatus) {
       titleEn: item.titleEn,
       subtitleZh: item.subtitleZh,
       subtitleEn: item.subtitleEn,
-      primitives: item.primitives,
+      reviewFocus: reviewFocus[item.id],
+      snapshot: evidence.get(item.id),
+      primitives: item.primitives.filter((tag) => primitiveTags.includes(tag)),
       mdx: item.mdx,
       payloadSummary: buildPayloadSummary(item.payload),
       shots: {
@@ -175,14 +209,14 @@ function renderGalleryHtml(catalog, screenshotStatus) {
     },
   };
 
-  const embeddedJson = JSON.stringify(clientData).replaceAll("</script>", "<\\/script>");
+  const embeddedJson = JSON.stringify(clientData).replaceAll("<", "\\u003c");
 
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>IUIGallery — Light &amp; Dark Visual Review (${coveredCount}/37 Primitives · ${totalScenes} Scenes)</title>
+<title>IUIGallery — Light &amp; Dark Visual Review (${coverage} · ${macroCount} Macros · ${totalScenes} Scenes)</title>
 <style>
   :root {
     color-scheme: light dark;
@@ -262,6 +296,7 @@ function renderGalleryHtml(catalog, screenshotStatus) {
     padding: 3px 8px; border-radius: 999px; cursor: pointer; transition: all 0.14s ease;
   }
   .prim-chip:hover { border-color: var(--ink); color: var(--ink); }
+  .prim-chip:disabled { opacity: 0.5; cursor: default; }
   .prim-chip.active { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
   .controls {
     position: sticky; top: 0; z-index: 20;
@@ -354,8 +389,8 @@ function renderGalleryHtml(catalog, screenshotStatus) {
   dialog.lightbox { padding: 0; border: none; border-radius: 16px; max-width: 94vw; max-height: 94vh; background: var(--surface); color: var(--ink); box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55); }
   dialog.lightbox::backdrop { background: rgba(0, 0, 0, 0.72); backdrop-filter: blur(4px); }
   .lightbox-head { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--border); font-size: 13px; font-weight: 600; }
-  .lightbox-body { padding: 14px; overflow: auto; max-height: calc(94vh - 48px); display: flex; justify-content: center; }
-  .lightbox-body img { max-width: 100%; height: auto; border-radius: 10px; }
+  .lightbox-body { padding: 14px; overflow: auto; max-height: calc(94vh - 48px); }
+  .lightbox-body img { display: block; margin: 0 auto; max-width: 100%; height: auto; border-radius: 10px; }
   .close-btn { border: 1px solid var(--border); background: var(--surface-soft); color: var(--ink); border-radius: 8px; padding: 4px 10px; cursor: pointer; font-size: 12px; font-weight: 600; }
 </style>
 </head>
@@ -365,18 +400,19 @@ function renderGalleryHtml(catalog, screenshotStatus) {
     <div class="hero-top">
       <div>
         <h1>IUIGallery · Light &amp; Dark Visual Review</h1>
-        <p>Standalone visual export across all 37 pure native semantic primitives, Tier-2 server macros, live HostContext, and capability fallback.</p>
+        <p>Review native iOS scenes side by side in light and dark mode. Select a primitive below to see where it appears.</p>
       </div>
       <div class="stats">
-        <span class="stat-pill ok">${coveredCount}/37 Primitives</span>
+        <span class="stat-pill ok">${coverage}</span>
+        <span class="stat-pill">${macroCount} Macros</span>
         <span class="stat-pill accent">${totalScenes} Scenes</span>
-        <span class="stat-pill">Unified JSC Diff</span>
+        <span class="stat-pill">${snapshots.filter(Boolean).length}/${snapshots.length} Snapshots</span>
         <span class="stat-pill">${escapeHtml(generatedAt)}</span>
       </div>
     </div>
     <div class="coverage-box">
       <div class="coverage-head">
-        <span>Canonical 37-Primitive Coverage Matrix (click any tag to filter scenes)</span>
+        <span>Primitive coverage across catalog scenes</span>
         <span id="primFilterStatus">Showing all primitives</span>
       </div>
       <div class="prim-cloud" id="primCloud"></div>
@@ -397,7 +433,7 @@ function renderGalleryHtml(catalog, screenshotStatus) {
     </div>
   </div>
 
-  <details class="home-preview" open>
+  <details class="home-preview">
     <summary>
       <span>Gallery iOS Home Screen (Light &amp; Dark)</span>
       <span class="badge">IUIGalleryiOS · SwiftUI</span>
@@ -456,13 +492,14 @@ function renderGalleryHtml(catalog, screenshotStatus) {
   }
 
   function renderPrimCloud() {
-    primCloudEl.innerHTML = data.coveredPrimitives.map(tag => {
+    primCloudEl.innerHTML = data.primitiveTags.map(tag => {
       const active = state.primitive === tag ? " active" : "";
-      return \`<button class="prim-chip\${active}" data-prim="\${esc(tag)}">\${esc(tag)}</button>\`;
+      const availability = data.coveredPrimitives.includes(tag) ? "" : ' disabled title="No catalog scenes"';
+      return \`<button class="prim-chip\${active}" data-prim="\${esc(tag)}"\${availability}>\${esc(tag)}</button>\`;
     }).join("");
     primFilterStatusEl.textContent = state.primitive
       ? \`Filtered by primitive: <\${state.primitive}> (click again to clear)\`
-      : "37 / 37 primitives covered";
+      : \`\${data.coveredPrimitives.length} / \${data.primitiveTags.length} primitives covered\`;
   }
 
   function renderSectionTabs() {
@@ -499,8 +536,12 @@ function renderGalleryHtml(catalog, screenshotStatus) {
       const num = String(item.index).padStart(2, "0");
       const ps = item.payloadSummary;
       const badges = [];
-      badges.push(\`<span class="badge interactive">JSC · \${ps.codeBytes} B</span>\`);
-      if (ps.requiredPrimitives.length > 0) badges.push(\`<span class="badge warn">requires: \${esc(ps.requiredPrimitives.join(", "))}</span>\`);
+      if (item.snapshot) {
+        const { lightHeightPt, darkHeightPt, fallbackActive } = item.snapshot;
+        badges.push(\`<span class="badge">\${fallbackActive ? "Markdown fallback" : "Native tree"} · \${esc(lightHeightPt)} / \${esc(darkHeightPt)} pt</span>\`);
+      }
+      if (ps) badges.push(\`<span class="badge interactive">JSC · \${ps.codeBytes} B</span>\`);
+      if (ps?.requiredPrimitives.length) badges.push(\`<span class="badge warn">Requires · \${esc(ps.requiredPrimitives.join(", "))}</span>\`);
 
       const f = [];
       if (state.viewMode === "both" || state.viewMode === "light") f.push(renderShotFrame(\`\${item.id} · Light\`, item.shots.light, item.shots.lightExists, "light"));
@@ -523,7 +564,7 @@ function renderGalleryHtml(catalog, screenshotStatus) {
                 <h2 class="scene-title">\${esc(item.titleEn)}</h2>
                 <span class="badge">\${esc(sec ? sec.titleEn : item.sectionId)}</span>
               </div>
-              <p class="scene-sub">\${esc(item.subtitleEn)}</p>
+              <p class="scene-sub">\${esc(item.reviewFocus ?? item.subtitleEn)}</p>
             </div>
             <div class="meta-badges">\${badges.join("")}</div>
           </div>
@@ -597,17 +638,22 @@ function renderGalleryHtml(catalog, screenshotStatus) {
 
 function main() {
   const opts = parseArgs(process.argv.slice(2));
-
-  console.log("[gallery:export] Step 1/4: Building JSC compiler-bundle.js...");
-  runCommand(process.execPath, [BUILD_COMPILER_SCRIPT], { cwd: REPO_ROOT });
-
-  console.log("[gallery:export] Step 2/4: Compiling Schema v2 gallery-catalog.json...");
-  runCommand(process.execPath, [BUILD_CATALOG_SCRIPT], { cwd: REPO_ROOT });
-
-  const catalog = JSON.parse(readFileSync(CATALOG_PATH, "utf8"));
-  mkdirSync(SCREENSHOTS_DIR, { recursive: true });
+  const screenshotsDir = join(opts.outputDir, "screenshots");
+  const htmlPath = join(opts.outputDir, "gallery.html");
 
   if (!opts.htmlOnly) {
+    console.log("[gallery:export] Step 1/4: Building JSC compiler-bundle.js...");
+    runCommand(process.execPath, [BUILD_COMPILER_SCRIPT], { cwd: REPO_ROOT });
+    console.log("[gallery:export] Step 2/4: Compiling Schema v2 gallery-catalog.json...");
+    runCommand(process.execPath, [BUILD_CATALOG_SCRIPT], { cwd: REPO_ROOT });
+  } else if (!existsSync(CATALOG_PATH)) {
+    throw new Error(`Missing catalog at ${CATALOG_PATH}. Run npm run gallery:build before --html-only.`);
+  }
+
+  const catalog = JSON.parse(readFileSync(CATALOG_PATH, "utf8"));
+
+  if (!opts.htmlOnly) {
+    mkdirSync(screenshotsDir, { recursive: true });
     if (!existsSync(PROJECT_PATH)) {
       throw new Error(
         `Xcode project not found at ${PROJECT_PATH}. Ensure IUIGallery.xcodeproj exists.`
@@ -620,8 +666,8 @@ function main() {
 
     const env = {
       ...process.env,
-      GALLERY_SNAPSHOT_DIR: SCREENSHOTS_DIR,
-      TEST_RUNNER_GALLERY_SNAPSHOT_DIR: SCREENSHOTS_DIR,
+      GALLERY_SNAPSHOT_DIR: screenshotsDir,
+      TEST_RUNNER_GALLERY_SNAPSHOT_DIR: screenshotsDir,
     };
 
     runCommand(
@@ -635,39 +681,53 @@ function main() {
         "-destination",
         sim.destination,
         "-derivedDataPath",
-        DERIVED_DATA_DIR,
+        join(opts.outputDir, "DerivedData"),
         "-only-testing:IUIGallerySnapshotTests/IUIGallerySnapshotTests",
       ],
       { cwd: GALLERY_ROOT, env }
     );
-  } else {
-    console.log("[gallery:export] Step 3/4: Skipping xcodebuild (--html-only).");
   }
 
   const expectedFiles = expectedScreenshotFiles(catalog);
   const screenshotStatus = {};
   const missing = [];
   for (const filename of expectedFiles) {
-    const ok = existsSync(join(SCREENSHOTS_DIR, filename));
+    const file = statSync(join(screenshotsDir, filename), { throwIfNoEntry: false });
+    const ok = Boolean(file?.isFile() && file.size > 0);
     screenshotStatus[filename] = ok;
     if (!ok) missing.push(filename);
   }
 
-  if (missing.length > 0 && !opts.htmlOnly && !opts.allowMissing) {
+  if (missing.length > 0 && !opts.allowMissing) {
     throw new Error(
-      `Snapshot export incomplete: ${missing.length}/${expectedFiles.length} PNG(s) missing in ${SCREENSHOTS_DIR}:\n  - ${missing.join("\n  - ")}`
+      `Snapshot export incomplete: ${missing.length}/${expectedFiles.length} PNG(s) missing in ${screenshotsDir}:\n  - ${missing.join("\n  - ")}`
     );
   }
 
-  console.log("[gallery:export] Step 4/4: Generating standalone review HTML...");
-  const html = renderGalleryHtml(catalog, screenshotStatus);
-  writeFileSync(HTML_PATH, html, "utf8");
+  console.log("[gallery:export] Generating review HTML...");
+  const manifest = join(screenshotsDir, "manifest.json");
+  const evidence = new Map();
+  if (existsSync(manifest)) {
+    const { entries } = JSON.parse(readFileSync(manifest, "utf8"));
+    for (const entry of entries) evidence.set(entry.id, entry);
+    for (const item of catalog.items) {
+      const entry = evidence.get(item.id);
+      if (!entry && opts.allowMissing) continue;
+      if (!entry || entry.fallbackActive !== (item.id === "18-fallback-resilience")
+          || entry.lightPng !== item.id + "-light.png" || entry.darkPng !== item.id + "-dark.png"
+          || !(entry.lightHeightPt > 0 && entry.darkHeightPt > 0)) {
+        throw new Error("Unexpected snapshot evidence for " + item.id);
+      }
+    }
+  }
+  const html = renderGalleryHtml(catalog, screenshotStatus, evidence);
+  mkdirSync(opts.outputDir, { recursive: true });
+  writeFileSync(htmlPath, html, "utf8");
 
   const capturedCount = expectedFiles.length - missing.length;
   console.log(
-    `[gallery:export] Done! ${capturedCount}/${expectedFiles.length} snapshots ready -> ${HTML_PATH}`
+    `[gallery:export] Done! ${capturedCount}/${expectedFiles.length} snapshots ready -> ${htmlPath}`
   );
-  console.log("[gallery:export] Open locally: open examples/gallery/.output/gallery.html");
 }
 
 main();

@@ -221,7 +221,7 @@
       category: "layout",
       copySemantics: "inline_join",
       allowedProps: ["align", "justify", "wrap", "grow", "scrollable", "gap", "padding", "border", "surface", "radius", "clip", "key"],
-      macroOnlyProps: ["grow", "scrollable", "gap", "padding", "border"],
+      internalProps: ["grow", "scrollable", "gap", "padding", "border"],
       enumProps: {
         align: ["start", "center", "end", "stretch", "baseline"],
         justify: ["start", "center", "end", "between", "around", "evenly"],
@@ -240,7 +240,7 @@
       category: "layout",
       copySemantics: "block_join",
       allowedProps: ["align", "justify", "grow", "gap", "padding", "border", "surface", "radius", "clip", "key"],
-      macroOnlyProps: ["grow", "gap", "padding", "border"],
+      internalProps: ["grow", "gap", "padding", "border"],
       enumProps: {
         align: ["start", "center", "end", "stretch"],
         justify: ["start", "center", "end", "between", "around", "evenly"],
@@ -419,7 +419,7 @@
       category: "interactive",
       copySemantics: "label_omit_decorative",
       allowedProps: ["variant", "color", "pill", "block", "label", "iconStart", "iconEnd", "disabled", "loading", "action", "onClick", "key"],
-      macroOnlyProps: ["iconEnd"],
+      internalProps: ["iconEnd"],
       enumProps: {
         variant: ["solid", "soft", "outline", "ghost"],
         color: ["primary", "secondary", "danger"]
@@ -532,7 +532,7 @@
       category: "media_overlay",
       copySemantics: "image_alt",
       allowedProps: ["src", "alt", "size", "aspectRatio", "fit", "radius", "fallback", "hideOnFailure", "key"],
-      macroOnlyProps: ["size"],
+      internalProps: ["size"],
       enumProps: {
         size: ["thumb", "sm", "md", "lg", "full"],
         fit: ["cover", "contain"],
@@ -546,7 +546,7 @@
       category: "media_overlay",
       copySemantics: "omit",
       allowedProps: ["name", "size", "color", "key"],
-      macroOnlyProps: ["size"],
+      internalProps: ["size"],
       enumProps: {
         size: ["xs", "sm", "md", "lg"],
         color: ["default", "secondary", "tertiary", "success", "warning", "danger", "info"]
@@ -559,7 +559,7 @@
       category: "media_overlay",
       copySemantics: "omit",
       allowedProps: ["variant", "label", "aspectRatio", "lines", "key"],
-      macroOnlyProps: ["aspectRatio", "lines"],
+      internalProps: ["aspectRatio", "lines"],
       enumProps: {
         variant: ["skeleton", "spinner"]
       }
@@ -1269,9 +1269,9 @@
     });
     return out;
   }
-  function createSignalContext(initialSavedState, initialHostContext = { theme: "light", breakpoint: "compact" }) {
+  function createSignalContext(initialWidgetState, initialHostContext = { theme: "light", breakpoint: "compact" }) {
     const signalDict = {};
-    const rawSavedSignals = initialSavedState?.[RUNTIME_STATE_LIMITS.signalStorageKey];
+    const rawSavedSignals = initialWidgetState?.[RUNTIME_STATE_LIMITS.signalStorageKey];
     if (rawSavedSignals && typeof rawSavedSignals === "object" && !Array.isArray(rawSavedSignals) && Object.getPrototypeOf(rawSavedSignals) === Object.prototype) {
       for (const [k, v] of Object.entries(rawSavedSignals)) {
         if (!FORBIDDEN_SIGNAL_NAMES.has(k)) {
@@ -1522,6 +1522,7 @@
   // packages/sandbox-runtime/src/runtime.ts
   var DEFAULT_MAX_CONTEXTS = 32;
   var DEFAULT_MAX_STEPS = 5e4;
+  var COMPONENT_NAME_RE = /^[A-Z][A-Za-z0-9_]*$/;
   var GESTURE_REQUIRED_ACTIONS = /* @__PURE__ */ new Set([
     "open_url",
     "request_permission",
@@ -1661,12 +1662,21 @@
     }
     return { ok: true, cloned: nextFallback };
   }
+  function mergeSafeDefinitions(target, incoming) {
+    if (!incoming || typeof incoming !== "object" || Array.isArray(incoming)) return;
+    for (const [name, src] of Object.entries(incoming)) {
+      if (!FORBIDDEN_ACCESS_KEYS.has(name) && COMPONENT_NAME_RE.test(name) && typeof src === "string" && src.length > 0) {
+        target[name] = src;
+      }
+    }
+  }
   function createSandboxHost(options = {}) {
     const maxContexts = options.maxContexts ?? DEFAULT_MAX_CONTEXTS;
     const maxSteps = options.maxSteps ?? DEFAULT_MAX_STEPS;
     const contexts = /* @__PURE__ */ new Map();
     const compileFactory = captureFunctionConstructor();
     let stagedPrecompiledRunner = null;
+    let stagedPrecompiledDefinitions = null;
     const touchLru = (ctx) => {
       contexts.delete(ctx.contextId);
       contexts.set(ctx.contextId, ctx);
@@ -1705,11 +1715,12 @@
     };
     const buildRuntimeApi = (ctx) => {
       let capturedRender = null;
-      const frozenConstants = deepFreezeValue(clonePlainJsonValue(ctx.constants));
-      const dil = Object.assign(/* @__PURE__ */ Object.create(null), {
+      const components = /* @__PURE__ */ Object.create(null);
+      const runtime = Object.assign(/* @__PURE__ */ Object.create(null), {
         jsx,
         Fragment: FRAGMENT_TYPE,
         safeKey,
+        components,
         signal: ctx.signals.signal,
         computed: ctx.signals.computed,
         batch: ctx.signals.batch,
@@ -1718,7 +1729,6 @@
         theme: ctx.signals.theme,
         breakpoint: ctx.signals.breakpoint,
         locale: ctx.signals.locale,
-        constants: frozenConstants,
         useComponentResult(key) {
           const safe = safeKey(key);
           const trimmed = String(safe).trim();
@@ -1729,6 +1739,7 @@
               retryable: false
             });
           }
+          ctx.accessedComponentResultIds.add(trimmed);
           if (Object.prototype.hasOwnProperty.call(ctx.componentResults, trimmed)) {
             const raw = ctx.componentResults[trimmed];
             if (raw) return deepFreezeValue(clonePlainJsonValue(raw));
@@ -1756,26 +1767,60 @@
           capturedRender = typeof fnOrTree === "function" ? fnOrTree : () => fnOrTree;
         }
       });
-      Object.freeze(dil);
+      Object.freeze(runtime);
       return {
-        dil,
+        runtime,
+        components,
         getRenderFn: () => capturedRender
       };
     };
     const evaluateAndCommit = (ctx, recompileModule) => {
       ctx.budget.steps = 0;
       ctx.pendingActions = [];
+      ctx.accessedComponentResultIds.clear();
       try {
         if (recompileModule) {
           ctx.signals.beginModuleHydration();
-          const { dil, getRenderFn } = buildRuntimeApi(ctx);
+          const { runtime, components, getRenderFn } = buildRuntimeApi(ctx);
+          const precompiledDefs = stagedPrecompiledDefinitions;
+          stagedPrecompiledDefinitions = null;
+          for (const [name, source] of Object.entries(ctx.definitions)) {
+            let factory;
+            const cached = ctx.definitionFactories.get(name);
+            if (cached && cached.source === source) {
+              factory = cached.factory;
+            } else if (precompiledDefs && Object.prototype.hasOwnProperty.call(precompiledDefs, name)) {
+              factory = precompiledDefs[name];
+              ctx.definitionFactories.set(name, { source, factory });
+            } else {
+              factory = compileFactory(
+                "__iui",
+                "__budget",
+                "globalThis",
+                "window",
+                "self",
+                "Function",
+                `"use strict";
+${source}`
+              );
+              ctx.definitionFactories.set(name, { source, factory });
+            }
+            const fn = factory(runtime, ctx.budget, void 0, void 0, void 0, void 0);
+            if (typeof fn !== "function") {
+              throw Object.assign(new TypeError(`Component definition "${name}" did not return a function`), {
+                code: "INVALID_COMPONENT_DEFINITION"
+              });
+            }
+            components[name] = fn;
+          }
+          Object.freeze(components);
           let runner;
           if (stagedPrecompiledRunner) {
             runner = stagedPrecompiledRunner;
             stagedPrecompiledRunner = null;
           } else {
             runner = compileFactory(
-              "DIL",
+              "__iui",
               "__budget",
               "globalThis",
               "window",
@@ -1785,14 +1830,14 @@
 ${ctx.code}`
             );
           }
-          runner(dil, ctx.budget, void 0, void 0, void 0, void 0);
+          runner(runtime, ctx.budget, void 0, void 0, void 0, void 0);
           ctx.renderFn = getRenderFn();
           ctx.signals.markReady();
         }
         if (!ctx.renderFn) {
           return {
             ops: [],
-            error: { code: "NO_RENDER_OUTPUT", message: "Compiled program did not call DIL.render(...)" }
+            error: { code: "NO_RENDER_OUTPUT", message: "Compiled program did not call __iui.render(...)" }
           };
         }
         let tree;
@@ -1808,22 +1853,25 @@ ${ctx.code}`
             ops: [],
             error: {
               code: stateResult.code ?? "STATE_VALIDATION_FAILED",
-              message: stateResult.message ?? "State snapshot violated hard quota"
+              message: stateResult.message ?? "Widget state violated hard quota"
             }
           };
         }
         const { ops, nodeErrors } = ctx.reconciler.commit(tree);
         ctx.signals.clearDirtyRender();
         const anomalies = scanPatchOpAnomalies(ops);
+        const accessedIds = [...ctx.accessedComponentResultIds];
         return {
           ops,
-          stateSnapshot: stateResult.snapshot,
+          widgetState: stateResult.snapshot,
+          ...accessedIds.length > 0 ? { accessedComponentResultIds: accessedIds } : {},
           emittedActions: ctx.pendingActions.length > 0 ? [...ctx.pendingActions] : void 0,
           nodeErrors: nodeErrors.length > 0 ? nodeErrors : void 0,
           ...anomalies.length > 0 ? { anomalies } : {}
         };
       } catch (err) {
         stagedPrecompiledRunner = null;
+        stagedPrecompiledDefinitions = null;
         const e = err;
         const code = e?.code ?? (e?.message === "STEP_LIMIT_EXCEEDED" ? "STEP_LIMIT_EXCEEDED" : "SANDBOX_RUNTIME_ERROR");
         return {
@@ -1836,10 +1884,11 @@ ${ctx.code}`
       }
     };
     return {
-      registerPrecompiledRunner(runner) {
+      registerPrecompiledRunner(runner, precompiledDefinitions) {
         stagedPrecompiledRunner = runner;
+        stagedPrecompiledDefinitions = precompiledDefinitions ?? null;
       },
-      mount(contextId, code, constants = {}, componentResults = {}, savedState, hostContext = { theme: "light", breakpoint: "compact" }) {
+      mount(contextId, code, definitions, componentResults = {}, widgetState, hostContext = { theme: "light", breakpoint: "compact" }) {
         const existing = contexts.get(contextId);
         if (existing) {
           existing.reconciler.clear();
@@ -1849,14 +1898,18 @@ ${ctx.code}`
           breakpoint: hostContext?.breakpoint ?? "compact",
           locale: hostContext?.locale ?? "en-US"
         };
+        const safeDefinitions = /* @__PURE__ */ Object.create(null);
+        mergeSafeDefinitions(safeDefinitions, definitions);
         const ctx = {
           contextId,
           generation: 0,
           code,
-          constants,
+          definitions: safeDefinitions,
+          definitionFactories: /* @__PURE__ */ new Map(),
           componentResults: { ...componentResults },
+          accessedComponentResultIds: /* @__PURE__ */ new Set(),
           hostContext: resolvedHostContext,
-          signals: createSignalContext(savedState, resolvedHostContext),
+          signals: createSignalContext(widgetState, resolvedHostContext),
           reconciler: new Reconciler(),
           renderFn: null,
           budget: makeBudget(),
@@ -1866,7 +1919,7 @@ ${ctx.code}`
         touchLru(ctx);
         return evaluateAndCommit(ctx, true);
       },
-      updateGeneration(contextId, generation, code, constants, hostContext, componentResults) {
+      updateGeneration(contextId, generation, code, definitions, hostContext, componentResults) {
         const ctx = contexts.get(contextId);
         if (!ctx) {
           return {
@@ -1880,8 +1933,8 @@ ${ctx.code}`
         touchLru(ctx);
         ctx.generation = generation;
         ctx.code = code;
-        if (constants !== void 0) {
-          ctx.constants = constants;
+        if (definitions !== void 0) {
+          mergeSafeDefinitions(ctx.definitions, definitions);
         }
         if (componentResults !== void 0) {
           ctx.componentResults = { ...ctx.componentResults, ...componentResults };
@@ -1984,7 +2037,7 @@ ${ctx.code}`
         const res = ctx.signals.exportSnapshot();
         return res.ok ? res.snapshot ?? null : null;
       },
-      exportStateSnapshot(contextId) {
+      exportWidgetState(contextId) {
         const ctx = contexts.get(contextId);
         if (!ctx) return {};
         const res = ctx.signals.exportSnapshot();
@@ -2013,9 +2066,9 @@ ${ctx.code}`
     getContextCount: host.getContextCount,
     getContextIds: host.getContextIds,
     inspectState: host.inspectState,
-    exportStateSnapshot: host.exportStateSnapshot,
-    registerPrecompiled: (runner) => {
-      host.registerPrecompiledRunner?.(runner);
+    exportWidgetState: host.exportWidgetState,
+    registerPrecompiled: (runner, definitions) => {
+      host.registerPrecompiledRunner?.(runner, definitions);
     },
     hardenReport: Object.freeze(hardenReport),
     handleMessage(rawJson) {
@@ -2033,9 +2086,9 @@ ${ctx.code}`
             result = host.mount(
               req.contextId ?? "",
               req.code ?? "",
-              req.constants,
+              req.definitions,
               req.componentResults,
-              req.savedState,
+              req.widgetState,
               req.hostContext ? {
                 theme: req.hostContext.theme ?? "light",
                 breakpoint: req.hostContext.breakpoint ?? "compact",
@@ -2048,7 +2101,7 @@ ${ctx.code}`
               req.contextId ?? "",
               req.generation ?? 0,
               req.code ?? "",
-              req.constants,
+              req.definitions,
               req.hostContext ? {
                 theme: req.hostContext.theme ?? "light",
                 breakpoint: req.hostContext.breakpoint ?? "compact",
@@ -2080,8 +2133,8 @@ ${ctx.code}`
           case "inspectState":
             result = { state: host.inspectState(req.contextId ?? "") };
             break;
-          case "exportStateSnapshot":
-            result = { state: host.exportStateSnapshot(req.contextId ?? "") };
+          case "exportWidgetState":
+            result = { state: host.exportWidgetState(req.contextId ?? "") };
             break;
           case "hardenReport":
             result = hardenReport;
@@ -2096,16 +2149,19 @@ ${ctx.code}`
             ops: [],
             error: {
               code: "RPC_PAYLOAD_TOO_LARGE",
-              message: `Sandbox RPC response exceeded maximum ${MAX_RPC_RESPONSE_BYTES} bytes`
+              message: `Sandbox response exceeded ${MAX_RPC_RESPONSE_BYTES} byte limit`
             }
           });
         }
         return serialized;
       } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
+        const e = err;
         return JSON.stringify({
           ops: [],
-          error: { code: "SANDBOX_RPC_ERROR", message: msg }
+          error: {
+            code: e?.code ?? "SANDBOX_RPC_ERROR",
+            message: e?.message ?? String(err)
+          }
         });
       }
     }
@@ -2113,7 +2169,7 @@ ${ctx.code}`
   Object.defineProperty(globalThis, "__IUI_SANDBOX__", {
     value: bridge,
     writable: false,
-    enumerable: false,
-    configurable: false
+    configurable: false,
+    enumerable: false
   });
 })();

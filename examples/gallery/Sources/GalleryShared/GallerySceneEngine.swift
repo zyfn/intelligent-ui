@@ -33,7 +33,6 @@ public final class GallerySceneEngine: ObservableObject {
 
     private var controller: ProgramSessionController?
     private var mountedContextKey: String?
-    private var mountedConstants: [String: PropValue]?
     private var mountedComponentResults: [String: ComponentResultEnvelope]?
     private var lastHostContext: HostContext?
     private var activeTask: Task<Void, Never>?
@@ -65,7 +64,6 @@ public final class GallerySceneEngine: ObservableObject {
         }
 
         generationCounter = max(generationCounter + 1, payload.generation + 1)
-        mountedConstants = payload.constants
         mountedComponentResults = payload.componentResults
         applyPayload(
             payload,
@@ -96,7 +94,6 @@ public final class GallerySceneEngine: ObservableObject {
         stopStreaming()
         generationCounter += 1
         let gen = generationCounter
-        let constants = mountedConstants
         let componentResults = mountedComponentResults
         activeTask?.cancel()
         activeTask = Task { @MainActor [weak self] in
@@ -106,7 +103,6 @@ public final class GallerySceneEngine: ObservableObject {
                 programId: contextKey,
                 generation: gen,
                 streaming: false,
-                constants: constants,
                 componentResults: componentResults
             )
             guard !Task.isCancelled else { return }
@@ -151,7 +147,6 @@ public final class GallerySceneEngine: ObservableObject {
         teardownController()
         store = VirtualNodeStore()
 
-        let constants = mountedConstants
         let componentResults = mountedComponentResults
         streamingTask = Task { @MainActor [weak self] in
             guard let self else { return }
@@ -168,7 +163,6 @@ public final class GallerySceneEngine: ObservableObject {
                     programId: streamContext,
                     generation: streamGen,
                     streaming: !isFinal,
-                    constants: (!hasSentData || isFinal) ? constants : nil,
                     componentResults: (!hasSentData || isFinal) ? componentResults : nil
                 )
                 guard !Task.isCancelled else { return }

@@ -73,12 +73,12 @@ func fixture02InteractiveSliderInJSC() async throws {
     #expect(markdown.contains("- [x] Include taxes"))
     #expect(markdown.contains("Central Studio"))
 
-    // Persist snapshot & restore into a brand-new controller
-    let saved = try #require(await controller.savedState)
+    // Persist widgetState & restore into a brand-new controller
+    let saved = try #require(await controller.widgetState)
     let restoredController = ProgramSessionController(
         contextId: "\(payload.programId)-restored",
         sandbox: sandbox,
-        initialSavedState: saved
+        initialWidgetState: saved
     )
     let restoredStore = await restoredController.load(payload: payload)
     let restoredTexts = restoredStore.findElements(ofType: "text").map { restoredStore.collectPlainText(nodeId: $0.id) }
@@ -173,13 +173,13 @@ func jscStateQuotaAndLruEviction() async {
     let sandbox = JavaScriptCoreSandbox(queueLabel: "test.quota.lru")
 
     let oversizedCode = """
-    const big = DIL.signal("x".repeat(9000), "big");
-    DIL.render(() => DIL.jsx("text", null, String(big.value.length)));
+    const big = __iui.signal("x".repeat(9000), "big");
+    __iui.render(() => __iui.jsx("text", null, String(big.value.length)));
     """
     let quotaRes = await sandbox.mount(contextId: "ctx-oversized", code: oversizedCode)
     #expect(quotaRes.error?.code == "STATE_MAX_BYTES")
 
-    let trivial = #"DIL.render(() => DIL.jsx("text", null, "ok"));"#
+    let trivial = #"__iui.render(() => __iui.jsx("text", null, "ok"));"#
     for i in 0..<35 {
         _ = await sandbox.mount(contextId: "lru-\(i)", code: trivial)
     }
@@ -193,10 +193,10 @@ func jscStateQuotaAndLruEviction() async {
 func watchdogTimeoutRecyclesWorkerVM() async {
     let sandbox = JavaScriptCoreSandbox(queueLabel: "test.watchdog", watchdogTimeoutSeconds: 0.12)
     let hangCode = """
-    DIL.render(() => {
+    __iui.render(() => {
       let s = "a".repeat(28) + "!";
       /^(a+)+$/.test(s);
-      return DIL.jsx("text", null, "done");
+      return __iui.jsx("text", null, "done");
     });
     """
     let timedOut = await sandbox.mount(contextId: "hung-ctx", code: hangCode)
@@ -205,7 +205,7 @@ func watchdogTimeoutRecyclesWorkerVM() async {
     // Immediately verify a new mount runs on a freshly recycled worker VM without hanging
     let healthy = await sandbox.mount(
         contextId: "healthy-ctx",
-        code: #"DIL.render(() => DIL.jsx("text", null, "recovered"));"#
+        code: #"__iui.render(() => __iui.jsx("text", null, "recovered"));"#
     )
     #expect(healthy.error == nil)
     var store = VirtualNodeStore()
@@ -213,13 +213,13 @@ func watchdogTimeoutRecyclesWorkerVM() async {
     #expect(store.exportMarkdown() == "recovered")
 }
 
-@Test("ProgramSessionController.updateHostContext updates DIL.theme, breakpoint, and locale without resetting signals")
+@Test("ProgramSessionController.updateHostContext updates __iui.theme, breakpoint, and locale without resetting signals")
 func updateHostContextPreservesSignals() async throws {
     let code = """
-    const count = DIL.signal(1, "count");
-    DIL.render(() => DIL.jsx("col", null,
-      DIL.jsx("text", null, "Theme=" + DIL.theme + "|BP=" + DIL.breakpoint + "|Locale=" + DIL.locale + "|Count=" + count.value),
-      DIL.jsx("button", { label: "Inc", onClick: () => count.set(count.value + 1) })
+    const count = __iui.signal(1, "count");
+    __iui.render(() => __iui.jsx("col", null,
+      __iui.jsx("text", null, "Theme=" + __iui.theme + "|BP=" + __iui.breakpoint + "|Locale=" + __iui.locale + "|Count=" + count.value),
+      __iui.jsx("button", { label: "Inc", onClick: () => count.set(count.value + 1) })
     ));
     """
     let payload = UIProgramPayload(
@@ -248,17 +248,17 @@ func updateHostContextPreservesSignals() async throws {
     #expect(store.exportMarkdown().contains("Theme=dark|BP=regular|Locale=fr-FR|Count=2"))
 }
 
-@Test("ProgramSessionController.exportStateSnapshot returns live updated signals and surfaces anomalies without blanking valid trees")
-func exportStateSnapshotAndAnomaliesInJSC() async throws {
+@Test("ProgramSessionController.exportWidgetState returns live updated signals and surfaces anomalies without blanking valid trees")
+func exportWidgetStateAndAnomaliesInJSC() async throws {
     let code = """
-    const passport = DIL.signal(false, "passport");
-    const adapter = DIL.signal(false, "adapter");
-    const broken = DIL.signal(false, "broken");
-    DIL.render(() => DIL.jsx("col", null,
-      DIL.jsx("checkbox", { label: "Passport", checked: passport.value, onChange: (v) => passport.set(!!v) }),
-      DIL.jsx("checkbox", { label: "Adapter", checked: adapter.value, onChange: (v) => adapter.set(!!v) }),
-      DIL.jsx("text", null, broken.value ? "Duration: NaN hours" : "Ready"),
-      DIL.jsx("button", { label: "TriggerNaN", onClick: () => broken.set(true) })
+    const passport = __iui.signal(false, "passport");
+    const adapter = __iui.signal(false, "adapter");
+    const broken = __iui.signal(false, "broken");
+    __iui.render(() => __iui.jsx("col", null,
+      __iui.jsx("checkbox", { label: "Passport", checked: passport.value, onChange: (v) => passport.set(!!v) }),
+      __iui.jsx("checkbox", { label: "Adapter", checked: adapter.value, onChange: (v) => adapter.set(!!v) }),
+      __iui.jsx("text", null, broken.value ? "Duration: NaN hours" : "Ready"),
+      __iui.jsx("button", { label: "TriggerNaN", onClick: () => broken.set(true) })
     ));
     """
     let payload = UIProgramPayload(
@@ -271,30 +271,30 @@ func exportStateSnapshotAndAnomaliesInJSC() async throws {
     let controller = ProgramSessionController(contextId: "loopback-1", sandbox: sandbox)
 
     var store = await controller.load(payload: payload)
-    let initialSnapshot = await controller.exportStateSnapshot()
+    let initialSnapshot = await controller.exportWidgetState()
     let initialSignals = try #require(initialSnapshot[WidgetStateLimits.signalStorageKey]?.objectValue)
     #expect(initialSignals["passport"] == .bool(false))
     #expect(initialSignals["adapter"] == .bool(false))
     #expect(await controller.lastAnomalies.isEmpty)
 
-    // Toggle first checkbox -> exportStateSnapshot() reflects live updated signal immediately!
+    // Toggle first checkbox -> exportWidgetState() reflects live updated signal immediately!
     let checkboxes = store.findElements(ofType: "checkbox")
     let passportCb = try #require(checkboxes.first?.props["onChange"]?.callbackId)
     store = await controller.dispatchCallback(callbackId: passportCb, args: [.bool(true)])
 
-    let updatedSnapshot = await controller.exportStateSnapshot()
+    let updatedSnapshot = await controller.exportWidgetState()
     let updatedSignals = try #require(updatedSnapshot[WidgetStateLimits.signalStorageKey]?.objectValue)
     #expect(updatedSignals["passport"] == .bool(true))
     #expect(updatedSignals["adapter"] == .bool(false))
 
-    // Round-trip restore into a fresh controller preserves the exported state snapshot cleanly
+    // Round-trip restore into a fresh controller preserves the exported widgetState cleanly
     let restoredController = ProgramSessionController(
         contextId: "loopback-restored",
         sandbox: sandbox,
-        initialSavedState: updatedSnapshot
+        initialWidgetState: updatedSnapshot
     )
     _ = await restoredController.load(payload: payload)
-    let restoredSignals = try #require(await restoredController.exportStateSnapshot()[WidgetStateLimits.signalStorageKey]?.objectValue)
+    let restoredSignals = try #require(await restoredController.exportWidgetState()[WidgetStateLimits.signalStorageKey]?.objectValue)
     #expect(restoredSignals["passport"] == .bool(true))
     #expect(restoredSignals["adapter"] == .bool(false))
 
@@ -332,9 +332,9 @@ func sandboxHardeningAndRecoveryRegressions() async throws {
 
     // P1-8: Concurrent load + updateComponentResults must not drop componentResults or duplicate roots
     let asyncCode = """
-    DIL.render(() => {
-      const d = DIL.useComponentResult("weather");
-      return DIL.jsx("text", null, d.status === "resolved" ? "Temp=" + d.state.temp : "Loading");
+    __iui.render(() => {
+      const d = __iui.useComponentResult("weather");
+      return __iui.jsx("text", null, d.status === "resolved" ? "Temp=" + d.state.temp : "Loading");
     });
     """
     let asyncPayload = UIProgramPayload(
@@ -356,10 +356,10 @@ func sandboxHardeningAndRecoveryRegressions() async throws {
 
     // P1-9: Evicting contextId via 32-context LRU triggers transparent auto-remount preserving saved signals!
     let counterCode = """
-    const count = DIL.signal(1, "count");
-    DIL.render(() => DIL.jsx("col", null,
-      DIL.jsx("text", null, "C=" + count.value + "|T=" + DIL.theme),
-      DIL.jsx("button", { label: "+", onClick: () => count.set(count.value + 1) })
+    const count = __iui.signal(1, "count");
+    __iui.render(() => __iui.jsx("col", null,
+      __iui.jsx("text", null, "C=" + count.value + "|T=" + __iui.theme),
+      __iui.jsx("button", { label: "+", onClick: () => count.set(count.value + 1) })
     ));
     """
     let counterPayload = UIProgramPayload(
@@ -375,7 +375,7 @@ func sandboxHardeningAndRecoveryRegressions() async throws {
     #expect(store.exportMarkdown().contains("C=2"))
 
     // Flood 34 unrelated contexts to force LRU eviction of "victim-ctx"
-    let filler = #"DIL.render(() => DIL.jsx("text", null, "filler"));"#
+    let filler = #"__iui.render(() => __iui.jsx("text", null, "filler"));"#
     for i in 0..<34 {
         _ = await sandbox.mount(contextId: "flood-\(i)", code: filler)
     }
@@ -387,18 +387,22 @@ func sandboxHardeningAndRecoveryRegressions() async throws {
     store = await victim.dispatchCallback(callbackId: remountedCbId, args: [])
     #expect(store.exportMarkdown().contains("C=3|T=dark"))
 
-    // Data separation: streaming Gen 2 omitting constants/componentResults preserves mounted data & meta, and survives LRU eviction
+    // Data separation & definition deduplication: streaming Gen 2 omitting definitions/componentResults preserves mounted state & survives LRU eviction
     let sepGen1 = UIProgramPayload(
         programId: "swift-data-sep",
         generation: 1,
         code: """
-        DIL.render(() => {
-          const d = DIL.useComponentResult("h1");
-          const cur = DIL.constants.currency || "";
-          return DIL.jsx("text", null, String(d.state && d.state.title) + "|" + String(d.meta && d.meta.bookUrl) + "|" + String(cur));
-        });
+        const { HotelTag } = __iui.components;
+        __iui.render(() => __iui.jsx(HotelTag, { id: "h1" }));
         """,
-        constants: ["currency": .string("CNY")],
+        definitions: [
+            "HotelTag": """
+            return (props) => {
+              const d = __iui.useComponentResult(props.id);
+              return __iui.jsx("text", null, String(d.state && d.state.title) + "|" + String(d.meta && d.meta.bookUrl) + "|" + __iui.theme);
+            };
+            """
+        ],
         componentResults: [
             "h1": .resolved(
                 state: ["title": .string("West Lake Villa")],
@@ -408,42 +412,41 @@ func sandboxHardeningAndRecoveryRegressions() async throws {
         fallbackMarkdown: "West Lake Villa"
     )
     let sepCtrl = ProgramSessionController(contextId: "swift-sep-ctx", sandbox: sandbox)
-    var sepStore = await sepCtrl.load(payload: sepGen1)
-    #expect(sepStore.exportMarkdown() == "West Lake Villa|https://book.example/h1|CNY")
+    var sepStore = await sepCtrl.load(payload: sepGen1, hostContext: HostContext(theme: .light))
+    #expect(sepStore.exportMarkdown() == "West Lake Villa|https://book.example/h1|light")
 
-    // Streaming Gen 2 omits constants (nil) & componentResults (nil) -> JSC must preserve mounted constants & componentResults meta
+    // Streaming Gen 2 omits definitions (nil) & componentResults (nil) -> JSC must preserve mounted definitions & componentResults meta
     let sepGen2 = UIProgramPayload(
         programId: "swift-data-sep",
         generation: 2,
         code: """
-        DIL.render(() => {
-          const d = DIL.useComponentResult("h1");
-          return DIL.jsx("text", null, "v2:" + String(d.state && d.state.title) + "|" + String(d.meta && d.meta.bookUrl) + "|" + String(DIL.constants.currency) + "|" + DIL.theme);
-        });
+        const { HotelTag } = __iui.components;
+        __iui.render(() => __iui.jsx("col", null, __iui.jsx(HotelTag, { id: "h1" }), __iui.jsx("text", null, "v2")));
         """,
-        constants: nil,
+        definitions: nil,
         componentResults: nil,
         fallbackMarkdown: "West Lake Villa"
     )
     sepStore = await sepCtrl.load(payload: sepGen2, hostContext: HostContext(theme: .light))
-    #expect(sepStore.exportMarkdown() == "v2:West Lake Villa|https://book.example/h1|CNY|light")
+    #expect(sepStore.exportMarkdown().contains("West Lake Villa|https://book.example/h1|light"))
+    #expect(sepStore.exportMarkdown().contains("v2"))
 
-    // Force LRU eviction -> remountFromCachedPayload must restore lastConstants + lastComponentResults (including meta)
+    // Force LRU eviction -> remountFromCachedPayload must restore lastDefinitions + lastComponentResults (including meta)
     for i in 0..<34 {
         _ = await sandbox.mount(contextId: "sep-flood-\(i)", code: filler)
     }
     sepStore = await sepCtrl.updateHostContext(HostContext(theme: .dark))
-    #expect(sepStore.exportMarkdown() == "v2:West Lake Villa|https://book.example/h1|CNY|dark")
+    #expect(sepStore.exportMarkdown().contains("West Lake Villa|https://book.example/h1|dark"))
 
     // Single-channel useComponentResult(id) in Apple JSC: pending -> resolved (with hidden meta) -> failed + fail-closed unknown ID
     let resolvedPayload = UIProgramPayload(
         programId: "swift-use-app-data",
         generation: 1,
         code: """
-        DIL.render(() => {
-          const a = DIL.useComponentResult("p-async");
-          const s = DIL.useComponentResult("h1");
-          const u = DIL.useComponentResult("unknown-id");
+        __iui.render(() => {
+          const a = __iui.useComponentResult("p-async");
+          const s = __iui.useComponentResult("h1");
+          const u = __iui.useComponentResult("unknown-id");
           const aStr = a.status === "pending"
             ? "P"
             : a.status === "resolved"
@@ -451,7 +454,7 @@ func sandboxHardeningAndRecoveryRegressions() async throws {
               : "F:" + String(a.code);
           const sStr = s.status === "resolved" ? String(s.state.title) : s.status;
           const uStr = u.status + ":" + String(u.code);
-          return DIL.jsx("text", null, aStr + "|" + sStr + "|" + uStr);
+          return __iui.jsx("text", null, aStr + "|" + sStr + "|" + uStr);
         });
         """,
         componentResults: [

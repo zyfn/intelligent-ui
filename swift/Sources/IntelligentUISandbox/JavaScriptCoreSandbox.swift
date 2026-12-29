@@ -256,9 +256,9 @@ public final class JavaScriptCoreSandbox: @unchecked Sendable {
         do {
             let decoded = try self.decoder.decode(SandboxStepResult.self, from: respData)
 
-            // Defense-in-depth Swift-side validation of persisted state quota & actions
-            if let snapshot = decoded.stateSnapshot {
-                _ = try WidgetStateValidator.validate(snapshot)
+            // Defense-in-depth Swift-side validation of persisted widget state quota & actions
+            if let state = decoded.widgetState {
+                _ = try WidgetStateValidator.validate(state)
             }
             if let actions = decoded.emittedActions {
                 for action in actions {
@@ -279,27 +279,27 @@ public final class JavaScriptCoreSandbox: @unchecked Sendable {
     public func mount(
         contextId: String,
         code: String,
-        constants: [String: PropValue]? = nil,
+        definitions: [String: String]? = nil,
         componentResults: [String: ComponentResultEnvelope]? = nil,
-        savedState: [String: PropValue]? = nil,
+        widgetState: [String: PropValue]? = nil,
         hostContext: HostContext = HostContext()
     ) async -> SandboxStepResult {
         struct MountReq: Encodable {
             let method = "mount"
             let contextId: String
             let code: String
-            let constants: [String: PropValue]?
+            let definitions: [String: String]?
             let componentResults: [String: ComponentResultEnvelope]?
-            let savedState: [String: PropValue]?
+            let widgetState: [String: PropValue]?
             let hostContext: HostContext
         }
         return await sendRPC(
             MountReq(
                 contextId: contextId,
                 code: code,
-                constants: constants,
+                definitions: definitions,
                 componentResults: componentResults,
-                savedState: savedState,
+                widgetState: widgetState,
                 hostContext: hostContext
             ),
             isUserInteraction: false
@@ -310,7 +310,7 @@ public final class JavaScriptCoreSandbox: @unchecked Sendable {
         contextId: String,
         generation: Int,
         code: String,
-        constants: [String: PropValue]? = nil,
+        definitions: [String: String]? = nil,
         hostContext: HostContext? = nil,
         componentResults: [String: ComponentResultEnvelope]? = nil
     ) async -> SandboxStepResult {
@@ -319,7 +319,7 @@ public final class JavaScriptCoreSandbox: @unchecked Sendable {
             let contextId: String
             let generation: Int
             let code: String
-            let constants: [String: PropValue]?
+            let definitions: [String: String]?
             let hostContext: HostContext?
             let componentResults: [String: ComponentResultEnvelope]?
         }
@@ -328,7 +328,7 @@ public final class JavaScriptCoreSandbox: @unchecked Sendable {
                 contextId: contextId,
                 generation: generation,
                 code: code,
-                constants: constants,
+                definitions: definitions,
                 hostContext: hostContext,
                 componentResults: componentResults
             ),
@@ -398,10 +398,10 @@ public final class JavaScriptCoreSandbox: @unchecked Sendable {
         _ = await sendRPC(UnmountReq(contextId: contextId))
     }
 
-    /// Exports a bounded copy of persisted `mdx-signals` state for the given mounted context (watchdog-guarded).
-    public func exportStateSnapshot(contextId: String) async -> [String: PropValue]? {
+    /// Exports a bounded copy of persisted `mdx-signals` widget state for the given mounted context (watchdog-guarded).
+    public func exportWidgetState(contextId: String) async -> [String: PropValue]? {
         struct SnapshotReq: Encodable {
-            let method = "exportStateSnapshot"
+            let method = "exportWidgetState"
             let contextId: String
         }
         struct SnapshotResp: Decodable {

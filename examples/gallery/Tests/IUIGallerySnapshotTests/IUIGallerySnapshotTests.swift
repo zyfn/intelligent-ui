@@ -32,9 +32,10 @@ final class IUIGallerySnapshotTests: XCTestCase {
 
     func testExportAllGallerySnapshots() async throws {
         let catalog = try GalleryCatalogLoader.load(from: .main)
-        XCTAssertEqual(catalog.coveredPrimitives.count, 38, "Catalog must cover all 38 canonical primitives")
-        XCTAssertEqual(catalog.components.count, 38, "Catalog must expose all 38 component docs")
-        XCTAssertEqual(catalog.macros.count, 5, "Catalog must expose all 5 Tier-2 extension macros")
+        let primitiveTags = PrimitiveTag.allCases.map(\.rawValue).sorted()
+        XCTAssertEqual(catalog.coveredPrimitives.sorted(), primitiveTags)
+        XCTAssertEqual(catalog.components.map(\.tag).sorted(), primitiveTags)
+        XCTAssertEqual(catalog.macros.map(\.jsxName).sorted(), ["FollowUp", "ProductCard", "TransportCard", "WeatherCard"])
         XCTAssertEqual(catalog.items.count, 18, "Catalog must contain all 18 showcase scenes")
 
         let envDir = ProcessInfo.processInfo.environment["GALLERY_SNAPSHOT_DIR"]?
@@ -150,6 +151,18 @@ final class IUIGallerySnapshotTests: XCTestCase {
             hostContext: HostContext(theme: .dark, breakpoint: .compact, locale: "en-US")
         )
         let darkPng = "\(filePrefix)-dark.png"
+        // Only the deliberately unsupported capability scene should fall back.
+        let expectsFallback = item.id == "18-fallback-resilience"
+        for (theme, result) in [("light", lightResult), ("dark", darkResult)] {
+            let store = result.store
+            let fallback = store.surfaceState.shouldFallbackToMarkdown(hasValidTree: store.hasValidTree)
+            XCTAssertEqual(fallback, expectsFallback, "\(item.id) in \(theme)")
+            if expectsFallback {
+                XCTAssertFalse(result.fallbackMarkdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            } else {
+                XCTAssertTrue(store.hasValidTree, "\(item.id) in \(theme)")
+            }
+        }
         let darkH = try await captureFullHeightScene(
             item: item,
             payload: payload,
