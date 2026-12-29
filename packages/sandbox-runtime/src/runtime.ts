@@ -9,11 +9,12 @@ import {
 } from "@intelligent-ui/protocol";
 import { scanPatchOpAnomalies } from "./anomaly-scan.js";
 import { captureFunctionConstructor } from "./harden.js";
-import { FRAGMENT_TYPE, jsx, Reconciler, type VNodeChild } from "./reconciler.js";
+import { FRAGMENT_TYPE, jsx, Reconciler, type ComponentFn, type VNodeChild } from "./reconciler.js";
 import { createSignalContext, type SignalContext } from "./signals.js";
 
 const DEFAULT_MAX_CONTEXTS = 32;
 const DEFAULT_MAX_STEPS = 50000;
+const COMPONENT_NAME_RE = /^[A-Z][A-Za-z0-9_]*$/;
 const GESTURE_REQUIRED_ACTIONS = new Set([
   "open_url",
   "request_permission",
@@ -24,7 +25,7 @@ const GESTURE_REQUIRED_ACTIONS = new Set([
 const FORBIDDEN_ACCESS_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
 export type CompiledProgramRunner = (
-  DIL: unknown,
+  __iui: unknown,
   __budget: unknown,
   globalThis: undefined,
   window: undefined,
@@ -33,18 +34,35 @@ export type CompiledProgramRunner = (
   evalFn?: undefined
 ) => void;
 
+export type CompiledDefinitionRunner = (
+  __iui: unknown,
+  __budget: unknown,
+  globalThis: undefined,
+  window: undefined,
+  self: undefined,
+  Function: undefined,
+  evalFn?: undefined
+) => ComponentFn;
+
 interface StepBudget {
   steps: number;
   limit: number;
   abort(): never;
 }
 
+interface CachedDefinitionFactory {
+  readonly source: string;
+  readonly factory: CompiledDefinitionRunner;
+}
+
 interface MountedContext {
   readonly contextId: string;
   generation: number;
   code: string;
-  constants: Record<string, unknown>;
+  definitions: Record<string, string>;
+  definitionFactories: Map<string, CachedDefinitionFactory>;
   componentResults: Record<string, ComponentResultEnvelope>;
+  accessedComponentResultIds: Set<string>;
   hostContext: HostContext;
   signals: SignalContext;
   reconciler: Reconciler;
@@ -112,7 +130,6 @@ function validateAndCloneActionChain(
   if (typeof action !== "object" || action === null || Array.isArray(action)) {
     return { ok: false, code: "ACTION_INVALID", message: "Action must be a non-null object" };
   }
-  // Pass 1: detect cycles & max depth structurally before payload/URL checks.
   const rawChain: Record<string, unknown>[] = [];
   const seen = new Set<object>();
   let cur: unknown = action;
@@ -134,7 +151,6 @@ function validateAndCloneActionChain(
     depth++;
   }
 
-  // Pass 2: validate & clone bottom-up into fresh frozen ActionEnvelope chain.
   let nextFallback: ActionEnvelope | undefined;
   for (let i = rawChain.length - 1; i >= 0; i--) {
     const rec = rawChain[i]!;
@@ -213,20 +229,37 @@ function validateAndCloneActionChain(
   return { ok: true, cloned: nextFallback! };
 }
 
+function mergeSafeDefinitions(
+  target: Record<string, string>,
+  incoming: Record<string, string> | undefined
+): void {
+  if (!incoming || typeof incoming !== "object" || Array.isArray(incoming)) return;
+  for (const [name, src] of Object.entries(incoming)) {
+    if (
+      !FORBIDDEN_ACCESS_KEYS.has(name) &&
+      COMPONENT_NAME_RE.test(name) &&
+      typeof src === "string" &&
+      src.length > 0
+    ) {
+      target[name] = src;
+    }
+  }
+}
+
 export interface SandboxHost {
   mount(
     contextId: string,
     code: string,
-    constants?: Record<string, unknown>,
+    definitions?: Record<string, string>,
     componentResults?: Record<string, ComponentResultEnvelope>,
-    savedState?: Record<string, unknown>,
+    widgetState?: Record<string, unknown>,
     hostContext?: HostContext
   ): SandboxStepResult;
   updateGeneration(
     contextId: string,
     generation: number,
     code: string,
-    constants?: Record<string, unknown>,
+    definitions?: Record<string, string>,
     hostContext?: HostContext,
     componentResults?: Record<string, ComponentResultEnvelope>
   ): SandboxStepResult;
@@ -242,9 +275,12 @@ export interface SandboxHost {
   getContextCount(): number;
   getContextIds(): string[];
   inspectState(contextId: string): Record<string, unknown> | null;
-  exportStateSnapshot(contextId: string): Record<string, unknown>;
+  exportWidgetState(contextId: string): Record<string, unknown>;
   /** Stages a precompiled runner (used in V8 vm contexts with codeGeneration.strings=false). */
-  registerPrecompiledRunner?(runner: CompiledProgramRunner): void;
+  registerPrecompiledRunner?(
+    runner: CompiledProgramRunner,
+    precompiledDefinitions?: Record<string, CompiledDefinitionRunner>
+  ): void;
 }
 
 export function createSandboxHost(options: { maxContexts?: number; maxSteps?: number } = {}): SandboxHost {
@@ -253,6 +289,7 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
   const contexts = new Map<string, MountedContext>();
   const compileFactory = captureFunctionConstructor();
   let stagedPrecompiledRunner: CompiledProgramRunner | null = null;
+  let stagedPrecompiledDefinitions: Record<string, CompiledDefinitionRunner> | null = null;
 
   const touchLru = (ctx: MountedContext): void => {
     contexts.delete(ctx.contextId);
@@ -295,11 +332,12 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
 
   const buildRuntimeApi = (ctx: MountedContext) => {
     let capturedRender: (() => VNodeChild) | null = null;
-    const frozenConstants = deepFreezeValue(clonePlainJsonValue(ctx.constants) as Record<string, unknown>);
-    const dil = Object.assign(Object.create(null), {
+    const components: Record<string, ComponentFn> = Object.create(null);
+    const runtime = Object.assign(Object.create(null), {
       jsx,
       Fragment: FRAGMENT_TYPE,
       safeKey,
+      components,
       signal: ctx.signals.signal,
       computed: ctx.signals.computed,
       batch: ctx.signals.batch,
@@ -308,7 +346,6 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
       theme: ctx.signals.theme,
       breakpoint: ctx.signals.breakpoint,
       locale: ctx.signals.locale,
-      constants: frozenConstants,
       useComponentResult(key: string): ComponentResultEnvelope {
         const safe = safeKey(key);
         const trimmed = String(safe).trim();
@@ -319,6 +356,7 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
             retryable: false,
           }) as ComponentResultEnvelope;
         }
+        ctx.accessedComponentResultIds.add(trimmed);
         if (Object.prototype.hasOwnProperty.call(ctx.componentResults, trimmed)) {
           const raw = ctx.componentResults[trimmed];
           if (raw) return deepFreezeValue(clonePlainJsonValue(raw)) as ComponentResultEnvelope;
@@ -346,9 +384,10 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
         capturedRender = typeof fnOrTree === "function" ? (fnOrTree as () => VNodeChild) : () => fnOrTree;
       },
     });
-    Object.freeze(dil);
+    Object.freeze(runtime);
     return {
-      dil,
+      runtime,
+      components,
       getRenderFn: () => capturedRender,
     };
   };
@@ -356,18 +395,54 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
   const evaluateAndCommit = (ctx: MountedContext, recompileModule: boolean): SandboxStepResult => {
     ctx.budget.steps = 0;
     ctx.pendingActions = [];
+    ctx.accessedComponentResultIds.clear();
 
     try {
       if (recompileModule) {
         ctx.signals.beginModuleHydration();
-        const { dil, getRenderFn } = buildRuntimeApi(ctx);
+        const { runtime, components, getRenderFn } = buildRuntimeApi(ctx);
+
+        const precompiledDefs = stagedPrecompiledDefinitions;
+        stagedPrecompiledDefinitions = null;
+
+        // Materialize deduplicated host component definitions (cached by exact source string).
+        for (const [name, source] of Object.entries(ctx.definitions)) {
+          let factory: CompiledDefinitionRunner;
+          const cached = ctx.definitionFactories.get(name);
+          if (cached && cached.source === source) {
+            factory = cached.factory;
+          } else if (precompiledDefs && Object.prototype.hasOwnProperty.call(precompiledDefs, name)) {
+            factory = precompiledDefs[name]!;
+            ctx.definitionFactories.set(name, { source, factory });
+          } else {
+            factory = compileFactory(
+              "__iui",
+              "__budget",
+              "globalThis",
+              "window",
+              "self",
+              "Function",
+              `"use strict";\n${source}`
+            ) as unknown as CompiledDefinitionRunner;
+            ctx.definitionFactories.set(name, { source, factory });
+          }
+          const fn = factory(runtime, ctx.budget, undefined, undefined, undefined, undefined);
+          if (typeof fn !== "function") {
+            throw Object.assign(new TypeError(`Component definition "${name}" did not return a function`), {
+              code: "INVALID_COMPONENT_DEFINITION",
+            });
+          }
+          components[name] = fn;
+        }
+        Object.freeze(components);
+
         let runner: CompiledProgramRunner;
         if (stagedPrecompiledRunner) {
           runner = stagedPrecompiledRunner;
           stagedPrecompiledRunner = null;
         } else {
           runner = compileFactory(
-            "DIL",
+            "__iui",
             "__budget",
             "globalThis",
             "window",
@@ -376,7 +451,7 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
             `"use strict";\n${ctx.code}`
           ) as unknown as CompiledProgramRunner;
         }
-        runner(dil, ctx.budget, undefined, undefined, undefined, undefined);
+        runner(runtime, ctx.budget, undefined, undefined, undefined, undefined);
         ctx.renderFn = getRenderFn();
         ctx.signals.markReady();
       }
@@ -384,7 +459,7 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
       if (!ctx.renderFn) {
         return {
           ops: [],
-          error: { code: "NO_RENDER_OUTPUT", message: "Compiled program did not call DIL.render(...)" },
+          error: { code: "NO_RENDER_OUTPUT", message: "Compiled program did not call __iui.render(...)" },
         };
       }
 
@@ -397,7 +472,7 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
         ctx.signals.endRenderPass();
       }
 
-      // Validate state snapshot BEFORE mutating Reconciler.mountedRoots so a state quota
+      // Validate widget state BEFORE mutating Reconciler.mountedRoots so a state quota
       // rejection never leaves JS Reconciler out of sync with client VirtualNodeStore.
       const stateResult = ctx.signals.exportSnapshot();
       if (!stateResult.ok) {
@@ -405,7 +480,7 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
           ops: [],
           error: {
             code: stateResult.code ?? "STATE_VALIDATION_FAILED",
-            message: stateResult.message ?? "State snapshot violated hard quota",
+            message: stateResult.message ?? "Widget state violated hard quota",
           },
         };
       }
@@ -413,16 +488,19 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
       const { ops, nodeErrors } = ctx.reconciler.commit(tree);
       ctx.signals.clearDirtyRender();
       const anomalies = scanPatchOpAnomalies(ops);
+      const accessedIds = [...ctx.accessedComponentResultIds];
 
       return {
         ops,
-        stateSnapshot: stateResult.snapshot,
+        widgetState: stateResult.snapshot,
+        ...(accessedIds.length > 0 ? { accessedComponentResultIds: accessedIds } : {}),
         emittedActions: ctx.pendingActions.length > 0 ? [...ctx.pendingActions] : undefined,
         nodeErrors: nodeErrors.length > 0 ? nodeErrors : undefined,
         ...(anomalies.length > 0 ? { anomalies } : {}),
       };
     } catch (err) {
       stagedPrecompiledRunner = null;
+      stagedPrecompiledDefinitions = null;
       const e = err as Error & { code?: string };
       const code =
         e?.code ?? (e?.message === "STEP_LIMIT_EXCEEDED" ? "STEP_LIMIT_EXCEEDED" : "SANDBOX_RUNTIME_ERROR");
@@ -437,16 +515,17 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
   };
 
   return {
-    registerPrecompiledRunner(runner: CompiledProgramRunner) {
+    registerPrecompiledRunner(runner: CompiledProgramRunner, precompiledDefinitions?: Record<string, CompiledDefinitionRunner>) {
       stagedPrecompiledRunner = runner;
+      stagedPrecompiledDefinitions = precompiledDefinitions ?? null;
     },
 
     mount(
       contextId,
       code,
-      constants = {},
+      definitions,
       componentResults = {},
-      savedState,
+      widgetState,
       hostContext = { theme: "light", breakpoint: "compact" }
     ) {
       const existing = contexts.get(contextId);
@@ -459,14 +538,19 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
         breakpoint: hostContext?.breakpoint ?? "compact",
         locale: hostContext?.locale ?? "en-US",
       };
+      const safeDefinitions: Record<string, string> = Object.create(null);
+      mergeSafeDefinitions(safeDefinitions, definitions);
+
       const ctx: MountedContext = {
         contextId,
         generation: 0,
         code,
-        constants,
+        definitions: safeDefinitions,
+        definitionFactories: new Map(),
         componentResults: { ...componentResults },
+        accessedComponentResultIds: new Set(),
         hostContext: resolvedHostContext,
-        signals: createSignalContext(savedState, resolvedHostContext),
+        signals: createSignalContext(widgetState, resolvedHostContext),
         reconciler: new Reconciler(),
         renderFn: null,
         budget: makeBudget(),
@@ -478,7 +562,7 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
       return evaluateAndCommit(ctx, true);
     },
 
-    updateGeneration(contextId, generation, code, constants, hostContext, componentResults) {
+    updateGeneration(contextId, generation, code, definitions, hostContext, componentResults) {
       const ctx = contexts.get(contextId);
       if (!ctx) {
         return {
@@ -492,8 +576,8 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
       touchLru(ctx);
       ctx.generation = generation;
       ctx.code = code;
-      if (constants !== undefined) {
-        ctx.constants = constants;
+      if (definitions !== undefined) {
+        mergeSafeDefinitions(ctx.definitions, definitions);
       }
       if (componentResults !== undefined) {
         ctx.componentResults = { ...ctx.componentResults, ...componentResults };
@@ -608,7 +692,7 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
       return res.ok ? (res.snapshot ?? null) : null;
     },
 
-    exportStateSnapshot(contextId) {
+    exportWidgetState(contextId) {
       const ctx = contexts.get(contextId);
       if (!ctx) return {};
       const res = ctx.signals.exportSnapshot();

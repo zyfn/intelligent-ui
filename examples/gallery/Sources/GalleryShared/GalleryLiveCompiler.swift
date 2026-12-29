@@ -50,7 +50,6 @@ public actor GalleryLiveCompiler {
         let programId: String
         let generation: Int
         let streaming: Bool
-        let constants: [String: PropValue]?
         let componentResults: [String: ComponentResultEnvelope]?
     }
 
@@ -72,7 +71,6 @@ public actor GalleryLiveCompiler {
         programId: String = "gallery-live",
         generation: Int = 1,
         streaming: Bool = false,
-        constants: [String: PropValue]? = nil,
         componentResults: [String: ComponentResultEnvelope]? = nil
     ) -> Result<LiveCompileSuccess, LiveCompileError> {
         let started = ContinuousClock.now
@@ -107,7 +105,6 @@ public actor GalleryLiveCompiler {
                     programId: programId,
                     generation: generation,
                     streaming: streaming,
-                    constants: constants,
                     componentResults: componentResults
                 )
             )

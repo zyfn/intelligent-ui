@@ -12,17 +12,17 @@ func intelligentUIViewFacadeEndToEnd() async throws {
     var receivedActions: [ActionEnvelope] = []
     var reportedStates: [[String: PropValue]] = []
     runtime.onAction = { receivedActions.append($0) }
-    runtime.onStateChange = { reportedStates.append($0) }
+    runtime.onWidgetStateChange = { reportedStates.append($0) }
 
     let gen1 = UIProgramPayload(
         programId: "facade-stream-1",
         generation: 1,
         code: """
-        const count = DIL.signal(1, "count");
-        const dispatch = DIL.useAction();
-        DIL.render(() => DIL.jsx("col", null,
-          DIL.jsx("text", null, "Theme=" + DIL.theme + "|Count=" + count.value),
-          DIL.jsx("button", { label: "Bump", onClick: () => { count.set(count.value + 1); dispatch({ type: "continue_conversation", payload: { message: "next" } }); } })
+        const count = __iui.signal(1, "count");
+        const dispatch = __iui.useAction();
+        __iui.render(() => __iui.jsx("col", null,
+          __iui.jsx("text", null, "Theme=" + __iui.theme + "|Count=" + count.value),
+          __iui.jsx("button", { label: "Bump", onClick: () => { count.set(count.value + 1); dispatch({ type: "continue_conversation", payload: { message: "next" } }); } })
         ));
         """,
         fallbackMarkdown: "Count 1"
@@ -57,12 +57,12 @@ func intelligentUIViewFacadeEndToEnd() async throws {
         programId: "facade-stream-1",
         generation: 2,
         code: """
-        const count = DIL.signal(1, "count");
-        const dispatch = DIL.useAction();
-        DIL.render(() => DIL.jsx("col", null,
-          DIL.jsx("text", null, "Theme=" + DIL.theme + "|Count=" + count.value),
-          DIL.jsx("text", null, "Streamed footer"),
-          DIL.jsx("button", { label: "Bump", onClick: () => { count.set(count.value + 1); dispatch({ type: "continue_conversation", payload: { message: "next" } }); } })
+        const count = __iui.signal(1, "count");
+        const dispatch = __iui.useAction();
+        __iui.render(() => __iui.jsx("col", null,
+          __iui.jsx("text", null, "Theme=" + __iui.theme + "|Count=" + count.value),
+          __iui.jsx("text", null, "Streamed footer"),
+          __iui.jsx("button", { label: "Bump", onClick: () => { count.set(count.value + 1); dispatch({ type: "continue_conversation", payload: { message: "next" } }); } })
         ));
         """,
         fallbackMarkdown: "Count 2"
@@ -102,10 +102,10 @@ func twinRuntimesWithSameProgramIdStayIsolated() async throws {
         programId: "shared-program-id",
         generation: 1,
         code: """
-        const count = DIL.signal(1, "count");
-        DIL.render(() => DIL.jsx("col", null,
-          DIL.jsx("text", null, "Count=" + count.value),
-          DIL.jsx("button", { label: "+", onClick: () => count.set(count.value + 1) })
+        const count = __iui.signal(1, "count");
+        __iui.render(() => __iui.jsx("col", null,
+          __iui.jsx("text", null, "Count=" + count.value),
+          __iui.jsx("button", { label: "+", onClick: () => count.set(count.value + 1) })
         ));
         """,
         fallbackMarkdown: "Count=1"
@@ -146,10 +146,10 @@ func messageBreakSharedStateAndSegments() async throws {
         programId: "mb-stream-1",
         generation: 1,
         code: """
-        const choice = DIL.signal("Hotel A", "choice");
-        DIL.render(() => DIL.jsx("card", { variant: "clear" },
-          DIL.jsx("text", null, "Picked: " + choice.value),
-          DIL.jsx("message-break", null)
+        const choice = __iui.signal("Hotel A", "choice");
+        __iui.render(() => __iui.jsx("card", { variant: "clear" },
+          __iui.jsx("text", null, "Picked: " + choice.value),
+          __iui.jsx("message-break", null)
         ));
         """,
         fallbackMarkdown: "Fallback"
@@ -165,14 +165,14 @@ func messageBreakSharedStateAndSegments() async throws {
         programId: "mb-stream-1",
         generation: 2,
         code: """
-        const choice = DIL.signal("Hotel A", "choice");
-        DIL.render(() => DIL.jsx("card", { variant: "clear" },
-          DIL.jsx("text", null, "Picked: " + choice.value),
-          DIL.jsx("message-break", null),
-          DIL.jsx("message-break", null),
-          DIL.jsx("button", { label: "Choose B", onClick: () => choice.set("Hotel B") }),
-          DIL.jsx("message-break", null),
-          DIL.jsx("text", null, "Summary: " + choice.value)
+        const choice = __iui.signal("Hotel A", "choice");
+        __iui.render(() => __iui.jsx("card", { variant: "clear" },
+          __iui.jsx("text", null, "Picked: " + choice.value),
+          __iui.jsx("message-break", null),
+          __iui.jsx("message-break", null),
+          __iui.jsx("button", { label: "Choose B", onClick: () => choice.set("Hotel B") }),
+          __iui.jsx("message-break", null),
+          __iui.jsx("text", null, "Summary: " + choice.value)
         ));
         """,
         fallbackMarkdown: "Fallback"

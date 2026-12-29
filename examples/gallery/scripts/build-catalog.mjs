@@ -16,9 +16,9 @@ import {
 import { compileMdx } from "../../../packages/compiler/dist-ts/index.js";
 import { createSandboxHost } from "../../../packages/sandbox-runtime/dist-ts/index.js";
 import {
-  CANONICAL_MACROS,
-  DEMO_COMPOSITES,
   MEDIA,
+  PUBLIC_COMPONENT_NAMES,
+  STANDARD_COMPONENTS,
 } from "./gallery-macros.mjs";
 import { COMPONENT_GROUPS, COMPONENT_SPECS } from "./component-specs.mjs";
 import { MACRO_GROUP, MACRO_SPECS } from "./macro-specs.mjs";
@@ -1114,7 +1114,7 @@ function evaluatePayloadPrimitives(payload) {
   const res = host.mount(
     `verify-${payload.programId}`,
     payload.code,
-    payload.constants,
+    payload.definitions,
     payload.componentResults
   );
   host.unmount(`verify-${payload.programId}`);
@@ -1197,12 +1197,12 @@ function buildDesignSpec() {
   };
 
   const macroOnlyMatrix = PRIMITIVES.filter(
-    (p) => (p.macroOnlyProps && p.macroOnlyProps.length > 0) || p.macroOnlyEnumValues
+    (p) => (p.internalProps && p.internalProps.length > 0) || p.internalEnumValues
   ).map((p) => ({
     tag: p.tag,
     jsxName: p.jsxName,
-    props: [...(p.macroOnlyProps ?? [])],
-    enumValues: stringifyEnumMap(p.macroOnlyEnumValues),
+    props: [...(p.internalProps ?? [])],
+    enumValues: stringifyEnumMap(p.internalEnumValues),
     purposeZh: macroOnlyPurpose[p.tag]?.purposeZh ?? "",
     purposeEn: macroOnlyPurpose[p.tag]?.purposeEn ?? "",
   }));
@@ -1328,7 +1328,7 @@ function main() {
       const { payload } = compileMdx(mdx, {
         programId: `comp-${spec.tag}-${preset.id}`,
         fallbackMarkdown: `${prim.jsxName} (${preset.labelEn})`,
-        composites: DEMO_COMPOSITES,
+        components: STANDARD_COMPONENTS,
         validateInitialRender: true,
         autoGenerateFallbackMarkdown: true,
       });
@@ -1363,8 +1363,8 @@ function main() {
       summaryEn: spec.summaryEn,
       allowedProps: prim.allowedProps.filter((p) => p !== "key"),
       enumProps: stringifyEnumMap(prim.enumProps),
-      macroOnlyProps: [...(prim.macroOnlyProps ?? [])],
-      macroOnlyEnumValues: stringifyEnumMap(prim.macroOnlyEnumValues),
+      internalProps: [...(prim.internalProps ?? [])],
+      internalEnumValues: stringifyEnumMap(prim.internalEnumValues),
       presets: compiledPresets,
     });
   }
@@ -1376,8 +1376,8 @@ function main() {
     );
   }
 
-  // 1b. Compile all 4 canonical Tier-2 Composite Extension Macros (`macros`)
-  const canonicalMacroNames = new Set(Object.keys(CANONICAL_MACROS));
+  // 1b. Compile all 4 standard Tier-2 host components (`macros`)
+  const canonicalMacroNames = new Set(PUBLIC_COMPONENT_NAMES);
   const seenMacroTags = new Set();
   const macros = [];
   let totalMacroPresets = 0;
@@ -1404,9 +1404,8 @@ function main() {
       const { payload } = compileMdx(mdx, {
         programId: `macro-${spec.tag.toLowerCase()}-${preset.id}`,
         fallbackMarkdown: `${spec.jsxName} (${preset.labelEn})`,
-        ...(preset.constants ? { constants: preset.constants } : {}),
         ...(preset.componentResults ? { componentResults: preset.componentResults } : {}),
-        composites: DEMO_COMPOSITES,
+        components: STANDARD_COMPONENTS,
         validateInitialRender: true,
         autoGenerateFallbackMarkdown: true,
       });
@@ -1439,8 +1438,8 @@ function main() {
       summaryEn: spec.summaryEn,
       allowedProps: [...(spec.allowedProps ?? [])],
       enumProps: stringifyEnumMap(spec.enumProps),
-      macroOnlyProps: [],
-      macroOnlyEnumValues: {},
+      internalProps: [],
+      internalEnumValues: {},
       presets: compiledPresets,
     });
   }
@@ -1457,9 +1456,8 @@ function main() {
     const compileOpts = {
       programId: spec.id,
       fallbackMarkdown: spec.fallbackMarkdown ?? `${spec.titleEn}: ${spec.subtitleEn}`,
-      ...(spec.constants ? { constants: spec.constants } : {}),
       ...(spec.componentResults ? { componentResults: spec.componentResults } : {}),
-      composites: spec.tier === "public" ? {} : DEMO_COMPOSITES,
+      components: spec.tier === "public" ? {} : STANDARD_COMPONENTS,
       validateInitialRender: true,
       autoGenerateFallbackMarkdown: !spec.fallbackMarkdown,
     };

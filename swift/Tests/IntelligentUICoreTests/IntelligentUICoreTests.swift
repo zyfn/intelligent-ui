@@ -223,22 +223,38 @@ func themeTokensAndPropRegistryCoverage() {
     #expect(PrimitiveRegistry.imageSizes == Set(["thumb", "sm", "md", "lg", "full"]))
     #expect(PrimitiveRegistry.buttonVariants == Set(["solid", "soft", "outline", "ghost"]))
 
-    // Macro-only visibility tables stay synced with schema
-    #expect(PrimitiveRegistry.macroOnlyProps(for: .row) == Set(["grow", "scrollable", "gap", "padding", "border"]))
-    #expect(PrimitiveRegistry.macroOnlyProps(for: .col) == Set(["grow", "gap", "padding", "border"]))
-    #expect(PrimitiveRegistry.macroOnlyProps(for: .icon) == Set(["size"]))
-    #expect(PrimitiveRegistry.macroOnlyProps(for: .image) == Set(["size"]))
-    #expect(PrimitiveRegistry.macroOnlyProps(for: .button) == Set(["iconEnd"]))
-    #expect(PrimitiveRegistry.macroOnlyProps(for: .loading) == Set(["aspectRatio", "lines"]))
+    // Internal visibility tables stay synced with schema
+    #expect(PrimitiveRegistry.internalProps(for: .row) == Set(["grow", "scrollable", "gap", "padding", "border"]))
+    #expect(PrimitiveRegistry.internalProps(for: .col) == Set(["grow", "gap", "padding", "border"]))
+    #expect(PrimitiveRegistry.internalProps(for: .icon) == Set(["size"]))
+    #expect(PrimitiveRegistry.internalProps(for: .image) == Set(["size"]))
+    #expect(PrimitiveRegistry.internalProps(for: .button) == Set(["iconEnd"]))
+    #expect(PrimitiveRegistry.internalProps(for: .loading) == Set(["aspectRatio", "lines"]))
     #expect(!PrimitiveRegistry.llmVisibleProps(for: .loading).contains("aspectRatio"))
     #expect(!PrimitiveRegistry.llmVisibleProps(for: .loading).contains("lines"))
-    #expect(PrimitiveRegistry.macroOnlyEnumValuesByProp.isEmpty)
+    #expect(PrimitiveRegistry.internalEnumValuesByProp.isEmpty)
     #expect(!PrimitiveRegistry.llmVisibleProps(for: .row).contains("grow"))
     #expect(!PrimitiveRegistry.llmVisibleProps(for: .row).contains("scrollable"))
     #expect(!PrimitiveRegistry.llmVisibleProps(for: .row).contains("gap"))
     #expect(!PrimitiveRegistry.llmVisibleProps(for: .col).contains("padding"))
     #expect(PrimitiveRegistry.llmVisibleProps(for: .button).contains("iconStart"))
     #expect(PrimitiveRegistry.llmVisibleProps(for: .button).contains("variant"))
+
+    // Strongly-typed StandardAction parsing
+    let continueAction = ActionEnvelope(
+        type: "continue_conversation",
+        payload: ["message": .string("Show cheaper options"), "context": .object(["budget": .number(500)])]
+    )
+    if case let .continueConversation(message, context) = continueAction.standardAction {
+        #expect(message == "Show cheaper options")
+        #expect(context?["budget"] == .number(500))
+    } else {
+        Issue.record("Expected .continueConversation standardAction")
+    }
+    let copyAction = ActionEnvelope(type: "copy_text", payload: ["text": .string("hello")])
+    #expect(copyAction.standardAction == .copyText("hello"))
+    let customAction = ActionEnvelope(type: "custom_event", payload: ["x": .number(1)])
+    #expect(customAction.standardAction == .custom(type: "custom_event", payload: ["x": .number(1)]))
 }
 
 @Test("P0-6 & P1-2/P1-7/P1-10: PropValue safeInt overflow guard, ActionValidator URL scheme policy, lone surrogate backslash parity, and VirtualNodeStore cycle guard")

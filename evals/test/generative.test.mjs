@@ -32,7 +32,7 @@ test("Author materials use current public contract with no answer key, follow-up
   prepare(pack,briefs);
   const author = readFileSync(join(pack,"author.md"),"utf8");
   const q = readFileSync(join(pack,"questions.json"),"utf8");
-  assert.ok(author.endsWith(generateSystemPromptSchema({examples:false,registeredComposites:{}})));
+  assert.ok(author.endsWith(generateSystemPromptSchema({examples:false,components:{}})));
   assert.doesNotMatch(author,/## Examples|<ProductCard/);
   for (const b of briefs) {
     for (const withheld of [b.followUp,b.followUpCheck,...b.checks]) assert.ok(!(author+q).includes(withheld));

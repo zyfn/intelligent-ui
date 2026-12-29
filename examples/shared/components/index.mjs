@@ -1,0 +1,69 @@
+/**
+ * Single Source of Truth for the standard Tier-2 host components
+ * (`ProductCard`, `TransportCard`, `WeatherCard`, `FollowUp`, plus internal `PriceDisplay`)
+ * backed by real `.jsx` source files and shared across `examples/gallery/` and `examples/chat-agent/`.
+ */
+import { COMPONENT_SOURCES } from "./sources.mjs";
+
+export function createStandardComponents(defineComponent) {
+  return {
+    PriceDisplay: defineComponent({
+      version: "1.0.0",
+      internal: true,
+      description: "Internal shared price typography helper for commerce and transport cards.",
+      props: {
+        price: { type: "object", required: true },
+      },
+      source: COMPONENT_SOURCES.PriceDisplay,
+    }),
+
+    ProductCard: defineComponent({
+      version: "2.1.0",
+      priority: 1,
+      description:
+        "Commerce card for hotels, attractions/tickets, and retail products. Pass only the tool-returned short `id`; media, pricing, tags, and booking link fill in automatically.",
+      props: {
+        id: { type: "string", required: true },
+      },
+      propsSummary: "id: string",
+      source: COMPONENT_SOURCES.ProductCard,
+    }),
+
+    TransportCard: defineComponent({
+      version: "2.1.0",
+      priority: 1,
+      description:
+        "Flight, train, bus, or ferry itinerary card. Pass only the tool-returned short `id`; route segments, times, fare, and booking link fill in automatically.",
+      props: {
+        id: { type: "string", required: true },
+      },
+      propsSummary: "id: string",
+      source: COMPONENT_SOURCES.TransportCard,
+    }),
+
+    WeatherCard: defineComponent({
+      version: "3.0.0",
+      priority: 1,
+      description:
+        "Weather forecast card with current conditions and hourly/daily strip. Pass only the tool-returned short `id`.",
+      props: {
+        id: { type: "string", required: true },
+      },
+      propsSummary: "id: string",
+      source: COMPONENT_SOURCES.WeatherCard,
+    }),
+
+    FollowUp: defineComponent({
+      version: "1.0.0",
+      priority: 3,
+      description:
+        "Clickable follow-up suggestion row. Emit 1–3 sibling `<FollowUp />` tags only when logical next steps genuinely help.",
+      props: {
+        value: { type: "string", required: true },
+        query: { type: "string" },
+      },
+      propsSummary: "value: string, query?: string",
+      source: COMPONENT_SOURCES.FollowUp,
+    }),
+  };
+}

@@ -7,8 +7,9 @@ import Testing
 func galleryCatalogDecodesRealSchemaV2() throws {
     let catalog = try GalleryCatalogLoader.load()
     #expect(catalog.schemaVersion == 2)
-    #expect(catalog.coveredPrimitives.count == 33)
-    #expect(catalog.components.count == 33)
+    let primitiveTags = PrimitiveTag.allCases.map(\.rawValue).sorted()
+    #expect(catalog.coveredPrimitives.sorted() == primitiveTags)
+    #expect(catalog.components.map(\.tag).sorted() == primitiveTags)
     #expect(catalog.macros.count == 4)
     #expect(catalog.items.count == 18)
     #expect(catalog.componentGroups().count == 4)
@@ -17,7 +18,7 @@ func galleryCatalogDecodesRealSchemaV2() throws {
     let colDoc = try #require(catalog.components.first { $0.tag == "col" })
     #expect(colDoc.jsxName == "Col")
     #expect(colDoc.presets.count >= 2)
-    #expect(colDoc.macroOnlyProps.contains("grow"))
+    #expect(colDoc.internalProps.contains("grow"))
 
     let expectedMacros = Set(["ProductCard", "TransportCard", "WeatherCard", "FollowUp"])
     let actualMacros = Set(catalog.macros.map(\.jsxName))
@@ -54,16 +55,17 @@ func featuredScenesKeepTheirOwnInputs() async throws {
             #expect(preset.payload.programId == preset.id)
             let result = await GalleryLiveCompiler.shared.compile(
                 mdx: preset.mdx, programId: preset.id, generation: 1,
-                constants: preset.payload.constants, componentResults: preset.payload.componentResults
+                componentResults: preset.payload.componentResults
             )
             let compiled = try result.get().payload
             #expect(compiled.code == preset.payload.code)
+            #expect(compiled.definitions == preset.payload.definitions)
             #expect(compiled.componentResults == preset.payload.componentResults)
         }
     }
 }
 
-@Test("GalleryLiveCompiler compiles MDX in-process via JavaScriptCore including streaming and MACRO_ONLY_PROP errors")
+@Test("GalleryLiveCompiler compiles MDX in-process via JavaScriptCore including streaming and INTERNAL_PROP_DISALLOWED errors")
 func galleryLiveCompilerEndToEnd() async throws {
     // 1. Valid static MDX
     let staticRes = await GalleryLiveCompiler.shared.compile(
@@ -92,7 +94,7 @@ func galleryLiveCompilerEndToEnd() async throws {
         Issue.record("Expected streaming compile success, got \(err.formattedDiagnostic)")
     }
 
-    // 3. LLM-strict rejects macro-only prop with pinpoint (line, column)
+    // 3. LLM-strict rejects internal prop with pinpoint (line, column)
     let macroErrRes = await GalleryLiveCompiler.shared.compile(
         mdx: "<Row grow={true}><Text>No</Text></Row>",
         programId: "test-macro-err",
@@ -100,9 +102,9 @@ func galleryLiveCompilerEndToEnd() async throws {
     )
     switch macroErrRes {
     case .success:
-        Issue.record("Expected MACRO_ONLY_PROP failure for <Row grow={true}>")
+        Issue.record("Expected INTERNAL_PROP_DISALLOWED failure for <Row grow={true}>")
     case let .failure(err):
-        #expect(err.code == "MACRO_ONLY_PROP")
+        #expect(err.code == "INTERNAL_PROP_DISALLOWED")
         #expect(err.line != nil)
     }
 }
@@ -141,7 +143,6 @@ func galleryLiveCompilerCompilesCanonicalMacros() async throws {
             mdx: firstPreset.mdx,
             programId: "test-macro-\(macro.tag)",
             generation: 1,
-            constants: firstPreset.payload.constants,
             componentResults: firstPreset.payload.componentResults
         )
         switch compiled {

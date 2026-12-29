@@ -37,8 +37,8 @@ export interface PrimitiveSpec {
   readonly copySemantics: CopySemantics;
   readonly allowedProps: readonly string[];
   readonly enumProps?: Readonly<Record<string, readonly (string | number)[]>>;
-  readonly macroOnlyProps?: readonly string[];
-  readonly macroOnlyEnumValues?: Readonly<Record<string, readonly (string | number)[]>>;
+  readonly internalProps?: readonly string[];
+  readonly internalEnumValues?: Readonly<Record<string, readonly (string | number)[]>>;
   readonly defaultEnabled?: boolean;
 }
 
@@ -89,7 +89,7 @@ export const PRIMITIVES: readonly PrimitiveSpec[] = [
     category: "layout",
     copySemantics: "inline_join",
     allowedProps: ["align", "justify", "wrap", "grow", "scrollable", "gap", "padding", "border", "surface", "radius", "clip", "key"],
-    macroOnlyProps: ["grow", "scrollable", "gap", "padding", "border"],
+    internalProps: ["grow", "scrollable", "gap", "padding", "border"],
     enumProps: {
       align: ["start", "center", "end", "stretch", "baseline"],
       justify: ["start", "center", "end", "between", "around", "evenly"],
@@ -108,7 +108,7 @@ export const PRIMITIVES: readonly PrimitiveSpec[] = [
     category: "layout",
     copySemantics: "block_join",
     allowedProps: ["align", "justify", "grow", "gap", "padding", "border", "surface", "radius", "clip", "key"],
-    macroOnlyProps: ["grow", "gap", "padding", "border"],
+    internalProps: ["grow", "gap", "padding", "border"],
     enumProps: {
       align: ["start", "center", "end", "stretch"],
       justify: ["start", "center", "end", "between", "around", "evenly"],
@@ -283,7 +283,7 @@ export const PRIMITIVES: readonly PrimitiveSpec[] = [
     category: "interactive",
     copySemantics: "label_omit_decorative",
     allowedProps: ["variant", "color", "pill", "block", "label", "iconStart", "iconEnd", "disabled", "loading", "action", "onClick", "key"],
-    macroOnlyProps: ["iconEnd"],
+    internalProps: ["iconEnd"],
     enumProps: {
       variant: ["solid", "soft", "outline", "ghost"],
       color: ["primary", "secondary", "danger"],
@@ -397,7 +397,7 @@ export const PRIMITIVES: readonly PrimitiveSpec[] = [
     category: "media_overlay",
     copySemantics: "image_alt",
     allowedProps: ["src", "alt", "size", "aspectRatio", "fit", "radius", "fallback", "hideOnFailure", "key"],
-    macroOnlyProps: ["size"],
+    internalProps: ["size"],
     enumProps: {
       size: ["thumb", "sm", "md", "lg", "full"],
       fit: ["cover", "contain"],
@@ -411,7 +411,7 @@ export const PRIMITIVES: readonly PrimitiveSpec[] = [
     category: "media_overlay",
     copySemantics: "omit",
     allowedProps: ["name", "size", "color", "key"],
-    macroOnlyProps: ["size"],
+    internalProps: ["size"],
     enumProps: {
       size: ["xs", "sm", "md", "lg"],
       color: ["default", "secondary", "tertiary", "success", "warning", "danger", "info"],
@@ -424,7 +424,7 @@ export const PRIMITIVES: readonly PrimitiveSpec[] = [
     category: "media_overlay",
     copySemantics: "omit",
     allowedProps: ["variant", "label", "aspectRatio", "lines", "key"],
-    macroOnlyProps: ["aspectRatio", "lines"],
+    internalProps: ["aspectRatio", "lines"],
     enumProps: {
       variant: ["skeleton", "spinner"],
     },

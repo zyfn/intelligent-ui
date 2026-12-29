@@ -9,7 +9,10 @@ import {
   detectRenderAnomalies,
   hasLoneSurrogate,
   isGestureRequiredAction,
+  parseStandardAction,
   parseUIProgramPayload,
+  PatchOpCode,
+  patchOp,
   PRIMITIVES,
   PRIMITIVE_BY_TAG,
   validateActionEnvelope,
@@ -109,10 +112,10 @@ test("parseUIProgramPayload accepts valid flat payload and rejects malformed one
     version: 1,
     programId: "p1",
     generation: 1,
-    code: 'DIL.render(() => DIL.jsx("card", null));',
+    code: '__iui.render(() => __iui.jsx("card", null));',
     fallbackMarkdown: "fallback",
   });
-  assert.equal(parsed.code, 'DIL.render(() => DIL.jsx("card", null));');
+  assert.equal(parsed.code, '__iui.render(() => __iui.jsx("card", null));');
 
   assert.throws(() => parseUIProgramPayload({ version: 2 }));
   assert.throws(() =>
@@ -120,7 +123,7 @@ test("parseUIProgramPayload accepts valid flat payload and rejects malformed one
       version: 1,
       programId: "p1",
       generation: -1,
-      code: 'DIL.render(() => DIL.jsx("card", null));',
+      code: '__iui.render(() => __iui.jsx("card", null));',
       fallbackMarkdown: "",
     })
   );
@@ -356,26 +359,41 @@ test("MessageBreak partitions top-level segments, ignores empty groups, keeps Di
   emptyBreakStore.apply([[1, 1, "message-break"], [4, 1, 0, 0]], 1);
   assert.deepEqual(emptyBreakStore.getMessageSegments(), []);
 
-  // ComponentResultEnvelope accepts optional out-of-band meta
+  // ComponentResultEnvelope accepts optional out-of-band meta & definitions
   const withMeta = parseUIProgramPayload({
     version: 1,
     programId: "meta-payload",
     generation: 1,
-    code: 'DIL.render(() => DIL.jsx("text", null, "ok"));',
+    code: '__iui.render(() => __iui.jsx("text", null, "ok"));',
+    definitions: { SampleCard: 'return () => __iui.jsx("card", null);' },
     componentResults: {
       hotels: { status: "resolved", state: { count: 1 }, meta: { secretUrl: "https://book.example/1" } },
     },
     fallbackMarkdown: "ok",
   });
   assert.equal((withMeta.componentResults?.hotels as { meta?: Record<string, unknown> })?.meta?.secretUrl, "https://book.example/1");
+  assert.ok(withMeta.definitions?.SampleCard?.includes("__iui.jsx"));
   assert.throws(() =>
     parseUIProgramPayload({
       version: 1,
       programId: "bad-meta",
       generation: 1,
-      code: 'DIL.render(() => DIL.jsx("text", null, "ok"));',
+      code: '__iui.render(() => __iui.jsx("text", null, "ok"));',
       componentResults: { hotels: { status: "resolved", state: {}, meta: ["not-an-object"] } },
       fallbackMarkdown: "ok",
     })
   );
+
+  // Named PatchOpCode constants, patchOp builders, and strongly-typed StandardAction parsing
+  assert.deepEqual(patchOp.createElement(1, "card"), [PatchOpCode.CreateElement, 1, "card"]);
+  assert.deepEqual(patchOp.setProp(1, "variant", "default"), [PatchOpCode.SetProp, 1, "variant", "default"]);
+  const parsedOpen = parseStandardAction({ type: "open_url", payload: { url: "https://example.com" } });
+  assert.deepEqual(parsedOpen, { type: "open_url", url: "https://example.com" });
+  const parsedLightbox = parseStandardAction({
+    type: "open_image_lightbox",
+    payload: { src: "https://cdn.example.com/a.jpg", alt: "Hero" },
+  });
+  assert.deepEqual(parsedLightbox, { type: "open_image_lightbox", src: "https://cdn.example.com/a.jpg", alt: "Hero" });
+  const parsedCustom = parseStandardAction({ type: "host.pin_item", payload: { id: "h1" } });
+  assert.deepEqual(parsedCustom, { type: "custom", actionType: "host.pin_item", payload: { id: "h1" } });
 });

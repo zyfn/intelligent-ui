@@ -1,14 +1,18 @@
 /**
- * Shared neutral Tier-2 composite macro definitions for the IUIGallery workbench
+ * Shared neutral Tier-2 host component definitions for the IUIGallery workbench
  * and iOS Showcase export pipeline.
  *
- * Intentionally contains ZERO Node.js built-in imports so esbuild can bundle it
- * directly into `examples/gallery/Resources/compiler-bundle.js` for Apple JavaScriptCore.
+ * Uses the real `.jsx` sources under `examples/shared/components/`; esbuild inlines
+ * those `.jsx` files at bundle time for Apple JavaScriptCore (`compiler-bundle.js`).
  */
-import { defineComposite } from "../../../packages/compiler/dist-ts/index.js";
-import { createCanonicalMacros } from "../../shared/canonical-macros.mjs";
+import { defineComponent } from "../../../packages/compiler/dist-ts/index.js";
+import { createStandardComponents } from "../../shared/components/index.mjs";
 
-export const CANONICAL_MACROS = createCanonicalMacros(defineComposite);
+export const STANDARD_COMPONENTS = createStandardComponents(defineComponent);
+
+export const PUBLIC_COMPONENT_NAMES = Object.entries(STANDARD_COMPONENTS)
+  .filter(([, def]) => !def.internal)
+  .map(([name]) => name);
 
 export const MEDIA = {
   lamp: "https://gallery.intelligent-ui.local/media/lamp-top",
@@ -19,8 +23,4 @@ export const MEDIA = {
   studio: "https://gallery.intelligent-ui.local/media/studio-square",
   coastal: "https://gallery.intelligent-ui.local/media/coastal-wide",
   missing: "https://gallery.intelligent-ui.local/media/missing",
-};
-
-export const DEMO_COMPOSITES = {
-  ...CANONICAL_MACROS,
 };

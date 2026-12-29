@@ -284,6 +284,7 @@ export interface CompileWithRepairOutput {
   readonly payload: UIProgramPayload;
   readonly wasAutoClosed: boolean;
   readonly diagnostics?: readonly CompilerDiagnostic[];
+  readonly accessedComponentResultIds?: readonly string[];
   readonly repaired: boolean;
   readonly fellBackToMarkdown: boolean;
   readonly repairDiagnostics?: readonly RepairDiagnostic[];
@@ -299,7 +300,7 @@ export function buildMarkdownFallbackPayload(
     version: 1,
     programId,
     generation,
-    code: `DIL.render(() => DIL.jsx("markdown", null, ${JSON.stringify(safeText)}));\n`,
+    code: `__iui.render(() => __iui.jsx("markdown", null, ${JSON.stringify(safeText)}));\n`,
     fallbackMarkdown: safeText,
   };
 }

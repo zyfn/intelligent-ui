@@ -1,6 +1,9 @@
 import type {
   ActionEnvelope,
   ComponentResultEnvelope,
+  LightboxImageItem,
+  PropValue,
+  StandardAction,
   UIProgramPayload,
 } from "./types.js";
 
@@ -266,6 +269,101 @@ export function isGestureRequiredAction(actionType: string): boolean {
   return GESTURE_REQUIRED_ACTIONS.has(actionType);
 }
 
+/** Parses an `ActionEnvelope` into a strongly-typed `StandardAction` discriminated union. */
+export function parseStandardAction(action: ActionEnvelope): StandardAction {
+  const payload = action.payload ?? {};
+  const str = (key: string): string | undefined => {
+    const v = payload[key];
+    return typeof v === "string" && v.trim().length > 0 ? v.trim() : undefined;
+  };
+  switch (action.type) {
+    case "open_url": {
+      const url = str("url");
+      if (url) return { type: "open_url", url };
+      break;
+    }
+    case "open_citation": {
+      const index = str("index");
+      if (index) {
+        const url = str("url");
+        return { type: "open_citation", index, ...(url ? { url } : {}) };
+      }
+      break;
+    }
+    case "open_image_lightbox": {
+      const src = str("src");
+      if (src) {
+        const alt = str("alt");
+        let images: LightboxImageItem[] | undefined;
+        if (Array.isArray(payload.images)) {
+          images = [];
+          for (const item of payload.images) {
+            if (typeof item === "string" && item.trim()) {
+              images.push({ src: item.trim() });
+            } else if (item && typeof item === "object" && !Array.isArray(item)) {
+              const rec = item as Record<string, PropValue>;
+              if (typeof rec.src === "string" && rec.src.trim()) {
+                images.push({
+                  src: rec.src.trim(),
+                  ...(typeof rec.alt === "string" && rec.alt.trim() ? { alt: rec.alt.trim() } : {}),
+                });
+              }
+            }
+          }
+        }
+        return {
+          type: "open_image_lightbox",
+          src,
+          ...(alt ? { alt } : {}),
+          ...(images && images.length > 0 ? { images } : {}),
+        };
+      }
+      break;
+    }
+    case "continue_conversation": {
+      const message = str("message");
+      if (message) {
+        const ctx =
+          payload.context && typeof payload.context === "object" && !Array.isArray(payload.context)
+            ? (payload.context as Record<string, PropValue>)
+            : undefined;
+        return { type: "continue_conversation", message, ...(ctx ? { context: ctx } : {}) };
+      }
+      break;
+    }
+    case "copy_text": {
+      const text = str("text");
+      if (text) return { type: "copy_text", text };
+      break;
+    }
+    case "share": {
+      const title = str("title");
+      const text = str("text");
+      const url = str("url");
+      return {
+        type: "share",
+        ...(title ? { title } : {}),
+        ...(text ? { text } : {}),
+        ...(url ? { url } : {}),
+      };
+    }
+    case "request_permission": {
+      const permission = str("permission");
+      if (permission) return { type: "request_permission", permission };
+      break;
+    }
+    case "voice_input":
+      return { type: "voice_input" };
+    case "payment":
+      return { type: "payment" };
+  }
+  return {
+    type: "custom",
+    actionType: action.type,
+    ...(action.payload ? { payload: action.payload } : {}),
+  };
+}
+
 function isComponentResultEnvelope(value: unknown): value is ComponentResultEnvelope {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
   const obj = value as Record<string, unknown>;
@@ -303,9 +401,14 @@ export function parseUIProgramPayload(raw: unknown): UIProgramPayload {
   if (typeof obj.code !== "string" || obj.code.length === 0) {
     throw new Error("UIProgramPayload.code must be a non-empty string");
   }
-  if (obj.constants !== undefined) {
-    if (typeof obj.constants !== "object" || obj.constants === null || Array.isArray(obj.constants)) {
-      throw new Error("UIProgramPayload.constants must be a dictionary");
+  if (obj.definitions !== undefined) {
+    if (typeof obj.definitions !== "object" || obj.definitions === null || Array.isArray(obj.definitions)) {
+      throw new Error("UIProgramPayload.definitions must be a dictionary of compiled component sources");
+    }
+    for (const [k, v] of Object.entries(obj.definitions)) {
+      if (typeof v !== "string" || v.length === 0) {
+        throw new Error(`Invalid component definition source for "${k}"`);
+      }
     }
   }
 

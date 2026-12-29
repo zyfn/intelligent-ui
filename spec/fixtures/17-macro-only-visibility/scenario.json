@@ -1,7 +1,7 @@
 {
   "programId": "fixture-17-macro-only-visibility",
   "generation": 1,
-  "macroOnlyRejections": [
+  "internalPropRejections": [
     "<Row grow={true}><Text>A</Text></Row>",
     "<Row scrollable={true}><Text>A</Text></Row>",
     "<Col grow={true}><Text>A</Text></Col>",

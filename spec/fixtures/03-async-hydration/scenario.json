@@ -2,7 +2,7 @@
   "programId": "fixture-03-async-hydration",
   "generation": 1,
   "fallbackMarkdown": "## Live Quotes\n\nLive quotes are currently unavailable.",
-  "composites": {
+  "components": {
     "LiveQuotesCard": {
       "props": {
         "id": { "type": "string", "required": true }

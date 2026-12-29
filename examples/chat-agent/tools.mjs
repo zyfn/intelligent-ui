@@ -8,6 +8,8 @@
  * All four enforce a 5-second timeout and degrade gracefully when offline.
  */
 
+import { createCallToolResult, resolveIdAllocator } from "./mcp-tool-bridge.mjs";
+
 export const AGENT_TOOL_DEFINITIONS = [
   {
     type: "function",
@@ -414,29 +416,159 @@ export function summarizeToolCall(name, args) {
   return `Running ${name}`;
 }
 
-export function summarizeToolResult(name, result) {
-  if (!result?.ok) return result?.error ? `Unavailable (${result.error})` : "Unavailable";
+/** Projects a normalized weather result into a standard MCP `CallToolResult`. */
+export function projectWeatherCallToolResult(rawResult, options = {}) {
+  if (!rawResult || typeof rawResult !== "object" || rawResult.ok === false) {
+    return createCallToolResult({
+      structuredContent: rawResult && typeof rawResult === "object" ? rawResult : { ok: false },
+      isError: true,
+    });
+  }
+  const allocateIds = resolveIdAllocator(options);
+  const [id] = allocateIds("w", 1);
+  const daily = Array.isArray(rawResult.daily) ? rawResult.daily : [];
+  const hourly = Array.isArray(rawResult.hourly) ? rawResult.hourly : [];
+  const cur = rawResult.current && typeof rawResult.current === "object" ? rawResult.current : {};
+  const firstDay = daily[0];
+  const temp = cur.tempC !== undefined ? `${cur.tempC}°C` : rawResult.temp;
+  const condition = cur.condition ?? rawResult.condition ?? firstDay?.condition ?? "";
+  const tempRange =
+    rawResult.tempRange ??
+    (firstDay && firstDay.low !== undefined && firstDay.high !== undefined
+      ? `${firstDay.low}°–${firstDay.high}°C`
+      : undefined);
+  const date = rawResult.date ?? (daily.length >= 2 ? `${daily.length}-Day` : firstDay?.day);
+  const humidity = cur.humidity ?? rawResult.humidity;
+  const wind = cur.windKmh ?? rawResult.wind;
+
+  const fullRecord = {
+    id,
+    city: rawResult.city || "",
+    ...(date ? { date } : {}),
+    ...(condition ? { condition } : {}),
+    ...(temp !== undefined ? { temp } : {}),
+    ...(tempRange ? { tempRange } : {}),
+    ...(humidity ? { humidity } : {}),
+    ...(wind ? { wind } : {}),
+    ...(rawResult.tip ? { tip: rawResult.tip } : {}),
+    ...(hourly.length > 0 ? { hourly } : {}),
+    ...(daily.length > 0 ? { daily } : {}),
+  };
+
+  const structuredContent = {
+    ok: true,
+    id,
+    city: fullRecord.city,
+    ...(rawResult.country ? { country: rawResult.country } : {}),
+    ...(rawResult.lat != null ? { lat: rawResult.lat } : {}),
+    ...(rawResult.lng != null ? { lng: rawResult.lng } : {}),
+    ...(date ? { date } : {}),
+    ...(condition ? { condition } : {}),
+    ...(temp !== undefined ? { temp } : {}),
+    ...(tempRange ? { tempRange } : {}),
+    ...(humidity ? { humidity } : {}),
+    ...(wind ? { wind } : {}),
+    ...(daily.length > 0
+      ? {
+          dailySummary: daily.slice(0, 7).map((d) => ({
+            day: d.day,
+            condition: d.condition,
+            low: d.low,
+            high: d.high,
+            ...(d.rainProb ? { rainProb: d.rainProb } : {}),
+          })),
+        }
+      : {}),
+  };
+
+  return createCallToolResult({
+    structuredContent,
+    componentResults: {
+      [id]: { status: "resolved", state: structuredContent, meta: fullRecord },
+    },
+  });
+}
+
+/** Projects a normalized image-search result into a standard MCP `CallToolResult`. */
+export function projectImagesCallToolResult(rawResult, options = {}) {
+  if (!rawResult || typeof rawResult !== "object" || rawResult.ok === false || !Array.isArray(rawResult.images)) {
+    return createCallToolResult({
+      structuredContent: rawResult && typeof rawResult === "object" ? rawResult : { ok: false },
+      isError: rawResult?.ok === false,
+    });
+  }
+  const allocateIds = resolveIdAllocator(options);
+  const ids = allocateIds("img", rawResult.images.length);
+  const componentResults = {};
+  const compactImages = rawResult.images.map((img, idx) => {
+    const id = ids[idx];
+    const resolvedUrl = img.imageUrl || img.url || "";
+    const compact = {
+      id,
+      title: img.title || "",
+      ...(resolvedUrl ? { imageUrl: resolvedUrl } : {}),
+      ...(img.attribution ? { attribution: img.attribution } : {}),
+    };
+    componentResults[id] = {
+      status: "resolved",
+      state: compact,
+      meta: {
+        id,
+        title: img.title || "",
+        imageUrl: resolvedUrl,
+        ...(img.pageUrl ? { url: img.pageUrl } : {}),
+        ...(img.attribution ? { subtitle: img.attribution } : {}),
+      },
+    };
+    return compact;
+  });
+  return createCallToolResult({
+    structuredContent: { ok: true, query: rawResult.query, images: compactImages },
+    componentResults,
+  });
+}
+
+export function summarizeToolResult(name, callToolResult) {
+  const data = callToolResult?.structuredContent ?? callToolResult;
+  if (callToolResult?.isError || data?.ok === false) {
+    return data?.error ? `Unavailable (${data.error})` : "Unavailable";
+  }
   if (name === "get_weather") {
-    return `${result.city}: ${result.current?.tempC ?? "--"}°C ${result.current?.condition ?? ""}`.trim();
+    const temp = data?.temp ?? (data?.current?.tempC !== undefined ? `${data.current.tempC}°C` : "--");
+    const cond = data?.condition ?? data?.current?.condition ?? "";
+    return `${data?.city ?? ""}: ${temp} ${cond}`.trim();
   }
   if (name === "search_places") {
-    const n = Array.isArray(result.places) ? result.places.length : 0;
+    const n = Array.isArray(data?.places) ? data.places.length : 0;
     return `${n} coordinate${n === 1 ? "" : "s"} found`;
   }
   if (name === "search_images") {
-    const n = Array.isArray(result.images) ? result.images.length : 0;
+    const n = Array.isArray(data?.images) ? data.images.length : 0;
     return `${n} verified image${n === 1 ? "" : "s"}`;
   }
   if (name === "search_wikipedia") {
-    return result.title ? `Loaded "${result.title}"` : "Summary loaded";
+    return data?.title ? `Loaded "${data.title}"` : "Summary loaded";
   }
   return "Completed";
 }
 
-export async function executeAgentTool(name, args) {
-  if (name === "get_weather") return runGetWeather(args);
-  if (name === "search_places") return runSearchPlaces(args);
-  if (name === "search_images") return runSearchImages(args);
-  if (name === "search_wikipedia") return runSearchWikipedia(args);
-  return { ok: false, error: `Unknown tool: ${name}` };
+export async function executeAgentTool(name, args, options = {}) {
+  if (name === "get_weather") {
+    return projectWeatherCallToolResult(await runGetWeather(args), options);
+  }
+  if (name === "search_places") {
+    const raw = await runSearchPlaces(args);
+    return createCallToolResult({ structuredContent: raw, isError: raw?.ok === false });
+  }
+  if (name === "search_images") {
+    return projectImagesCallToolResult(await runSearchImages(args), options);
+  }
+  if (name === "search_wikipedia") {
+    const raw = await runSearchWikipedia(args);
+    return createCallToolResult({ structuredContent: raw, isError: raw?.ok === false });
+  }
+  return createCallToolResult({
+    structuredContent: { ok: false, error: `Unknown tool: ${name}` },
+    isError: true,
+  });
 }

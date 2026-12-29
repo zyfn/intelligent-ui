@@ -324,13 +324,13 @@ public struct DesignSpecView: View {
                     .font(.system(size: 12.5))
                     .foregroundStyle(.secondary)
 
-                    ForEach(PrimitiveRegistry.macroOnlyPropsByTag.keys.sorted(), id: \.self) { tag in
-                        let props = (PrimitiveRegistry.macroOnlyPropsByTag[tag] ?? []).sorted().joined(separator: ", ")
+                    ForEach(PrimitiveRegistry.internalPropsByTag.keys.sorted(), id: \.self) { tag in
+                        let props = (PrimitiveRegistry.internalPropsByTag[tag] ?? []).sorted().joined(separator: ", ")
                         HStack {
                             Text("<\(tag)>")
                                 .font(.system(size: 12, weight: .semibold, design: .monospaced))
                                 .frame(width: 96, alignment: .leading)
-                            Text("macroOnlyProps: [\(props)]")
+                            Text("internalProps: [\(props)]")
                                 .font(.system(size: 11.5, design: .monospaced))
                                 .foregroundStyle(.secondary)
                                 .padding(.horizontal, 7)
@@ -339,13 +339,13 @@ public struct DesignSpecView: View {
                             Spacer()
                         }
                     }
-                    ForEach(PrimitiveRegistry.macroOnlyEnumValuesByProp.keys.sorted(), id: \.self) { key in
-                        let vals = (PrimitiveRegistry.macroOnlyEnumValuesByProp[key] ?? []).joined(separator: ", ")
+                    ForEach(PrimitiveRegistry.internalEnumValuesByProp.keys.sorted(), id: \.self) { key in
+                        let vals = (PrimitiveRegistry.internalEnumValuesByProp[key] ?? []).joined(separator: ", ")
                         HStack {
                             Text(key)
                                 .font(.system(size: 12, weight: .semibold, design: .monospaced))
                                 .frame(width: 132, alignment: .leading)
-                            Text("macroOnlyEnumValues: [\(vals)]")
+                            Text("internalEnumValues: [\(vals)]")
                                 .font(.system(size: 11.5, design: .monospaced))
                                 .foregroundStyle(.secondary)
                                 .padding(.horizontal, 7)

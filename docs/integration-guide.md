@@ -6,21 +6,20 @@ This guide walks through integrating `@intelligent-ui/compiler` on your backend 
 
 ## 1. Server Integration (`@intelligent-ui/compiler`)
 
-### Step 1: Register Host Composite Macros
+### Step 1: Register Host Components
 
-Define reusable vertical domain cards once with `defineComposite(...)`. Host macros run under `trustedMacro: true`, unlocking orthogonal micro-layout props (`Row.grow`, `Row.scrollable`, `Row/Col.gap`, `Row/Col.padding`, `Row/Col.border`, `Icon.size`, `Image.size`, `Button.iconEnd`) while keeping those props hidden from raw LLM output:
+Define reusable vertical domain components once with `defineComponent(...)` (backed by real `.jsx` files). Host components run under `allowInternalProps: true`, unlocking orthogonal micro-layout props (`Row.grow`, `Row.scrollable`, `Row/Col.gap`, `Row/Col.padding`, `Row/Col.border`, `Icon.size`, `Image.size`, `Button.iconEnd`) while keeping those props hidden from raw LLM output:
 
 ```ts
 import {
   createUISession,
-  defineComposite,
+  defineComponent,
   generateSystemPromptSchema,
-  pruneComponentResultsByReferencedIds,
-  type CompositeRegistry,
+  type ComponentRegistry,
 } from "@intelligent-ui/compiler";
 
-export const hostMacros: CompositeRegistry = {
-  ProductTile: defineComposite({
+export const hostComponents: ComponentRegistry = {
+  ProductTile: defineComponent({
     version: "2.1.0",
     description: "Commerce card for catalog items. Pass only the tool-returned short id; media, pricing, and booking link fill in automatically.",
     props: {
@@ -57,12 +56,12 @@ export const hostMacros: CompositeRegistry = {
 
 ### Step 2: Inject the Prompt Schema
 
-Generate a compact, deterministic system prompt straight from the 33-primitive SSOT and your registered macros (automatically hiding macro-only props and documenting flat-first `<Card>` and color discipline):
+Generate a compact, deterministic system prompt straight from the 33-primitive SSOT and your registered host components (automatically hiding `internalProps` and `internal: true` helper components while documenting flat-first `<Card>` and color discipline):
 
 ```ts
 const systemPrompt = generateSystemPromptSchema({
   enabledExtendedPrimitives: ["chart", "map", "svg", "math", "timeline"],
-  registeredComposites: hostMacros,
+  components: hostComponents,
 });
 ```
 
@@ -71,13 +70,12 @@ const systemPrompt = generateSystemPromptSchema({
 ```ts
 const ui = createUISession({
   programId: messageId,
-  composites: hostMacros,
+  components: hostComponents,
   componentResults: persistedSessionArtifacts, // optional: hydrate prior-turn entities from Redis / SQL
-  pruneComponentResults: pruneComponentResultsByReferencedIds,
   throttleMs: 150, // default ~150ms streaming ticks
 });
 
-// Your host Tool Gateway keeps URLs/secrets out of LLM context and updates `componentResults[id]` directly
+// Your MCP tool bridge extracts `_meta.componentResults` out-of-band (never exposed to LLM context)
 ui.setComponentResults({
   p1: {
     status: "resolved",
@@ -90,15 +88,15 @@ ui.setComponentResults({
 });
 
 for await (const delta of llmStream) {
-  const payload = ui.push(delta); // lazily emits only referenced componentResults; subsequent frames stream code diffs only
+  const payload = ui.push(delta); // deduplicates definitions & lazily emits only referenced componentResults
   if (payload) sendSSE({ type: "ui_program", payload });
 }
 
-const finalPayload = ui.finish(); // isolated VM validation + exact token-boundary ID pruning + fallbackMarkdown
+const finalPayload = ui.finish(); // isolated VM validation + exact runtime accessedComponentResultIds pruning + fallbackMarkdown
 if (finalPayload) sendSSE({ type: "ui_program", payload: finalPayload });
 ```
 
-- Every emitted `UIProgramPayload` has the exact same flat shape (`{ version: 1, programId, generation, code, constants?, componentResults?, requiredPrimitives?, fallbackMarkdown }`)—no `static` vs `interactive` mode switching on either server or client.
+- Every emitted `UIProgramPayload` has the exact same flat shape (`{ version: 1, programId, generation, code, definitions?, componentResults?, requiredPrimitives?, fallbackMarkdown }`)—no `static` vs `interactive` mode switching on either server or client.
 - Need 1-round bounded LLM self-repair on compile or `NaN`/anomaly errors? Call `await ui.finishWithRepair(repairFn)`.
 - For stateless single-shot compilation (e.g. batch jobs or previews), you can still call `compileMdx(source, options)` directly.
 
@@ -127,7 +125,7 @@ struct MessageCardView: View {
 - Pre-warmed singleton `JavaScriptCoreSandbox` execution (~0.5–1 ms per frame)
 - Monotonic `payload.generation` updates via `updateGeneration` (**100% true incremental Tree Diff**, zero flicker, preserved local `signal()` state)
 - Automatic Light/Dark, Dynamic Type, `horizontalSizeClass`, and `Locale` syncing via `updateHostContext`
-- Interactive callback routing (`onCallback`), optional live state snapshots (`onStateChange`), async tool hydration (`componentResults`), and deterministic sandbox unmount on disappear
+- Interactive callback routing (`onCallback`), optional live widget state updates (`onWidgetStateChange`), async tool hydration (`componentResults`), and deterministic sandbox unmount on disappear
 
 ### Low-Level 3-Layer Control (Optional)
 

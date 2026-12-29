@@ -17,8 +17,8 @@ export interface PromptExample {
   readonly groundedContext?: string;
   /** Complete, concrete Restricted MDX reply. */
   readonly idealMdx: string;
-  /** Host macros referenced in `idealMdx`; built-in cases auto-filter if unregistered. */
-  readonly requiredComposites?: readonly string[];
+  /** Host components referenced in `idealMdx`; built-in cases auto-filter if unregistered. */
+  readonly requiredComponents?: readonly string[];
   /** Extended primitives referenced in `idealMdx`; built-in cases auto-filter if disabled. */
   readonly requiredExtendedPrimitives?: readonly string[];
   /** Set true if `idealMdx` uses interactive form controls or `signal()`. */
@@ -77,17 +77,17 @@ const annual = computed(() => monthly.value * 12);
 
 export function filterApplicablePromptExamples(
   examples: readonly PromptExample[],
-  registeredComposites: ReadonlySet<string>,
+  registeredComponents: ReadonlySet<string>,
   enabledExtended: ReadonlySet<string>,
   includeInteractiveForms: boolean,
   enforceRequirements: boolean
 ): readonly PromptExample[] {
   if (!enforceRequirements) return examples;
   return examples.filter((ex) => {
-    const compositesOk = (ex.requiredComposites ?? []).every((name) => registeredComposites.has(name));
+    const componentsOk = (ex.requiredComponents ?? []).every((name) => registeredComponents.has(name));
     const extendedOk = (ex.requiredExtendedPrimitives ?? []).every((tag) => enabledExtended.has(tag));
     const formsOk = !ex.requiresInteractiveForms || includeInteractiveForms;
-    return compositesOk && extendedOk && formsOk;
+    return componentsOk && extendedOk && formsOk;
   });
 }
 

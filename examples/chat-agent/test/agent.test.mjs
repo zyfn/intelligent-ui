@@ -7,21 +7,23 @@ import test from "node:test";
 import { compileMdx, DEFAULT_PROMPT_EXAMPLES, generateSystemPromptSchema } from "@intelligent-ui/compiler";
 import { VirtualNodeStore } from "@intelligent-ui/protocol";
 import { createSandboxHost } from "@intelligent-ui/sandbox-runtime";
-import { AGENT_COMPOSITES, AGENT_MACRO_NAMES } from "../composites.mjs";
+import { AGENT_COMPONENTS, AGENT_COMPONENT_NAMES } from "../components.mjs";
 import { buildModelContext } from "../context-builder.mjs";
 import { DEMO_SCENARIOS, STARTER_PROMPTS, matchDemoScenario } from "../demo-scenarios.mjs";
-import { adaptFlyaiResult, createFlyaiExecutor, flyaiCommandArguments } from "../flyai-tools.mjs";
+import { adaptFlyaiResult, createFlyaiExecutor, flyaiCommandArguments, projectFlyaiCallToolResult } from "../flyai-tools.mjs";
+import { createLocalIdAllocator, extractComponentResults, isCallToolResult, serializeToolResultForContext } from "../mcp-tool-bridge.mjs";
 import { formatFriendlyModelLabel, loadModelCatalog, resolveModelExecution } from "../model-catalog.mjs";
 import { CHAT_AGENT_EXAMPLES, SYSTEM_PROMPT } from "../prompt.mjs";
 import { createAgentServer, unwrapMdxFences } from "../server.mjs";
 import { SessionStore } from "../session-store.mjs";
-import { adaptToolResult, createLocalIdAllocator } from "../tool-gateway.mjs";
 import {
   AGENT_TOOL_COUNT,
   AGENT_TOOL_DEFINITIONS,
   PUBLIC_TOOL_USER_AGENT,
   executeAgentTool,
   formatOpenMeteoForecast,
+  projectImagesCallToolResult,
+  projectWeatherCallToolResult,
 } from "../tools.mjs";
 
 function parseSse(raw) {
@@ -33,7 +35,7 @@ function parseSse(raw) {
 
 function renderPayloadToStore(payload) {
   const host = createSandboxHost({ maxContexts: 1 });
-  const step = host.mount(payload.programId, payload.code, payload.constants, payload.componentResults);
+  const step = host.mount(payload.programId, payload.code, payload.definitions, payload.componentResults);
   host.unmount(payload.programId);
   assert.equal(step.error, undefined, `Sandbox mount failed for ${payload.programId}: ${step.error?.message}`);
   const store = new VirtualNodeStore();
@@ -41,8 +43,8 @@ function renderPayloadToStore(payload) {
   return { store, ops: step.ops };
 }
 
-test("all 4 agent composite macros and all 4 demo scenarios compile cleanly", () => {
-  assert.deepEqual(AGENT_MACRO_NAMES, [
+test("all 4 agent host components and all 4 demo scenarios compile cleanly", () => {
+  assert.deepEqual(AGENT_COMPONENT_NAMES, [
     "ProductCard",
     "TransportCard",
     "WeatherCard",
@@ -60,7 +62,7 @@ test("all 4 agent composite macros and all 4 demo scenarios compile cleanly", ()
       generation: 1,
       fallbackMarkdown: scenario.mdx,
       ...(scenario.componentResults ? { componentResults: scenario.componentResults } : {}),
-      composites: AGENT_COMPOSITES,
+      components: AGENT_COMPONENTS,
       stripDisallowedProps: true,
       validateInitialRender: true,
       autoGenerateFallbackMarkdown: true,
@@ -71,7 +73,7 @@ test("all 4 agent composite macros and all 4 demo scenarios compile cleanly", ()
   }
 
   // Every built-in generic example AND chat-agent domain example must compile cleanly & render with zero anomalies
-  const fullPrompt = generateSystemPromptSchema({ registeredComposites: AGENT_COMPOSITES });
+  const fullPrompt = generateSystemPromptSchema({ components: AGENT_COMPONENTS });
   for (const ex of DEFAULT_PROMPT_EXAMPLES) {
     assert.ok(fullPrompt.includes(ex.userPrompt), `Expected generic example ${ex.id} in default schema prompt`);
     const compiledEx = compileMdx(ex.idealMdx, {
@@ -91,7 +93,7 @@ test("all 4 agent composite macros and all 4 demo scenarios compile cleanly", ()
       generation: 1,
       fallbackMarkdown: ex.idealMdx,
       ...(ex.sampleComponentResults ? { componentResults: ex.sampleComponentResults } : {}),
-      composites: AGENT_COMPOSITES,
+      components: AGENT_COMPONENTS,
       stripDisallowedProps: true,
       validateInitialRender: true,
       autoGenerateFallbackMarkdown: true,
@@ -128,11 +130,11 @@ test("model catalog and 4 public tools enforce clean provider-agnostic contracts
     AGENT_TOOL_DEFINITIONS.map((t) => t.function.name),
     ["get_weather", "search_places", "search_images", "search_wikipedia"]
   );
-  assert.equal((await executeAgentTool("get_weather", {})).ok, false);
-  assert.equal((await executeAgentTool("search_places", {})).ok, false);
-  assert.equal((await executeAgentTool("search_images", {})).ok, false);
-  assert.equal((await executeAgentTool("search_wikipedia", {})).ok, false);
-  assert.equal((await executeAgentTool("unknown_tool", {})).ok, false);
+  assert.equal((await executeAgentTool("get_weather", {})).isError, true);
+  assert.equal((await executeAgentTool("search_places", {})).isError, true);
+  assert.equal((await executeAgentTool("search_images", {})).isError, true);
+  assert.equal((await executeAgentTool("search_wikipedia", {})).isError, true);
+  assert.equal((await executeAgentTool("unknown_tool", {})).isError, true);
 });
 
 test("FlyAI tools map allowlisted CLI flags, normalize results, and stay inactive without FLYAI_API_KEY", async () => {
@@ -208,7 +210,7 @@ test("FlyAI tools map allowlisted CLI flags, normalize results, and stay inactiv
   const inactive = createFlyaiExecutor({});
   assert.equal(inactive.enabled, false);
   assert.deepEqual(inactive.toolNames, []);
-  assert.equal((await inactive.execute("flyai_search_hotels", { destName: "Kyoto" })).ok, false);
+  assert.equal((await inactive.execute("flyai_search_hotels", { destName: "Kyoto" })).isError, true);
 
   const active = createFlyaiExecutor({ FLYAI_API_KEY: "test-ephemeral-flyai-key", FLYAI_TIMEOUT_MS: "15000" });
   assert.equal(active.enabled, true);
@@ -267,7 +269,7 @@ test("regression guards: inline jsx unwrapping, WeatherCard single degree, Radio
     programId: "coffee-inline-unwrapped",
     generation: 1,
     fallbackMarkdown: unwrapped,
-    composites: AGENT_COMPOSITES,
+    components: AGENT_COMPONENTS,
     stripDisallowedProps: true,
     validateInitialRender: true,
     autoGenerateFallbackMarkdown: true,
@@ -296,7 +298,7 @@ test("regression guards: inline jsx unwrapping, WeatherCard single degree, Radio
         },
       },
     },
-    composites: AGENT_COMPOSITES,
+    components: AGENT_COMPONENTS,
     stripDisallowedProps: true,
     validateInitialRender: true,
     autoGenerateFallbackMarkdown: true,
@@ -360,7 +362,7 @@ test("regression guards: inline jsx unwrapping, WeatherCard single degree, Radio
           },
         },
       },
-      composites: AGENT_COMPOSITES,
+      components: AGENT_COMPONENTS,
       stripDisallowedProps: true,
       validateInitialRender: true,
     }
@@ -398,7 +400,7 @@ test("regression guards: inline jsx unwrapping, WeatherCard single degree, Radio
           },
         },
       },
-      composites: AGENT_COMPOSITES,
+      components: AGENT_COMPONENTS,
       stripDisallowedProps: true,
       validateInitialRender: true,
     }
@@ -442,7 +444,7 @@ test("regression guards: inline jsx unwrapping, WeatherCard single degree, Radio
         },
       },
     },
-    composites: AGENT_COMPOSITES,
+    components: AGENT_COMPONENTS,
     stripDisallowedProps: true,
     validateInitialRender: true,
   });
@@ -503,7 +505,7 @@ test("regression guards: inline jsx unwrapping, WeatherCard single degree, Radio
         },
       },
     },
-    composites: AGENT_COMPOSITES,
+    components: AGENT_COMPONENTS,
     stripDisallowedProps: true,
     validateInitialRender: true,
   });
@@ -553,13 +555,15 @@ test("regression guards: inline jsx unwrapping, WeatherCard single degree, Radio
   assert.equal(ctaBtns.length, 1, "TransportCard action with label only should still emit CTA button");
   const dashedDividers = defectStore.findElementsByType("divider").filter((d) => d.props.variant === "dashed");
   assert.ok(dashedDividers.length >= 6, "TransportCard should emit dashed route tracks and perforated stub footer dividers");
-  // 6. adaptToolResult splits get_weather, FlyAI data.itemList, and search_images into { forModel, entityResults }
-  const weatherAdapted = adaptToolResult("get_weather", formatted, 1);
-  assert.equal(weatherAdapted.forModel.id, "w1");
-  assert.equal(weatherAdapted.entityResults.w1.meta.city, "Kyoto");
-  assert.equal(weatherAdapted.entityResults.w1.meta.daily.length, 7);
+  // 6. MCP CallToolResult projection splits get_weather, FlyAI data.itemList, and search_images into structuredContent + _meta.componentResults
+  const weatherMcp = projectWeatherCallToolResult(formatted);
+  assert.equal(isCallToolResult(weatherMcp), true);
+  assert.equal(weatherMcp.structuredContent.id, "w1");
+  const weatherResults = extractComponentResults(weatherMcp);
+  assert.equal(weatherResults.w1.meta.city, "Kyoto");
+  assert.equal(weatherResults.w1.meta.daily.length, 7);
 
-  const flyaiHotelAdapted = adaptToolResult(
+  const flyaiHotelMcp = projectFlyaiCallToolResult(
     "flyai_search_hotels",
     adaptFlyaiResult("search_hotels", {
       status: 0,
@@ -568,20 +572,20 @@ test("regression guards: inline jsx unwrapping, WeatherCard single degree, Radio
           { shId: "10", name: "West Lake Villa", price: 980, mainPic: "https://cdn.example/h.jpg", detailUrl: "https://book.example/h" },
         ],
       },
-    }),
-    1
+    })
   );
-  assert.equal(flyaiHotelAdapted.forModel.items[0].id, "h1");
-  assert.equal(flyaiHotelAdapted.forModel.items[0].imageUrl, undefined, "imageUrl must stay stripped from forModel");
-  assert.equal(flyaiHotelAdapted.entityResults.h1.meta.imageUrl, "https://cdn.example/h.jpg");
-  assert.equal(flyaiHotelAdapted.entityResults.h1.meta.bookingUrl, "https://book.example/h");
+  assert.equal(flyaiHotelMcp.structuredContent.items[0].id, "h1");
+  assert.equal(flyaiHotelMcp.structuredContent.items[0].imageUrl, undefined, "imageUrl must stay stripped from structuredContent");
+  const flyaiHotelResults = extractComponentResults(flyaiHotelMcp);
+  assert.equal(flyaiHotelResults.h1.meta.imageUrl, "https://cdn.example/h.jpg");
+  assert.equal(flyaiHotelResults.h1.meta.bookingUrl, "https://book.example/h");
 
-  const imgAdapted = adaptToolResult("search_images", {
+  const imgMcp = projectImagesCallToolResult({
     ok: true,
     query: "Kyoto",
     images: [{ title: "Kiyomizu", imageUrl: "https://upload.example/k.jpg", attribution: "CC-BY" }],
   });
-  assert.equal(imgAdapted.entityResults.img1.meta.imageUrl, "https://upload.example/k.jpg");
+  assert.equal(extractComponentResults(imgMcp).img1.meta.imageUrl, "https://upload.example/k.jpg");
 });
 
 test("full-stack REST/SSE sessions, tool events, disk reload persistence, abort handling, and playground", async (t) => {
@@ -615,7 +619,7 @@ test("full-stack REST/SSE sessions, tool events, disk reload persistence, abort 
   assert.equal(health.toolCount, 4);
   assert.deepEqual(health.tools, ["get_weather", "search_places", "search_images", "search_wikipedia"]);
   assert.equal(health.sessionsCount, 0);
-  assert.deepEqual(health.macros, AGENT_MACRO_NAMES);
+  assert.deepEqual(health.components, AGENT_COMPONENT_NAMES);
 
   const modelsRes = await (await fetch(`${base}/api/models`)).json();
   assert.equal(modelsRes.defaultModelId, "demo-stream");
@@ -758,8 +762,8 @@ test("full-stack REST/SSE sessions, tool events, disk reload persistence, abort 
   })).json();
   assert.ok(updatedRender.html.includes("4 guests"));
   assert.ok(stripTags(updatedRender.html).includes("$1990"));
-  assert.ok(updatedRender.stateSnapshot && typeof updatedRender.stateSnapshot === "object");
-  assert.equal(updatedRender.stateSnapshot["mdx-signals"]?.travelers, 4);
+  assert.ok(updatedRender.widgetState && typeof updatedRender.widgetState === "object");
+  assert.equal(updatedRender.widgetState["mdx-signals"]?.travelers, 4);
 
   // 8. Client interactive state context validation & persistence on POST /api/sessions/:id/messages
   const ctxSessionRes = await (await fetch(`${base}/api/sessions`, {
@@ -886,11 +890,11 @@ test("P0-5 & P1-12: model-catalog baseUrl SSRF/key-exfil guard, Playground scrip
         "p-range": { status: "resolved", state: { title: "Range Item", price: { amount: "200-300", original: "400-500", currency: "$" } } },
         "p-neg": { status: "resolved", state: { title: "Credit Item", price: { amount: -50, currency: "$" } } },
       },
-      composites: AGENT_COMPOSITES,
+      components: AGENT_COMPONENTS,
     }
   );
   const host = createSandboxHost({ maxContexts: 4 });
-  const priceMount = host.mount("p1-12-price", pricePayload.code, pricePayload.constants, pricePayload.componentResults);
+  const priceMount = host.mount("p1-12-price", pricePayload.code, pricePayload.definitions, pricePayload.componentResults);
   assert.equal(priceMount.error, undefined);
   const priceStore = new VirtualNodeStore();
   priceStore.apply(priceMount.ops, 1);
@@ -922,10 +926,10 @@ test("P0-5 & P1-12: model-catalog baseUrl SSRF/key-exfil guard, Playground scrip
           state: { segments: [null] },
         },
       },
-      composites: AGENT_COMPOSITES,
+      components: AGENT_COMPONENTS,
     }
   );
-  const trMount = host.mount("p1-12-transport", transportPayload.code, transportPayload.constants, transportPayload.componentResults);
+  const trMount = host.mount("p1-12-transport", transportPayload.code, transportPayload.definitions, transportPayload.componentResults);
   assert.equal(trMount.error, undefined);
   const trStore = new VirtualNodeStore();
   trStore.apply(trMount.ops, 1);
@@ -944,7 +948,7 @@ test("P0-5 & P1-12: model-catalog baseUrl SSRF/key-exfil guard, Playground scrip
     () =>
       compileMdx(
         `<ProductCard id="h1" title="Spoofed" image="https://evil.example/a.jpg" reason="Extra" />`,
-        { programId: "strict-no-direct-product", fallbackMarkdown: "x", composites: AGENT_COMPOSITES }
+        { programId: "strict-no-direct-product", fallbackMarkdown: "x", components: AGENT_COMPONENTS }
       ),
     (err) => err?.code === "UNKNOWN_PROP",
     "ProductCard must reject direct entity/URL/extra props in strict mode"
@@ -953,7 +957,7 @@ test("P0-5 & P1-12: model-catalog baseUrl SSRF/key-exfil guard, Playground scrip
     () =>
       compileMdx(
         `<TransportCard id="t1" bookingUrl="https://evil.example/pay" />`,
-        { programId: "strict-no-direct-transport", fallbackMarkdown: "x", composites: AGENT_COMPOSITES }
+        { programId: "strict-no-direct-transport", fallbackMarkdown: "x", components: AGENT_COMPONENTS }
       ),
     (err) => err?.code === "UNKNOWN_PROP",
     "TransportCard must reject direct bookingUrl prop in strict mode"
@@ -971,7 +975,7 @@ test("P0-5 & P1-12: model-catalog baseUrl SSRF/key-exfil guard, Playground scrip
           meta: { imageUrl: "https://cdn.example/real.jpg" },
         },
       },
-      composites: AGENT_COMPOSITES,
+      components: AGENT_COMPONENTS,
       stripDisallowedProps: true,
     }
   );
@@ -979,9 +983,9 @@ test("P0-5 & P1-12: model-catalog baseUrl SSRF/key-exfil guard, Playground scrip
   assert.equal(strippedSpoof.payload.code.includes("Spoofed"), false, "Spoofed title prop must be stripped");
   assert.equal(strippedSpoof.payload.code.includes("Stripped"), false, "Undeclared reason prop must be stripped");
 
-  // Explicit Tool Gateway ({ forModel, entityResults }) + pure setComponentResults + ID-only ProductCard / TransportCard macros
-  const { createUISession, pruneComponentResultsByReferencedIds } = await import("@intelligent-ui/compiler");
-  const hotelAdapted = adaptToolResult("flyai_search_hotels", {
+  // Standard MCP CallToolResult (structuredContent + _meta.componentResults) + ID-only ProductCard / TransportCard
+  const { createUISession } = await import("@intelligent-ui/compiler");
+  const hotelMcp = projectFlyaiCallToolResult("flyai_search_hotels", {
     ok: true,
     provider: "flyai",
     items: [
@@ -1002,7 +1006,7 @@ test("P0-5 & P1-12: model-catalog baseUrl SSRF/key-exfil guard, Playground scrip
       },
     ],
   });
-  const trainAdapted = adaptToolResult("flyai_search_domestic_train", {
+  const trainMcp = projectFlyaiCallToolResult("flyai_search_domestic_train", {
     ok: true,
     provider: "flyai",
     items: [
@@ -1031,23 +1035,23 @@ test("P0-5 & P1-12: model-catalog baseUrl SSRF/key-exfil guard, Playground scrip
   const session = createUISession({
     programId: "agent-data-sep",
     throttleMs: 0,
-    composites: AGENT_COMPOSITES,
-    pruneComponentResults: pruneComponentResultsByReferencedIds,
+    components: AGENT_COMPONENTS,
   });
-  session.setComponentResults(hotelAdapted.entityResults);
-  session.setComponentResults(trainAdapted.entityResults);
-  assert.equal(JSON.stringify(hotelAdapted.forModel).includes("cdn.example"), false, "imageUrl must stay out of model view");
-  assert.equal(JSON.stringify(hotelAdapted.forModel).includes("book.example"), false, "bookingUrl must stay out of model view");
-  assert.equal(JSON.stringify(trainAdapted.forModel).includes("book.example"), false, "train bookingUrl must stay out of model view");
+  session.setComponentResults(extractComponentResults(hotelMcp));
+  session.setComponentResults(extractComponentResults(trainMcp));
+  const hotelContextText = serializeToolResultForContext(hotelMcp);
+  const trainContextText = serializeToolResultForContext(trainMcp);
+  assert.equal(hotelContextText.includes("cdn.example"), false, "imageUrl must stay out of model context");
+  assert.equal(hotelContextText.includes("book.example"), false, "bookingUrl must stay out of model context");
+  assert.equal(trainContextText.includes("book.example"), false, "train bookingUrl must stay out of model context");
 
   session.push(`<Col>\n<ProductCard id="h1" />\n<TransportCard id="t1" />\n</Col>`);
   const sepFinal = session.finish();
-  assert.equal(sepFinal?.constants, undefined, "Single-channel setComponentResults must keep constants untouched");
   assert.ok(sepFinal?.componentResults?.h1);
   assert.ok(sepFinal?.componentResults?.t1);
   assert.equal("h2" in sepFinal.componentResults, false, "Unused hotel h2 must be pruned on finish()");
 
-  const sepMount = host.mount("agent-data-sep", sepFinal.code, sepFinal.constants, sepFinal.componentResults);
+  const sepMount = host.mount("agent-data-sep", sepFinal.code, sepFinal.definitions, sepFinal.componentResults);
   assert.equal(sepMount.error, undefined);
   const sepStore = new VirtualNodeStore();
   sepStore.apply(sepMount.ops, 1);
@@ -1070,14 +1074,14 @@ test("P0-5 & P1-12: model-catalog baseUrl SSRF/key-exfil guard, Playground scrip
         "h-async": { status: "pending" },
         "f-async": { status: "pending" },
       },
-      composites: AGENT_COMPOSITES,
+      components: AGENT_COMPONENTS,
     }
   );
   const asyncStore = new VirtualNodeStore();
   const pendingMount = host.mount(
     "async-three-state-cards",
     asyncCardsCompiled.payload.code,
-    undefined,
+    asyncCardsCompiled.payload.definitions,
     asyncCardsCompiled.payload.componentResults
   );
   assert.equal(pendingMount.error, undefined);
@@ -1262,8 +1266,8 @@ test("3-table SQLite Agent architecture: multi-turn Pod restart hydration, tenan
   });
   assert.equal(crossTenantRes.status, 404, "Different x-user-id must receive 404");
 
-  // Simulate Tool Gateway output persisted in Turn 1 (3 hotels h1..h3; Turn 1 will only render h1!)
-  const adaptedHotels = adaptToolResult(
+  // Simulate MCP CallToolResult output persisted in Turn 1 (3 hotels h1..h3; Turn 1 will only render h1!)
+  const hotelsMcp = projectFlyaiCallToolResult(
     "flyai_search_hotels",
     {
       ok: true,
@@ -1277,7 +1281,7 @@ test("3-table SQLite Agent architecture: multi-turn Pod restart hydration, tenan
     },
     { allocateIds: (prefix, count) => podA.sessionStore.allocateEntityIds(sid, prefix, count, "traveler-1") }
   );
-  podA.sessionStore.putArtifacts(sid, adaptedHotels.entityResults, {
+  podA.sessionStore.putArtifacts(sid, extractComponentResults(hotelsMcp), {
     userId: "traveler-1",
     toolCallId: "tc_hotels_1",
     toolName: "flyai_search_hotels",
@@ -1285,7 +1289,7 @@ test("3-table SQLite Agent architecture: multi-turn Pod restart hydration, tenan
   podA.sessionStore.appendToolRound(sid, {
     userId: "traveler-1",
     toolCalls: [{ id: "tc_hotels_1", type: "function", function: { name: "flyai_search_hotels", arguments: "{\"destName\":\"杭州\"}" } }],
-    toolMessages: [{ toolCallId: "tc_hotels_1", toolName: "flyai_search_hotels", content: JSON.stringify(adaptedHotels.forModel) }],
+    toolMessages: [{ toolCallId: "tc_hotels_1", toolName: "flyai_search_hotels", content: serializeToolResultForContext(hotelsMcp) }],
   });
 
   // Turn 1 on Pod A: renders ONLY h1 (h2 and h3 must be pruned from Turn 1's message.uiProgram!)
@@ -1322,7 +1326,7 @@ test("3-table SQLite Agent architecture: multi-turn Pod restart hydration, tenan
     "Turn 2 on cold Pod B must hydrate BOTH h1 and Turn 1's previously unrendered h3 from SQLite tool_artifacts"
   );
 
-  // Verify upstream LLM received Turn 1's sanitized tool result (`forModel`) with ZERO _meta URL leak
+  // Verify upstream LLM received Turn 1's sanitized tool result (`structuredContent`) with ZERO _meta URL leak
   const turn2Upstream = seenUpstreamBodies[1];
   const turn2ToolMsg = turn2Upstream.messages.find((m) => m.role === "tool");
   assert.ok(turn2ToolMsg, "Turn 2 LLM context must include Turn 1's sanitized tool result");

@@ -18,7 +18,7 @@ export async function replayDraft(c, { lightOnly = true } = {}) {
     phase = "compile";
     const compiled = compileMdx(c.mdx, {
       programId:"evaluation-" + c.id, generation:1, fallbackMarkdown:"EVAL FALLBACK " + c.id,
-      composites:{}, stripDisallowedProps:false, validateInitialRender:true,
+      components:{}, stripDisallowedProps:false, validateInitialRender:true,
       failOnRenderAnomaly:true,
     });
     result.diagnostics = compiled.diagnostics ?? [];
@@ -36,7 +36,7 @@ export async function replayDraft(c, { lightOnly = true } = {}) {
       if (step.error) throw new Error(step.error.message);
       if (!tree.apply(step.ops,payload.generation)) throw new Error("Rejected generation");
     };
-    apply(await host.mount(c.id,payload.code));
+    apply(await host.mount(c.id,payload.code,payload.definitions,payload.componentResults));
     const themes = {};
     for (const theme of lightOnly ? ["light"] : ["dark","light"]) {
       apply(await host.updateHostContext(c.id,{theme,breakpoint:"compact",locale:"zh-CN"}));

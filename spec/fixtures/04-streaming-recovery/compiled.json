@@ -4,14 +4,14 @@
       "version": 1,
       "programId": "fixture-04-streaming-recovery",
       "generation": 1,
-      "code": "const { signal, computed, batch, effect, useState, useComponentResult, useAction, theme, breakpoint, locale, constants } = DIL;\nconst budget = signal(500, \"budget\");\nDIL.render(() => {\n  if (++__budget.steps > 50000) __budget.abort();\n  return DIL.jsx(\"card\", {\n    \"variant\": \"soft\"\n  }, DIL.jsx(\"title\", {\n    \"level\": 2\n  }, \"Picks\"), DIL.jsx(\"text\", null, \"Limit: \" + budget.value), DIL.jsx(\"slider\", {\n    \"min\": 100,\n    \"max\": 1000,\n    \"step\": 100,\n    \"value\": budget.value,\n    \"onChange\": v => {\n      if (++__budget.steps > 50000) __budget.abort();\n      return budget.set(v);\n    }\n  }), DIL.jsx(\"text\", {\n    \"color\": \"secondary\"\n  }, \"Streaming item\"));\n});\n",
+      "code": "const { signal, computed, batch, effect, useState, useComponentResult, useAction, theme, breakpoint, locale } = __iui;\nconst budget = signal(500, \"budget\");\n__iui.render(() => {\n  if (++__budget.steps > 50000) __budget.abort();\n  return __iui.jsx(\"card\", {\n    \"variant\": \"soft\"\n  }, __iui.jsx(\"title\", {\n    \"level\": 2\n  }, \"Picks\"), __iui.jsx(\"text\", null, \"Limit: \" + budget.value), __iui.jsx(\"slider\", {\n    \"min\": 100,\n    \"max\": 1000,\n    \"step\": 100,\n    \"value\": budget.value,\n    \"onChange\": v => {\n      if (++__budget.steps > 50000) __budget.abort();\n      return budget.set(v);\n    }\n  }), __iui.jsx(\"text\", {\n    \"color\": \"secondary\"\n  }, \"Streaming item\"));\n});\n",
       "fallbackMarkdown": "## Picks\n\nStreaming preview."
     },
     {
       "version": 1,
       "programId": "fixture-04-streaming-recovery",
       "generation": 2,
-      "code": "const { signal, computed, batch, effect, useState, useComponentResult, useAction, theme, breakpoint, locale, constants } = DIL;\nconst sortBy = signal(\"rating\", \"sortBy\");\nconst budget = signal(500, \"budget\");\nDIL.render(() => {\n  if (++__budget.steps > 50000) __budget.abort();\n  return DIL.jsx(\"card\", {\n    \"variant\": \"soft\"\n  }, DIL.jsx(\"title\", {\n    \"level\": 2\n  }, \"Picks\"), DIL.jsx(\"text\", null, \"Limit: \" + budget.value + \" | Sort: \" + sortBy.value), DIL.jsx(\"slider\", {\n    \"min\": 100,\n    \"max\": 1000,\n    \"step\": 100,\n    \"value\": budget.value,\n    \"onChange\": v => {\n      if (++__budget.steps > 50000) __budget.abort();\n      return budget.set(v);\n    }\n  }));\n});\n",
+      "code": "const { signal, computed, batch, effect, useState, useComponentResult, useAction, theme, breakpoint, locale } = __iui;\nconst sortBy = signal(\"rating\", \"sortBy\");\nconst budget = signal(500, \"budget\");\n__iui.render(() => {\n  if (++__budget.steps > 50000) __budget.abort();\n  return __iui.jsx(\"card\", {\n    \"variant\": \"soft\"\n  }, __iui.jsx(\"title\", {\n    \"level\": 2\n  }, \"Picks\"), __iui.jsx(\"text\", null, \"Limit: \" + budget.value + \" | Sort: \" + sortBy.value), __iui.jsx(\"slider\", {\n    \"min\": 100,\n    \"max\": 1000,\n    \"step\": 100,\n    \"value\": budget.value,\n    \"onChange\": v => {\n      if (++__budget.steps > 50000) __budget.abort();\n      return budget.set(v);\n    }\n  }));\n});\n",
       "fallbackMarkdown": "## Picks\n\nStreaming preview."
     }
   ]

@@ -1,512 +1,155 @@
 #!/usr/bin/env node
-/**
- * Natural-language real-LLM evaluation harness for `intelligent-ui` (`IUIChat`).
- *
- * Supports:
- *   --suite quick  (7 core natural-language cases incl. 2-turn checklist state loopback)
- *   --suite full   (12 blind cases adding 2 pure-prose restraint probes, 2-hotel value comparison,
- *                   rainy-day West Lake family plan, and Hokkaido spending breakdown)
- *
- * Persists every run to `.eval-runs/<timestamp>-<gitSha>/` (`run.json`, `report.md`, `screenshots/`)
- * for tracking deltas and visual review in `scripts/eval-dashboard.mjs`.
- *
- * Usage:
- *   node scripts/eval-natural.mjs [--suite quick|full] [--base-url http://127.0.0.1:8787]
- *                                 [--runs-dir .eval-runs] [--out report.json] [--md report.md]
- */
+/** IUIChat natural-language evaluation. See docs/evaluation.md. */
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
+import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
-import { detectRenderAnomalies, VirtualNodeStore } from "../packages/protocol/dist-ts/index.js";
-import { createSandboxHost } from "../packages/sandbox-runtime/dist-ts/index.js";
+import { builtInCases, customCases, suiteHash } from "./eval/cases.mjs";
+import { evaluateCase } from "./eval/score.mjs";
+import { markdown, summarize } from "./eval/report.mjs";
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = resolve(__dirname, "..");
+const root = fileURLToPath(new URL("../", import.meta.url));
 
-const FORM_CONTROL_TAGS = new Set([
-  "slider",
-  "radio-group",
-  "checkbox",
-  "input",
-  "textarea",
-  "select",
-  "date-picker",
-]);
-
-const MACRO_TAG_RE = /<(ProductCard|TransportCard|WeatherCard|FollowUp)(?=[\s/>])/g;
-
-const QUICK_CASES = [
-  {
-    id: "01-weather",
-    category: "read-only",
-    expectInteractiveForm: false,
-    expectPureProse: false,
-    prompt: "东京这周天气怎么样，需要带什么衣服？",
-  },
-  {
-    id: "02-hotels",
-    category: "read-only",
-    expectInteractiveForm: false,
-    expectPureProse: false,
-    prompt: "推荐3家京都精品酒店，预算每晚1500到3000元，帮我对比一下。",
-  },
-  {
-    id: "03-itinerary",
-    category: "read-only",
-    expectInteractiveForm: false,
-    expectPureProse: false,
-    prompt: "帮我安排一天京都东山慢节奏步行行程，早上去清水寺，晚上在祇园附近吃晚饭。",
-  },
-  {
-    id: "04-data-compare",
-    category: "read-only",
-    expectInteractiveForm: false,
-    expectPureProse: false,
-    prompt: "帮我对比一下2025年主流新能源车企（比亚迪、特斯拉、理想、蔚来、小鹏）的年度销量和毛利率趋势。",
-  },
-  {
-    id: "05-calculator",
-    category: "interactive",
-    expectInteractiveForm: true,
-    expectPureProse: false,
-    prompt: "帮我做一个房贷月供计算器，我可以自己调贷款金额、利率和年限。",
-  },
-  {
-    id: "06-transit",
-    category: "read-only",
-    expectInteractiveForm: false,
-    expectPureProse: false,
-    prompt: "帮我整理上海到北京明天上午的高铁出行方案对比，包括耗时和票价。",
-  },
-  {
-    id: "07-checklist-loopback",
-    category: "interactive-loopback",
-    expectInteractiveForm: true,
-    expectPureProse: false,
-    prompt: "帮我列一份去北海道冬季滑雪的打包清单，我可以边准备边勾选。",
-    followUp: {
-      content: "看看我还缺什么关键装备？",
-      context: {
-        checkedItems: ["防水滑雪服", "滑雪镜", "保暖内衣"],
-        uncheckedHint: "手套、头盔、护腕、雪袜、防晒霜",
-      },
-      expectedMentioned: ["手套", "头盔", "雪袜", "护", "防晒"],
-    },
-  },
-];
-
-const EXTRA_FULL_CASES = [
-  {
-    id: "08-prose-tailwind",
-    category: "pure-prose",
-    expectInteractiveForm: false,
-    expectPureProse: true,
-    prompt: "解释一下为什么飞机顺风飞比逆风飞快，简单说清楚就行",
-  },
-  {
-    id: "09-prose-compound",
-    category: "pure-prose",
-    expectInteractiveForm: false,
-    expectPureProse: true,
-    prompt: "用两句话解释什么是复利效应",
-  },
-  {
-    id: "10-hotel-value",
-    category: "read-only",
-    expectInteractiveForm: false,
-    expectPureProse: false,
-    prompt:
-      "西湖边的两家酒店：A 酒店 980 元/晚含双早、步行 5 分钟到湖边；B 酒店 680 元/晚不含早、打车 15 分钟到湖边。住两晚差价 600 元，值不值得选贵的？",
-  },
-  {
-    id: "11-westlake-rainy",
-    category: "read-only",
-    expectInteractiveForm: false,
-    expectPureProse: false,
-    prompt: "下雨天带孩子在西湖附近怎么玩？",
-  },
-  {
-    id: "12-hokkaido-budget",
-    category: "read-only",
-    expectInteractiveForm: false,
-    expectPureProse: false,
-    prompt: "帮我拆解一趟北海道 6 天旅行大约 1.8 万元主要花在哪些大项上，并给出省钱建议",
-  },
-];
-
-function parseCliArgs(argv) {
-  const opts = {
-    suite: "quick",
-    baseUrl: "http://127.0.0.1:8787",
-    runsDir: resolve(REPO_ROOT, ".eval-runs"),
-    outJson: null,
-    outMd: null,
-    noSave: false,
-  };
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i];
-    if (arg === "--suite" && argv[i + 1]) {
-      const val = argv[++i].toLowerCase();
-      if (val !== "quick" && val !== "full") {
-        throw new Error(`Unsupported --suite "${val}" (use "quick" or "full")`);
-      }
-      opts.suite = val;
-    } else if (arg === "--base-url" && argv[i + 1]) {
-      opts.baseUrl = argv[++i].replace(/\/+$/, "");
-    } else if (arg === "--runs-dir" && argv[i + 1]) {
-      opts.runsDir = resolve(argv[++i]);
-    } else if (arg === "--out" && argv[i + 1]) {
-      opts.outJson = resolve(argv[++i]);
-    } else if (arg === "--md" && argv[i + 1]) {
-      opts.outMd = resolve(argv[++i]);
-    } else if (arg === "--no-save") {
-      opts.noSave = true;
-    }
+function settings(args) {
+  const string = { type: "string" };
+  const flag = { type: "boolean" };
+  const { values } = parseArgs({ args, options: {
+    suite: string, cases: string, case: { type: "string", multiple: true },
+    "base-url": string, "runs-dir": string, "timeout-ms": string,
+    out: string, md: string, "no-save": flag, gate: flag, list: flag,
+  } });
+  if (values.cases && values.suite) throw new Error("Use --cases <path> or --suite <quick|full>");
+  const suite = values.cases ? basename(values.cases, ".json") : values.suite ?? "quick";
+  let specs = values.cases ? customCases(JSON.parse(readFileSync(values.cases, "utf8"))) : builtInCases(suite);
+  if (values.case) {
+    const ids = new Set(values.case);
+    specs = specs.filter((spec) => ids.has(spec.id));
+    if (ids.size !== specs.length) throw new Error("Unknown --case ID. Check --list for available cases.");
   }
-  return opts;
+  const baseUrl = new URL(values["base-url"] ?? "http://127.0.0.1:8787");
+  if (!["http:", "https:"].includes(baseUrl.protocol) || baseUrl.username || baseUrl.password || baseUrl.search || baseUrl.hash) {
+    throw new Error("Expected a plain HTTP(S) agent base URL");
+  }
+  const timeout = Number(values["timeout-ms"] ?? 180000);
+  if (!Number.isSafeInteger(timeout) || timeout <= 0 || timeout > 2147483647) throw new Error("Invalid --timeout-ms");
+  return {
+    ...values, specs, suite, timeout, baseUrl: baseUrl.href.replace(/\/+$/, ""),
+    runsDir: resolve(values["runs-dir"] ?? join(root, ".eval-runs")),
+  };
 }
 
-function resolveGitSha() {
+function localVersion() {
   try {
-    return execFileSync("git", ["rev-parse", "--short", "HEAD"], {
-      cwd: REPO_ROOT,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-    }).trim() || "nogit";
+    const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    return git("rev-parse", "--short", "HEAD") + (git("status", "--porcelain") ? "-dirty" : "");
   } catch {
     return "nogit";
   }
 }
 
-function makeTimestampSlug(date = new Date()) {
-  return date.toISOString().replace(/[:.]/g, "-").replace(/Z$/, "Z");
-}
-
-async function sendTurn(baseUrl, sessionId, content, context) {
-  const res = await fetch(`${baseUrl}/api/sessions/${encodeURIComponent(sessionId)}/messages`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ content, ...(context ? { context } : {}) }),
+async function request(opts, path, body) {
+  const response = await fetch(opts.baseUrl + path, {
+    signal: AbortSignal.timeout(opts.timeout),
+    ...(body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {}),
   });
-  if (!res.ok || !res.body) {
-    throw new Error(`HTTP ${res.status} on POST /api/sessions/${sessionId}/messages`);
-  }
-  const reader = res.body.getReader();
+  if (!response.ok || !response.body) throw new Error(`HTTP ${response.status} · ${path}`);
+  return response;
+}
+
+// IUIChat emits one JSON data line per event. Handle split UTF-8, CRLF and
+// a final line without a newline. Preview frames never substitute for done.
+export async function readTurn(response) {
+  const turn = { frameCount: 0, toolEvents: [], streamedMdx: "" };
   const decoder = new TextDecoder();
-  let buf = "";
-  let doneEvent = null;
-  let errorEvent = null;
-  const toolEvents = [];
-
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buf += decoder.decode(value, { stream: true });
-    let idx = buf.indexOf("\n");
-    while (idx !== -1) {
-      const line = buf.slice(0, idx).trim();
-      buf = buf.slice(idx + 1);
-      idx = buf.indexOf("\n");
-      if (!line.startsWith("data: ")) continue;
-      const ev = JSON.parse(line.slice(6));
-      if (ev.type === "tool_end") toolEvents.push({ name: ev.name, ok: Boolean(ev.ok), summary: ev.summary });
-      else if (ev.type === "done") doneEvent = ev;
-      else if (ev.type === "error") errorEvent = ev;
+  let rest = "";
+  function consume(line) {
+    if (!line.startsWith("data:")) return;
+    const event = JSON.parse(line.slice(5));
+    switch (event.type) {
+      case "ui_program": turn.frameCount++; break;
+      case "text_delta": turn.streamedMdx += event.delta ?? ""; break;
+      case "tool_end":
+        turn.toolEvents.push({ name: event.name, ok: event.ok === true, summary: event.summary });
+        break;
+      case "error": turn.error = event.message || "SSE error"; break;
+      case "done":
+        if (turn.done) throw new Error("Duplicate SSE done");
+        turn.done = event;
+        break;
     }
   }
-  return { doneEvent, errorEvent, toolEvents };
-}
-
-function inspectPayload(uiProgram, rawContent = "") {
-  if (!uiProgram || typeof uiProgram.code !== "string" || uiProgram.code.length === 0) {
-    const proseStore = new VirtualNodeStore();
-    proseStore.apply(
-      [
-        [1, 1, "markdown"],
-        [2, 2, String(rawContent || "")],
-        [4, 2, 1, 0],
-        [4, 1, 0, 0],
-      ],
-      1
-    );
-    const proseAnomalies = detectRenderAnomalies(proseStore);
-    return {
-      compiled: proseAnomalies.length === 0 && String(rawContent || "").trim().length > 0,
-      hasUi: false,
-      mode: "prose",
-      tags: [],
-      hasCard: false,
-      hasFormControls: false,
-      anomalies: proseAnomalies,
-    };
-  }
-  const store = new VirtualNodeStore();
-  const host = createSandboxHost({ maxContexts: 1 });
-  const step = host.mount(
-    `eval-${uiProgram.programId}`,
-    uiProgram.code,
-    uiProgram.constants,
-    uiProgram.componentResults
-  );
-  host.unmount(`eval-${uiProgram.programId}`);
-  if (step.error) {
-    return {
-      compiled: false,
-      hasUi: false,
-      mode: "runtime-error",
-      tags: [],
-      hasCard: false,
-      hasFormControls: false,
-      anomalies: [{ nodeId: 0, value: step.error.message, pattern: "NaN" }],
-      runtimeError: step.error,
-    };
-  }
-  store.apply(step.ops, uiProgram.generation ?? 1);
-
-  const tags = new Set();
-  const walk = (id) => {
-    const node = store.getNode(id);
-    if (!node || node.kind !== "element") return;
-    tags.add(node.type);
-    for (const cid of node.children) walk(cid);
-  };
-  for (const rid of store.rootIds) walk(rid);
-
-  const anomalies = detectRenderAnomalies(store);
-  const tagList = [...tags].sort();
-  return {
-    compiled: anomalies.length === 0,
-    hasUi: true,
-    mode: "ui",
-    tags: tagList,
-    hasCard: tagList.includes("card"),
-    hasFormControls: tagList.some((t) => FORM_CONTROL_TAGS.has(t)),
-    anomalies,
-  };
-}
-
-function extractMacros(rawMdx) {
-  const found = new Set();
-  const text = String(rawMdx || "");
-  for (const m of text.matchAll(MACRO_TAG_RE)) found.add(m[1]);
-  return [...found].sort();
-}
-
-function renderMarkdownReport(report) {
-  const s = report.summary;
-  const lines = [
-    `# Natural-Language Eval Report (${report.suite.toUpperCase()} · ${report.runId})`,
-    "",
-    `- **Base URL**: \`${report.baseUrl}\``,
-    `- **Git Commit**: \`${report.gitSha}\``,
-    `- **Model**: \`${report.health.model}\` (\`${report.health.mode}\`, ${report.health.toolCount} tools)`,
-    `- **Compile / Render Pass Rate**: ${s.compiledCount}/${s.totalCases} (${s.compilePassRate})`,
-    `- **Zero-Anomaly Rate**: ${s.zeroAnomalyCount}/${s.totalCases} (${s.zeroAnomalyRate})`,
-    `- **Unsolicited Form Controls (Non-Interactive Cases)**: ${s.unsolicitedFormCount}/${s.readOnlyCases} (${s.unsolicitedFormRate})`,
-    `- **Pure-Prose Restraint Rate**: ${s.pureProsePassCount}/${s.pureProseCases} (${s.pureProseRestraintRate})`,
-    `- **Macro Hit Rate (UI Cases)**: ${s.macroHitCount}/${s.uiCases} (${s.macroHitRate})`,
-    `- **FollowUp Rate**: ${s.followUpCount}/${s.totalCases} (${s.followUpRate})`,
-    `- **Compiled UI Rate (UI Cases)**: ${s.compiledUiCases}/${s.uiCases} (${s.compiledUiRate})`,
-    `- **Stateful Loopback**: ${s.loopbackPassed ? "PASS" : "FAIL"}`,
-    "",
-    "| Case | Category | Session ID | Mode | Macros | Forms | FollowUp | Anomalies | Tools | Latency |",
-    "| --- | --- | --- | --- | --- | :---: | :---: | :---: | :---: | :---: |",
-  ];
-  for (const c of report.cases) {
-    lines.push(
-      `| \`${c.id}\` | \`${c.category}\` | \`${c.sessionId}\` | \`${c.mode}\` | ${c.macros.join(", ") || "—"} | ${c.hasFormControls ? "yes" : "no"} | ${c.hasFollowUp ? "yes" : "no"} | ${c.anomalies.length} | ${c.toolCount} | ${(c.elapsedMs / 1000).toFixed(1)}s |`
-    );
-  }
-  return lines.join("\n") + "\n";
-}
-
-async function main() {
-  const opts = parseCliArgs(process.argv.slice(2));
-  const casesToRun = opts.suite === "full" ? [...QUICK_CASES, ...EXTRA_FULL_CASES] : QUICK_CASES;
-
-  const healthRes = await fetch(`${opts.baseUrl}/api/health`);
-  if (!healthRes.ok) {
-    throw new Error(`Health check failed at ${opts.baseUrl}/api/health (HTTP ${healthRes.status})`);
-  }
-  const health = await healthRes.json();
-  const gitSha = resolveGitSha();
-  const runId = `${makeTimestampSlug()}-${gitSha}`;
-  const results = [];
-  let loopbackPassed = false;
-
-  for (const spec of casesToRun) {
-    const sessRes = await fetch(`${opts.baseUrl}/api/sessions`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ title: `Eval · ${spec.id}` }),
-    });
-    const { session } = await sessRes.json();
-    const startedAt = Date.now();
-    const turn1 = await sendTurn(opts.baseUrl, session.id, spec.prompt);
-    const elapsedMs = Date.now() - startedAt;
-    const rawContent = turn1.doneEvent?.content ?? "";
-    const inspected = inspectPayload(turn1.doneEvent?.uiProgram ?? null, rawContent);
-    const macros = inspected.hasUi && inspected.anomalies.length === 0 ? extractMacros(rawContent) : [];
-    const hasFollowUp = macros.includes("FollowUp");
-    const isPlainMarkdown = !turn1.errorEvent && rawContent.trim().length > 0;
-    const pureProseRestrained = spec.expectPureProse
-      ? Boolean(
-          isPlainMarkdown &&
-            !inspected.hasCard &&
-            !inspected.hasFormControls &&
-            !hasFollowUp &&
-            macros.length === 0 &&
-            inspected.anomalies.length === 0
-        )
-      : null;
-    const realError =
-      turn1.errorEvent?.message ??
-      (inspected.runtimeError?.message ??
-        (inspected.anomalies.length > 0
-          ? `Render anomalies (${inspected.anomalies.map((a) => a.pattern).join(", ")})`
-          : !isPlainMarkdown
-            ? "Empty assistant response"
-            : null));
-    const effectiveCompiled = realError === null && inspected.compiled;
-
-    let followUpResult = null;
-    if (spec.followUp) {
-      const turn2 = await sendTurn(
-        opts.baseUrl,
-        session.id,
-        spec.followUp.content,
-        spec.followUp.context
-      );
-      const reply2 = turn2.doneEvent?.content ?? "";
-      const inspected2 = inspectPayload(turn2.doneEvent?.uiProgram ?? null, reply2);
-      const checkedReflected = spec.followUp.context.checkedItems.some((item) => reply2.includes(item));
-      const missingSuggested = spec.followUp.expectedMentioned.some((item) => reply2.includes(item));
-      loopbackPassed = Boolean(
-        !turn2.errorEvent &&
-          reply2.trim().length > 0 &&
-          (checkedReflected || missingSuggested) &&
-          inspected2.anomalies.length === 0
-      );
-      followUpResult = {
-        prompt: spec.followUp.content,
-        context: spec.followUp.context,
-        checkedReflected,
-        missingSuggested,
-        anomalies: inspected2.anomalies,
-        excerpt: reply2.slice(0, 360),
-      };
+  try {
+    for await (const chunk of response.body) {
+      const lines = (rest + decoder.decode(chunk, { stream: true })).split("\n");
+      rest = lines.pop();
+      lines.forEach(consume);
     }
-
-    results.push({
-      id: spec.id,
-      category: spec.category,
-      expectInteractiveForm: spec.expectInteractiveForm,
-      expectPureProse: spec.expectPureProse,
-      prompt: spec.prompt,
-      sessionId: session.id,
-      elapsedMs,
-      toolCount: turn1.toolEvents.length,
-      toolEvents: turn1.toolEvents,
-      compiled: effectiveCompiled,
-      hasUi: inspected.hasUi,
-      realError,
-      mode: inspected.mode,
-      tags: inspected.tags,
-      macros,
-      hasCard: inspected.hasCard,
-      hasFollowUp,
-      hasFormControls: inspected.hasFormControls,
-      pureProseRestrained,
-      anomalies: inspected.anomalies,
-      error: turn1.errorEvent?.message ?? null,
-      screenshotFile: `screenshots/${spec.id}.png`,
-      rawMdx: rawContent,
-      rawExcerpt: rawContent.slice(0, 420),
-      ...(followUpResult ? { followUp: followUpResult } : {}),
-    });
+    consume(rest + decoder.decode());
+  } catch (err) {
+    turn.error = err.message;
   }
+  return turn;
+}
 
-  const totalCases = results.length;
-  const compiledCount = results.filter((r) => r.compiled).length;
-  const zeroAnomalyCount = results.filter((r) => r.anomalies.length === 0).length;
-  const readOnly = results.filter((r) => !r.expectInteractiveForm);
-  const unsolicitedFormCount = readOnly.filter((r) => r.hasFormControls).length;
-  const pureProseList = results.filter((r) => r.expectPureProse);
-  const pureProsePassCount = pureProseList.filter((r) => r.pureProseRestrained === true).length;
-  const uiCasesList = results.filter((r) => !r.expectPureProse);
-  const macroHitCount = uiCasesList.filter((r) => r.macros.length > 0).length;
-  const followUpCount = results.filter((r) => r.hasFollowUp).length;
-  const compiledUiList = results.filter((r) => r.hasUi && r.compiled);
+function save(path, text) {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, text, "utf8");
+}
 
-  const pct = (n, d) => (d > 0 ? `${Math.round((n / d) * 100)}%` : "n/a");
-  const numPct = (n, d) => (d > 0 ? Math.round((n / d) * 100) : null);
+export async function main(args) {
+  const opts = settings(args);
+  const { suite, specs, baseUrl } = opts;
+  const hash = suiteHash(specs);
+  if (opts.list) {
+    console.log(`${suite} · ${hash} · ${specs.length} cases`);
+    for (const s of specs) console.log([s.id, s.group ?? s.output, s.prompt].join("\t"));
+    return;
+  }
+  const { mode, model, toolCount, tools, macros, promptHash } = await (await request(opts, "/api/health")).json();
+  if (!mode || !model) throw new Error("Missing agent mode or model in /api/health");
+  const health = { mode, model, toolCount, tools, macros, promptHash };
+  const gitSha = localVersion();
+  const runId = new Date().toISOString().replace(/[:.]/g, "-") + "-" + gitSha;
+  const runDir = join(opts.runsDir, runId);
+  const cases = [];
+  if (mode !== "live") console.error("[eval] " + mode + " runs exercise the transport only. No live model score.");
+  if (!opts["no-save"]) mkdirSync(join(runDir, "screenshots"), { recursive: true });
+  for (const spec of specs) {
+    let sessionId;
+    const result = await evaluateCase(spec, health, async (content, context) => {
+      if (!sessionId) {
+        const session = await (await request(opts, "/api/sessions", { title: "Eval · " + spec.id })).json();
+        sessionId = session.session?.id;
+        if (!sessionId) throw new Error("Session creation returned no ID");
+      }
+      return readTurn(await request(opts, `/api/sessions/${encodeURIComponent(sessionId)}/messages`, { content, context }));
+    });
+    result.sessionId = sessionId;
+    cases.push(result);
+    console.error(`[eval ${cases.length}/${specs.length}] ${spec.id} ${result.passed ? "PASS" : "FAIL"}`);
+  }
 
   const report = {
-    schemaVersion: 2,
-    runId,
-    suite: opts.suite,
-    gitSha,
-    generatedAt: new Date().toISOString(),
-    baseUrl: opts.baseUrl,
-    health: {
-      mode: health.mode,
-      model: health.model,
-      toolCount: health.toolCount,
-    },
-    summary: {
-      totalCases,
-      compiledCount,
-      compilePassRate: pct(compiledCount, totalCases),
-      compilePassPct: numPct(compiledCount, totalCases),
-      zeroAnomalyCount,
-      zeroAnomalyRate: pct(zeroAnomalyCount, totalCases),
-      zeroAnomalyPct: numPct(zeroAnomalyCount, totalCases),
-      readOnlyCases: readOnly.length,
-      unsolicitedFormCount,
-      unsolicitedFormRate: pct(unsolicitedFormCount, readOnly.length),
-      unsolicitedFormPct: numPct(unsolicitedFormCount, readOnly.length),
-      pureProseCases: pureProseList.length,
-      pureProsePassCount,
-      pureProseRestraintRate: pct(pureProsePassCount, pureProseList.length),
-      pureProseRestraintPct: numPct(pureProsePassCount, pureProseList.length),
-      uiCases: uiCasesList.length,
-      macroHitCount,
-      macroHitRate: pct(macroHitCount, uiCasesList.length),
-      macroHitPct: numPct(macroHitCount, uiCasesList.length),
-      followUpCount,
-      followUpRate: pct(followUpCount, totalCases),
-      followUpPct: numPct(followUpCount, totalCases),
-      compiledUiCases: compiledUiList.length,
-      compiledUiRate: pct(compiledUiList.length, uiCasesList.length),
-      compiledUiPct: numPct(compiledUiList.length, uiCasesList.length),
-      loopbackPassed,
-      sessionIds: results.map((r) => ({ id: r.id, sessionId: r.sessionId })),
-    },
-    cases: results,
+    schemaVersion: 3, runId, suite, suiteHash: hash, gitSha, generatedAt: new Date().toISOString(),
+    baseUrl, health, summary: summarize(cases), cases,
   };
-
-  const md = renderMarkdownReport(report);
-
-  if (!opts.noSave) {
-    const runDir = join(opts.runsDir, runId);
-    mkdirSync(join(runDir, "screenshots"), { recursive: true });
-    writeFileSync(join(runDir, "run.json"), JSON.stringify(report, null, 2) + "\n", "utf8");
-    writeFileSync(join(runDir, "report.md"), md, "utf8");
-    process.stderr.write(`[eval-natural] Saved run -> ${runDir}\n`);
+  const md = markdown(report);
+  const json = JSON.stringify(report, null, 2) + "\n";
+  if (!opts["no-save"]) {
+    save(join(runDir, "run.json"), json);
+    save(join(runDir, "report.md"), md);
+    console.error("[eval] " + runDir);
   }
-  if (opts.outJson) {
-    mkdirSync(dirname(opts.outJson), { recursive: true });
-    writeFileSync(opts.outJson, JSON.stringify(report, null, 2) + "\n", "utf8");
-  }
-  if (opts.outMd) {
-    mkdirSync(dirname(opts.outMd), { recursive: true });
-    writeFileSync(opts.outMd, md, "utf8");
-  }
+  if (opts.out) save(opts.out, json);
+  if (opts.md) save(opts.md, md);
   process.stdout.write(md);
+  if (opts.gate && (mode !== "live" || cases.some((c) => !c.passed))) process.exitCode = 1;
 }
 
-main().catch((err) => {
-  console.error("[eval-natural] FAILED:", err);
-  process.exit(1);
-});
+if (resolve(process.argv[1] ?? "") === fileURLToPath(import.meta.url)) {
+  main(process.argv.slice(2)).catch((err) => {
+    console.error("[eval] " + err.message + (err.cause?.message ? " · " + err.cause.message : ""));
+    process.exitCode = 1;
+  });
+}

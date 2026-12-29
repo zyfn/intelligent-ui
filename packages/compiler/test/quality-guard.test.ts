@@ -8,19 +8,19 @@ import {
   closeStreamingMdx,
   compileMdx,
   compileWithRepair,
-  defineComposite,
+  defineComponent,
   generateSystemPromptSchema,
 } from "../dist-ts/index.js";
 
 test("domain-agnostic 3-section prompt schema renders cleanly with priority-ordered host components and optional examples", () => {
   const prompt = generateSystemPromptSchema({
-    registeredComposites: {
-      LowPriority: defineComposite({
+    components: {
+      LowPriority: defineComponent({
         priority: 3,
         description: "Optional follow-up",
         source: `() => <Text>next</Text>`,
       }),
-      HighPriority: defineComposite({
+      HighPriority: defineComponent({
         priority: 1,
         description: "Entity stay card hydrated by short tool id",
         props: {
@@ -238,8 +238,8 @@ test("chart primitive accepts orientation=horizontal, stacked=true, and scatter 
 });
 
 test("raw_jsx_leak catches malformed leaked JSX tags and triggers compileWithRepair without false positives in code spans", async () => {
-  const hostComposites = {
-    SummaryCard: defineComposite({
+  const hostComponents = {
+    SummaryCard: defineComponent({
       props: { title: { type: "string", required: true } },
       source: `(props) => <Card><Text>{String(props.title)}</Text></Card>`,
     }),
@@ -250,14 +250,14 @@ test("raw_jsx_leak catches malformed leaked JSX tags and triggers compileWithRep
       compileMdx(brokenMacro, {
         programId: "q-raw-jsx-leak-macro",
         fallbackMarkdown: "Report",
-        composites: hostComposites,
+        components: hostComponents,
         validateInitialRender: true,
       }),
     (err: unknown) =>
       err instanceof CompilerError && err.code === "RENDER_ANOMALY" && err.message.includes("raw_jsx_leak")
   );
 
-  // Native primitive leak is also caught with zero registered composites
+  // Native primitive leak is also caught with zero registered components
   const brokenPrimitive = `## Overview\n\n<Card variant="default" data={[{ a: 1 }] />`;
   assert.throws(
     () =>
@@ -276,7 +276,7 @@ test("raw_jsx_leak catches malformed leaked JSX tags and triggers compileWithRep
     {
       programId: "q-code-span-ok",
       fallbackMarkdown: "Clean",
-      composites: hostComposites,
+      components: hostComponents,
       validateInitialRender: true,
     }
   );
@@ -289,7 +289,7 @@ test("raw_jsx_leak catches malformed leaked JSX tags and triggers compileWithRep
     {
       programId: "q-raw-jsx-repair",
       fallbackMarkdown: "Report",
-      composites: hostComposites,
+      components: hostComponents,
       validateInitialRender: true,
     },
     async (diags) => {
@@ -303,22 +303,22 @@ test("raw_jsx_leak catches malformed leaked JSX tags and triggers compileWithRep
   assert.equal(fixed.fellBackToMarkdown, false);
 });
 
-test("row.scrollable is a macroOnlyProp (rejected in raw LLM MDX, allowed in trusted host macros)", () => {
+test("row.scrollable is an internalProp (rejected in raw LLM MDX, allowed in trusted host components)", () => {
   assert.throws(
     () =>
       compileMdx(`<Row scrollable={true}><Text>A</Text></Row>`, {
-        programId: "macro-only-row-scrollable",
+        programId: "internal-prop-row-scrollable",
         fallbackMarkdown: "A",
       }),
-    (err: unknown) => err instanceof CompilerError && err.code === "MACRO_ONLY_PROP"
+    (err: unknown) => err instanceof CompilerError && err.code === "INTERNAL_PROP_DISALLOWED"
   );
 
-  const macroCompiled = compileMdx(`<MiniWeatherStrip />`, {
-    programId: "macro-only-trusted-ok",
+  const compCompiled = compileMdx(`<MiniWeatherStrip />`, {
+    programId: "internal-prop-trusted-ok",
     fallbackMarkdown: "Weather",
     validateInitialRender: true,
-    composites: {
-      MiniWeatherStrip: defineComposite({
+    components: {
+      MiniWeatherStrip: defineComponent({
         source: `() => (
           <Row scrollable={true}>
             <Col align="center" surface="subtle" radius="lg"><Text>Mon</Text></Col>
@@ -328,7 +328,7 @@ test("row.scrollable is a macroOnlyProp (rejected in raw LLM MDX, allowed in tru
       }),
     },
   });
-  assert.ok(macroCompiled.payload.code.length > 0);
+  assert.ok(compCompiled.payload.code.length > 0);
 });
 
 test("progressive partial-JSX streaming salvages rows, array items, and text props mid-tag without waiting for />", () => {
@@ -350,8 +350,8 @@ test("progressive partial-JSX streaming salvages rows, array items, and text pro
   const tableOpsJson = JSON.stringify(tableMount.ops);
   assert.ok(tableOpsJson.includes("Tokyo") && tableOpsJson.includes("Zurich"), "Table must render already-streamed rows mid-tag");
 
-  // 2. Host macro (Timeline) streams title, completed steps, AND partially-typed description live
-  const timelineDef = defineComposite({
+  // 2. Host component (Timeline) streams title, completed steps, AND partially-typed description live
+  const timelineDef = defineComponent({
     source: `(props) => (
       <Card>
         {props.title ? <Title level={3}>{String(props.title)}</Title> : null}
@@ -369,10 +369,14 @@ test("progressive partial-JSX streaming salvages rows, array items, and text pro
     programId: "stream-timeline-progressive",
     fallbackMarkdown: "Timeline",
     streaming: true,
-    composites: { Timeline: timelineDef },
+    components: { Timeline: timelineDef },
     validateInitialRender: true,
   });
-  const timelineMount = host.mount("stream-timeline-progressive", compiledTimeline.payload.code);
+  const timelineMount = host.mount(
+    "stream-timeline-progressive",
+    compiledTimeline.payload.code,
+    compiledTimeline.payload.definitions
+  );
   host.unmount("stream-timeline-progressive");
   assert.equal(timelineMount.error, undefined);
   const timelineOpsJson = JSON.stringify(timelineMount.ops);
@@ -515,10 +519,10 @@ test("P0-1/P0-3/P1-5/P1-11: constructor escapes, ReDoS/default-param recursion, 
     store.apply(step.ops, i + 1);
     assert.ok(store.exportMarkdown().includes(`Count=${i}`), `Expected Count=${i}, got ${store.exportMarkdown()}`);
   }
-  const snap = stateHost.exportStateSnapshot("p1-5-usestate") as Record<string, Record<string, unknown>>;
+  const snap = stateHost.exportWidgetState("p1-5-usestate") as Record<string, Record<string, unknown>>;
   assert.deepEqual(Object.keys(snap["mdx-signals"] ?? {}), ["count"]);
 
-  // P1-11: Spread on <Svg> child & disallowed SVG child attr & spread on prop-less macro throw CompilerError (not TypeError)
+  // P1-11: Spread on <Svg> child & disallowed SVG child attr & spread on prop-less component throw CompilerError (not TypeError)
   assert.throws(
     () => compileMdx(`<Svg viewBox="0 0 20 20"><rect {...{ x: 1 }} /></Svg>`, { programId: "p1-11-svg-spread", fallbackMarkdown: "x" }),
     (err: unknown) => err instanceof CompilerError && err.code === "FORBIDDEN_SYNTAX"
@@ -529,11 +533,11 @@ test("P0-1/P0-3/P1-5/P1-11: constructor escapes, ReDoS/default-param recursion, 
   );
   assert.throws(
     () =>
-      compileMdx(`<ZeroPropMacro {...{ a: 1 }} />`, {
-        programId: "p1-11-macro-spread",
+      compileMdx(`<ZeroPropComp {...{ a: 1 }} />`, {
+        programId: "p1-11-comp-spread",
         fallbackMarkdown: "x",
-        composites: {
-          ZeroPropMacro: defineComposite({ source: `() => <Text>ok</Text>` }),
+        components: {
+          ZeroPropComp: defineComponent({ source: `() => <Text>ok</Text>` }),
         },
       }),
     (err: unknown) => err instanceof CompilerError && err.code === "FORBIDDEN_SYNTAX"

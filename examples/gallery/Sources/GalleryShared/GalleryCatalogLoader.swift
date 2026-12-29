@@ -125,8 +125,8 @@ public struct GalleryComponentDoc: Codable, Sendable, Equatable, Identifiable {
     public let summaryEn: String
     public let allowedProps: [String]
     public let enumProps: [String: [String]]
-    public let macroOnlyProps: [String]
-    public let macroOnlyEnumValues: [String: [String]]
+    public let internalProps: [String]
+    public let internalEnumValues: [String: [String]]
     public let presets: [GalleryComponentPreset]
 
     public var id: String { tag }
@@ -134,7 +134,7 @@ public struct GalleryComponentDoc: Codable, Sendable, Equatable, Identifiable {
     private enum CodingKeys: String, CodingKey {
         case tag, jsxName, groupId, groupTitleZh, groupTitleEn
         case titleZh, titleEn, signature, summaryZh, summaryEn
-        case allowedProps, enumProps, macroOnlyProps, macroOnlyEnumValues, presets
+        case allowedProps, enumProps, internalProps, internalEnumValues, presets
     }
 
     public init(from decoder: Decoder) throws {
@@ -151,8 +151,8 @@ public struct GalleryComponentDoc: Codable, Sendable, Equatable, Identifiable {
         self.summaryEn = try c.decode(String.self, forKey: .summaryEn)
         self.allowedProps = try c.decodeIfPresent([String].self, forKey: .allowedProps) ?? []
         self.enumProps = try c.decodeIfPresent([String: [String]].self, forKey: .enumProps) ?? [:]
-        self.macroOnlyProps = try c.decodeIfPresent([String].self, forKey: .macroOnlyProps) ?? []
-        self.macroOnlyEnumValues = try c.decodeIfPresent([String: [String]].self, forKey: .macroOnlyEnumValues) ?? [:]
+        self.internalProps = try c.decodeIfPresent([String].self, forKey: .internalProps) ?? []
+        self.internalEnumValues = try c.decodeIfPresent([String: [String]].self, forKey: .internalEnumValues) ?? [:]
         self.presets = try c.decodeIfPresent([GalleryComponentPreset].self, forKey: .presets) ?? []
     }
 

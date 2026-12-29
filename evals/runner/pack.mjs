@@ -8,7 +8,7 @@ const read = name => readFileSync(new URL("../prompts/" + name, import.meta.url)
 const pretty = obj => JSON.stringify(obj, null, 2) + "\n";
 const stages = ["首稿", "另一解法", "追问"];
 const hash = value => sha(JSON.stringify(value));
-const contract = () => generateSystemPromptSchema({ examples:false, registeredComposites:{} });
+const contract = () => generateSystemPromptSchema({ examples:false, components:{} });
 
 export function prepare(dir, briefs) {
   validateBriefs(briefs);

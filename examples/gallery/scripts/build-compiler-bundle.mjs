@@ -22,7 +22,7 @@ const OUTPUT_PATH = resolve(GALLERY_ROOT, "Resources/compiler-bundle.js");
 
 const COMPILER_ENTRY_SOURCE = `
 import { compileMdx, CompilerError } from "../../../packages/compiler/dist-ts/index.js";
-import { DEMO_COMPOSITES } from "./gallery-macros.mjs";
+import { STANDARD_COMPONENTS } from "./gallery-macros.mjs";
 
 function parseOptions(raw) {
   if (!raw) return {};
@@ -42,9 +42,6 @@ function compile(mdx, rawOptions) {
     ? Math.max(1, Math.floor(opts.generation))
     : 1;
 
-  const constants = opts.constants && typeof opts.constants === "object" && !Array.isArray(opts.constants)
-    ? opts.constants
-    : undefined;
   const componentResults = opts.componentResults && typeof opts.componentResults === "object" && !Array.isArray(opts.componentResults)
     ? opts.componentResults
     : undefined;
@@ -54,9 +51,8 @@ function compile(mdx, rawOptions) {
       programId,
       generation,
       fallbackMarkdown: String(mdx ?? ""),
-      ...(constants ? { constants } : {}),
       ...(componentResults ? { componentResults } : {}),
-      composites: DEMO_COMPOSITES,
+      components: STANDARD_COMPONENTS,
       streaming,
       validateInitialRender: !streaming,
       autoGenerateFallbackMarkdown: !streaming,
@@ -102,12 +98,31 @@ Object.defineProperty(globalThis, "__IUI_GALLERY_COMPILER__", {
 async function main() {
   mkdirSync(dirname(OUTPUT_PATH), { recursive: true });
 
+  const inlineSharedComponentsPlugin = {
+    name: "inline-shared-jsx-components",
+    setup(build) {
+      build.onLoad({ filter: /examples\/shared\/components\/sources\.mjs$/ }, (args) => {
+        const compDir = dirname(args.path);
+        const names = ["PriceDisplay", "ProductCard", "TransportCard", "WeatherCard", "FollowUp"];
+        const map = {};
+        for (const n of names) {
+          map[n] = readFileSync(resolve(compDir, `${n}.jsx`), "utf8").trim();
+        }
+        return {
+          contents: `export const COMPONENT_SOURCES = Object.freeze(${JSON.stringify(map)});`,
+          loader: "js",
+        };
+      });
+    },
+  };
+
   await esbuild.build({
     stdin: {
       contents: COMPILER_ENTRY_SOURCE,
       resolveDir: __dirname,
       loader: "js",
     },
+    plugins: [inlineSharedComponentsPlugin],
     bundle: true,
     format: "iife",
     target: "es2020",
@@ -165,7 +180,7 @@ async function main() {
     api.compile(
       '<Col><ProductCard id="lamp" /><Timeline title="Build" items={[{ step: "1", title: "Ready" }]} /><FollowUp value="Next step" /></Col>',
       {
-        programId: "smoke-canonical-macros",
+        programId: "smoke-standard-components",
         componentResults: {
           lamp: {
             status: "resolved",

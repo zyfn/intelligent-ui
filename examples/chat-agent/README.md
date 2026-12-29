@@ -4,13 +4,13 @@ A standalone, zero-extra-dependency full-stack AI Personal Assistant built on `i
 
 - **3-Table SQLite Agent Store** ([`session-store.mjs`](session-store.mjs), built-in `node:sqlite` WAL mode, zero third-party deps):
   1. `sessions` — tenant-scoped (`user_id`) conversation roots + atomic monotonic entity ID counters (`h1..h10`, next call `h11..h20`).
-  2. `messages` — full ordered multi-turn Agent trajectory (`user`, `assistant(tool_calls)` + sanitized `role='tool'` `forModel` rows, and final visible `assistant` replies carrying pruned, self-contained `ui_program_json`).
+  2. `messages` — full ordered multi-turn Agent trajectory (`user`, `assistant(tool_calls)` + sanitized `role='tool'` `structuredContent` rows, and final visible `assistant` replies carrying pruned, self-contained `ui_program_json`).
   3. `tool_artifacts` — out-of-band trusted UI entity snapshots keyed by `(session_id, entity_id)` with `user_id` isolation and TTL (`expires_at`). Never exposed to client history APIs and never injected into LLM prompts.
 - **4-Layer Stateless Request Pipeline**:
-  1. **Context Builder** ([`context-builder.mjs`](context-builder.mjs)) — reconstructs valid multi-turn LLM `messages[]` with recent sanitized tool exchanges (`forModel` only, `_meta` stripped) so Turn 2+ remembers every candidate without re-calling tools.
-  2. **Tool Gateway** ([`tool-gateway.mjs`](tool-gateway.mjs)) — splits raw tool results explicitly into `{ forModel, entityResults }`, allocates session-unique short IDs, persists trusted `entityResults` in `tool_artifacts`, updates `uiSession.setComponentResults(entityResults)`, and forwards only `forModel` to the model.
-  3. **Streaming UI Compiler + Lazy Hydration** ([`server.mjs`](server.mjs)) — creates a request-scoped ephemeral `UISession` seeded from persisted `tool_artifacts`; streaming frames lazily transmit only the entities actually referenced by the current MDX.
-  4. **Commit & Self-Contained Snapshot** — prunes `componentResults` by whole-token reference match and persists `uiProgram` permanently into `messages(role='assistant')`, completely decoupling historical rendering from `tool_artifacts` TTL expiry.
+  1. **Context Builder** ([`context-builder.mjs`](context-builder.mjs)) — reconstructs valid multi-turn LLM `messages[]` with recent sanitized tool exchanges (`structuredContent` only, `_meta` stripped) so Turn 2+ remembers every candidate without re-calling tools.
+  2. **MCP Tool Bridge** ([`mcp-tool-bridge.mjs`](mcp-tool-bridge.mjs)) — consumes standard MCP `CallToolResult` (`content`, `structuredContent`, `_meta.componentResults`, `isError`), persists trusted `_meta.componentResults` in `tool_artifacts`, updates `uiSession.setComponentResults(...)`, and forwards only model-safe content to the LLM.
+  3. **Streaming UI Compiler + Lazy Hydration** ([`server.mjs`](server.mjs)) — creates a request-scoped ephemeral `UISession` seeded from persisted `tool_artifacts`; streaming frames deduplicate `definitions` and lazily transmit only the entities actually referenced by the current MDX.
+  4. **Commit & Self-Contained Snapshot** — prunes `componentResults` using exact runtime `accessedComponentResultIds` and persists `uiProgram` permanently into `messages(role='assistant')`, completely decoupling historical rendering from `tool_artifacts` TTL expiry.
 - **Built-in Monochrome Web App** (`GET /` on `http://127.0.0.1:8787`) & **Standalone Native Apple App** (`apple/IUIChat.xcodeproj`, `IUIChat` iOS 17+ / `IUIChatMac` macOS 14+).
 
 ## Mapping to Production Infrastructure (Redis / PostgreSQL / MySQL)
@@ -54,13 +54,13 @@ npm run agent
 All `/api/sessions*` endpoints accept an optional `x-user-id` header (defaults to `"default"`) to isolate sessions, messages, and `tool_artifacts` per user.
 
 - `GET /` — Full monochrome Web Chat app
-- `GET /api/health` — `{ ok, mode, model, baseUrl, defaultModelId, modelCount, toolCount, tools, macros, sessionsCount }`
+- `GET /api/health` — `{ ok, mode, model, baseUrl, defaultModelId, modelCount, toolCount, tools, components, promptHash, sessionsCount }`. The hash covers the assembled live system prompt including any travel tool instructions.
 - `GET /api/models` — `{ defaultModelId, models }`
 - `GET /api/sessions` — `{ sessions }` (newest `updatedAt` first, scoped to `x-user-id`)
 - `POST /api/sessions` — `{ modelId?, title? }` -> `{ session }`
 - `GET /api/sessions/:id` — `{ session }` (visible `user`/`assistant` messages with self-contained `uiProgram` & `toolEvents`; never exposes `tool_artifacts`)
 - `DELETE /api/sessions/:id` — `{ ok: true, id }` (cascades to `messages` and `tool_artifacts`)
-- `POST /api/sessions/:id/messages` — Streams `session`, `tool_start`, `tool_end`, `status`, `text_delta`, progressive & final `ui_program`, `done`, `error`
+- `POST /api/sessions/:id/messages` — Streams `session`, `tool_start`, `tool_end`, `status`, `text_delta`, progressive & final `ui_program`, `done`, `error`. The `done.uiValidation` field reports `repair` (`none`, `repaired` or `fallback`) and `diagnosticCodes`. See the [evaluation guide](../../docs/evaluation.md).
 - `POST /api/chat` — Stateless single-turn SSE streaming endpoint for quick CLI or external client integration
 - `POST /api/render-html` — Server-side `@intelligent-ui/web` HTML renderer & callback dispatcher
 

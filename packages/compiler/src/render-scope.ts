@@ -190,7 +190,7 @@ function isModuleCandidateIgnoringDeps(stmt: AstNode): boolean {
 }
 
 /**
- * Computes the fixed-point set of statements that MUST stay inside `DIL.render(() => { ... })`
+ * Computes the fixed-point set of statements that MUST stay inside `__iui.render(() => { ... })`
  * in exact authored lexical order so no hoisted function or `computed()` can ever reference a
  * render-local variable and throw `ReferenceError` at runtime.
  */
@@ -227,4 +227,62 @@ export function computeRenderScopedStatements(
   }
 
   return renderStmts;
+}
+
+export function findImplicitRootExpression(bodyStmts: AstNode[]): { expr: AstNode; consumeIdx: number } | null {
+  for (let i = bodyStmts.length - 1; i >= 0; i--) {
+    const stmt = bodyStmts[i]!;
+    if (stmt.type === "ExpressionStatement" && astContainsJsx(stmt.expression as AstNode)) {
+      return { expr: stmt.expression as AstNode, consumeIdx: i };
+    }
+    if (
+      stmt.type === "FunctionDeclaration" &&
+      ((stmt.params as AstNode[]) ?? []).length === 0 &&
+      (stmt.id as AstNode | null)?.type === "Identifier" &&
+      astContainsJsx(stmt.body as AstNode)
+    ) {
+      const name = String((stmt.id as AstNode).name);
+      return {
+        expr: {
+          type: "CallExpression",
+          callee: { type: "Identifier", name },
+          arguments: [],
+          optional: false,
+        },
+        consumeIdx: -1,
+      };
+    }
+    if (stmt.type === "VariableDeclaration") {
+      const decls = (stmt.declarations as AstNode[]) ?? [];
+      for (let j = decls.length - 1; j >= 0; j--) {
+        const d = decls[j]!;
+        const id = d.id as AstNode | null;
+        const init = d.init as AstNode | null;
+        if (
+          id?.type === "Identifier" &&
+          init &&
+          (init.type === "ArrowFunctionExpression" || init.type === "FunctionExpression") &&
+          ((init.params as AstNode[]) ?? []).length === 0 &&
+          astContainsJsx(init.body as AstNode)
+        ) {
+          return {
+            expr: {
+              type: "CallExpression",
+              callee: { type: "Identifier", name: String(id.name) },
+              arguments: [],
+              optional: false,
+            },
+            consumeIdx: -1,
+          };
+        }
+        if (id?.type === "Identifier" && init && astContainsJsx(init)) {
+          return {
+            expr: { type: "Identifier", name: String(id.name) },
+            consumeIdx: -1,
+          };
+        }
+      }
+    }
+  }
+  return null;
 }

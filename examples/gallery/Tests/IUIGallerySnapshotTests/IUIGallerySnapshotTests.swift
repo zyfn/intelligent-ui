@@ -313,6 +313,18 @@ final class IUIGallerySnapshotTests: XCTestCase {
             hostContext: HostContext(theme: .dark, breakpoint: .compact, locale: "en-US")
         )
         let darkPng = "\(filePrefix)-dark.png"
+        // Only the deliberately unsupported capability scene should fall back.
+        let expectsFallback = item.id == "18-fallback-resilience"
+        for (theme, result) in [("light", lightResult), ("dark", darkResult)] {
+            let store = result.store
+            let fallback = store.surfaceState.shouldFallbackToMarkdown(hasValidTree: store.hasValidTree)
+            XCTAssertEqual(fallback, expectsFallback, "\(item.id) in \(theme)")
+            if expectsFallback {
+                XCTAssertFalse(result.fallbackMarkdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            } else {
+                XCTAssertTrue(store.hasValidTree, "\(item.id) in \(theme)")
+            }
+        }
         let darkH = try await captureFullHeightScene(
             item: item,
             payload: payload,

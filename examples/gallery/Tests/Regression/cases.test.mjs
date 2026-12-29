@@ -82,6 +82,7 @@ test("The 36 featured presets share their source, data, and programs with the re
       const { result, payload } = replay(sample);
       assert.deepEqual(result.errors,[]);
       assert.equal(payload.code,preset.payload.code,preset.id);
+      assert.deepEqual(payload.definitions,preset.payload.definitions,preset.id);
     }
   }
   assert.equal(ids.size,36);
