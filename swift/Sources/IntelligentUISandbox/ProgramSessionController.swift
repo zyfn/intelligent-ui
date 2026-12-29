@@ -231,6 +231,7 @@ public actor ProgramSessionController {
             }
         }
         applySandboxResult(result, generation: max(0, store.generation))
+        ControlReceipt.current?.complete(callback: callbackId, from: store)
         return store
     }
 

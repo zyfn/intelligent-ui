@@ -9,6 +9,7 @@ struct SliderPrimitiveView: View {
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.colorScheme) private var colorScheme
     @State private var optimistic: OptimisticControlState<Double>
+    @State private var response: AsyncStream<PropValue>?
     @GestureState private var dragAxis: Axis?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.iuiInsideRow) private var insideRow
@@ -160,7 +161,9 @@ struct SliderPrimitiveView: View {
         let assign: (Double) -> Void = { next in
             guard !disabled, next.isFinite, next != optimistic.value else { return }
             optimistic.applyLocalEdit(next)
-            if let onChangeCb { config.onCallback(onChangeCb, [.number(next)]) }
+            if let onChangeCb {
+                response = config.sendEdit(element.id, onChangeCb, .number(next))
+            }
         }
 
         VStack(alignment: .leading, spacing: 2) {
@@ -274,7 +277,7 @@ struct SliderPrimitiveView: View {
             discreteSteps != nil
         }
         #endif
-        .controlFeedback($optimistic, remote: controlled, editing: isDragging, keepEchoWhileEditing: false)
+        .controlFeedback($optimistic, remote: controlled, editing: isDragging, response: response) { $0.numberValue }
     }
 }
 

@@ -246,6 +246,7 @@ struct InputPrimitiveView: View {
     @Environment(\.iuiInsideRow) private var insideRow
     @FocusState private var isFocused: Bool
     @State private var optimistic: OptimisticControlState<String>
+    @State private var response: AsyncStream<PropValue>?
 
     init(element: VirtualElementNode, config: IntelligentUIRenderConfig) {
         self.element = element
@@ -274,7 +275,7 @@ struct InputPrimitiveView: View {
             set: { next in
                 optimistic.applyLocalEdit(next)
                 if let onChangeCb {
-                    config.onCallback(onChangeCb, [.string(next)])
+                    response = config.sendEdit(element.id, onChangeCb, .string(next))
                 }
             }
         )
@@ -296,7 +297,7 @@ struct InputPrimitiveView: View {
             }
             .disabled(disabled)
             .opacity(disabled ? 0.48 : 1.0)
-            .controlFeedback($optimistic, remote: controlled, editing: isFocused)
+            .controlFeedback($optimistic, remote: controlled, editing: isFocused, response: response) { $0.stringValue }
     }
 }
 
@@ -330,6 +331,7 @@ struct TextareaPrimitiveView: View {
     @Environment(\.colorScheme) private var colorScheme
     @FocusState private var isFocused: Bool
     @State private var optimistic: OptimisticControlState<String>
+    @State private var response: AsyncStream<PropValue>?
 
     init(element: VirtualElementNode, config: IntelligentUIRenderConfig) {
         self.element = element
@@ -370,7 +372,7 @@ struct TextareaPrimitiveView: View {
             set: { next in
                 optimistic.applyLocalEdit(next)
                 if let onChangeCb {
-                    config.onCallback(onChangeCb, [.string(next)])
+                    response = config.sendEdit(element.id, onChangeCb, .string(next))
                 }
             }
         )
@@ -389,7 +391,7 @@ struct TextareaPrimitiveView: View {
             }
             .disabled(disabled)
             .opacity(disabled ? 0.48 : 1.0)
-            .controlFeedback($optimistic, remote: controlled, editing: isFocused)
+            .controlFeedback($optimistic, remote: controlled, editing: isFocused, response: response) { $0.stringValue }
     }
 }
 
@@ -399,6 +401,7 @@ struct CheckboxPrimitiveView: View {
 
     @Environment(\.iuiGroupedChoiceRow) private var groupedRow
     @State private var optimistic: OptimisticControlState<Bool>
+    @State private var response: AsyncStream<PropValue>?
 
     init(element: VirtualElementNode, config: IntelligentUIRenderConfig) {
         self.element = element
@@ -420,7 +423,7 @@ struct CheckboxPrimitiveView: View {
             let next = !optimistic.value
             optimistic.applyLocalEdit(next)
             if let onChangeCb {
-                config.onCallback(onChangeCb, [.bool(next)])
+                response = config.sendEdit(element.id, onChangeCb, .bool(next))
             }
         } label: {
             HStack(alignment: label.isEmpty ? .center : .top, spacing: 10) {
@@ -467,7 +470,7 @@ struct CheckboxPrimitiveView: View {
         .opacity(disabled ? 0.45 : 1.0)
         .accessibilityAddTraits(isChecked ? .isSelected : [])
         .accessibilityValue(isChecked ? config.strings.checked : config.strings.unchecked)
-        .controlFeedback($optimistic, remote: controlled)
+        .controlFeedback($optimistic, remote: controlled, response: response) { $0.boolValue }
     }
 }
 
@@ -477,6 +480,7 @@ struct RadioGroupPrimitiveView: View {
 
     @Environment(\.colorScheme) private var colorScheme
     @State private var optimistic: OptimisticControlState<String>
+    @State private var response: AsyncStream<PropValue>?
 
     init(element: VirtualElementNode, config: IntelligentUIRenderConfig) {
         self.element = element
@@ -502,7 +506,7 @@ struct RadioGroupPrimitiveView: View {
                         Button {
                             optimistic.applyLocalEdit(opt.value)
                             if let onChangeCb {
-                                config.onCallback(onChangeCb, [.string(opt.value)])
+                                response = config.sendEdit(element.id, onChangeCb, .string(opt.value))
                             }
                         } label: {
                             HStack(spacing: 8) {
@@ -538,7 +542,7 @@ struct RadioGroupPrimitiveView: View {
                         Button {
                             optimistic.applyLocalEdit(opt.value)
                             if let onChangeCb {
-                                config.onCallback(onChangeCb, [.string(opt.value)])
+                                response = config.sendEdit(element.id, onChangeCb, .string(opt.value))
                             }
                         } label: {
                             HStack(spacing: 10) {
@@ -568,7 +572,7 @@ struct RadioGroupPrimitiveView: View {
                 }
             }
         }
-        .controlFeedback($optimistic, remote: controlled)
+        .controlFeedback($optimistic, remote: controlled, response: response) { $0.stringValue }
     }
 
     @ViewBuilder

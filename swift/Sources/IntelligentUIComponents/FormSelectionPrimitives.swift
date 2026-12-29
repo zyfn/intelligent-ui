@@ -8,6 +8,7 @@ struct TabsPrimitiveView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var optimistic: OptimisticControlState<String>
+    @State private var response: AsyncStream<PropValue>?
 
     init(element: VirtualElementNode, config: IntelligentUIRenderConfig) {
         self.element = element
@@ -34,7 +35,7 @@ struct TabsPrimitiveView: View {
             set: { next in
                 optimistic.applyLocalEdit(next)
                 if let onChangeCb {
-                    config.onCallback(onChangeCb, [.string(next)])
+                    response = config.sendEdit(element.id, onChangeCb, .string(next))
                 }
             }
         )
@@ -87,7 +88,7 @@ struct TabsPrimitiveView: View {
         #endif
         .disabled(disabled)
         .opacity(disabled ? 0.45 : 1.0)
-        .controlFeedback($optimistic, remote: controlled)
+        .controlFeedback($optimistic, remote: controlled, response: response) { $0.stringValue }
     }
 
     @ViewBuilder
@@ -163,6 +164,7 @@ struct SelectPrimitiveView: View {
 
     @Environment(\.colorScheme) private var colorScheme
     @State private var optimistic: OptimisticControlState<String>
+    @State private var response: AsyncStream<PropValue>?
     @State private var isSearchSheetPresented = false
     @State private var searchQuery = ""
 
@@ -223,7 +225,7 @@ struct SelectPrimitiveView: View {
                         clearable: clearable,
                         onSelect: { val in
                             optimistic.applyLocalEdit(val)
-                            if let onChangeCb { config.onCallback(onChangeCb, [.string(val)]) }
+                            if let onChangeCb { response = config.sendEdit(element.id, onChangeCb, .string(val)) }
                             isSearchSheetPresented = false
                         }
                     )
@@ -233,13 +235,13 @@ struct SelectPrimitiveView: View {
                     if clearable {
                         Button(config.strings.selectClear) {
                             optimistic.applyLocalEdit("")
-                            if let onChangeCb { config.onCallback(onChangeCb, [.string("")]) }
+                            if let onChangeCb { response = config.sendEdit(element.id, onChangeCb, .string("")) }
                         }
                     }
                     ForEach(options) { opt in
                         Button {
                             optimistic.applyLocalEdit(opt.value)
-                            if let onChangeCb { config.onCallback(onChangeCb, [.string(opt.value)]) }
+                            if let onChangeCb { response = config.sendEdit(element.id, onChangeCb, .string(opt.value)) }
                         } label: {
                             if optimistic.value == opt.value {
                                 Label(opt.label, systemImage: "checkmark")
@@ -256,7 +258,7 @@ struct SelectPrimitiveView: View {
             }
         }
         .disabled(disabled)
-        .controlFeedback($optimistic, remote: controlled)
+        .controlFeedback($optimistic, remote: controlled, response: response) { $0.stringValue }
     }
 
     private func searchablePickerSheet(
@@ -331,6 +333,7 @@ struct DatePickerPrimitiveView: View {
 
     @Environment(\.colorScheme) private var colorScheme
     @State private var optimistic: OptimisticControlState<String>
+    @State private var response: AsyncStream<PropValue>?
     @State private var isPopoverPresented = false
 
     private static let isoFormatter: DateFormatter = {
@@ -371,7 +374,7 @@ struct DatePickerPrimitiveView: View {
                 let iso = Self.isoFormatter.string(from: next)
                 optimistic.applyLocalEdit(iso)
                 if let onChangeCb {
-                    config.onCallback(onChangeCb, [.string(iso)])
+                    response = config.sendEdit(element.id, onChangeCb, .string(iso))
                 }
             }
         )
@@ -410,7 +413,7 @@ struct DatePickerPrimitiveView: View {
                             Button(config.strings.selectClear) {
                                 optimistic.applyLocalEdit("")
                                 if let onChangeCb {
-                                    config.onCallback(onChangeCb, [.string("")])
+                                    response = config.sendEdit(element.id, onChangeCb, .string(""))
                                 }
                                 isPopoverPresented = false
                             }
@@ -432,7 +435,7 @@ struct DatePickerPrimitiveView: View {
                 Button {
                     optimistic.applyLocalEdit("")
                     if let onChangeCb {
-                        config.onCallback(onChangeCb, [.string("")])
+                        response = config.sendEdit(element.id, onChangeCb, .string(""))
                     }
                 } label: {
                     Image(systemName: "xmark")
@@ -454,7 +457,7 @@ struct DatePickerPrimitiveView: View {
         }
         .disabled(disabled)
         .opacity(disabled ? 0.45 : 1.0)
-        .controlFeedback($optimistic, remote: controlled)
+        .controlFeedback($optimistic, remote: controlled, response: response) { $0.stringValue }
     }
 
     @ViewBuilder
