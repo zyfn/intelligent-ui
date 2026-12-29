@@ -1,36 +1,14 @@
 import IntelligentUICore
 import SwiftUI
 
-/// Host-customizable container for each non-empty `<MessageBreak />` segment.
-/// The SDK partitions top-level nodes while keeping one shared `VirtualNodeStore` and sandbox;
-/// the host controls bubble background, corner radius, padding, and inter-segment spacing.
-public struct IntelligentUISegmentContainer {
-    public let spacing: CGFloat
-    private let builder: @MainActor (Int, AnyView) -> AnyView
-
-    public init<Container: View>(
-        spacing: CGFloat = 8,
-        @ViewBuilder _ builder: @escaping @MainActor (_ index: Int, _ content: AnyView) -> Container
-    ) {
-        self.spacing = spacing
-        self.builder = { index, content in
-            AnyView(builder(index, content))
-        }
-    }
-
-    @MainActor
-    func makeView(index: Int, content: AnyView) -> AnyView {
-        builder(index, content)
-    }
-}
-
 /// Top-level SwiftUI renderer consuming ONLY `IntelligentUICore` (`VirtualNodeStore` + callbacks).
 /// Completely decoupled from `JavaScriptCore` / `IntelligentUISandbox`.
 public struct IntelligentUISurfaceView: View {
     public let store: VirtualNodeStore
     public let fallbackMarkdown: String
     public let config: IntelligentUIRenderConfig
-    private var segmentContainerConfig: IntelligentUISegmentContainer?
+    /// Optional explicit subset of node IDs to render (e.g. one `MessageSegment.nodeIds` from `store.messageSegments`).
+    public let nodeIds: [Int]?
 
     @Environment(\.colorScheme) private var colorScheme
     @ScaledMetric(relativeTo: .body) private var typeScale: CGFloat = 1.0
@@ -39,58 +17,30 @@ public struct IntelligentUISurfaceView: View {
         store: VirtualNodeStore,
         fallbackMarkdown: String,
         config: IntelligentUIRenderConfig = IntelligentUIRenderConfig(),
-        segmentContainer: IntelligentUISegmentContainer? = nil
+        nodeIds: [Int]? = nil
     ) {
         self.store = store
         self.fallbackMarkdown = fallbackMarkdown
         self.config = config
-        self.segmentContainerConfig = segmentContainer
-    }
-
-    /// Wraps each non-empty `<MessageBreak />` segment (and single-segment / fallback views)
-    /// in a host-defined SwiftUI container (e.g. chat bubble background, corner radius, spacing).
-    public func segmentContainer<Container: View>(
-        spacing: CGFloat = 8,
-        @ViewBuilder _ builder: @escaping @MainActor (_ index: Int, _ content: AnyView) -> Container
-    ) -> IntelligentUISurfaceView {
-        var copy = self
-        copy.segmentContainerConfig = IntelligentUISegmentContainer(spacing: spacing, builder)
-        return copy
+        self.nodeIds = nodeIds
     }
 
     public var body: some View {
         let activeConfig = config.resolved(for: colorScheme, fontScale: Double(typeScale))
         Group {
             if store.surfaceState.shouldFallbackToMarkdown(hasValidTree: store.hasValidTree) {
-                let fallback = FallbackMarkdownView(markdown: fallbackMarkdown, config: activeConfig)
-                if let container = segmentContainerConfig {
-                    container.makeView(index: 0, content: AnyView(fallback))
-                } else {
-                    fallback
-                }
+                FallbackMarkdownView(markdown: fallbackMarkdown, config: activeConfig)
+            } else if let explicitNodeIds = nodeIds {
+                AutoSpacedVStack(
+                    store: store,
+                    childIds: explicitNodeIds,
+                    alignment: .leading,
+                    config: activeConfig
+                )
+                .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 let segments = store.messageSegments
-                if let container = segmentContainerConfig {
-                    if !segments.isEmpty {
-                        VStack(alignment: .leading, spacing: container.spacing) {
-                            ForEach(segments) { segment in
-                                container.makeView(
-                                    index: segment.index,
-                                    content: AnyView(
-                                        AutoSpacedVStack(
-                                            store: store,
-                                            childIds: segment.nodeIds,
-                                            alignment: .leading,
-                                            config: activeConfig
-                                        )
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                    )
-                                )
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                } else if segments.count > 1 {
+                if segments.count > 1 {
                     VStack(alignment: .leading, spacing: CGFloat(activeConfig.tokens.spacing.sectionGap)) {
                         ForEach(segments) { segment in
                             AutoSpacedVStack(

@@ -18,7 +18,7 @@ import {
   type WebThemeTokens,
 } from "../core/index.js";
 import { renderChartElement, renderTableElement } from "./chart-table.js";
-import { htmlCreateElement, renderSvgElement, resolveUrl, type HtmlNode } from "./html-serializer.js";
+import { htmlCreateElement, renderSvgElement, resolveUrl } from "./html-serializer.js";
 import { renderProgressElement, renderTimelineElement } from "./progress-timeline.js";
 
 export type CreateElementFn<TNode = unknown> = (
@@ -27,11 +27,10 @@ export type CreateElementFn<TNode = unknown> = (
   ...children: (TNode | string | null | undefined)[]
 ) => TNode;
 
-export interface WebRenderConfig<TNode = unknown> {
+export interface WebRenderConfig {
   readonly tokens?: WebThemeTokens;
   readonly baseUrl?: string;
-  readonly segmentSpacing?: number;
-  readonly renderSegment?: (index: number, content: TNode) => TNode;
+  readonly nodeIds?: readonly number[];
   readonly onCallback?: (callbackId: number, args: readonly PropValue[]) => void;
   readonly onAction?: (action: ActionEnvelope) => void;
   readonly onImagePreview?: (url: string, alt: string) => void;
@@ -66,7 +65,7 @@ function bool(val: PropValue | undefined, fallback = false): boolean {
 export function renderStoreToVNode<TNode>(
   store: VirtualNodeStore,
   h: CreateElementFn<TNode>,
-  config: WebRenderConfig<TNode> = {}
+  config: WebRenderConfig = {}
 ): TNode {
   const tokens = config.tokens ?? DEFAULT_WEB_THEME_TOKENS;
 
@@ -768,26 +767,12 @@ export function renderStoreToVNode<TNode>(
     return renderElement(n, insideRow, insideGrid);
   };
 
+  if (config.nodeIds) {
+    return renderVStack(config.nodeIds, "start", false, { width: "100%" });
+  }
   const segments = store.getMessageSegments();
   if (segments.length === 0) {
     return h("div", { "data-iui": "surface-empty", style: { width: "100%" } });
-  }
-  if (config.renderSegment) {
-    return h(
-      "div",
-      {
-        "data-iui": "message-segments",
-        style: {
-          display: "flex",
-          flexDirection: "column",
-          gap: `${config.segmentSpacing ?? tokens.spacing.md}px`,
-          width: "100%",
-        },
-      },
-      ...segments.map((seg) =>
-        config.renderSegment!(seg.index, renderVStack(seg.nodeIds, "start", false, { width: "100%" }))
-      )
-    );
   }
   if (segments.length > 1) {
     return h(
@@ -797,7 +782,7 @@ export function renderStoreToVNode<TNode>(
         style: {
           display: "flex",
           flexDirection: "column",
-          gap: `${config.segmentSpacing ?? tokens.spacing.xl}px`,
+          gap: `${tokens.spacing.xl}px`,
           width: "100%",
         },
       },
@@ -813,6 +798,6 @@ export function renderStoreToVNode<TNode>(
   return renderVStack(segments[0]!.nodeIds, "start", false, { width: "100%" });
 }
 
-export function renderStoreToHtml(store: VirtualNodeStore, config: WebRenderConfig<HtmlNode> = {}): string {
+export function renderStoreToHtml(store: VirtualNodeStore, config: WebRenderConfig = {}): string {
   return renderStoreToVNode(store, htmlCreateElement, config).html;
 }

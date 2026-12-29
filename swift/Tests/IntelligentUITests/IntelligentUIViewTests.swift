@@ -136,8 +136,8 @@ func twinRuntimesWithSameProgramIdStayIsolated() async throws {
 }
 
 @MainActor
-@Test("MessageBreak splits one payload into shared-state segments and invokes SwiftUI segmentContainer cleanly")
-func messageBreakSharedStateAndSegmentContainer() async throws {
+@Test("MessageBreak splits one payload into shared-state segments and renders per-segment nodeIds cleanly")
+func messageBreakSharedStateAndSegments() async throws {
     let sandbox = JavaScriptCoreSandbox(queueLabel: "test.messagebreak")
     let runtime = IntelligentUISessionRuntime(sandbox: sandbox)
 
@@ -193,25 +193,18 @@ func messageBreakSharedStateAndSegmentContainer() async throws {
     #expect(runtime.store.exportMarkdown().contains("Picked: Hotel B"))
     #expect(runtime.store.exportMarkdown().contains("Summary: Hotel B"))
 
-    // Verify SwiftUI host segmentContainer modifier renders all 3 non-empty segments cleanly
-    var renderedIndices: Set<Int> = []
-    let surface = IntelligentUISurfaceView(store: runtime.store, fallbackMarkdown: "Fallback")
-        .segmentContainer(spacing: 10) { idx, content in
-            let _ = renderedIndices.insert(idx)
-            content
-                .padding(12)
-                .background(Color.gray.opacity(0.1), in: RoundedRectangle(cornerRadius: 16))
+    // Host renders each segment directly using its own SwiftUI VStack + IntelligentUISurfaceView(..., nodeIds:)
+    let hostOwnedStack = VStack(alignment: .leading, spacing: 10) {
+        ForEach(runtime.store.messageSegments) { segment in
+            IntelligentUISurfaceView(
+                store: runtime.store,
+                fallbackMarkdown: "Fallback",
+                nodeIds: segment.nodeIds
+            )
         }
-    let renderer = ImageRenderer(content: surface.frame(width: 320))
+    }
+    let renderer = ImageRenderer(content: hostOwnedStack.frame(width: 320))
     _ = renderer.cgImage
-    #expect(renderedIndices == Set([0, 1, 2]))
-
-    // Also verify top-level IntelligentUIView.segmentContainer facade compiles cleanly
-    let facadeView = IntelligentUIView(payload: gen2) { _ in }
-        .segmentContainer(spacing: 8) { _, content in
-            content.padding(12)
-        }
-    #expect(facadeView.payload.generation == 2)
 
     runtime.teardown()
 }

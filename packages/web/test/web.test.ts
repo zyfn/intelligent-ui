@@ -318,21 +318,15 @@ test("P0-4 & P1-12: Web SVG/HTML XSS sanitization, CSS injection guard, protocol
   );
   const mbCtrl = new WebProgramSessionController("web-msg-break");
   await mbCtrl.load(multiBubblePayload);
-  assert.equal(mbCtrl.store.getMessageSegments().length, 3);
-
-  const bubbleHtml = renderStoreToHtml(mbCtrl.store, {
-    segmentSpacing: 10,
-    renderSegment: (index, content) => ({
-      html: `<section class="host-bubble" data-bubble="${index}">${content.html}</section>`,
-    }),
-  });
-  assert.ok(bubbleHtml.includes('data-bubble="0"') && bubbleHtml.includes('data-bubble="1"') && bubbleHtml.includes('data-bubble="2"'));
-  assert.ok(bubbleHtml.includes("当前选择：A"));
+  const segs = mbCtrl.store.getMessageSegments();
+  assert.equal(segs.length, 3);
+  assert.ok(renderStoreToHtml(mbCtrl.store, { nodeIds: segs[0]!.nodeIds }).includes("推荐以下两家酒店"));
+  assert.ok(renderStoreToHtml(mbCtrl.store, { nodeIds: segs[2]!.nodeIds }).includes("当前选择：A"));
 
   // Trigger button inside segment 1 -> updates text inside segment 2 via the SAME sandbox
   const buttons = mbCtrl.store.findElementsByType("button");
   const pickBCb = (buttons[1]!.props.onClick as { $cb: number }).$cb;
   await mbCtrl.dispatchCallback(pickBCb, []);
-  assert.ok(renderStoreToHtml(mbCtrl.store).includes("当前选择：B"));
+  assert.ok(renderStoreToHtml(mbCtrl.store, { nodeIds: mbCtrl.store.getMessageSegments()[2]!.nodeIds }).includes("当前选择：B"));
   await mbCtrl.unmount();
 });
