@@ -21,7 +21,7 @@ export function renderFormControl<T>(
   const disabled = p.disabled === true;
   const invalid = p.invalid === true;
   const cb = isCallbackHandle(p.onChange) ? p.onChange.$cb : undefined;
-  const html = Object.is(h, htmlCreateElement);
+  const html = Object.is(h, htmlCreateElement) || !!config.emitInteractiveAttributes;
   const data = (args?: PropValue[]) =>
     disabled || cb === undefined || !config.emitInteractiveAttributes
       ? {}
@@ -108,6 +108,7 @@ export function renderFormControl<T>(
                 typeof v === "number" && Number.isFinite(v) && upper > lower
                   ? (between(v) / scale - lower / scale) / (upper / scale - lower / scale)
                   : i / Math.max(1, marks.length - 1);
+              const isNumber = /^[+−-]?\p{Sc}?[\d,.]+(?:%|°[CF]?)?$/u.test(label);
               return h(
                 "span",
                 {
@@ -118,9 +119,9 @@ export function renderFormControl<T>(
                     whiteSpace: "nowrap",
                     left: ratio * 100 + "%",
                     transform: "translateX(" + -ratio * 100 + "%)",
-                    maxWidth: Math.max(5, 100 / marks.length) + "%",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
+                    maxWidth: isNumber ? undefined : Math.max(5, 100 / marks.length) + "%",
+                    overflow: isNumber ? undefined : "hidden",
+                    textOverflow: isNumber ? undefined : "ellipsis",
                   },
                 },
                 label,

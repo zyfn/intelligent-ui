@@ -68,3 +68,29 @@ test("Native fields preserve selected values, escaped notes and invalid state", 
   assert.match(select, /value="one" selected>One/);
   assert.match(select, /value="two" disabled>Two/);
 });
+
+test("A nested column and its delayed slider use the full available line, including currency marks", () => {
+  const store = new VirtualNodeStore();
+  store.apply(
+    [
+      [1, 1, "card"],
+      [4, 1, 0, 0],
+      [2, 2, "Budget"],
+      [4, 2, 1, 0],
+      [1, 3, "col"],
+      [4, 3, 1, 1],
+      [2, 4, "Rate"],
+      [4, 4, 3, 0],
+      [1, 5, "slider"],
+      [4, 5, 3, 1],
+      [5, 5, "min", 100],
+      [5, 5, "max", 450],
+      [5, 5, "marks", ["$100", "$220", "$340", "$450"]],
+    ],
+    1,
+  );
+  const html = renderStoreToHtml(store);
+  assert.equal(html.match(/align-self:stretch/g)?.length, 2);
+  assert.doesNotMatch(html, /text-overflow:ellipsis/);
+  assert.match(html, />\$450<\/span>/);
+});

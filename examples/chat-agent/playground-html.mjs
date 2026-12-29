@@ -2,6 +2,8 @@
  * Built-in flagship monochrome Web Chat UI (IUIChat Web) and offline studio SVG media assets
  * served directly by examples/chat-agent/server.mjs (zero external CDN or bundler dependencies).
  */
+import { visibleAssistantText } from "./stream-presentation.mjs";
+import { createPresenter } from "./playground-presentation.mjs";
 import { STARTER_PROMPTS } from "./demo-scenarios.mjs";
 
 const DEMO_MEDIA_SPECS = {
@@ -158,6 +160,13 @@ export function renderPlaygroundHtml(health, modelsPayload = { defaultModelId: "
     .status-line { font-size: 13px; color: var(--text-tertiary); }
     .surface { width: 100%; font-size: 15px; line-height: 1.65; }
     .surface img { max-width: 100%; }
+    .surface[data-plain] > * { margin: .65em 0 0; }
+    .surface[data-plain] > :first-child { margin-top: 0; }
+    .surface[data-plain] h1, .surface[data-plain] h2 { font-size: 1.25em; line-height: 1.35; }
+    .surface[data-plain] blockquote { padding-inline-start: 12px; border-inline-start: 2px solid var(--border); color: var(--text-secondary); }
+    .surface[data-plain] pre { background: var(--bg-subtle); border-radius: 12px; overflow: auto; padding: 12px; }
+    .surface[data-plain] code { background: var(--bg-subtle); padding: 2px 5px; border-radius: 5px; }
+    .surface:empty, .status-line:empty { display:none; }
     .surface button { font: inherit; cursor: pointer; }
     .msg-footer { display: flex; align-items: center; gap: 4px; margin-top: 2px; }
     .msg-footer details { display: inline-block; }
@@ -355,25 +364,13 @@ export function renderPlaygroundHtml(health, modelsPayload = { defaultModelId: "
       }
     }
 
-    async function renderPayloadToDom(targetEl, payload, callback) {
-      try {
-        const res = await fetch("/api/render-html", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            uiProgram: payload,
-            theme: darkQuery.matches ? "dark" : "light",
-            callbackId: callback ? callback.id : undefined,
-            args: callback ? callback.args : undefined,
-          }),
-        });
-        if (!res.ok) return;
-        const data = await res.json();
-        targetEl.innerHTML = data.html || "";
-        if (Array.isArray(data.emittedActions)) {
-          for (const action of data.emittedActions) handleAction(action);
-        }
-      } catch {}
+    const visibleText = ${visibleAssistantText.toString()};
+    const presenter = (${createPresenter.toString()})({
+      scrollArea, darkQuery, handleAction, visibleAssistantText: visibleText, request: window.fetch.bind(window)
+    });
+    function renderPayloadToDom(target, payload, callback) {
+      delete target.dataset.plain;
+      return presenter.render(target, payload, callback);
     }
 
     function openExpandModal(sourceEl, kind) {
@@ -455,7 +452,7 @@ export function renderPlaygroundHtml(health, modelsPayload = { defaultModelId: "
         return;
       }
       const btn = ev.target.closest("[data-iui-action],[data-iui-cb]");
-      if (!btn) return;
+      if (!btn || btn.matches("input, textarea, select, details") || btn.disabled) return;
       const msgNode = btn.closest("[data-msg-id]");
       const msg = msgNode ? messages.find((m) => m.id === msgNode.dataset.msgId) : null;
       if (btn.dataset.iuiCb && msg && msg.uiProgram) {
@@ -470,7 +467,8 @@ export function renderPlaygroundHtml(health, modelsPayload = { defaultModelId: "
       }
     });
 
-    threadEl.addEventListener("change", (ev) => {
+    const recentInput = new WeakMap();
+    function editControl(ev) {
       const el = ev.target.closest("[data-iui-cb]");
       if (!el || (el.tagName !== "INPUT" && el.tagName !== "SELECT" && el.tagName !== "TEXTAREA")) return;
       const msgNode = el.closest("[data-msg-id]");
@@ -478,9 +476,14 @@ export function renderPlaygroundHtml(health, modelsPayload = { defaultModelId: "
       if (!msg || !msg.uiProgram) return;
       const cbId = Number(el.dataset.iuiCb);
       const val = el.type === "range" ? Number(el.value) : (el.type === "checkbox" ? el.checked : el.value);
+      if (ev.isComposing || el.disabled) return;
+      if (ev.type === "change" && recentInput.get(el) === val) { recentInput.delete(el); return; }
+      if (ev.type === "input") recentInput.set(el, val);
       const surface = msgNode.querySelector(".surface");
       if (surface) renderPayloadToDom(surface, msg.uiProgram, { id: cbId, args: [val] });
-    });
+    }
+    threadEl.addEventListener("input", editControl);
+    threadEl.addEventListener("change", editControl);
 
     threadEl.addEventListener("toggle", (ev) => {
       const el = ev.target;
@@ -535,9 +538,10 @@ export function renderPlaygroundHtml(health, modelsPayload = { defaultModelId: "
       return details;
     }
 
-    function renderThread() {
-      threadEl.innerHTML = "";
+    function renderThread(forceBottom=false) {
+      const stick=forceBottom || presenter.nearBottom();
       if (messages.length === 0) {
+        threadEl.replaceChildren();
         const empty = document.createElement("div");
         empty.className = "empty";
         empty.innerHTML = '<div class="empty-mark">✦</div><h1>What can I help with?</h1>';
@@ -555,10 +559,14 @@ export function renderPlaygroundHtml(health, modelsPayload = { defaultModelId: "
         threadEl.appendChild(empty);
         return;
       }
+      const keep = new Set();
       for (const m of messages) {
-        const node = document.createElement("div");
-        node.className = "msg msg-" + m.role;
-        node.dataset.msgId = m.id;
+        const node = presenter.row(m,threadEl);
+        keep.add(node);
+        if (node.dataset.settled==="yes" && node.dataset.dark===String(darkQuery.matches)) continue;
+        node.dataset.dark=String(darkQuery.matches);
+        node.dataset.settled=(m.role==="user" || m.done)?"yes":"no";
+        for(const child of Array.from(node.children)) if(!child.classList.contains("surface")) child.remove();
         if (m.role === "user") {
           const b = document.createElement("div");
           b.className = "bubble";
@@ -566,21 +574,22 @@ export function renderPlaygroundHtml(health, modelsPayload = { defaultModelId: "
           node.appendChild(b);
         } else {
           const toolNode = buildToolSummaryNode(m.toolEvents, Boolean(m.done && (m.uiProgram || m.content)));
-          if (toolNode) node.appendChild(toolNode);
+          const prior=node.querySelector(".surface");
+          if (toolNode) node.insertBefore(toolNode,prior);
           if (m.status) {
             const st = document.createElement("div");
             st.className = "status-line";
             st.textContent = m.status;
-            node.appendChild(st);
+            node.insertBefore(st,prior);
           }
-          const surface = document.createElement("div");
+          const surface = prior || document.createElement("div");
           surface.className = "surface";
+          if (!prior) node.appendChild(surface);
           if (m.uiProgram) {
             renderPayloadToDom(surface, m.uiProgram);
           } else {
-            surface.textContent = m.content || "";
+            presenter.plain(surface, m.content, m.done);
           }
-          node.appendChild(surface);
           if (m.done && m.content) {
             const footer = document.createElement("div");
             footer.className = "msg-footer";
@@ -600,9 +609,9 @@ export function renderPlaygroundHtml(health, modelsPayload = { defaultModelId: "
             node.appendChild(footer);
           }
         }
-        threadEl.appendChild(node);
       }
-      scrollArea.scrollTop = scrollArea.scrollHeight;
+      for(const stale of Array.from(threadEl.children))if(!keep.has(stale))stale.remove();
+      presenter.follow(stick);
     }
 
     function setBusyUi(running) {
@@ -638,7 +647,7 @@ export function renderPlaygroundHtml(health, modelsPayload = { defaultModelId: "
       const userMsg = { id: "u-" + Date.now(), role: "user", content: text.trim() };
       const assistantMsg = { id: "a-" + Date.now(), role: "assistant", content: "", status: "Thinking…", uiProgram: null, toolEvents: [], done: false };
       messages.push(userMsg, assistantMsg);
-      renderThread();
+      renderThread(true);
 
       const controller = new AbortController();
       activeAbort = controller;
@@ -677,6 +686,7 @@ export function renderPlaygroundHtml(health, modelsPayload = { defaultModelId: "
             nl = buf.indexOf("\\n");
             if (!line.startsWith("data: ")) continue;
             const ev = JSON.parse(line.slice(6));
+            const follow=presenter.nearBottom();
             const el = msgEl();
             if (ev.type === "tool_start") {
               assistantMsg.toolEvents.push({ toolId: ev.toolId, name: ev.name, summary: ev.summary, ok: true, running: true });
@@ -699,7 +709,7 @@ export function renderPlaygroundHtml(health, modelsPayload = { defaultModelId: "
               assistantMsg.content += ev.delta;
               if (!assistantMsg.uiProgram) {
                 const sf = el && el.querySelector(".surface");
-                if (sf) sf.textContent = assistantMsg.content;
+                if (sf) presenter.plain(sf, assistantMsg.content);
               }
             } else if (ev.type === "ui_program" && ev.uiProgram) {
               if (ev.messageId) assistantMsg.id = ev.messageId;
@@ -721,11 +731,12 @@ export function renderPlaygroundHtml(health, modelsPayload = { defaultModelId: "
               assistantMsg.done = true;
               renderThread();
             } else if (ev.type === "error") {
+              if (!assistantMsg.uiProgram) assistantMsg.content=visibleText(assistantMsg.content);
               assistantMsg.status = "Error: " + ev.message;
               assistantMsg.done = true;
               renderThread();
             }
-            scrollArea.scrollTop = scrollArea.scrollHeight;
+            presenter.follow(follow);
           }
         }
       } catch (err) {
@@ -734,6 +745,7 @@ export function renderPlaygroundHtml(health, modelsPayload = { defaultModelId: "
         } else {
           assistantMsg.status = "Error: " + (err && err.message ? err.message : String(err));
         }
+        if(!assistantMsg.uiProgram)assistantMsg.content=visibleText(assistantMsg.content);
         assistantMsg.done = true;
         renderThread();
       } finally {

@@ -26,6 +26,7 @@ const SVG_CAMEL_TO_KEBAB = {
   strokeLinecap: "stroke-linecap",
   strokeLinejoin: "stroke-linejoin",
   strokeDasharray: "stroke-dasharray",
+  strokeDashoffset: "stroke-dashoffset",
   fillOpacity: "fill-opacity",
   textAnchor: "text-anchor",
   dominantBaseline: "dominant-baseline",
@@ -77,7 +78,7 @@ export function renderInteractivePlaygroundHtml(store, isDark = false) {
       .map((c) => (typeof c === "string" ? escapeHtml(c) : c.html))
       .join("");
     const attrStr = attrs.length > 0 ? " " + attrs.join(" ") : "";
-    if (safeTag === "img" || safeTag === "input" || safeTag === "hr") {
+    if (safeTag === "img" || safeTag === "input" || safeTag === "hr" || safeTag === "br") {
       return { html: `<${safeTag}${attrStr} />` };
     }
     return { html: `<${safeTag}${attrStr}>${inner}</${safeTag}>` };
