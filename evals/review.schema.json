@@ -1,0 +1,148 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Intelligent UI visual assessment",
+  "type": "object",
+  "required": [
+    "version",
+    "runId",
+    "suiteHash",
+    "rubricHash",
+    "reviewer",
+    "model",
+    "reviews"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "runId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "suiteHash": {
+      "$ref": "#/$defs/hash"
+    },
+    "rubricHash": {
+      "$ref": "#/$defs/hash"
+    },
+    "reviewer": {
+      "type": "string"
+    },
+    "model": {
+      "type": "string"
+    },
+    "reviews": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "evidenceHash",
+          "scores",
+          "note",
+          "severity",
+          "owner",
+          "capability"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[DCELPX][0-9]{2}-[0-9]{2}$"
+          },
+          "evidenceHash": {
+            "$ref": "#/$defs/hash"
+          },
+          "scores": {
+            "description": "Hierarchy, typography, composition, surfaces, task presentation. Null until both themes have been inspected.",
+            "type": [
+              "array",
+              "null"
+            ],
+            "minItems": 5,
+            "maxItems": 5,
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 5
+            }
+          },
+          "note": {
+            "type": "string"
+          },
+          "severity": {
+            "enum": [
+              null,
+              "P0",
+              "P1",
+              "P2",
+              "P3"
+            ]
+          },
+          "owner": {
+            "enum": [
+              null,
+              "design",
+              "primitive",
+              "composition",
+              "macro",
+              "host",
+              "fixture",
+              "unknown"
+            ]
+          },
+          "capability": {
+            "enum": [
+              null,
+              "A",
+              "B",
+              "C",
+              "D",
+              "E",
+              "unknown"
+            ]
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "scores": {
+                  "type": "array"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "note": {
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "severity": {
+                  "type": "string"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "owner": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "hash": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    }
+  }
+}

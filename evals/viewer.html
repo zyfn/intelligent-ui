@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Intelligent UI · 案例评审</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:15px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;color:#202124;background:#f6f7f8;font-variant-numeric:tabular-nums}
+header{background:white;border-bottom:1px solid #dfe2e5}header>div,main{max-width:1460px;margin:auto;padding:22px 32px}
+header>div,.line,nav,.tools,.tabs,.pair,.stats{display:flex;align-items:center;gap:12px}.line,header>div,nav{justify-content:space-between;flex-wrap:wrap}
+h1,h2,p,figure{margin:0}h1{font-size:22px;letter-spacing:-.6px}h2{font-size:23px;line-height:1.35;letter-spacing:-.4px;margin:.2em 0 .5em}
+small,.meta,figcaption{color:#676d76;font-size:13px}.stats{gap:26px}.stats b{display:block;font-size:22px;line-height:1.15}
+nav{margin-bottom:20px}.tools,.tabs{flex-wrap:wrap;gap:6px}button,select,input{font:inherit;color:inherit;background:white;border:1px solid #d8dce0;padding:7px 13px;border-radius:9px}
+input{width:170px}button,select,summary{cursor:pointer}button:hover{background:#e9edf1}button[aria-pressed=true]{background:#202124;border-color:#202124;color:white}button:disabled{opacity:.32;cursor:default}
+.work{display:grid;grid-template-columns:260px minmax(0,1fr);gap:28px;align-items:start}
+aside{position:sticky;top:14px;max-height:calc(100vh - 32px);overflow:auto;padding:4px 8px 8px 3px}
+aside button{display:grid;grid-template-columns:minmax(0,1fr) auto;width:100%;text-align:left;align-items:center;background:none;border-color:transparent;padding:10px 12px;border-radius:10px;gap:6px}
+aside span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}aside span small{display:block;font-size:11px;color:inherit;opacity:.78}
+aside button.active{background:white;border:1px solid #d5dadd;box-shadow:0 1px 3px #00000008}
+article{min-width:0}.stage{display:grid;grid-template-columns:minmax(0,1fr) 270px;align-items:start;gap:28px}
+.pair{align-items:start;justify-content:center;gap:18px;min-width:0}figure{width:100%;max-width:393px;min-width:0}figcaption{margin-bottom:9px}
+img{display:block;width:100%;border-radius:16px;box-shadow:0 1px 2px #0001,0 3px 14px #10203809;cursor:zoom-in}
+#caseInfo{margin-bottom:18px}.note{font-size:16px;line-height:1.7;padding:14px 0}
+.ok{color:#087045}.issue{color:#af4718}.value{font-size:36px;line-height:1;font-weight:620;letter-spacing:-1.2px}
+.verdict{border-top:1px solid #d8dce0;padding:16px 0 0;margin-top:16px}.bar{display:grid;grid-template-columns:5em 1fr 1em;gap:10px;align-items:center;margin:8px 0;font-size:13px}
+progress{width:100%;height:6px;accent-color:#087360}
+details{border-top:1px solid #d8dce0;margin-top:16px;padding-top:14px}
+summary{font-weight:550}pre{background:#182126;color:#f4f7f8;overflow:auto;padding:16px;border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.6 ui-monospace,monospace}
+footer{margin-top:32px;border-top:1px solid #dadfe1;padding:18px 0;color:#626970;font-size:13px}
+dialog{background:transparent;padding:0;max-width:96vw;max-height:94vh;border:0}dialog::backdrop{background:#12151ad9}dialog img{width:min(786px,95vw);cursor:zoom-out}
+#mobile{display:none}#groupInfo{color:#60656d;font-size:13px;margin:-8px 0 21px}#empty{padding:46px 0}
+@media(max-width:1180px){.stage{grid-template-columns:1fr}.verdict{display:grid;grid-template-columns:1fr 1fr;gap:16px}.work{grid-template-columns:226px minmax(0,1fr);gap:16px}}
+@media(max-width:800px){main,header>div{padding:15px}.work,.verdict{display:block}aside{display:none}#mobile{display:block;width:100%;margin-bottom:16px}.stats{gap:16px;flex-wrap:wrap}.stats b{font-size:18px}button,select{font-size:14px}h2{font-size:20px}.tools{gap:5px}input{width:145px}}
+@media(max-width:570px){.pair{display:grid;grid-template-columns:1fr}figure{margin:auto}.stats{gap:12px}.stats small{font-size:12px}}
+</style>
+<header><div><div><h1>Intelligent UI · 案例评审</h1><div class="meta" id="version"></div></div><div class="stats" id="stats"></div></div></header>
+<main>
+<nav><div id="tabs" class="tabs"></div><div class="tools"><input id="search" aria-label="查找案例" placeholder="搜索编号、组件或标题"><select id="status" aria-label="筛选结果"><option value="all">全部状态</option><option value="issue">需要复核</option><option value="pass">视觉达标</option><option value="open">未评分</option></select><select id="sort" aria-label="排序"><option value="id">按编号</option><option value="low">低分优先</option><option value="high">高分优先</option></select></div></nav>
+<div id="groupInfo"></div><section id="empty" hidden>没有符合条件的案例，请更换筛选条件。</section>
+<div class="work" id="work"><aside id="list" aria-label="案例列表"></aside>
+<article>
+<select id="mobile" aria-label="案例选择"></select>
+<div class="line" id="caseInfo"><div class="meta" id="position"></div><div class="tools"><button id="prev" aria-label="上一例">←</button><button id="next" aria-label="下一例">→</button></div></div>
+<div class="stage"><div class="pair" id="images"></div><div><h2 id="title"></h2><p id="target"></p><div class="verdict" id="verdict"></div>
+<details open><summary>检查重点</summary><p class="note" id="check"></p><small id="tech"></small></details>
+<details><summary>评分说明</summary><p class="note">五项各 0–5 分，合计乘 4。总分至少 80、单项至少 3，且无 P0 或 P1 才算视觉达标。未评审项单列。静态画面不证明交互可用。</p></details>
+</div></div>
+<details><summary>查看固定 MDX、实体与结构检查</summary><pre id="source"></pre></details>
+</article></div><footer id="foot"></footer>
+</main>
+<dialog id="zoom"><img id="large" alt="放大截图，点击关闭"></dialog>
+<script type="application/json" id="payload">/*EVIDENCE*/</script>
+<script>
+const {meta,cases,images}=JSON.parse(document.getElementById('payload').textContent);
+const $=id=>document.getElementById(id);
+const names={all:'全部',design:'设计系统',primitives:'基础组件',composition:'布局组合',commerce:'消费',editorial:'图文',expressiveness:'表达能力'};
+const labels=['视觉层级','排版细节','空间构图','色彩表面','任务呈现'];
+const owners={design:'设计系统',primitive:'单个组件',composition:'布局组合',macro:'示例宏',host:'宿主',fixture:'样例',unknown:'待定位'};
+const el=(tag,text,cls='')=>{const n=document.createElement(tag);n.className=cls;n.textContent=text;return n};
+const s=meta.summary;
+$('version').textContent=meta.revision.slice(0,8)+(meta.dirty?' · 含工作区改动':'')+' · '+(meta.device?meta.device.name+' · 393 pt':'离线结构检查');
+for(const [label,value] of [['结构通过',s.structuralPass+'/'+s.total],['已看图',s.reviewed+'/'+s.total],['视觉达标',s.reviewed?s.visualPass+'/'+s.reviewed:'—'],['中位数',s.median??'—'],['P10',s.p10??'—']]){
+ const cell=el('div','');cell.append(el('b',value),el('small',label));$('stats').append(cell);
+}
+let group='all',visible=[],index=0;
+const flag=c=>c.errors.length?'结构失败':c.grade?c.grade.visualPass?'视觉达标':'需要复核':c.capture?'待评审':'未截图';
+const isIssue=c=>c.errors.length||(c.grade&&!c.grade.visualPass);
+for(const key of ['all',...Object.keys(meta.groups)]){
+ const b=el('button',names[key]);b.dataset.key=key;b.onclick=()=>{group=key;filter()};$('tabs').append(b);
+}
+function filter(preferred){
+ for(const b of $('tabs').children)b.setAttribute('aria-pressed',String(b.dataset.key===group));
+ const q=$('search').value.toLowerCase().trim(), status=$('status').value;
+ visible=cases.filter(c=>(group==='all'||c.group===group)&&[c.id,c.title,c.target,c.grade?.note,...Object.keys(c.counts||{})].join(' ').toLowerCase().includes(q)&&
+ (status==='all'||(status==='open'&&!c.grade)||(status==='pass'&&c.grade?.visualPass)||(status==='issue'&&isIssue(c))));
+ if($('sort').value!=='id'){
+   const sign=$('sort').value==='low'?1:-1;
+   visible.sort((a,b)=>(a.grade?sign*a.grade.score:999)-(b.grade?sign*b.grade.score:999));
+ }
+ $('groupInfo').textContent=Object.entries(meta.groups).map(([k,v])=>names[k]+' '+v.total+' 例'+(v.reviewed?' · 达标 '+v.visualPass+'/'+v.reviewed+' · 中位 '+v.median:'')).join('　　 ');
+ $('work').style.display=visible.length?'':'none';$('empty').hidden=!!visible.length;
+ $('list').replaceChildren();$('mobile').replaceChildren();
+ visible.forEach((c,i)=>{
+   const b=el('button',''),t=el('span','');t.append(el('small',c.id+' · '+names[c.group]),c.title);
+   b.append(t,el('b',c.grade?.score??(c.errors.length?'!':'—'),isIssue(c)?'issue':c.grade?'ok':''));b.onclick=()=>select(i);
+   $('list').append(b);$('mobile').append(new Option(c.id+' '+c.title,i));
+ });
+ if(visible.length)select(Math.max(0,visible.findIndex(c=>c.id===preferred)),false);
+}
+function select(i,scroll=true){
+ const c=visible[i];if(!c)return;index=i;const g=c.grade;
+ $('mobile').selectedIndex=i;Array.from($('list').children).forEach((b,j)=>b.classList.toggle('active',i===j));
+ const item=$('list').children[i]; if(item.offsetTop<$('list').scrollTop||item.offsetTop+item.offsetHeight>$('list').scrollTop+$('list').clientHeight)$('list').scrollTop=item.offsetTop-16;
+ $('prev').disabled=i===0;$('next').disabled=i===visible.length-1;
+ $('position').textContent=c.id+'　/　'+names[c.group]+'　·　'+(i+1)+' of '+visible.length;
+ for(const key of ['title','target','check'])$(key).textContent=c[key];
+ $('tech').textContent=(c.tier==='macro'?'共享宏':'普通 MDX')+' · '+c.mdxBytes+' B · '+(c.nodeCount??'—')+' 节点';
+ $('source').textContent=c.mdx+'\n\n'+JSON.stringify({componentResults:c.componentResults,expected:c.expect,observed:c.counts,errors:c.errors,diagnostics:c.diagnostics},null,2);
+ $('images').replaceChildren();
+ if(!images[c.id])$('images').append(el('pre',c.errors.join('\n')||c.mdx));
+ else images[c.id].forEach((data,j)=>{
+   const fig=el('figure',''),img=el('img','');img.src='data:image/png;base64,'+data;img.alt=c.id+(j?' 深色':' 浅色');img.tabIndex=0;
+   img.onclick=()=>{$('large').src=img.src;$('zoom').showModal();$('zoom').scrollTop=0};
+   img.onkeydown=e=>{if(e.key==='Enter')img.click()};fig.append(el('figcaption',img.alt+'　↗'),img);$('images').append(fig);
+ });
+ const panel=$('verdict');panel.replaceChildren();
+ const intro=el('div','');intro.append(el('div',(g?g.score+'  ':'')+flag(c),isIssue(c)?'issue':'ok'));
+ if(g){
+  intro.firstChild.className+=' value';
+  intro.append(el('p',g.note,'note'),el('small',[g.severity,owners[g.owner],g.capability&&'能力 '+g.capability].filter(Boolean).join(' · ')));
+  const bars=el('div','');g.scores.forEach((x,n)=>{const row=el('div','','bar'),bar=el('progress','');bar.max=5;bar.value=x;row.append(labels[n],bar,''+x);bars.append(row)});panel.append(intro,bars);
+ }else{intro.append(el('p',c.errors.join(' · ')||'尚无视觉评分。','note'));panel.append(intro)}
+ if(scroll){location.hash=c.id;window.scrollTo(0,0)}
+}
+$('prev').onclick=()=>select(index-1);$('next').onclick=()=>select(index+1);
+$('mobile').onchange=e=>select(+e.target.value);$('zoom').onclick=()=>$('zoom').close();
+$('search').oninput=$('sort').onchange=$('status').onchange=()=>filter();
+document.onkeydown=e=>{if($('zoom').open||e.target.matches('input,select'))return;if(e.key==='ArrowRight')select(index+1);if(e.key==='ArrowLeft')select(index-1)};
+$('foot').textContent=[meta.reviewer,meta.model,meta.generatedAt,'用例 '+meta.suiteHash.slice(0,10),'规则 '+meta.rubricHash.slice(0,10),'左右键切换 · 点击截图放大 · Gallery 离线示例素材'].filter(Boolean).join('　');
+filter(location.hash.slice(1));
+</script>
+</html>

@@ -151,6 +151,10 @@ npm run gallery        # macOS/iOS native Component & Macro Studio (33 primitive
 node scripts/verify.mjs && npm run test:agent   # Cross-language gates & tests
 ```
 
+## UI capability evaluation
+
+Run `npm run eval:ui` to replay fixed SDK cases offline. See the [evaluation kit](evals/README.md) for native iOS snapshots, the executing agent’s review prompts, the rubric, and local reports. This suite is separate from the reference chat agent’s live-model evaluation.
+
 ## Documentation & License
 
 [Architecture](docs/architecture.md) · [Integration Guide](docs/integration-guide.md) · [OpenAI DIL Study](docs/openai-dil-research.md) · [IUIChat Example](examples/chat-agent/README.md) · [MIT License](./LICENSE)

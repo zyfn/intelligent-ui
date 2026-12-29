@@ -1,0 +1,93 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+import { hasText, idPattern, sha } from "./core.mjs";
+import { dashboard } from "./dashboard.mjs";
+
+const read = (dir, name) => JSON.parse(readFileSync(join(dir, name), "utf8"));
+const themes = ["light", "dark"];
+const owners = ["design", "primitive", "composition", "macro", "host", "fixture", "unknown"];
+const abilities = ["A", "B", "C", "D", "E", "unknown"];
+const file = (dir, id, theme) => join(dir, "screenshots", id + "-" + theme + ".png");
+
+export function evidence(dir, id) {
+  if (!idPattern.test(id)) throw new Error("Invalid case id");
+  return sha(themes.map(theme => {
+    const png = readFileSync(file(dir, id, theme));
+    if (png.length < 1000 || png.subarray(0,8).toString("hex") !== "89504e470d0a1a0a" ||
+        png.readUInt32BE(16) !== 786 || !png.readUInt32BE(20)) throw new Error("Invalid PNG for " + id);
+    return sha(png);
+  }).join("/"));
+}
+
+export function grade(run, review) {
+  if (run.version !== 1 || review.version !== 1 || !Array.isArray(review.reviews) ||
+      ["runId","suiteHash","rubricHash"].some(k => !hasText(run[k]) || review[k] !== run[k])) {
+    throw new Error("Run, cases or rubric differ from the review");
+  }
+  const byId = new Map(run.cases.map(c => [c.id,c]));
+  const seen = new Set();
+  const scored = new Map();
+  for (const r of review.reviews) {
+    const c = byId.get(r.id);
+    if (!c?.capture || !hasText(c.capture.evidenceHash) || c.capture.evidenceHash !== r.evidenceHash ||
+        c.errors.length || seen.has(r.id)) throw new Error("Unmatched or duplicate evidence " + r.id);
+    seen.add(r.id);
+    if (r.scores === null) continue;
+    if (![review.reviewer, review.model, r.note].every(hasText) || !Array.isArray(r.scores) ||
+        r.scores.length !== 5 || !r.scores.every(x => Number.isInteger(x) && x >= 0 && x <= 5) ||
+        ![null,"P0","P1","P2","P3"].includes(r.severity) ||
+        !(owners.includes(r.owner) || (!r.severity && r.owner === null)) ||
+        !(abilities.includes(r.capability) || (c.suite !== "05" && r.capability === null))) {
+      throw new Error("Invalid review " + r.id);
+    }
+    const score = r.scores.reduce((a,b) => a+b,0) * 4;
+    const visualPass = score >= 80 && Math.min(...r.scores) >= 3 && !["P0","P1"].includes(r.severity);
+    scored.set(r.id, { ...r, score, visualPass });
+  }
+  return run.cases.map(c => ({ ...c, grade: scored.get(c.id) ?? null }));
+}
+
+export function summarize(rows) {
+  const grades = rows.flatMap(c => c.grade ? [c.grade] : []);
+  const scores = grades.map(g => g.score).sort((a,b) => a-b);
+  const n = grades.length;
+  return {
+    total: rows.length, structuralPass: rows.filter(c => !c.errors.length).length,
+    captured: rows.filter(c => c.capture).length, reviewed: n, pending: rows.length - n,
+    visualPass: grades.filter(g => g.visualPass).length,
+    median: n ? (scores[Math.floor((n-1)/2)] + scores[Math.floor(n/2)]) / 2 : null,
+    p10: n ? scores[Math.ceil(n/10)-1] : null,
+    blockers: grades.filter(g => ["P0","P1"].includes(g.severity)).length,
+  };
+}
+
+export function makeReport(dir) {
+  const run = read(dir, "run.json");
+  const reviews = read(dir, "review.json");
+  const rows = grade(run, reviews);
+  const shots = {};
+  for (const c of rows.filter(r => r.capture)) {
+    if (evidence(dir,c.id) !== c.capture.evidenceHash) throw new Error("Recapture or recover the original evidence for " + c.id);
+    shots[c.id] = themes.map(t => readFileSync(file(dir, c.id, t)).toString("base64"));
+  }
+  const groups = [...new Set(rows.map(c => c.group))];
+  const { cases, ...meta } = run;
+  const report = {
+    ...meta, reviewer: reviews.reviewer, model: reviews.model, summary: summarize(rows),
+    groups: Object.fromEntries(groups.map(g => [g, summarize(rows.filter(c => c.group === g))])),
+    results: rows.map(c => ({ id:c.id, caseHash:c.caseHash, errors:c.errors, grade:c.grade })),
+  };
+  writeFileSync(join(dir, "scores.json"), JSON.stringify(report, null, 2) + "\n");
+  writeFileSync(join(dir, "index.html"), dashboard(report, rows, shots));
+  console.log(report.summary, join(dir,"index.html"));
+  return report;
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const { values } = parseArgs({ options:{ run:{type:"string"}, gate:{type:"boolean"} } });
+  if (!values.run) throw new Error("Supply --run <run directory>");
+  const {summary:s} = makeReport(resolve(values.run));
+  if (values.gate && (s.structuralPass !== s.total || s.visualPass !== s.total)) process.exitCode = 1;
+}

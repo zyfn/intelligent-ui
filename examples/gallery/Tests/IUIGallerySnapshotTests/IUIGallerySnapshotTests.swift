@@ -9,6 +9,156 @@ import XCTest
 
 @MainActor
 final class IUIGallerySnapshotTests: XCTestCase {
+    private struct CapabilityInput: Decodable {
+        struct Case: Decodable {
+            let id: String
+            let payload: UIProgramPayload
+        }
+        let cases: [Case]
+    }
+
+    private struct CapabilityCapture: Encodable {
+        struct Entry: Encodable {
+            let id: String
+            let lightHeightPt: Double
+            let darkHeightPt: Double
+            let nodeCount: Int
+            let darkNodeCount: Int
+        }
+        let width: Int
+        let entries: [Entry]
+    }
+
+    func testExportCapabilitySnapshots() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        let directory = (environment["IUI_EVAL_RUN_DIR"] ?? environment["TEST_RUNNER_IUI_EVAL_RUN_DIR"])?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let directory, !directory.isEmpty else {
+            throw XCTSkip("IUI_EVAL_RUN_DIR is not set")
+        }
+        let outDir = URL(fileURLWithPath: directory, isDirectory: true)
+        let input = try JSONDecoder().decode(CapabilityInput.self, from: Data(contentsOf: outDir.appendingPathComponent("input.json")))
+        guard !input.cases.isEmpty else {
+            throw NSError(domain: "CapabilityCapture", code: 5, userInfo: [NSLocalizedDescriptionKey: "No evaluation cases provided"])
+        }
+        let screenshots = outDir.appendingPathComponent("screenshots", isDirectory: true)
+        try FileManager.default.createDirectory(at: screenshots, withIntermediateDirectories: true)
+        let captureURL = outDir.appendingPathComponent("capture.json")
+        if FileManager.default.fileExists(atPath: captureURL.path) { try FileManager.default.removeItem(at: captureURL) }
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.windowLevel = .normal + 1
+        window.frame = CGRect(x: 0, y: 0, width: 393, height: 852)
+        window.makeKeyAndVisible()
+        defer { window.rootViewController = nil; window.isHidden = true }
+
+        var entries: [CapabilityCapture.Entry] = []
+        var ids = Set<String>()
+        for item in input.cases {
+            guard !item.id.isEmpty, item.id.range(of: "^[A-Za-z0-9_-]+$", options: .regularExpression) != nil,
+                  ids.insert(item.id).inserted else {
+                throw NSError(domain: "CapabilityCapture", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid or duplicate case ID: \(item.id)"])
+            }
+            var heights: [CGFloat] = []
+            var counts: [Int] = []
+            for dark in [false, true] {
+                let controller = ProgramSessionController(
+                    contextId: "eval::\(item.id)::\(dark ? "dark" : "light")",
+                    sandbox: .shared,
+                    enabledExtended: PrimitiveRegistry.extendedTags
+                )
+                let store = await controller.load(payload: item.payload, hostContext: HostContext(theme: dark ? .dark : .light, breakpoint: .compact, locale: "zh-CN"))
+                let fallback = await controller.fallbackMarkdown
+                await controller.unmount()
+                guard store.hasValidTree, store.nodeCount > 0,
+                      !store.surfaceState.shouldFallbackToMarkdown(hasValidTree: store.hasValidTree) else {
+                    throw NSError(domain: "CapabilityCapture", code: 2, userInfo: [NSLocalizedDescriptionKey: "Empty tree or fallback for \(item.id), dark=\(dark)"])
+                }
+                let height = try await captureCapabilityScene(store: store, fallback: fallback, dark: dark, window: window,
+                    outputURL: screenshots.appendingPathComponent("\(item.id)-\(dark ? "dark" : "light").png"))
+                heights.append(height)
+                counts.append(store.nodeCount)
+            }
+            entries.append(.init(id: item.id, lightHeightPt: Double(heights[0]), darkHeightPt: Double(heights[1]), nodeCount: counts[0], darkNodeCount: counts[1]))
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try encoder.encode(CapabilityCapture(width: 393, entries: entries)).write(to: captureURL, options: .atomic)
+    }
+
+    private func captureCapabilityScene(store: VirtualNodeStore, fallback: String, dark: Bool, window: UIWindow, outputURL: URL) async throws -> CGFloat {
+        let width: CGFloat = 393
+        let maxHeight: CGFloat = 6800
+        let maxTileHeight: CGFloat = 2400
+        let bg = dark ? UIColor(red: 0.067, green: 0.067, blue: 0.075, alpha: 1) : UIColor.white
+        let config = IntelligentUIRenderConfig(theme: .standard, strings: .chinese, imageLoader: GalleryDemoImageLoader.shared,
+            mediaUrlPolicy: DefaultMediaUrlPolicy(allowExternalMedia: true), enabledExtendedPrimitives: PrimitiveRegistry.extendedTags)
+        let root = IntelligentUISurfaceView(store: store, fallbackMarkdown: fallback, config: config)
+            .padding(.horizontal, 16).padding(.vertical, 16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(uiColor: bg))
+            .environment(\.colorScheme, dark ? .dark : .light)
+            .environment(\.locale, Locale(identifier: "zh_CN"))
+        let container = UIViewController()
+        container.overrideUserInterfaceStyle = dark ? .dark : .light
+        container.view.backgroundColor = bg
+        container.view.clipsToBounds = true
+        let hosting = UIHostingController(rootView: root)
+        hosting.overrideUserInterfaceStyle = dark ? .dark : .light
+        hosting.safeAreaRegions = []
+        hosting.view.backgroundColor = bg
+        container.addChild(hosting)
+        container.view.addSubview(hosting.view)
+        hosting.didMove(toParent: container)
+        window.overrideUserInterfaceStyle = dark ? .dark : .light
+        window.backgroundColor = bg
+        window.rootViewController = container
+        window.frame = CGRect(x: 0, y: 0, width: width, height: 1200)
+        container.view.frame = window.bounds
+        hosting.view.frame = window.bounds
+
+        func fitHeight() throws -> CGFloat {
+            let measured = ceil(hosting.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height)
+            guard measured.isFinite, measured > 32, measured <= maxHeight else {
+                throw NSError(domain: "CapabilityCapture", code: 3, userInfo: [NSLocalizedDescriptionKey: "Invalid or clipped capture height \(measured) for \(outputURL.lastPathComponent)"])
+            }
+            let height = max(measured, 280)
+            window.frame = CGRect(x: 0, y: 0, width: width, height: min(height, maxTileHeight))
+            container.view.frame = window.bounds
+            hosting.view.frame = CGRect(x: 0, y: 0, width: width, height: height)
+            hosting.view.setNeedsLayout()
+            window.setNeedsLayout()
+            window.layoutIfNeeded()
+            return height
+        }
+        _ = try fitHeight()
+        try await settle(milliseconds: 160, window: window)
+        await waitForImagesIdle(timeoutSeconds: 4, window: window)
+        func containsMap(_ id: Int) -> Bool {
+            guard let element = store.element(for: id) else { return false }
+            return element.type == "map" || element.children.contains(where: containsMap)
+        }
+        try await settle(milliseconds: store.rootIds.contains(where: containsMap) ? 1400 : 200, window: window)
+        let height = try fitHeight()
+        try await settle(milliseconds: 100, window: window)
+        let tileHeight = min(height, maxTileHeight)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 2
+        format.opaque = true
+        let image = UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: format).image { _ in
+            var offset: CGFloat = 0
+            while offset < height {
+                hosting.view.frame = CGRect(x: 0, y: -offset, width: width, height: height)
+                window.layoutIfNeeded()
+                window.drawHierarchy(in: CGRect(x: 0, y: offset, width: width, height: tileHeight), afterScreenUpdates: true)
+                offset += tileHeight
+            }
+        }
+        let png = try XCTUnwrap(image.pngData())
+        guard png.count > 1_000 else { throw NSError(domain: "CapabilityCapture", code: 4, userInfo: [NSLocalizedDescriptionKey: "Blank snapshot: \(outputURL.lastPathComponent)"]) }
+        try png.write(to: outputURL, options: .atomic)
+        return height
+    }
     private struct SnapshotManifestEntry: Encodable {
         let id: String
         let variant: String
