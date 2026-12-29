@@ -1,0 +1,230 @@
+{
+  "version": 1,
+  "runId": "2026-12-29T13-29-26-418Z-013cb8a9",
+  "revision": "013cb8a969620c45df20cb1d0f9ab3ebaa5260f8",
+  "generatedAt": "2026-12-29T13:29:26.418Z",
+  "node": "v22.23.2",
+  "dirty": false,
+  "suiteHash": "afce426358a8e12c494b6a514d88b38f182b43afa73967b24c41cd51a625b89a",
+  "rubricHash": "9f944ec51b508005342dfbfcb11954873ca64db6ea7feb4ecb1f44a87425b19e",
+  "device": {
+    "runtime": "com.apple.CoreSimulator.SimRuntime.iOS-26-5",
+    "name": "IUI-Capabilities-20261229",
+    "xcode": "Xcode 26.6\nBuild version 17F113"
+  },
+  "reviewer": "Codex · 本轮执行 Agent",
+  "model": "GPT-6",
+  "summary": {
+    "total": 8,
+    "structuralPass": 8,
+    "captured": 8,
+    "reviewed": 8,
+    "pending": 0,
+    "visualPass": 3,
+    "median": 74,
+    "p10": 68,
+    "blockers": 0
+  },
+  "groups": {
+    "commerce": {
+      "total": 4,
+      "structuralPass": 4,
+      "captured": 4,
+      "reviewed": 4,
+      "pending": 0,
+      "visualPass": 1,
+      "median": 72,
+      "p10": 68,
+      "blockers": 0
+    },
+    "editorial": {
+      "total": 4,
+      "structuralPass": 4,
+      "captured": 4,
+      "reviewed": 4,
+      "pending": 0,
+      "visualPass": 2,
+      "median": 80,
+      "p10": 72,
+      "blockers": 0
+    }
+  },
+  "results": [
+    {
+      "id": "C03-01",
+      "caseHash": "0f62c9e6f6f263ce7ac82a6d8293041ace1f7206ba0d2ae05a2e53fbf610d85d",
+      "errors": [],
+      "grade": {
+        "id": "C03-01",
+        "evidenceHash": "b089e8436fcba7731d937372c4acab0877f59e4c94944c73ebc874a5ff133172",
+        "scores": [
+          4,
+          3,
+          3,
+          4,
+          4
+        ],
+        "note": "咖啡机名称多出一行，¥1699 比左侧 ¥489 低一行，第三件独占左列。下方表格反而更容易比价。",
+        "severity": "P2",
+        "owner": "composition",
+        "capability": null,
+        "score": 72,
+        "visualPass": false
+      }
+    },
+    {
+      "id": "C03-90",
+      "caseHash": "f1a769282cbc74a64b0aa334a179fcc8900575ac26b4c7ff4dc92147340688f3",
+      "errors": [],
+      "grade": {
+        "id": "C03-90",
+        "evidenceHash": "34672ca1f56658b2b907bb15571f125996421f7cde58003a7b85806b67d2b4d4",
+        "scores": [
+          4,
+          4,
+          4,
+          4,
+          5
+        ],
+        "note": "把商品标题换为预留两行的半粗体 Text 后，首行两张卡的价格与底边对齐。短商品名下多一行空白，第三件仍单列。",
+        "severity": "P3",
+        "owner": "composition",
+        "capability": null,
+        "score": 84,
+        "visualPass": true
+      }
+    },
+    {
+      "id": "C07-01",
+      "caseHash": "694abcdea220ceff7783d4b8f0d410565f0c3f8c5840ece9e8893b0105e6c378",
+      "errors": [],
+      "grade": {
+        "id": "C07-01",
+        "evidenceHash": "3dc91a008f5aaf25a3dcff21ba1f06c4d8e93d9912ea071ee2ab4aa870198f59",
+        "scores": [
+          4,
+          4,
+          2,
+          4,
+          3
+        ],
+        "note": "推荐标签只占第二张卡一行，日用套装的名称、金额和底边全部下移。第三档落单，三组价格难在同一水平线比较。",
+        "severity": "P2",
+        "owner": "composition",
+        "capability": null,
+        "score": 68,
+        "visualPass": false
+      }
+    },
+    {
+      "id": "C07-90",
+      "caseHash": "3d0f5d317a9effc11ae067093b42d9ea76517b241e72fa23a539aca5c2bc1290",
+      "errors": [],
+      "grade": {
+        "id": "C07-90",
+        "evidenceHash": "b36775f0ae1fbda51b37f411f0624dc6da44b848391172ca6e9e2862a3ceefe7",
+        "scores": [
+          3,
+          4,
+          4,
+          4,
+          3
+        ],
+        "note": "首排价格和底边对齐，但“适合日用”离开原来的日用套装，落到左上角，容易让人误以为它标记了基础套装。",
+        "severity": "P2",
+        "owner": "composition",
+        "capability": null,
+        "score": 72,
+        "visualPass": false
+      }
+    },
+    {
+      "id": "E02-01",
+      "caseHash": "ccb766ef10b79fb498aaf5feea554bb52bf945825a58923d847eb5b12418539d",
+      "errors": [],
+      "grade": {
+        "id": "E02-01",
+        "evidenceHash": "69c870bbcaca51d1df308822e1602de0bd9925ea1fbefc0f6afcf4b33bbe5f4f",
+        "scores": [
+          4,
+          4,
+          3,
+          4,
+          4
+        ],
+        "note": "首图下的“窗光”图注夹在两图之间，两种主题下它离第二张台灯图都略近。靠文字内容才能迅速确认归属。",
+        "severity": "P2",
+        "owner": "composition",
+        "capability": null,
+        "score": 76,
+        "visualPass": false
+      }
+    },
+    {
+      "id": "E02-90",
+      "caseHash": "e9f82ff029aaa21bd05fc45490ac3a4a424e90bfe61fa970c59f47a14d421310",
+      "errors": [],
+      "grade": {
+        "id": "E02-90",
+        "evidenceHash": "13e1889288af6dd48d7f498c77e7683fb332cf052003d069168915d3e6db7c5b",
+        "scores": [
+          4,
+          4,
+          4,
+          4,
+          5
+        ],
+        "note": "两组之间的细分隔线把第二张图往下推了 20 pt，首段图注与窗光图的联系更清晰。深色下分隔线也明显。",
+        "severity": null,
+        "owner": null,
+        "capability": null,
+        "score": 84,
+        "visualPass": true
+      }
+    },
+    {
+      "id": "E03-01",
+      "caseHash": "097d9b0611481e6a76d80f0c47ec0eb74659f6a2309f4d54cc179069f80ce175",
+      "errors": [],
+      "grade": {
+        "id": "E03-01",
+        "evidenceHash": "e5ea528d4078ad89319b02d8f8dbe70fa56f752f7c19589f24c5a738b96009bb",
+        "scores": [
+          4,
+          4,
+          3,
+          4,
+          3
+        ],
+        "note": "方图与横图在同宽网格中保留了主体，但右图图注比左图早约 76 pt 开始，比较两种光线时需上下寻找。",
+        "severity": "P2",
+        "owner": "composition",
+        "capability": null,
+        "score": 72,
+        "visualPass": false
+      }
+    },
+    {
+      "id": "E03-90",
+      "caseHash": "0b013675ee6a984970d8e6b80b4478d3d2e79e4ea92d0cda7f13498998d487a2",
+      "errors": [],
+      "grade": {
+        "id": "E03-90",
+        "evidenceHash": "5c086ec3b6b564abd010b458fdb7fc973d4b0e9d5463eb35f2c63cf4ccb844b3",
+        "scores": [
+          4,
+          4,
+          5,
+          4,
+          5
+        ],
+        "note": "统一到 4:3 后，左右图注起点相同，灯罩、花器仍看得清。第一张画框顶部被裁切，只适用于不要求完整边缘的比较。",
+        "severity": "P3",
+        "owner": "composition",
+        "capability": null,
+        "score": 88,
+        "visualPass": true
+      }
+    }
+  ]
+}

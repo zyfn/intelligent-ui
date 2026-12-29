@@ -4,6 +4,8 @@
 
 **给 Agent 的入口**　[执行流程](prompts/evaluate.md) · [评测标准](rubric.md) · [问题定位](prompts/diagnose.md) · [评审文件格式](review.schema.json)
 
+[首轮实测基线与排版对照](baselines/ios-26.5/README.md) 包含分组成绩、原生截图、复现条件和已知限制。
+
 ## 第一次运行
 
 在仓库根目录执行。需要 Node 22 或更高版本。结构检查可离线执行，首次安装依赖可能需要网络。

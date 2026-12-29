@@ -1,0 +1,714 @@
+{
+  "version": 1,
+  "runId": "2026-12-29T13-29-44-581Z-013cb8a9",
+  "revision": "013cb8a969620c45df20cb1d0f9ab3ebaa5260f8",
+  "generatedAt": "2026-12-29T13:29:44.581Z",
+  "node": "v22.23.2",
+  "dirty": false,
+  "suiteHash": "ac4ae4210eb9cdad078c56d21b3ae59917bba77260598832b93c4b89617d1397",
+  "rubricHash": "9f944ec51b508005342dfbfcb11954873ca64db6ea7feb4ecb1f44a87425b19e",
+  "device": {
+    "runtime": "com.apple.CoreSimulator.SimRuntime.iOS-26-5",
+    "name": "IUI-Capabilities-20261229",
+    "xcode": "Xcode 26.6\nBuild version 17F113"
+  },
+  "reviewer": "Codex · 本轮执行 Agent",
+  "model": "GPT-6",
+  "summary": {
+    "total": 30,
+    "structuralPass": 30,
+    "captured": 30,
+    "reviewed": 30,
+    "pending": 0,
+    "visualPass": 15,
+    "median": 78,
+    "p10": 72,
+    "blockers": 0
+  },
+  "groups": {
+    "commerce": {
+      "total": 15,
+      "structuralPass": 15,
+      "captured": 15,
+      "reviewed": 15,
+      "pending": 0,
+      "visualPass": 9,
+      "median": 84,
+      "p10": 72,
+      "blockers": 0
+    },
+    "editorial": {
+      "total": 15,
+      "structuralPass": 15,
+      "captured": 15,
+      "reviewed": 15,
+      "pending": 0,
+      "visualPass": 6,
+      "median": 76,
+      "p10": 72,
+      "blockers": 0
+    }
+  },
+  "results": [
+    {
+      "id": "C01-01",
+      "caseHash": "021393ad4e278fdd3aaebc437de9bd1f42b0fc1538bfbf9ffe69acb9020f7b9d",
+      "errors": [],
+      "grade": {
+        "id": "C01-01",
+        "evidenceHash": "c527801ddc036d48b6d53ac1a55c01d9fa774b5dea5343c762b265271cc85bb6",
+        "scores": [
+          5,
+          4,
+          4,
+          5,
+          5
+        ],
+        "note": "两种主题下灯罩主图、现货标签和底部 ¥489 都清楚，价格与详情按钮在同一行。副标题与说明的灰度略近。",
+        "severity": null,
+        "owner": null,
+        "capability": null,
+        "score": 92,
+        "visualPass": true
+      }
+    },
+    {
+      "id": "C02-01",
+      "caseHash": "f046210f6d024dff42b6e42ba80ebb8421af7b982cf3280b8ea125715723b319",
+      "errors": [],
+      "grade": {
+        "id": "C02-01",
+        "evidenceHash": "b65412fa67fd0679f6bea1c985fd6ed2e62677fd21d554a364d118dc7a974224",
+        "scores": [
+          5,
+          4,
+          4,
+          4,
+          5
+        ],
+        "note": "两行商品的缩略图等宽，价格和按钮位置稳定。卡内连续三枚标签让说明区略显拥挤。",
+        "severity": null,
+        "owner": null,
+        "capability": null,
+        "score": 88,
+        "visualPass": true
+      }
+    },
+    {
+      "id": "C03-01",
+      "caseHash": "0f62c9e6f6f263ce7ac82a6d8293041ace1f7206ba0d2ae05a2e53fbf610d85d",
+      "errors": [],
+      "grade": {
+        "id": "C03-01",
+        "evidenceHash": "b089e8436fcba7731d937372c4acab0877f59e4c94944c73ebc874a5ff133172",
+        "scores": [
+          4,
+          3,
+          3,
+          4,
+          4
+        ],
+        "note": "咖啡机名称多出一行，¥1699 比左侧 ¥489 低一行，第三件独占左列。下方表格反而更容易比价。",
+        "severity": "P2",
+        "owner": "composition",
+        "capability": null,
+        "score": 72,
+        "visualPass": false
+      }
+    },
+    {
+      "id": "C04-01",
+      "caseHash": "4dfcdec5a19c9df349e54dafa280147ec1c6da93d0e5ee81f16d226218c66625",
+      "errors": [],
+      "grade": {
+        "id": "C04-01",
+        "evidenceHash": "abb29a41709faeec9ace1b7b4ca68cff11fc387a9215dda65eae02ec5b2e7868",
+        "scores": [
+          4,
+          4,
+          4,
+          4,
+          5
+        ],
+        "note": "图下三个色温选项均完整可读，选中态在深色下仍清楚。价格下再次出现当前规格，稍显重复。",
+        "severity": "P3",
+        "owner": "fixture",
+        "capability": null,
+        "score": 84,
+        "visualPass": true
+      }
+    },
+    {
+      "id": "C05-01",
+      "caseHash": "84f8c3500df94d3dc6770e82bd50fbf83e176310a3c4cda429b11e147274d090",
+      "errors": [],
+      "grade": {
+        "id": "C05-01",
+        "evidenceHash": "2e09a10a78bb523e736e750af01a95bdee5ede0de48d2e9837a6eb0abc5a0de8",
+        "scores": [
+          5,
+          4,
+          4,
+          4,
+          5
+        ],
+        "note": "预计实付与价格并列，原价、抵扣、配送金额按列对齐。浅色下绿色小标签比数字弱，仍可辨认。",
+        "severity": null,
+        "owner": null,
+        "capability": null,
+        "score": 88,
+        "visualPass": true
+      }
+    },
+    {
+      "id": "C06-01",
+      "caseHash": "d632843c6e58794eb75cae6cb8eed8c6cf926fa215b383969ed7d1828f071a1b",
+      "errors": [],
+      "grade": {
+        "id": "C06-01",
+        "evidenceHash": "578884ae2054c6e10a41c42964bf5e1899aff4867e8f274cc3d1fdaade070098",
+        "scores": [
+          5,
+          4,
+          4,
+          4,
+          5
+        ],
+        "note": "结论先出现，三个单位价格可沿右列核对。浅色的未含运费说明略淡，表格与结论衔接清楚。",
+        "severity": null,
+        "owner": null,
+        "capability": null,
+        "score": 88,
+        "visualPass": true
+      }
+    },
+    {
+      "id": "C07-01",
+      "caseHash": "694abcdea220ceff7783d4b8f0d410565f0c3f8c5840ece9e8893b0105e6c378",
+      "errors": [],
+      "grade": {
+        "id": "C07-01",
+        "evidenceHash": "3dc91a008f5aaf25a3dcff21ba1f06c4d8e93d9912ea071ee2ab4aa870198f59",
+        "scores": [
+          4,
+          4,
+          2,
+          4,
+          3
+        ],
+        "note": "推荐标签只占第二张卡一行，日用套装的名称、金额和底边全部下移。第三档落单，三组价格难在同一水平线比较。",
+        "severity": "P2",
+        "owner": "composition",
+        "capability": null,
+        "score": 68,
+        "visualPass": false
+      }
+    },
+    {
+      "id": "C08-01",
+      "caseHash": "9f0bcbe6ee508f3f8a452d8f18fae83ee9d0c7dc7ff6f870ef6feed6a3247c39",
+      "errors": [],
+      "grade": {
+        "id": "C08-01",
+        "evidenceHash": "d6503fe868754f9376ea4623df6ca1864cf956dba67a3f9e0e501aa55e8616fe",
+        "scores": [
+          4,
+          4,
+          3,
+          3,
+          4
+        ],
+        "note": "预算和滑块关联清楚。两个仅有两行文字的结果各占一整张卡，浅色边框很弱，纵向留白偏多。",
+        "severity": "P2",
+        "owner": "composition",
+        "capability": null,
+        "score": 72,
+        "visualPass": false
+      }
+    },
+    {
+      "id": "C09-01",
+      "caseHash": "8ed703392c310079fb31571abc8e54994188201fdbb2d879a257e07bb4217459",
+      "errors": [],
+      "grade": {
+        "id": "C09-01",
+        "evidenceHash": "3424fc9d5f7d3fdbf6e9248a93e3674e7d0be4383cd49a0cd87ab0ac1cbf774e",
+        "scores": [
+          3,
+          4,
+          3,
+          4,
+          5
+        ],
+        "note": "两间房的床型、每晚价格和人数对齐良好，但公共区方图比双房型对比高出一倍以上，主次倒置。",
+        "severity": "P2",
+        "owner": "fixture",
+        "capability": null,
+        "score": 76,
+        "visualPass": false
+      }
+    },
+    {
+      "id": "C10-01",
+      "caseHash": "26c3c92732e81c7c48ee6490b772bb52732e515f706043d6c05fff62bca977b4",
+      "errors": [],
+      "grade": {
+        "id": "C10-01",
+        "evidenceHash": "2fa8b6d043897b3145e5c89c75c083eb8f40b6ee8e7c1302b19c28c93dc62db3",
+        "scores": [
+          4,
+          4,
+          4,
+          4,
+          5
+        ],
+        "note": "时间线把截止前后分开，下表能直接核对两档价格。弹性价的条款出现两遍，尚未妨碍比较。",
+        "severity": null,
+        "owner": null,
+        "capability": null,
+        "score": 84,
+        "visualPass": true
+      }
+    },
+    {
+      "id": "C11-01",
+      "caseHash": "2f61e432330ba6272d018b8266d9e4b4ba24b2b33cf275975fe90b1c328ef2a1",
+      "errors": [],
+      "grade": {
+        "id": "C11-01",
+        "evidenceHash": "0b3956b3c339a4b82074e6f541cb880068b8bd9885c9b9b51758bfc0b29bc23d",
+        "scores": [
+          5,
+          5,
+          4,
+          4,
+          5
+        ],
+        "note": "两晚房费和清洁费在右列对齐，合计突出，押金说明另起一行，读者能分清计入房费与到店另付。",
+        "severity": null,
+        "owner": null,
+        "capability": null,
+        "score": 92,
+        "visualPass": true
+      }
+    },
+    {
+      "id": "C12-01",
+      "caseHash": "68c7f7acf9d4a33329cc0a5a5922361a5162769e5754032e706a85c71002b314",
+      "errors": [],
+      "grade": {
+        "id": "C12-01",
+        "evidenceHash": "0e358e58980dc8f16d3874a038e1825e948df6a552361ff26b3afe9f52cd3c0a",
+        "scores": [
+          3,
+          4,
+          3,
+          4,
+          4
+        ],
+        "note": "三家店的字号和对齐一致，但通用咖啡机插图占了首段大部分空间，三个满宽框让短名单读起来偏长。",
+        "severity": "P2",
+        "owner": "fixture",
+        "capability": null,
+        "score": 72,
+        "visualPass": false
+      }
+    },
+    {
+      "id": "C13-01",
+      "caseHash": "16260e900bc0288308cf266d67d4972226c291ffbd78b0b6637d33aa5cbb35bb",
+      "errors": [],
+      "grade": {
+        "id": "C13-01",
+        "evidenceHash": "6c1fe741febfd75b22adf50ca159be249b232b51b7d68c637ba023d8d7ee0356",
+        "scores": [
+          4,
+          3,
+          3,
+          4,
+          4
+        ],
+        "note": "四列价格和权益仍对应，但导览票的说明被折成两行，末行两列的“不含”和“可登灯塔露台”靠得太近。",
+        "severity": "P2",
+        "owner": "composition",
+        "capability": null,
+        "score": 72,
+        "visualPass": false
+      }
+    },
+    {
+      "id": "C14-01",
+      "caseHash": "5a63b2ae5e0bf4b9716e8085d847583eadca33d12384fd58512b301d89eebe07",
+      "errors": [],
+      "grade": {
+        "id": "C14-01",
+        "evidenceHash": "814cc158dc582cc773952b726e31a317dc1c9ba50b80f16e1e43a6044ed41027",
+        "scores": [
+          4,
+          4,
+          4,
+          4,
+          5
+        ],
+        "note": "主卡的图片与标题完整，右侧露出的下一张卡能提示横滑。两种主题下均能辨认第一项，未据此判定末项可达。",
+        "severity": null,
+        "owner": null,
+        "capability": null,
+        "score": 84,
+        "visualPass": true
+      }
+    },
+    {
+      "id": "C15-01",
+      "caseHash": "42298cdda97b53baa5be85bcbdca401c284266d7470ed4f3eba02e7379ee43f1",
+      "errors": [],
+      "grade": {
+        "id": "C15-01",
+        "evidenceHash": "9ef1189b59ba1fab48c2e4c9e4ff99a792b6b63be454024c0bba6da122493ad2",
+        "scores": [
+          4,
+          4,
+          4,
+          4,
+          4
+        ],
+        "note": "数量单选与预计合计层次清晰，配送费紧邻合计。深色下未选圆圈对比较弱，底部没有其他干扰。",
+        "severity": null,
+        "owner": null,
+        "capability": null,
+        "score": 80,
+        "visualPass": true
+      }
+    },
+    {
+      "id": "E01-01",
+      "caseHash": "67d94977d604703f4a32a75bb8ffcb46a0f92302dee0c77e1126e16e021dff09",
+      "errors": [],
+      "grade": {
+        "id": "E01-01",
+        "evidenceHash": "e267384aca0b8fd6ff536a72fa4b2c56985ca49c8a25634cf8690f5da1efddfe",
+        "scores": [
+          5,
+          5,
+          4,
+          5,
+          5
+        ],
+        "note": "标题和两行导语紧凑，接着是完整海平线，画面右侧的灯塔和图注互相印证。暗色背景也保留了主体轮廓。",
+        "severity": null,
+        "owner": null,
+        "capability": null,
+        "score": 96,
+        "visualPass": true
+      }
+    },
+    {
+      "id": "E02-01",
+      "caseHash": "ccb766ef10b79fb498aaf5feea554bb52bf945825a58923d847eb5b12418539d",
+      "errors": [],
+      "grade": {
+        "id": "E02-01",
+        "evidenceHash": "69c870bbcaca51d1df308822e1602de0bd9925ea1fbefc0f6afcf4b33bbe5f4f",
+        "scores": [
+          4,
+          4,
+          3,
+          4,
+          4
+        ],
+        "note": "首图下的“窗光”图注夹在两图之间，两种主题下它离第二张台灯图都略近。靠文字内容才能迅速确认归属。",
+        "severity": "P2",
+        "owner": "composition",
+        "capability": null,
+        "score": 76,
+        "visualPass": false
+      }
+    },
+    {
+      "id": "E03-01",
+      "caseHash": "097d9b0611481e6a76d80f0c47ec0eb74659f6a2309f4d54cc179069f80ce175",
+      "errors": [],
+      "grade": {
+        "id": "E03-01",
+        "evidenceHash": "e5ea528d4078ad89319b02d8f8dbe70fa56f752f7c19589f24c5a738b96009bb",
+        "scores": [
+          4,
+          4,
+          3,
+          4,
+          3
+        ],
+        "note": "方图与横图在同宽网格中保留了主体，但右图图注比左图早约 76 pt 开始，比较两种光线时需上下寻找。",
+        "severity": "P2",
+        "owner": "composition",
+        "capability": null,
+        "score": 72,
+        "visualPass": false
+      }
+    },
+    {
+      "id": "E04-01",
+      "caseHash": "9574cf658509fff72bfbcf01efd43a794c87b8301fbea53fb4f3bad334e66860",
+      "errors": [],
+      "grade": {
+        "id": "E04-01",
+        "evidenceHash": "63d74043f61d836ce20f958f28749f5f0d42311bf80ca4f84ad02a0fda380465",
+        "scores": [
+          4,
+          4,
+          3,
+          4,
+          4
+        ],
+        "note": "竖图完整显示机身和镜片，三个细节编号对齐。主体上下暗色留白很大，读到第一条说明前要先经过整幅竖图。",
+        "severity": "P3",
+        "owner": "fixture",
+        "capability": null,
+        "score": 76,
+        "visualPass": false
+      }
+    },
+    {
+      "id": "E05-01",
+      "caseHash": "7872133f96fa3902ef8d3a2ad1a0909b29f0cee0bbb130810e93facdad2de63b",
+      "errors": [],
+      "grade": {
+        "id": "E05-01",
+        "evidenceHash": "f89e08634e1ea87d06ffc032f36a30317da0c91d800ff80055a15410c911db11",
+        "scores": [
+          4,
+          4,
+          4,
+          4,
+          4
+        ],
+        "note": "先展示全景，再以小标题隔开横裁细节。第二幅可对照桌沿与花器，但画幅只裁去上下区域，细节没有变大。",
+        "severity": "P3",
+        "owner": "fixture",
+        "capability": null,
+        "score": 80,
+        "visualPass": true
+      }
+    },
+    {
+      "id": "E06-01",
+      "caseHash": "dd7b95b3f597e24bc429fcc71dc4089785d1919b8ee61e8acb9289cc393d9fba",
+      "errors": [],
+      "grade": {
+        "id": "E06-01",
+        "evidenceHash": "42e6479cded4370a97b4ef8d31d9c676859f12472e804b3d199d12cb29fc5de6",
+        "scores": [
+          4,
+          4,
+          3,
+          4,
+          4
+        ],
+        "note": "第一步的台灯图突出，第二、三步的标题与前一段正文挨得较紧。编号仍能引导阅读，后两步缺少对应示意。",
+        "severity": "P2",
+        "owner": "fixture",
+        "capability": null,
+        "score": 76,
+        "visualPass": false
+      }
+    },
+    {
+      "id": "E07-01",
+      "caseHash": "501b4d4da3065543750ae4f557609faef7133d5a54902ce8d2e6c42faae793af",
+      "errors": [],
+      "grade": {
+        "id": "E07-01",
+        "evidenceHash": "a866167c00bcd3716e0770ee6077bfecb85574bddfd2d006088582af2cf32c8b",
+        "scores": [
+          4,
+          4,
+          3,
+          4,
+          4
+        ],
+        "note": "全景后的小图保留了相机与花器的轮廓。下半段右侧方图较短，第二行图注结束处比左栏高，右下留白明显。",
+        "severity": "P3",
+        "owner": "composition",
+        "capability": null,
+        "score": 76,
+        "visualPass": false
+      }
+    },
+    {
+      "id": "E08-01",
+      "caseHash": "dc65d634c44e9abafb6862018f1efaa4e111f9863fd625fe73c22305eaeda29c",
+      "errors": [],
+      "grade": {
+        "id": "E08-01",
+        "evidenceHash": "e7d2b1e9b31ec920eeaf7c80c3bc622df978924dda67376c38dd7b192b8f3c4a",
+        "scores": [
+          4,
+          4,
+          4,
+          4,
+          5
+        ],
+        "note": "海岸图和图注在上，三行待办在同一块区域，勾选框与说明整齐对齐。深色主题下空框略淡。",
+        "severity": null,
+        "owner": null,
+        "capability": null,
+        "score": 84,
+        "visualPass": true
+      }
+    },
+    {
+      "id": "E09-01",
+      "caseHash": "0a761ecc7f58e4f66c910ddddd2a322ac7522011dc72e6ad0cfa78e2f6bdd6a3",
+      "errors": [],
+      "grade": {
+        "id": "E09-01",
+        "evidenceHash": "e49c5189a52a7e7304168b07d1c023afb9c7fa2435efc789ce4412df349f6987",
+        "scores": [
+          4,
+          3,
+          2,
+          4,
+          3
+        ],
+        "note": "两种主题下，2 号标记压到“灯塔观景台”的首字，路线和标签距离也很近。下方列表能补足地名，地图上的对应关系仍需要辨认。",
+        "severity": "P2",
+        "owner": "primitive",
+        "capability": null,
+        "score": 64,
+        "visualPass": false
+      }
+    },
+    {
+      "id": "E10-01",
+      "caseHash": "05520db494024984c688337769c7d7f2d7b54ac5cf120722479190a0a6cee8ea",
+      "errors": [],
+      "grade": {
+        "id": "E10-01",
+        "evidenceHash": "756e1577b542380e0c2d4e950debdae0b78b1ca800749d425c7669df46ea49f0",
+        "scores": [
+          4,
+          4,
+          3,
+          4,
+          4
+        ],
+        "note": "时间线顺序清楚，两张插图以时间回指上方。右侧日落图比左侧方图短，18:00 的图注高于 15:30，削弱横向顺序。",
+        "severity": "P3",
+        "owner": "composition",
+        "capability": null,
+        "score": 76,
+        "visualPass": false
+      }
+    },
+    {
+      "id": "E11-01",
+      "caseHash": "d1c8397f7f77288966bb1755594c71155b5e0c757c1608f00c670388bc7fe9fa",
+      "errors": [],
+      "grade": {
+        "id": "E11-01",
+        "evidenceHash": "2d798d382c99d38c82e41317e18a5563a2bc117089c14a6f3760f8e40838911f",
+        "scores": [
+          5,
+          5,
+          4,
+          4,
+          5
+        ],
+        "note": "图注与参数表分开，三列内容留有足够空间，焦距和快门分别向右对齐，明暗主题都能快速定位数值。",
+        "severity": null,
+        "owner": null,
+        "capability": null,
+        "score": 92,
+        "visualPass": true
+      }
+    },
+    {
+      "id": "E12-01",
+      "caseHash": "33cf01beed027f62de6ed6d31ac2b861068799d41625ff60fefd97faa7eca039",
+      "errors": [],
+      "grade": {
+        "id": "E12-01",
+        "evidenceHash": "7090068a03231d9ce7128729f339650421dd608933cefd17e029c1d53596df77",
+        "scores": [
+          3,
+          4,
+          3,
+          4,
+          4
+        ],
+        "note": "引文左侧竖线清楚。出处行紧贴下一段正文，反而离引文较远，容易把出处看成下面一段的引导语。",
+        "severity": "P2",
+        "owner": "design",
+        "capability": null,
+        "score": 72,
+        "visualPass": false
+      }
+    },
+    {
+      "id": "E13-01",
+      "caseHash": "7bcb61691112a08fa95c5181dd5bb00482f149c4017ffc9b13702c2917ce1d48",
+      "errors": [],
+      "grade": {
+        "id": "E13-01",
+        "evidenceHash": "15f452e76c50533c034e38b8271406c39b6a8e5192b0d271d67895912c464eb3",
+        "scores": [
+          5,
+          4,
+          5,
+          5,
+          5
+        ],
+        "note": "封面和结尾台灯形成首尾呼应，两段小标题前的留白明确，正文与局部说明字级不同，深色下也能辨认章节。",
+        "severity": null,
+        "owner": null,
+        "capability": null,
+        "score": 96,
+        "visualPass": true
+      }
+    },
+    {
+      "id": "E14-01",
+      "caseHash": "2a5f2455c14644ba6b73c70762736205ff3a8934055f7f947b321fba321fdbca",
+      "errors": [],
+      "grade": {
+        "id": "E14-01",
+        "evidenceHash": "7455501f81d778f01e6c1de1246925b168f0894e18d398f067f664ed3907ec92",
+        "scores": [
+          3,
+          4,
+          4,
+          3,
+          4
+        ],
+        "note": "正文与图注的字号有区分，但底部“展开补充说明”无底色或指示图标，浅深两色下都容易被当成缩进的小标题。",
+        "severity": "P2",
+        "owner": "composition",
+        "capability": null,
+        "score": 72,
+        "visualPass": false
+      }
+    },
+    {
+      "id": "E15-01",
+      "caseHash": "e087406c5df069c464237da9ccad454ef2213e9367869584c5a30fc62757adee",
+      "errors": [],
+      "grade": {
+        "id": "E15-01",
+        "evidenceHash": "e11f59629b22f2c4c982112859c3280ae91468b69da3e3e0148b3b8141ae806c",
+        "scores": [
+          4,
+          3,
+          4,
+          4,
+          5
+        ],
+        "note": "标题、导语和继续阅读按钮都落在同一卡片，入口明确。导语最后一行只剩“现。”，影响短卡的紧凑度。",
+        "severity": "P3",
+        "owner": "composition",
+        "capability": null,
+        "score": 80,
+        "visualPass": true
+      }
+    }
+  ]
+}

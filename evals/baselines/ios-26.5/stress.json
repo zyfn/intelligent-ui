@@ -1,0 +1,186 @@
+{
+  "version": 1,
+  "runId": "2026-12-29T13-32-06-646Z-013cb8a9",
+  "revision": "013cb8a969620c45df20cb1d0f9ab3ebaa5260f8",
+  "generatedAt": "2026-12-29T13:32:06.646Z",
+  "node": "v22.23.2",
+  "dirty": true,
+  "suiteHash": "9d3463ffcebe9a1abbee5e722d56cc071898a8a33d65370dd2867e51b21dcd94",
+  "rubricHash": "9f944ec51b508005342dfbfcb11954873ca64db6ea7feb4ecb1f44a87425b19e",
+  "device": {
+    "runtime": "com.apple.CoreSimulator.SimRuntime.iOS-26-5",
+    "name": "IUI-Capabilities-20261229",
+    "xcode": "Xcode 26.6\nBuild version 17F113"
+  },
+  "reviewer": "Codex · 本轮执行 Agent",
+  "model": "GPT-6",
+  "summary": {
+    "total": 6,
+    "structuralPass": 6,
+    "captured": 6,
+    "reviewed": 6,
+    "pending": 0,
+    "visualPass": 0,
+    "median": 64,
+    "p10": 56,
+    "blockers": 0
+  },
+  "groups": {
+    "commerce": {
+      "total": 2,
+      "structuralPass": 2,
+      "captured": 2,
+      "reviewed": 2,
+      "pending": 0,
+      "visualPass": 0,
+      "median": 64,
+      "p10": 64,
+      "blockers": 0
+    },
+    "editorial": {
+      "total": 4,
+      "structuralPass": 4,
+      "captured": 4,
+      "reviewed": 4,
+      "pending": 0,
+      "visualPass": 0,
+      "median": 62,
+      "p10": 56,
+      "blockers": 0
+    }
+  },
+  "results": [
+    {
+      "id": "C03-03",
+      "caseHash": "61098cd1bbfcaf5fa63e98531e2d4d26ffb7b108b1cfa9e212788aa17135ce1d",
+      "errors": [],
+      "grade": {
+        "id": "C03-03",
+        "evidenceHash": "113825d72d665ad884e2b0f9e3358914b4aa9cdc9fddfe58b9e89e680feaea88",
+        "scores": [
+          3,
+          4,
+          2,
+          4,
+          3
+        ],
+        "note": "竖图和横图都完整，但价格基线相差约 100 pt，左侧第三件下方又出现比价表，扫完主网格需更多滚动。",
+        "severity": "P2",
+        "owner": "composition",
+        "capability": null,
+        "score": 64,
+        "visualPass": false
+      }
+    },
+    {
+      "id": "C07-03",
+      "caseHash": "46d78572017b16ec1705f96c4264e7b41db8d272f0edab55cbe5b8ebb06d0ecb",
+      "errors": [],
+      "grade": {
+        "id": "C07-03",
+        "evidenceHash": "7e2d5129e8280e8c1c0f1d2ffcc712aea87333ddcc40e08e9adf9c112028d0d1",
+        "scores": [
+          4,
+          3,
+          2,
+          4,
+          3
+        ],
+        "note": "推荐标记使中档报价再次低于基础档。各档三行说明挤在半宽卡片内，第三档单列，难以横向比较。",
+        "severity": "P2",
+        "owner": "composition",
+        "capability": null,
+        "score": 64,
+        "visualPass": false
+      }
+    },
+    {
+      "id": "E03-06",
+      "caseHash": "5c2f90a905ae0edddb4eedbd45b53f01a79ce2c874bdb1ba4c65e796245ee271",
+      "errors": [],
+      "grade": {
+        "id": "E03-06",
+        "evidenceHash": "842cb3416c2e1dfa70a49e2ee578d70e99f755d7364d2f91840ecf5b02cc3809",
+        "scores": [
+          3,
+          4,
+          2,
+          4,
+          3
+        ],
+        "note": "横向灯塔与竖幅相机都完整，但两条图注的上边缘相差约 180 pt。极不相同的画幅不适合并列在此网格中。",
+        "severity": "P2",
+        "owner": "composition",
+        "capability": null,
+        "score": 64,
+        "visualPass": false
+      }
+    },
+    {
+      "id": "E09-01",
+      "caseHash": "0a761ecc7f58e4f66c910ddddd2a322ac7522011dc72e6ad0cfa78e2f6bdd6a3",
+      "errors": [],
+      "grade": {
+        "id": "E09-01",
+        "evidenceHash": "d3732c614782adc9e91077dfb7e6bbed47dd2042288bc1b91129e77e0b6428f7",
+        "scores": [
+          4,
+          3,
+          2,
+          4,
+          3
+        ],
+        "note": "两种主题下，2 号标记压到“灯塔观景台”的首字，路线和标签距离也很近。下方列表能补足地名，地图上的对应关系仍需要辨认。",
+        "severity": "P2",
+        "owner": "primitive",
+        "capability": null,
+        "score": 64,
+        "visualPass": false
+      }
+    },
+    {
+      "id": "E09-03",
+      "caseHash": "12aa083a6dc95c6f4220373b97e2e73066c8c492dba56eba077298a7d22b96b4",
+      "errors": [],
+      "grade": {
+        "id": "E09-03",
+        "evidenceHash": "0d4859e531b1d7ccf0aa173057a40510804c795a081be435e4e5bf7c27674e1d",
+        "scores": [
+          3,
+          2,
+          2,
+          4,
+          3
+        ],
+        "note": "四个标记中，2 号和 3 号针脚压在相邻长地名上，多个名称又同时被截断。两种外观均须到下方核对完整地点。",
+        "severity": "P2",
+        "owner": "primitive",
+        "capability": null,
+        "score": 56,
+        "visualPass": false
+      }
+    },
+    {
+      "id": "E09-04",
+      "caseHash": "019453c49a84c59c2f903888180df46de3ad0bb6cf12a113b1d8c134d128b853",
+      "errors": [],
+      "grade": {
+        "id": "E09-04",
+        "evidenceHash": "ad6d61871c841918440647c5b42cccfe330c1cfc1e1360fcc14be9ea0ac74197",
+        "scores": [
+          3,
+          3,
+          2,
+          4,
+          3
+        ],
+        "note": "两种主题中，2 号标记遮住 3 号标题“观景台 18:30”的开头，数字时刻尚可辨认。",
+        "severity": "P2",
+        "owner": "primitive",
+        "capability": null,
+        "score": 60,
+        "visualPass": false
+      }
+    }
+  ]
+}

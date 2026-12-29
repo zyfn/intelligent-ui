@@ -39,7 +39,7 @@ dialog{background:transparent;padding:0;max-width:96vw;max-height:94vh;border:0}
 <div class="work" id="work"><aside id="list" aria-label="案例列表"></aside>
 <article>
 <select id="mobile" aria-label="案例选择"></select>
-<div class="line" id="caseInfo"><div class="meta" id="position"></div><div class="tools"><button id="prev" aria-label="上一例">←</button><button id="next" aria-label="下一例">→</button></div></div>
+<div class="line" id="caseInfo"><div class="meta" id="position"></div><div class="tools"><select id="mode" aria-label="对照方式" hidden><option value="light">对照 · 浅色</option><option value="dark">对照 · 深色</option><option value="themes">单例 · 两种外观</option></select><button id="prev" aria-label="上一例">←</button><button id="next" aria-label="下一例">→</button></div></div>
 <div class="stage"><div class="pair" id="images"></div><div><h2 id="title"></h2><p id="target"></p><div class="verdict" id="verdict"></div>
 <details open><summary>检查重点</summary><p class="note" id="check"></p><small id="tech"></small></details>
 <details><summary>评分说明</summary><p class="note">五项各 0–5 分，合计乘 4。总分至少 80、单项至少 3，且无 P0 或 P1 才算视觉达标。未评审项单列。静态画面不证明交互可用。</p></details>
@@ -96,11 +96,20 @@ function select(i,scroll=true){
  $('tech').textContent=(c.tier==='macro'?'共享宏':'普通 MDX')+' · '+c.mdxBytes+' B · '+(c.nodeCount??'—')+' 节点';
  $('source').textContent=c.mdx+'\n\n'+JSON.stringify({componentResults:c.componentResults,expected:c.expect,observed:c.counts,boundary:c.boundary,interaction:c.interaction,after:c.after,errors:c.errors,diagnostics:c.diagnostics},null,2);
  $('images').replaceChildren();
+ const base=c.controlFor?cases.find(t=>t.id===c.controlFor):c;
+ const alternate=cases.find(t=>t.controlFor===base?.id);
+ const paired=base&&alternate&&images[base.id]&&images[alternate.id];
+ $('mode').hidden=!paired;
+ const secondary=Number($('mode').value==='dark');
+ const slots=paired&&$('mode').value!=='themes'?[[base,secondary],[alternate,secondary]]:[[c,0],[c,1]];
  if(!images[c.id])$('images').append(el('pre',c.errors.join('\n')||c.mdx));
- else images[c.id].forEach((data,j)=>{
-   const fig=el('figure',''),img=el('img','');img.src='data:image/png;base64,'+data;img.alt=c.id+(j?' 深色':' 浅色');img.tabIndex=0;
+ else slots.forEach(([item,j])=>{
+   const fig=el('figure',''),img=el('img','');img.src='data:image/png;base64,'+images[item.id][j];img.alt=item.id+(j?' 深色':' 浅色');img.tabIndex=0;
    img.onclick=()=>{$('large').src=img.src;$('zoom').showModal();$('zoom').scrollTop=0};
-   img.onkeydown=e=>{if(e.key==='Enter')img.click()};fig.append(el('figcaption',img.alt+'　↗'),img);$('images').append(fig);
+   const caption=paired?item.variant+' · '+(item.grade?.score??'待评')+'　'+item.id:img.alt;
+   img.onkeydown=e=>{if(e.key==='Enter')img.click()};fig.append(el('figcaption',caption+'　↗'),img);
+   if(paired&&$('mode').value!=='themes'&&item.grade)fig.append(el('p',item.grade.note,'note'));
+   $('images').append(fig);
  });
  const panel=$('verdict');panel.replaceChildren();
  const intro=el('div','');intro.append(el('div',(g?g.score+'  ':'')+flag(c),isIssue(c)?'issue':'ok'));
@@ -112,6 +121,7 @@ function select(i,scroll=true){
  if(scroll){location.hash=c.id;window.scrollTo(0,0)}
 }
 $('prev').onclick=()=>select(index-1);$('next').onclick=()=>select(index+1);
+$('mode').onchange=()=>select(index,false);
 $('mobile').onchange=e=>select(+e.target.value);$('zoom').onclick=()=>$('zoom').close();
 $('search').oninput=$('sort').onchange=$('status').onchange=()=>filter();
 document.onkeydown=e=>{if($('zoom').open||e.target.matches('input,select'))return;if(e.key==='ArrowRight')select(index+1);if(e.key==='ArrowLeft')select(index-1)};
