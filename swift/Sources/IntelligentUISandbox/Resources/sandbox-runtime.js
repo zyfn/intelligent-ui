@@ -980,7 +980,20 @@
         }
       }
       const matches = new Array(newList.length);
-      for (let i = 0; i < newList.length; i++) {
+      let tail = newList.length;
+      if (oldList.length !== newList.length && oldList.length && newList.length) {
+        let prefix = 0;
+        while (prefix < Math.min(oldList.length, newList.length) && oldList[prefix].key === newList[prefix].key && this.canReuse(oldList[prefix], newList[prefix])) prefix++;
+        let oldTail = oldList.length;
+        while (oldTail > prefix && tail > prefix) {
+          const prev = oldList[oldTail - 1];
+          const next = newList[tail - 1];
+          if (prev.key !== null || next.key !== null || !this.canReuse(prev, next)) break;
+          matches[--tail] = --oldTail;
+          usedOld.add(oldTail);
+        }
+      }
+      for (let i = 0; i < tail; i++) {
         const next = newList[i];
         let matchIdx;
         if (next.key !== null) {

@@ -81,6 +81,36 @@ test("An unresolved JSX type cannot produce a null createElement wire op", () =>
   assert.deepEqual(step.ops, []);
 });
 
+test("Conditional rows do not remount the following chart, prose and live controls", () => {
+  const { call } = bootIsolatedSandbox();
+  const contextId = "stable-suffix";
+  const code = `
+    const h = __iui.jsx;
+    const show = __iui.signal(false, "show");
+    const selected = __iui.signal(0, "selected");
+    __iui.render(() => h("col", null,
+      h("title", null, "Totals"),
+      show.value && h("row", null, h("text", null, "Discount")),
+      h("markdown", null, "Report"),
+      h("chart", {data:[{a:1}]}),
+      h("button", {label:"More", onClick:()=>show.set(!show.value)}),
+      h("slider", {value:selected.value,onChange:v=>selected.set(v)})
+    ));
+  `;
+  const mounted = call({method:"mount",contextId,code});
+  const handle = (name:string) => mounted.ops.find((op:unknown[])=>op[0]===5&&op[2]===name)[3].$cb;
+  const click=handle("onClick"), change=handle("onChange");
+  const original=new Set(mounted.ops.filter((op:unknown[])=>op[0]===1||op[0]===2).map((op:unknown[])=>op[1]));
+  for (let i=0;i<50;i++) {
+    const step=call({method:"dispatchCallback",contextId,callbackId:click,args:[],isUserInteraction:true});
+    assert.equal(step.error,undefined);
+    assert.ok(!step.ops.some((o:unknown[])=>o[0]===3&&original.has(o[1])));
+    assert.deepEqual(step.ops.filter((o:unknown[])=>o[0]===1).map((o:unknown[])=>o[2]),i%2 ? [] : ["row","text"]);
+  }
+  const updated=call({method:"dispatchCallback",contextId,callbackId:change,args:[7],isUserInteraction:true});
+  assert.ok(updated.ops.some((o:unknown[])=>o[0]===5&&o[2]==="value"&&o[3]===7));
+});
+
 test("mdx-signals preserves named state across streaming signal insertion and gates effect() until ready", () => {
   const { call } = bootIsolatedSandbox();
 
