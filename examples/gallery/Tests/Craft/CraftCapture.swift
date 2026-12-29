@@ -134,12 +134,12 @@ extension IUIGallerySnapshotTests {
             let id = sample.id
             let session = makeSession(id)
             var store = await session.load(payload: sample.payload, hostContext: light)
-            let widths = ["stay","product","train","ledger","chart","math","tool","reader","itinerary","lake","garden","lamp","red-eye","columns","weather","loss","notations"].contains(id)
+            let widths = ["stay","product","train","ledger","chart","math","tool","reader","itinerary","lake","garden","lamp","red-eye","columns","weather","week","loss","notations"].contains(id)
                 ? [280,320,350] : [320]
             for width in widths {
                 try await save("\(id)-\(width)-light", store: store, fallback: sample.payload.fallbackMarkdown, width: width)
             }
-            if ["ledger","columns"].contains(id) {
+            if ["ledger","columns","week"].contains(id) {
                 try await save("\(id)-end", store: store, fallback: sample.payload.fallbackMarkdown, width: 280, end: true)
             }
             if ["math","reader","tool","garden","red-eye","ledger","product","weather"].contains(id) {

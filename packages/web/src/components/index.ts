@@ -138,7 +138,7 @@ export function renderStoreToVNode<TNode>(
     const items = el.children.map((cid) => {
       const rendered = renderNode(cid, true, false);
       if (!scrollable) return rendered;
-      return h("div", { key: `sr-${cid}`, style: { flex: "1 0 auto", minWidth: "62px" } }, rendered);
+      return h("div", { key: `sr-${cid}`, style: { flex: "1 0 auto", minWidth: "44px", scrollSnapAlign: "start" } }, rendered);
     });
     return h(
       "div",
@@ -152,6 +152,7 @@ export function renderStoreToVNode<TNode>(
           flexWrap: wrap ? "wrap" : "nowrap",
           ...box,
           overflowX: scrollable ? "auto" : undefined,
+          scrollSnapType: scrollable ? "x proximity" : undefined,
           padding: box.padding ?? (scrollable ? `${tokens.spacing.xs}px 0` : undefined),
           justifyContent: scrollable ? "flex-start" : justifyContent,
           alignItems,

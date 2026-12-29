@@ -630,7 +630,7 @@ struct LoadingPrimitiveView: View {
 
     static func resolvedLineCount(_ raw: Double?) -> Int {
         guard let raw, raw.isFinite else { return 2 }
-        return min(6, max(1, Int(raw.rounded())))
+        return Int(min(6, max(1, raw.rounded())))
     }
 
     static func resolvedAspectRatio(_ raw: Double?) -> CGFloat? {
@@ -703,7 +703,7 @@ struct LoadingPrimitiveView: View {
                                                 shimmerHighlight.offset(x: shimmerPhase * 200)
                                             }
                                         }
-                                        .frame(width: max(48, geo.size.width * ratio), height: barHeight)
+                                        .frame(width: min(geo.size.width, max(28, geo.size.width * ratio)), height: barHeight)
                                         .clipped()
                                         .clipShape(barShape)
                                 }

@@ -28,6 +28,11 @@ struct LoadingSurface: View {
         let sm = CGFloat(tokens.spacing.sm)
         let title = CGFloat(tokens.title3Size)
         let caption = CGFloat(tokens.captionSize)
+        let status = SwiftUI.Text(label)
+            .font(.system(size: caption, weight: .medium))
+            .foregroundStyle(tokens.semanticForegroundColor(for: "secondary"))
+            .lineLimit(2)
+            .frame(minHeight: title, alignment: .leading)
         VStack(alignment: .leading, spacing: 0) {
             if let mediaRatio {
                 Color.primary.opacity(bright ? 0.095 : 0.065)
@@ -37,7 +42,7 @@ struct LoadingSurface: View {
             VStack(alignment: .leading, spacing: mediaRatio == nil ? max(md, caption) : md) {
                 if mediaRatio != nil {
                     VStack(alignment: .leading, spacing: sm) {
-                        bar(0.88, title)
+                        status
                         bar(0.42, title)
                         bar(0.6, caption)
                     }
@@ -47,8 +52,9 @@ struct LoadingSurface: View {
                     .frame(maxWidth: title * 11)
                 } else {
                     HStack {
-                        bar(0.52, title)
-                        bar(1, caption, pill: true).frame(width: title * 3)
+                        status
+                        Spacer(minLength: 0)
+                        bar(1, caption, pill: true).frame(width: title * 2.5)
                     }
                     HStack {
                         bar(0.78, caption)

@@ -8,7 +8,7 @@
         <Loading
           variant="skeleton"
           lines={6}
-          label={localeIsZh ? "正在加载班次信息..." : "Loading itinerary..."}
+          label={localeIsZh ? "正在核对班次…" : "Checking itinerary…"}
         />
       </Card>
     );
@@ -100,8 +100,8 @@
         const hasDate = Boolean(from.date || to.date);
         const isZh = /[\u4e00-\u9fff]/.test(String(from.name || "") + String(to.name || "") + String(seg.details || "") + String(from.date || ""));
         const routeTag = tagLabel(seg.tag, isZh);
-        const hasSummary = Boolean(seg.duration || routeTag);
-        const dayLabel = dayOffset > 0 ? (isZh ? ("+" + String(dayOffset) + "天") : ("+" + String(dayOffset) + "d")) : "";
+        const hasSummary = Boolean(seg.duration || routeTag || (dayOffset > 0 && hasTime));
+        const dayLabel = dayOffset > 0 ? (isZh ? (dayOffset === 1 ? "次日到达" : "+" + String(dayOffset) + " 天") : ("+" + String(dayOffset) + "d")) : "";
         const routeTrack = (
           <Row grow={true} gap="xs" align="center">
             <Icon name="circle" size="xs" color="secondary" />
@@ -118,17 +118,17 @@
               {hasTime ? (
                 <Row gap="sm" align="center">
                   <Col grow={true} align="start">
-                    <Text variant="caption" maxLines={2}>{String(from.name || "")}</Text>
+                    <Text variant="caption">{String(from.name || "")}</Text>
                   </Col>
                   {routeTrack}
                   <Col grow={true} align="end">
-                    <Text variant="caption" textAlign="end" maxLines={2}>{String(to.name || "")}</Text>
+                    <Text variant="caption" textAlign="end">{String(to.name || "")}</Text>
                   </Col>
                 </Row>
               ) : (
                 <Row gap="sm" align="center">
                   <Col grow={true} align="start">
-                    <Text variant="caption" weight="semibold" maxLines={2}>{String(from.name || "")}</Text>
+                    <Text variant="caption" weight="semibold">{String(from.name || "")}</Text>
                   </Col>
                   <Col grow={true} align="center" gap="xs">
                     {seg.duration ? <Text variant="caption" color="secondary" textAlign="center">{String(seg.duration)}</Text> : null}
@@ -136,25 +136,23 @@
                     {routeTag ? <Badge color="secondary" variant="soft" pill={true}>{routeTag}</Badge> : null}
                   </Col>
                   <Col grow={true} align="end">
-                    <Text variant="caption" weight="semibold" textAlign="end" maxLines={2}>{String(to.name || "")}</Text>
+                    <Text variant="caption" weight="semibold" textAlign="end">{String(to.name || "")}</Text>
                   </Col>
                 </Row>
               )}
               {hasTime ? (
-                <Row gap="sm" align={dayLabel ? "end" : "center"}>
+                <Row gap="sm" align="center">
                   <Col grow={true} align="start">
                     {from.time ? <Text variant="number-lg" tabularNums={true}>{String(from.time)}</Text> : null}
                   </Col>
                   {hasSummary ? (
                     <Col align="center" gap="xs">
                       {seg.duration ? <Text variant="caption" color="secondary" textAlign="center">{String(seg.duration)}</Text> : null}
-                      {routeTag ? <Badge color="secondary" variant="soft" pill={true}>{routeTag}</Badge> : null}
+                      {dayLabel ? <Badge color="warning" variant="soft" pill={true}>{dayLabel}</Badge>
+                        : (routeTag ? <Badge color="secondary" variant="soft" pill={true}>{routeTag}</Badge> : null)}
                     </Col>
                   ) : null}
                   <Col grow={true} align="end" gap="none">
-                    {dayLabel ? (
-                      <Text variant="micro" color="warning" weight="semibold" textAlign="end">{dayLabel}</Text>
-                    ) : null}
                     {to.time ? <Text variant="number-lg" tabularNums={true} textAlign="end">{String(to.time)}</Text> : null}
                   </Col>
                 </Row>
@@ -168,7 +166,9 @@
                 </Row>
               ) : null}
             </Col>
-            {seg.details ? <Text variant="caption" color="secondary">{String(seg.details)}</Text> : null}
+            {dayLabel && hasTime && routeTag ? (
+              <Text variant="caption" color="secondary">{routeTag + (seg.details ? " · " + String(seg.details) : "")}</Text>
+            ) : (seg.details ? <Text variant="caption" color="secondary">{String(seg.details)}</Text> : null)}
           </Col>
         );
       })}

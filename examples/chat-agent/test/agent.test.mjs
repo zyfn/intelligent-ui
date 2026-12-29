@@ -1384,3 +1384,29 @@ test("3-table SQLite Agent architecture: multi-turn Pod restart hydration, tenan
   const { store: t3Store } = renderPayloadToStore(t3Done.uiProgram);
   assert.equal(t3Store.findElementsByType("image").length, 0, "Expired artifact must degrade cleanly to null");
 });
+
+
+test("Overnight connections retain both terminals, while forecasts label units and suppress broken samples", () => {
+  const {payload} = compileMdx('<TransportCard id="night" />\n\n<WeatherCard id="week" />', {
+    programId:"overnight-handoff", generation:1, components:AGENT_COMPONENTS, fallbackMarkdown:"",
+    componentResults:{
+      night:{status:"resolved",state:{segments:[{
+        from:{name:"上海浦东国际机场 T2",time:"23:50",date:"10 月 16 日"},
+        to:{name:"成都天府国际机场 T2",time:"03:05",date:"10 月 17 日",dayOffset:1},
+        tag:"direct", duration:"3 小时 15 分"
+      }]}},
+      week:{status:"resolved",state:{
+        city:"杭州",current:{condition:"小雨",tempC:18,humidity:78,windKmh:15},
+        daily:[null,{day:"周六",condition:"雨",high:17,low:10,rainProb:60},{day:"周日",condition:"晴",high:23,low:16,rainProb:120}]
+      }},
+    },
+    validateInitialRender:true,
+  });
+  const {store,ops}=renderPayloadToStore(payload);
+  const displayed=JSON.stringify(ops);
+  for (const word of ["上海浦东国际机场 T2","成都天府国际机场 T2","次日到达","10 月 17 日","直达","2 日预报","最高 / 最低","60%","湿度 78%","风速 15 km/h"]) {
+    assert.ok(displayed.includes(word),word);
+  }
+  assert.ok(!displayed.includes("120%"));
+  assert.equal(store.findElementsByType("chart").length,0);
+});

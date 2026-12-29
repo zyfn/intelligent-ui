@@ -209,3 +209,16 @@ func tableAdaptiveLayoutAndAtomicCellProtection() throws {
     let largeTypePlan = TablePrimitiveView.computeLayoutPlan(columns: columns, rows: rows, containerWidth: 342, captionSize: 20)
     #expect(largeTypePlan.needsHorizontalScroll)
 }
+
+@Test("Short strips fit all five columns and longer ones still scroll by a whole item")
+@MainActor
+func forecastFitsViewport() {
+    for width: CGFloat in [248, 288, 318] {
+        let seat = RowPrimitiveView.stripWidth(viewport: width, count: 5, spacing: 4)
+        #expect(seat * 5 + 16 <= width)
+        #expect(seat >= 44)
+    }
+    let long = RowPrimitiveView.stripWidth(viewport: 248, count: 7, spacing: 4)
+    #expect(long * 7 + 24 > 248)
+    #expect(LoadingPrimitiveView.resolvedLineCount(.greatestFiniteMagnitude) == 6)
+}

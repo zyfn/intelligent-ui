@@ -164,6 +164,12 @@ export const photographic = [
 // Stress material for second-pass inspection. Keep the original feed and
 // fourteen streaming sequences comparable across revisions.
 export const diagnostics = [
+  {id:"week",label:"一周温差与降水",mdx:'<WeatherCard id="week" />',componentResults:{week:resolved({
+    city:"杭州", date:"2026-10-17",current:{condition:"小雨",tempC:17,humidity:78,windKmh:15},
+    daily:[["周六",14,19,"小雨",60],["周日",16,22,"多云",10],["周一",15,21,"晴",5],["周二",15,23,"晴",5],
+      ["周三",14,21,"多云",10],["周四",13,18,"阵雨",40],["周五",14,20,"多云",10]].map(([day,low,high,condition,rainProb])=>({day,low,high,condition,rainProb})),
+    tip:"打算去湖边的话，周日比周六合适。"
+  })}},
   {id:"red-eye",label:"跨午夜与换乘",mdx:'<TransportCard id="next" />',componentResults:{next:resolved(
     {carrierName:"周末联程 · 示例班次",segments:[
       {mode:"flight",from:{name:"上海浦东国际机场 T2",time:"23:50",date:"周五 10 月 16 日"},

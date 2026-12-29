@@ -5,11 +5,15 @@
   if (resolved.status === "pending") {
     return (
       <Card variant="default">
-        <Loading
-          variant="skeleton"
-          lines={6}
-          label={localeIsZh ? "正在加载天气信息..." : "Loading weather..."}
-        />
+        <Col gap="lg">
+          <Loading variant="skeleton" lines={3} label={localeIsZh ? "正在更新天气预报…" : "Updating forecast…"} />
+          <Row gap="sm" align="stretch">
+            {[0,1,2,3,4].map(i => (
+              <Col key={String(i)} grow={true}><Loading variant="skeleton" lines={3} /></Col>
+            ))}
+          </Row>
+          <Loading variant="skeleton" lines={1} />
+        </Col>
       </Card>
     );
   }
@@ -29,11 +33,11 @@
   const rawWind = ref.wind !== undefined ? ref.wind : cur.windKmh;
   const rawTip = ref.tip;
 
-  const hourly = Array.isArray(ref.hourly) ? ref.hourly : [];
-  const daily = Array.isArray(ref.daily) ? ref.daily : [];
+  const hourly = Array.isArray(ref.hourly) ? ref.hourly.filter(h => h && typeof h === "object") : [];
+  const daily = Array.isArray(ref.daily) ? ref.daily.filter(d => d && typeof d === "object") : [];
   const showHourly = hourly.length >= 2 && daily.length <= 1;
   const showDaily = !showHourly && daily.length >= 2;
-  const isZh = /[\u4e00-\u9fff]/.test(city + String(rawCondition || "") + String(rawDate || ""));
+  const isZh = localeIsZh || /[\u4e00-\u9fff]/.test(city + String(rawCondition || "") + String(rawDate || ""));
 
   const formatTempValue = (raw, keepUnit) => {
     if (raw === undefined || raw === null) return "";
@@ -122,7 +126,7 @@
   };
   const formatRainProb = (raw) => {
     const n = parseNum(raw);
-    return Number.isFinite(n) && n >= 20 ? String(Math.round(n)) + "%" : "";
+    return Number.isFinite(n) && n >= 20 && n <= 100 ? String(Math.round(n)) + "%" : "";
   };
 
   const includeRange = Boolean(
@@ -133,23 +137,59 @@
   const summaryParts = [];
   if (displayCondition) summaryParts.push(displayCondition);
   if (includeRange) summaryParts.push(shownRange);
-  if (rawHumidity && String(rawHumidity).trim()) {
+  if (rawHumidity != null && String(rawHumidity).trim()) {
     const humidity = String(rawHumidity).trim();
-    summaryParts.push(/^\d+(?:\.\d+)?%$/.test(humidity) ? (isZh ? "湿度 " : "Humidity ") + humidity : humidity);
+    const humidNumber = /^\d+(?:\.\d+)?%?$/.test(humidity);
+    if (!humidNumber || parseNum(humidity) <= 100) {
+      summaryParts.push(humidNumber ? (isZh ? "湿度 " : "Humidity ") + humidity.replace(/%$/, "") + "%" : humidity);
+    }
   }
-  if (rawWind && String(rawWind).trim()) summaryParts.push(String(rawWind).trim());
+  if (rawWind != null && String(rawWind).trim()) {
+    const wind = String(rawWind).trim();
+    summaryParts.push(ref.wind === undefined && /^\d+(?:\.\d+)?$/.test(wind)
+      ? (isZh ? "风速 " : "Wind ") + wind + " km/h" : wind);
+  }
   const summaryLine = summaryParts.join(" · ");
   const headerDate = formatHeaderDate(rawDate);
   const heroIcon = weatherIcon(displayCondition || rawCondition, fallbackCond);
+  const timeline = showHourly ? hourly : daily;
+  const hasRain = timeline.some(t => formatRainProb(t.rainProb !== undefined ? t.rainProb : t.precip));
+  const forecastTitle = showHourly
+    ? (isZh ? "逐小时" : "Hourly")
+    : (isZh ? String(daily.length) + " 日预报" : String(daily.length) + "-day forecast");
+  const guide = [];
+  if (showDaily) guide.push(isZh ? "最高 / 最低" : "High / low");
+  if (hasRain) guide.push(isZh ? "降水 ≥20%" : "Rain ≥20%");
+
+  const strip = showHourly || showDaily ? (
+    <Row scrollable={true} align="stretch" gap="xs">
+      {timeline.map((sample, idx) => {
+        const title = showHourly ? shortHour(sample.time || sample.label) : shortDay(sample.day || sample.label);
+        const current = sample.temp !== undefined ? sample.temp : sample.tempC;
+        const high = formatTempValue(showHourly ? current : sample.high, false);
+        const low = showDaily ? formatTempValue(sample.low, false) : "";
+        const rain = formatRainProb(sample.rainProb !== undefined ? sample.rainProb : sample.precip);
+        return (
+          <Col key={String(idx)} align="center" gap="xs">
+            <Text variant="micro" weight="medium" maxLines={1}>{title}</Text>
+            <Icon name={weatherIcon(sample.condition, heroIcon)} size="md" color="default" />
+            {high ? <Text variant="caption" weight="semibold" tabularNums={true}>{high}</Text> : null}
+            {low ? <Text variant="caption" color="secondary" tabularNums={true}>{low}</Text> : null}
+            {rain ? <Text variant="micro" color="info" tabularNums={true}>{rain}</Text> : null}
+          </Col>
+        );
+      })}
+    </Row>
+  ) : null;
 
   return (
     <Card variant="default">
       <Col gap="xs">
         <Row justify="between" align="center" gap="md">
           <Col grow={true} gap="xs">
-            <Row align="baseline" gap="xs">
+            <Row align="baseline" gap="xs" wrap="wrap">
               <Text variant="caption" weight="semibold">{city}</Text>
-              {headerDate ? <Text variant="micro" color="tertiary">{headerDate}</Text> : null}
+              {headerDate ? <Text variant="micro" color="secondary">{headerDate}</Text> : null}
             </Row>
             {shownTemp ? <Text variant="number-lg" tabularNums={true}>{shownTemp}</Text> : null}
           </Col>
@@ -157,39 +197,15 @@
         </Row>
         {summaryLine ? <Text variant="caption" color="secondary">{summaryLine}</Text> : null}
       </Col>
-      {showHourly ? (
-        <Row scrollable={true} align="stretch" gap="xs">
-          {hourly.map((h, idx) => {
-            const tVal = formatTempValue(h.temp !== undefined ? h.temp : h.tempC, false);
-            const rain = formatRainProb(h.rainProb !== undefined ? h.rainProb : h.precip);
-            return (
-              <Col key={String(idx)} align="center" gap="xs">
-                <Text variant="micro" weight="medium" maxLines={1}>{shortHour(h.time)}</Text>
-                <Icon name={weatherIcon(h.condition, heroIcon)} size="md" color="default" />
-                {tVal ? <Text variant="caption" weight="semibold" tabularNums={true}>{tVal}</Text> : null}
-                {rain ? <Text variant="micro" color="info" tabularNums={true}>{(isZh ? "降水 " : "Rain ") + rain}</Text> : null}
-              </Col>
-            );
-          })}
-        </Row>
-      ) : showDaily ? (
-        <Row scrollable={true} align="stretch" gap="xs">
-          {daily.map((d, idx) => {
-            const hi = formatTempValue(d.high, false);
-            const lo = formatTempValue(d.low, false);
-            const rain = formatRainProb(d.rainProb !== undefined ? d.rainProb : d.precip);
-            return (
-              <Col key={String(idx)} align="center" gap="xs">
-                <Text variant="micro" weight="medium" maxLines={1}>{shortDay(d.day)}</Text>
-                <Icon name={weatherIcon(d.condition, heroIcon)} size="md" color="default" />
-                {hi ? <Text variant="caption" weight="semibold" tabularNums={true}>{hi}</Text> : null}
-                {lo ? <Text variant="caption" color="secondary" tabularNums={true}>{lo}</Text> : null}
-                {rain ? <Text variant="micro" color="info" tabularNums={true}>{(isZh ? "降水 " : "Rain ") + rain}</Text> : null}
-              </Col>
-            );
-          })}
-        </Row>
-      ) : null}
+      {strip && (guide.length || timeline.length > 5) ? (
+        <Col gap="sm">
+          <Row align="baseline" gap="sm" wrap="wrap">
+            <Text variant="caption" weight="medium">{forecastTitle}</Text>
+            {guide.length ? <Text variant="micro" color="secondary">{guide.join(" · ")}</Text> : null}
+          </Row>
+          {strip}
+        </Col>
+      ) : strip}
       {rawTip ? <Text variant="caption" color="secondary">{String(rawTip)}</Text> : null}
     </Card>
   );

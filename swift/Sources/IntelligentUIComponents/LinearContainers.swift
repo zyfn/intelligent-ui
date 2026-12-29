@@ -57,18 +57,19 @@ struct RowPrimitiveView: View {
         Group {
             if scrollable {
                 let spacing = explicitGap ?? CGFloat(config.tokens.spacing.controlToControl)
-                let tileCount = CGFloat(max(1, element.children.count))
-                let tileWidth = max(0, floor((viewport - (tileCount - 1) * spacing) / tileCount))
-                ScrollView(.horizontal, showsIndicators: false) {
+                let tileWidth = Self.stripWidth(viewport: viewport, count: element.children.count, spacing: spacing)
+                ScrollView(.horizontal, showsIndicators: true) {
                     HStack(alignment: align, spacing: spacing) {
                         ForEach(element.children, id: \.self) { childId in
                             PrimitiveNodeView(store: store, nodeId: childId, config: config)
                                 .frame(minWidth: tileWidth)
                         }
                     }
+                    .scrollTargetLayout()
                     .fixedSize(horizontal: false, vertical: isStretch)
                     .padding(.vertical, CGFloat(config.tokens.spacing.unit))
                 }
+                .scrollTargetBehavior(.viewAligned)
                 .environment(\.iuiInsideScrollableRow, true)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width.rounded(.down) } action: { width in
                     if width > 0, width.isFinite, viewport != width { viewport = width }
@@ -136,6 +137,15 @@ struct RowPrimitiveView: View {
         }
         .environment(\.iuiInsideRow, true)
         .environment(\.iuiInsideStretchRow, isStretch)
+    }
+
+    // Fit whole columns whenever their contents allow. A longer strip
+    // snaps by child, but a short strip still fills the available line.
+    nonisolated static func stripWidth(viewport: CGFloat, count: Int, spacing: CGFloat) -> CGFloat {
+        guard count > 0, viewport.isFinite, viewport > 0 else { return 0 }
+        let gap = max(0, spacing)
+        let seats = min(CGFloat(count), max(1, floor((viewport + gap) / (44 + gap))))
+        return max(44, floor((viewport - (seats - 1) * gap) / seats))
     }
 
     private func resolveVerticalAlignment(explicit: String?, children: [VirtualElementNode]) -> VerticalAlignment {
@@ -215,7 +225,8 @@ struct ColPrimitiveView: View {
                 }
             }
         } else {
-            let resolvedPad = inset ?? (insideScrollableRow ? CGFloat(config.tokens.spacing.unit * 2) : 0)
+            let side = inset ?? (insideScrollableRow ? CGFloat(config.tokens.spacing.unit * 0.5) : 0)
+            let top = inset ?? (insideScrollableRow ? CGFloat(config.tokens.spacing.unit * 2) : 0)
             AutoSpacedVStack(
                 store: store,
                 childIds: element.children,
@@ -226,9 +237,10 @@ struct ColPrimitiveView: View {
             )
             .environment(\.iuiInsideRow, false)
             .environment(\.iuiInsideStretchRow, false)
-            .padding(resolvedPad)
+            .padding(.horizontal, side)
+            .padding(.vertical, top)
             .frame(
-                minWidth: insideScrollableRow ? 62 : ((insideRow && grow) ? 0 : nil),
+                minWidth: insideScrollableRow ? 44 : ((insideRow && grow) ? 0 : nil),
                 maxWidth: expandsHorizontally ? .infinity : nil,
                 maxHeight: stretchesVertically ? .infinity : nil,
                 alignment: Alignment(horizontal: align, vertical: .top)

@@ -9,7 +9,7 @@
           variant="skeleton"
           aspectRatio={16 / 9}
           lines={6}
-          label={localeIsZh ? "正在加载商品信息..." : "Loading product..."}
+          label={localeIsZh ? "正在加载详情…" : "Loading details…"}
         />
       </Card>
     );
