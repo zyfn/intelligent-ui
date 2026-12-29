@@ -161,10 +161,16 @@ const commerce = [
     const keys = [["lamp", "audio", "chair"], ["lamp"], ["lamp", "coffee", "audio", "chair", "camera"], ["lamp", "coffee", "camera"], ["chair", "camera"], ["lamp", "audio"]][i];
     const data = keys.map((key) => ({ name: productName(products[key], i), amount: products[key].price }));
     const initial = [1000, 500, 3000, 1700, 500, 489][i];
-    const mdx = `export const budget = signal(${initial});\n\n` + col(title("按预算挑工作室用品"),
-      '<Text variant="number-md">预算上限 ¥{budget.value}</Text>', '<Slider min={0} max={4000} step={1} value={budget.value} onChange={(value) => budget.set(value)} />',
-      `{${JSON.stringify(data)}.filter((item) => item.amount <= budget.value).map((item) => <Card key={item.name}><Title level={3}>{item.name}</Title><Text>¥{item.amount}</Text></Card>)}`,
-      `{${JSON.stringify(data)}.every((item) => item.amount > budget.value) ? <Text>当前预算内没有匹配项，可以提高上限。</Text> : null}`);
+    const mdx = `export const budget = signal(${initial});
+const items = ${JSON.stringify(data)};
+const matches = computed(() => items.filter((item) => item.amount <= budget.value));
+
+` + col(title("按预算挑工作室用品"),
+      '<Row align="baseline" justify="between"><Text variant="number-md" tabularNums={true}>预算上限 ¥{budget.value}</Text><Text variant="caption" color="secondary">{matches.value.length} 件可选</Text></Row>',
+      '<Slider min={0} max={4000} step={1} value={budget.value} onChange={(value) => budget.set(value)} />',
+      '<Divider />',
+      '{matches.value.map((item) => <Row key={item.name} align="baseline" justify="between"><Text>{item.name}</Text><Text weight="semibold" tabularNums={true}>¥{item.amount}</Text></Row>)}',
+      '{matches.value.length === 0 ? <Text color="secondary">这个预算内暂无商品。向右拖动滑块，试试更高的上限。</Text> : null}');
     return { ...scene(mdx, ["slider", "title", "text"], "按预算挑工作室用品", "预算上限"), interaction: { event: "onChange", args: [4000], text: [data.at(-1).name] } };
   }, numeric),
   family("酒店房型", "比较同一间虚构旅舍的床型、人数和价格。", "公共区素材及海岸示意需要清晰标注。核对每一组房费、入住人数都归到相应房型。", (i) => {
@@ -420,7 +426,7 @@ const editorial = [
       "1/250 s 快门可以减少边走边拍时出现的晃动，继续看 ISO 与光圈的选择。", "台灯的生产批次暂时没有记录。", "全景的灯塔在画面偏右，海岸线长。先看海平面，再找日落的余光。",
     ][i];
     const mdx = 'export const expanded = signal(false);\n\n' + col(title(p.title), figure(p.asset, p.legend), text(p.intro),
-      '<Button label={expanded.value ? "收起补充说明" : "展开补充说明"} variant="ghost" onClick={() => expanded.set(!expanded.value)} />',
+      '<Button label={expanded.value ? "收起补充说明" : "展开补充说明"} variant="soft" iconStart={expanded.value ? "chevron-up" : "chevron-down"} onClick={() => expanded.set(!expanded.value)} />',
       `{expanded.value ? <Markdown>${jsx(hidden)}</Markdown> : null}`);
     return { ...scene(mdx, ["image", "button", "text"], p.title, "展开补充说明"), interaction: { event: "onClick", args: [], text: [hidden] } };
   }),

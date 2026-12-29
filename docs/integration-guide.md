@@ -219,7 +219,7 @@ npm run agent
 npm run gallery
 ```
 
-Builds the embedded pure-ES2020 JavaScriptCore compiler bundle (`examples/gallery/Resources/compiler-bundle.js`) and Schema v2 catalog (`examples/gallery/Resources/gallery-catalog.json` — 33 primitives + 4 Tier-2 composite macros + 18 scenarios + Design Spec), then launches the pure standalone, zero-backend macOS 14+ 3-pane studio (`swift run --package-path examples/gallery IUIGallery`, completely independent from `IUIChat`) with `Scenes (18)`, `Primitives (33)`, `Macros (4)`, `Design Spec`, live `⌘↩` in-process MDX compilation, progressive streaming playback (`▶ Play`), Light/Dark `updateHostContext`, and EN/ZH switching.
+Builds the JavaScriptCore compiler bundle and catalog, then launches [Gallery](../examples/gallery/README.md). Explore 12 featured shopping and editorial scenes with three examples each, the 18 technical scenes, 33 primitives and four macros. Edit MDX in the inspector and press ⌘↩ to preview. Use `npm run test:gallery` for the fixed regression checks.
 
 ### Universal Xcode Project (macOS + iOS Simulator)
 
@@ -235,7 +235,7 @@ npm run gallery:export
 open examples/gallery/.output/gallery.html
 ```
 
-Captures full-height Light & Dark PNG snapshots across App Home and all 18 scenarios on iOS Simulator (`IUIGallerySnapshotTests`) and packages a self-contained HTML review gallery.
+Exports the home screen and the default presentation of all 30 scenes in light and dark appearances on an iOS simulator. Keep the `screenshots` directory next to the HTML file. For open-ended generation from natural-language tasks see [Eval](../evals/README.md).
 
 ### Full Cross-Language Verification Gate
 

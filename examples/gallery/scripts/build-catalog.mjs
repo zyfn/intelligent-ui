@@ -1,17 +1,8 @@
 #!/usr/bin/env node
 /**
- * Compiles the full IUIGallery Schema v2 catalog:
- *  - All 37 canonical primitives (`components`, 4 groups: 9 + 7 + 15 + 6) with 2–3 curated presets each
- *  - All 5 canonical Tier-2 Composite Extension Macros (`macros`) with 2–3 curated presets each
- *  - All 18 rich end-to-end scenarios (`items`, 6 sections) + Tier-2 macros
- *  - Machine-readable `designSpec` metadata sourced directly from `spec/schema/*.json`
- *
- * Writes `examples/gallery/Resources/gallery-catalog.json` and mechanically asserts:
- *  - Exactly 37/37 primitives in `components` matching `@intelligent-ui/protocol` `PRIMITIVES` 1:1
- *  - Exactly 5/5 canonical Tier-2 macros in `macros` matching `CANONICAL_MACROS` 1:1
- *  - Exactly 37/37 primitives emitted across the 18 scenarios (`coveredPrimitives`)
- *  - Every preset, macro preset, and scene payload validates & mounts cleanly
- *  - Zero product-specific terms leak into the generated JSON
+ * Build the Gallery catalog and validate every bundled scene and preset.
+ * The original technical scenes must cover the full vocabulary independently
+ * of the featured shopping and editorial examples.
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -31,6 +22,7 @@ import {
 } from "./gallery-macros.mjs";
 import { COMPONENT_GROUPS, COMPONENT_SPECS } from "./component-specs.mjs";
 import { MACRO_GROUP, MACRO_SPECS } from "./macro-specs.mjs";
+import { featuredScenes, featuredSections } from "./featured-scenes.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const GALLERY_ROOT = resolve(__dirname, "..");
@@ -81,7 +73,7 @@ const SCENE_SPECS = [
     </Card>
     <Card variant="soft">
       <Text variant="micro" color="tertiary">Primitives</Text>
-      <Text variant="number-md" tabularNums={true}>37</Text>
+      <Text variant="number-md" tabularNums={true}>${PRIMITIVES.length}</Text>
       <Badge color="secondary" pill={true}>Pure</Badge>
     </Card>
     <Card variant="soft">
@@ -250,7 +242,7 @@ Pure semantic primitives keep assistant prose crisp while preserving **native te
 
 ### Key Architectural Guarantees
 
-- **Zero client business logic**: all 38 primitives remain domain-agnostic [1].
+- **Zero client business logic**: all ${PRIMITIVES.length} primitives remain domain-agnostic [1].
 - **Incremental tree diff**: every streaming frame diffs cleanly into minimal 6-op patches inside one singleton sandbox.
 - **Native accessibility**: headings, citations, tables, and lists preserve VoiceOver and Dynamic Type.
 
@@ -505,7 +497,7 @@ const { payload } = compileMdx(source, { programId: "brief-1", fallbackMarkdown:
       { tag: "line", x1: 240, y1: 58, x2: 266, y2: 58, stroke: "#64748B", strokeWidth: 1.5 },
       { tag: "polygon", points: "266,53 274,58 266,63", fill: "#64748B" },
       { tag: "rect", x: 274, y: 24, width: 78, height: 68, rx: 12, fill: "#F3F4F6", stroke: "#334155", strokeWidth: 1.4 },
-      { tag: "text", x: 313, y: 52, text: "37 Native", textAnchor: "middle", fontSize: 11, fontWeight: "600", fill: "#0F172A" },
+      { tag: "text", x: 313, y: 52, text: "${PRIMITIVES.length} Native", textAnchor: "middle", fontSize: 11, fontWeight: "600", fill: "#0F172A" },
       { tag: "text", x: 313, y: 70, text: "Primitives", textAnchor: "middle", fontSize: 10, fill: "#64748B" }
     ]}
   />
@@ -1307,7 +1299,7 @@ function main() {
   const canonicalTags = new Set(PRIMITIVES.map((p) => p.tag));
   const groupMap = Object.fromEntries(COMPONENT_GROUPS.map((g) => [g.id, g]));
 
-  // 1. Compile all 37 primitives (`components`) with 2–3 curated presets each
+  // 1. Compile the primitive presets.
   const seenCompTags = new Set();
   const components = [];
   let totalPresets = 0;
@@ -1460,17 +1452,14 @@ function main() {
     );
   }
 
-  // 2. Compile all 18 rich end-to-end scenarios (`items`)
-  const globalCovered = new Set();
-  const items = [];
-
-  for (const spec of SCENE_SPECS) {
+  // 2. Reuse one strict compiler path for technical scenes and featured examples.
+  function compileScene(spec) {
     const compileOpts = {
       programId: spec.id,
       fallbackMarkdown: spec.fallbackMarkdown ?? `${spec.titleEn}: ${spec.subtitleEn}`,
       ...(spec.constants ? { constants: spec.constants } : {}),
       ...(spec.componentResults ? { componentResults: spec.componentResults } : {}),
-      composites: DEMO_COMPOSITES,
+      composites: spec.tier === "public" ? {} : DEMO_COMPOSITES,
       validateInitialRender: true,
       autoGenerateFallbackMarkdown: !spec.fallbackMarkdown,
     };
@@ -1487,22 +1476,37 @@ function main() {
     parseUIProgramPayload(payload);
     const itemTags = evaluatePayloadPrimitives(payload);
 
-    const canonicalItemTags = [...itemTags].filter((t) => canonicalTags.has(t)).sort();
-    for (const t of canonicalItemTags) globalCovered.add(t);
+    return { payload, primitives: [...itemTags].filter(t => canonicalTags.has(t)).sort() };
+  }
 
-    items.push({
+  function scene(spec) {
+    const { payload, primitives } = compileScene(spec);
+    const item = {
       id: spec.id,
       sectionId: spec.sectionId,
       titleZh: spec.titleZh,
       titleEn: spec.titleEn,
       subtitleZh: spec.subtitleZh,
       subtitleEn: spec.subtitleEn,
-      primitives: canonicalItemTags,
+      primitives,
       mdx: spec.mdx,
       payload,
-    });
+    };
+    if (spec.variants) {
+      item.labelZh = spec.labelZh;
+      item.labelEn = spec.labelEn;
+      item.variants = spec.variants.map(variant => {
+        const { id, labelZh, labelEn, mdx } = variant;
+        const alt = compileScene({ ...variant, titleEn: spec.titleEn, subtitleEn: spec.subtitleEn });
+        return { id, labelZh, labelEn, mdx, payload: alt.payload };
+      });
+    }
+    return item;
   }
 
+  const items = SCENE_SPECS.map(scene);
+  const featured = featuredScenes.map(scene);
+  const globalCovered = new Set(items.flatMap(item => item.primitives));
   const missingPrimitives = [...canonicalTags].filter((t) => !globalCovered.has(t)).sort();
   if (missingPrimitives.length > 0) {
     throw new Error(
@@ -1516,8 +1520,9 @@ function main() {
     componentGroups: COMPONENT_GROUPS,
     components,
     macros,
-    sections: SECTIONS,
+    sections: [...featuredSections, ...SECTIONS],
     items,
+    featured,
     designSpec: buildDesignSpec(),
   };
 
@@ -1552,7 +1557,7 @@ function main() {
     (g) => `${g.id}=${components.filter((c) => c.groupId === g.id).length}`
   ).join(", ");
   console.log(
-    `[gallery:catalog] Schema v2 written: ${components.length}/33 components (${groupSummary}, ${totalPresets} presets) + ${macros.length}/4 macros (${totalMacroPresets} presets) + ${items.length} scenes (33/33 covered, unified sandbox pipeline) -> ${OUTPUT_PATH}`
+    `[gallery:catalog] Schema v2 written: ${components.length} components (${groupSummary}, ${totalPresets} presets) + ${macros.length} macros (${totalMacroPresets} presets) + ${items.length} technical scenes + ${featured.length} featured scenes -> ${OUTPUT_PATH}`
   );
 }
 

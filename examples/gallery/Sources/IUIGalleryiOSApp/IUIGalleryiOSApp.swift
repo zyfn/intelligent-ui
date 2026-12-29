@@ -120,7 +120,9 @@ public struct GalleryiOSHomeView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Label(
-                    "\(catalog.coveredPrimitives.count) Primitives · \(catalog.macros.count) Macros · \(catalog.items.count) Scenes",
+                    preferences.isEnglish
+                        ? "\(catalog.scenes.count) Scenes · \(catalog.components.count) Primitives · \(catalog.macros.count) Macros"
+                        : "\(catalog.scenes.count) 个场景 · \(catalog.components.count) 个原语 · \(catalog.macros.count) 个宏",
                     systemImage: "checkmark.seal.fill"
                 )
                 .font(.caption.weight(.semibold))
@@ -170,7 +172,9 @@ public struct GalleryiOSHomeView: View {
                                         .font(.body.weight(.semibold))
                                         .lineLimit(1)
                                     Spacer()
-                                    Text(item.modeBadge(for: item.payload))
+                                    Text(item.variants?.isEmpty == false
+                                        ? (preferences.isEnglish ? "\(item.presets.count) examples" : "\(item.presets.count) 种示例")
+                                        : item.modeBadge(for: item.payload))
                                         .font(.caption2.weight(.medium))
                                         .foregroundStyle(.secondary)
                                         .padding(.horizontal, 7)
@@ -231,10 +235,19 @@ private struct GalleryiOSDetailView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @StateObject private var engine = GallerySceneEngine()
     @State private var lightboxItem: GalleryiOSLightboxItem?
+    @State private var selectedPreset = 0
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                if item.presets.count > 1 {
+                    Picker(preferences.isEnglish ? "Example" : "示例", selection: $selectedPreset) {
+                        ForEach(Array(item.presets.enumerated()), id: \.element.id) { index, preset in
+                            Text(preset.localizedLabel(isEnglish: preferences.isEnglish)).tag(index)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                }
                 let config = IntelligentUIRenderConfig(
                     theme: .standard,
                     strings: preferences.strings,
@@ -271,15 +284,17 @@ private struct GalleryiOSDetailView: View {
         .navigationTitle(item.localizedTitle(isEnglish: preferences.isEnglish))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { sync() }
+        .onChange(of: selectedPreset) { _, _ in sync() }
         .onChange(of: preferences.isDarkMode) { _, _ in updateContext() }
         .onChange(of: preferences.isEnglish) { _, _ in updateContext() }
         .onDisappear { engine.teardown() }
     }
 
     private func sync() {
+        let preset = item.presets[selectedPreset]
         engine.mountPrecompiled(
-            payload: item.payload,
-            contextKey: item.id,
+            payload: preset.payload,
+            contextKey: preset.id,
             enabledExtended: item.enabledExtendedPrimitives,
             hostContext: preferences.hostContext(breakpointOverride: horizontalSizeClass == .regular ? .regular : .compact)
         )

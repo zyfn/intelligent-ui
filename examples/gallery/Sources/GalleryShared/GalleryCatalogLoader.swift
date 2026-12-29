@@ -25,10 +25,11 @@ public struct GalleryCatalog: Codable, Sendable, Equatable {
     public let components: [GalleryComponentDoc]
     public let macros: [GalleryComponentDoc]
     public let items: [GalleryItem]
+    public let featured: [GalleryItem]
     public let designSpec: GalleryDesignSpec?
 
     private enum CodingKeys: String, CodingKey {
-        case schemaVersion, coveredPrimitives, sections, components, macros, items, designSpec
+        case schemaVersion, coveredPrimitives, sections, components, macros, items, featured, designSpec
     }
 
     public init(from decoder: Decoder) throws {
@@ -39,11 +40,27 @@ public struct GalleryCatalog: Codable, Sendable, Equatable {
         self.components = try c.decodeIfPresent([GalleryComponentDoc].self, forKey: .components) ?? []
         self.macros = try c.decodeIfPresent([GalleryComponentDoc].self, forKey: .macros) ?? []
         self.items = try c.decodeIfPresent([GalleryItem].self, forKey: .items) ?? []
+        self.featured = try c.decodeIfPresent([GalleryItem].self, forKey: .featured) ?? []
         self.designSpec = try? c.decodeIfPresent(GalleryDesignSpec.self, forKey: .designSpec)
     }
 
+    // Keep the original technical fixtures addressable independently of the curated scenes.
+    public var scenes: [GalleryItem] { featured + items }
+
+    /// A family ID opens its featured example. An exact variant ID opens that
+    /// example's own source and compiled payload, even when it isn't the default.
+    public func sceneSelection(for id: String) -> (scene: GalleryItem, index: Int)? {
+        for scene in scenes {
+            if scene.id == id || scene.indexBadge == id { return (scene, 0) }
+            if let index = scene.variants?.firstIndex(where: { $0.id == id }) {
+                return (scene, index + 1)
+            }
+        }
+        return nil
+    }
+
     public func items(in sectionId: String) -> [GalleryItem] {
-        items.filter { $0.sectionId == sectionId }
+        scenes.filter { $0.sectionId == sectionId }
     }
 
     public func componentGroups() -> [(id: String, titleZh: String, titleEn: String, items: [GalleryComponentDoc])] {
@@ -162,6 +179,16 @@ public struct GalleryItem: Codable, Sendable, Equatable, Identifiable {
     public let primitives: [String]
     public let mdx: String
     public let payload: UIProgramPayload
+    public let labelZh: String?
+    public let labelEn: String?
+    public let variants: [GalleryComponentPreset]?
+
+    public var presets: [GalleryComponentPreset] {
+        let first = GalleryComponentPreset(
+            id: id, labelZh: labelZh ?? "默认", labelEn: labelEn ?? "Default", mdx: mdx, payload: payload
+        )
+        return [first] + (variants ?? [])
+    }
 
     public func localizedTitle(isEnglish: Bool) -> String {
         isEnglish ? titleEn : titleZh

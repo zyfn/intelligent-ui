@@ -6,12 +6,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { generateSystemPromptSchema } from "@intelligent-ui/compiler";
-import { prepare, loadPack, validateBriefs } from "../generative/pack.mjs";
-import { replayDraft } from "../generative/replay.mjs";
-import { evidence, grade, summarize } from "../report.mjs";
+import { prepare, loadPack } from "../runner/pack.mjs";
+import { validateBriefs } from "../runner/briefs.mjs";
+import { replayDraft } from "../runner/replay.mjs";
+import { evidence, grade, summarize } from "../report/index.mjs";
 
 const here = fileURLToPath(new URL("..", import.meta.url));
-const briefs = JSON.parse(readFileSync(join(here,"generative/briefs.json"),"utf8"));
+const briefs = JSON.parse(readFileSync(join(here,"briefs.json"),"utf8"));
 function workspace(t) {
   const root = mkdtempSync(join(tmpdir(), "iui-drafts-"));
   t.after(() => rmSync(root,{recursive:true,force:true}));
@@ -65,10 +66,10 @@ test("Freeze source and fail closed on prompt drift, changed submissions and unk
 
 test("Failure and missing answer stay in denominator, unfulfilled but renderable draft still emitted", t => {
   const {pack,out,read,draft} = workspace(t);
-  execFileSync(process.execPath,[join(here,"generative/pack.mjs"),"--brief","G09","--out",pack]);
+  execFileSync(process.execPath,[join(here,"cli.mjs"),"prepare","--brief","G09","--out",pack]);
   draft("G09-01","<NotAWidget />");
   draft("G09-02","普通文本，缺少所有图像。");
-  const args = [join(here,"run.mjs"),"--drafts",pack,"--out",out];
+  const args = [join(here,"cli.mjs"),"run",pack,"--out",out];
   const res = spawnSync(process.execPath,args);
   assert.equal(res.status,1);
   const run = read("run.json");
@@ -83,7 +84,7 @@ test("Failure and missing answer stay in denominator, unfulfilled but renderable
   assert.ok(run.cases[1].observations.length);
   assert.throws(()=>execFileSync(process.execPath,[...args,"--case","G09-02"],{stdio:"pipe"}));
   const both = out + "-both";
-  const other = spawnSync(process.execPath,[args[0],"--drafts",pack,"--out",both,"--both-themes"]);
+  const other = spawnSync(process.execPath,[args[0],"run",pack,"--out",both,"--both-themes"]);
   assert.equal(other.status,1); // same incomplete submission
   const second = JSON.parse(readFileSync(join(both,"run.json"),"utf8"));
   assert.equal(second.lightOnly,false);

@@ -2,10 +2,10 @@
 /**
  * One-command IUIGallery Light & Dark visual review exporter:
  *  1. Bundles `examples/gallery/Resources/compiler-bundle.js` (pure ES2020 JSC compiler)
- *  2. Compiles `examples/gallery/Resources/gallery-catalog.json` (Schema v2: 37 components + 18 scenes)
+ *  2. Compiles `examples/gallery/Resources/gallery-catalog.json` (Schema v2: components, macros and scenes)
  *  3. Runs `IUIGallerySnapshotTests` on an available iPhone Simulator to capture
- *     Light & Dark PNG snapshots of App Home + all 18 scenes
- *  4. Generates a self-contained interactive review page at
+ *     Light & Dark PNG snapshots of App Home + the default state of every scene
+ *  4. Generates a local HTML gallery alongside its screenshots at
  *     `examples/gallery/.output/gallery.html`
  *
  * Flags:
@@ -14,7 +14,7 @@
  *  --destination    Override xcodebuild -destination (default: auto-selected iPhone Simulator)
  */
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -115,7 +115,7 @@ function runCommand(cmd, args, options = {}) {
 
 function expectedScreenshotFiles(catalog) {
   const files = ["app-home-light.png", "app-home-dark.png"];
-  for (const item of catalog.items) {
+  for (const item of [...(catalog.featured ?? []), ...catalog.items]) {
     files.push(`${item.id}-light.png`, `${item.id}-dark.png`);
   }
   return files;
@@ -144,13 +144,13 @@ function buildPayloadSummary(payload) {
 function renderGalleryHtml(catalog, screenshotStatus) {
   const generatedAt = new Date().toISOString().replace("T", " ").slice(0, 19) + " UTC";
   const coveredCount = catalog.coveredPrimitives.length;
-  const totalScenes = catalog.items.length;
+  const scenes = [...(catalog.featured ?? []), ...catalog.items];
+  const totalScenes = scenes.length;
 
   const clientData = {
     sections: catalog.sections,
     coveredPrimitives: catalog.coveredPrimitives,
-    items: catalog.items.map((item, idx) => ({
-      index: idx + 1,
+    items: scenes.map(item => ({
       id: item.id,
       sectionId: item.sectionId,
       titleZh: item.titleZh,
@@ -182,7 +182,7 @@ function renderGalleryHtml(catalog, screenshotStatus) {
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>IUIGallery — Light &amp; Dark Visual Review (${coveredCount}/37 Primitives · ${totalScenes} Scenes)</title>
+<title>IUIGallery · ${totalScenes} Scenes · ${coveredCount}/${catalog.components.length} Primitives</title>
 <style>
   :root {
     color-scheme: light dark;
@@ -253,8 +253,11 @@ function renderGalleryHtml(catalog, screenshotStatus) {
   .coverage-box { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border); }
   .coverage-head {
     display: flex; justify-content: space-between; align-items: center;
-    margin-bottom: 10px; font-size: 12px; color: var(--ink-2); font-weight: 600;
+    flex-wrap: wrap; gap: 6px; cursor: pointer; font-size: 13px; color: var(--ink-2); font-weight: 600;
   }
+  .coverage-box[open] .coverage-head { margin-bottom: 10px; }
+  details:not([open]) > summary > span:first-child::before { content: "▸  "; }
+  details[open] > summary > span:first-child::before { content: "▾  "; }
   .prim-cloud { display: flex; flex-wrap: wrap; gap: 6px; }
   .prim-chip {
     border: 1px solid var(--border); background: var(--surface-soft); color: var(--ink-2);
@@ -326,7 +329,16 @@ function renderGalleryHtml(catalog, screenshotStatus) {
   }
   .shots-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 14px 0; }
   .shots-grid.single { grid-template-columns: minmax(0, 440px); }
-  @media (max-width: 820px) { .shots-grid { grid-template-columns: 1fr; } }
+  @media (max-width: 820px) {
+    .wrap { padding: 12px 12px 56px; }
+    header.hero, .scene-card { padding: 16px; }
+    .controls { position: static; }
+    .section-tabs { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; padding-bottom: 4px; }
+    .tab-btn { flex: none; min-height: 36px; }
+    .right-tools { width: 100%; }
+    .search-input { flex: 1 1 144px; min-width: 0; }
+    .shots-grid { grid-template-columns: minmax(0,1fr); }
+  }
   .shot-frame { border: 1px solid var(--border); border-radius: 16px; overflow: hidden; display: flex; flex-direction: column; }
   .shot-frame.light { background: var(--phone-bg-light); }
   .shot-frame.dark { background: var(--phone-bg-dark); }
@@ -364,23 +376,23 @@ function renderGalleryHtml(catalog, screenshotStatus) {
   <header class="hero">
     <div class="hero-top">
       <div>
-        <h1>IUIGallery · Light &amp; Dark Visual Review</h1>
-        <p>Standalone visual export across all 37 pure native semantic primitives, Tier-2 server macros, live HostContext, and capability fallback.</p>
+        <h1>IUIGallery</h1>
+        <p>Browse native iOS snapshots. Open the app to change examples or try the controls.</p>
       </div>
       <div class="stats">
-        <span class="stat-pill ok">${coveredCount}/37 Primitives</span>
+        <span class="stat-pill ok">${coveredCount}/${catalog.components.length} Primitives</span>
         <span class="stat-pill accent">${totalScenes} Scenes</span>
-        <span class="stat-pill">Unified JSC Diff</span>
+        <span class="stat-pill">${catalog.macros.length} Macros</span>
         <span class="stat-pill">${escapeHtml(generatedAt)}</span>
       </div>
     </div>
-    <div class="coverage-box">
-      <div class="coverage-head">
-        <span>Canonical 37-Primitive Coverage Matrix (click any tag to filter scenes)</span>
+    <details class="coverage-box">
+      <summary class="coverage-head">
+        <span>Filter by primitive</span>
         <span id="primFilterStatus">Showing all primitives</span>
-      </div>
+      </summary>
       <div class="prim-cloud" id="primCloud"></div>
-    </div>
+    </details>
   </header>
 
   <div class="controls">
@@ -397,9 +409,9 @@ function renderGalleryHtml(catalog, screenshotStatus) {
     </div>
   </div>
 
-  <details class="home-preview" open>
+  <details class="home-preview">
     <summary>
-      <span>Gallery iOS Home Screen (Light &amp; Dark)</span>
+      <span>Gallery iOS Home Screen</span>
       <span class="badge">IUIGalleryiOS · SwiftUI</span>
     </summary>
     <div id="homeShots" style="margin-top: 12px;"></div>
@@ -462,7 +474,7 @@ function renderGalleryHtml(catalog, screenshotStatus) {
     }).join("");
     primFilterStatusEl.textContent = state.primitive
       ? \`Filtered by primitive: <\${state.primitive}> (click again to clear)\`
-      : "37 / 37 primitives covered";
+      : data.coveredPrimitives.length + " primitives covered";
   }
 
   function renderSectionTabs() {
@@ -496,7 +508,7 @@ function renderGalleryHtml(catalog, screenshotStatus) {
 
     sceneListEl.innerHTML = filtered.map(item => {
       const sec = sectionMap[item.sectionId];
-      const num = String(item.index).padStart(2, "0");
+      const num = esc(item.id.split("-")[0]);
       const ps = item.payloadSummary;
       const badges = [];
       badges.push(\`<span class="badge interactive">JSC · \${ps.codeBytes} B</span>\`);
@@ -521,6 +533,7 @@ function renderGalleryHtml(catalog, screenshotStatus) {
               <div class="scene-title-row">
                 <span class="scene-num">#\${num}</span>
                 <h2 class="scene-title">\${esc(item.titleEn)}</h2>
+                <span class="scene-title-zh" lang="zh">\${esc(item.titleZh)}</span>
                 <span class="badge">\${esc(sec ? sec.titleEn : item.sectionId)}</span>
               </div>
               <p class="scene-sub">\${esc(item.subtitleEn)}</p>
@@ -636,7 +649,8 @@ function main() {
         sim.destination,
         "-derivedDataPath",
         DERIVED_DATA_DIR,
-        "-only-testing:IUIGallerySnapshotTests/IUIGallerySnapshotTests",
+        "-parallel-testing-enabled", "NO",
+        "-only-testing:IUIGallerySnapshotTests/IUIGallerySnapshotTests/testExportAllGallerySnapshots",
       ],
       { cwd: GALLERY_ROOT, env }
     );
@@ -648,7 +662,7 @@ function main() {
   const screenshotStatus = {};
   const missing = [];
   for (const filename of expectedFiles) {
-    const ok = existsSync(join(SCREENSHOTS_DIR, filename));
+    const ok = existsSync(join(SCREENSHOTS_DIR, filename)) && statSync(join(SCREENSHOTS_DIR, filename)).size > 0;
     screenshotStatus[filename] = ok;
     if (!ok) missing.push(filename);
   }

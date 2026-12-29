@@ -12,7 +12,7 @@ let package = Package(
         .executable(name: "IUIGallery", targets: ["IUIGallery"])
     ],
     dependencies: [
-        .package(path: "../..")
+        .package(name: "intelligent-ui", path: "../..")
     ],
     targets: [
         .target(
@@ -29,6 +29,7 @@ let package = Package(
                 "Sources/IUIGalleryiOSApp",
                 "Tests",
                 "scripts",
+                "README.md",
                 "Package.swift"
             ],
             sources: ["Sources/GalleryShared"],

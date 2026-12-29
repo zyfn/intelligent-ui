@@ -14,10 +14,9 @@ Restricted MDX server compilation + singleton isolated JS sandbox + 6-op increme
 - `swift/Sources/`: SwiftPM 3-layer native Apple platform implementation (`IntelligentUICore`, `IntelligentUISandbox`, `IntelligentUIComponents` incl. `IntelligentUIStrings`) plus the thin `IntelligentUI` umbrella facade (`IntelligentUIView`), mirrored 1:1 in `swift/Tests/`.
 - `android/`: Symmetric 3-layer Kotlin Gradle module layout (`:core`, `:sandbox`, `:components`).
 - `examples/shared/`: Single source of truth for the 4 canonical Tier-2 macros shared across Gallery and Chat Agent.
-- `examples/gallery/`: Standalone universal `IUIGallery` Workbench (macOS 14+ 3-pane desktop app, iOS 17+ app, embedded JSC compiler bundle, Schema v2 33-primitive/4-macro/18-scene catalog, and Light/Dark HTML snapshot exporter).
+- `examples/gallery/`: Native macOS and iOS Gallery. Owns the fixed examples, including 12 featured scenes with selectable presets and 18 technical scenes. Run `npm run gallery` to inspect them and `npm run test:gallery` for deterministic regressions.
 - `docs/`: Concise architecture specification, integration guide, and DIL research study.
-- `evals/`: For SDK capability and visual reviews, read `evals/README.md` and `evals/prompts/evaluate.md`. The agent running the evaluation inspects the evidence and scores it directly. Keep uncaptured cases unreviewed. Use the separate live chat scripts only for agent generation quality.
-- For **generative exploration** (生成式评测), start at `evals/generative/README.md` before reading rubrics, examples or answer keys. The same executing agent authors all three responses per brief, submits them, then evaluates their actual rendered output.
+- `evals/`: For generative UI evaluation, start at `evals/README.md` before reading rubrics, Gallery cases or past answers. Use `npm run eval` for the CLI. The same executing agent authors the responses, submits them, and evaluates their actual rendered output. Keep uncaptured cases unreviewed.
 
 ## 2. Hard Invariants (Enforced by `scripts/check-architecture.mjs`)
 

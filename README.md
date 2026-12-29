@@ -151,11 +151,15 @@ npm run gallery        # macOS/iOS native Component & Macro Studio (33 primitive
 node scripts/verify.mjs && npm run test:agent   # Cross-language gates & tests
 ```
 
-## UI capability evaluation
+## Evaluation
 
-Run `npm run eval:ui` to replay fixed SDK cases offline. See the [evaluation kit](evals/README.md) for native iOS snapshots, the executing agent’s review prompts, the rubric, and local reports. This suite is separate from the reference chat agent’s live-model evaluation.
+| Goal | Command |
+| --- | --- |
+| Browse and edit curated scenes in [Gallery](examples/gallery/README.md) | `npm run gallery` |
+| Verify fixed content, layout inputs and callback results | `npm run test:gallery` |
+| [Generate and review UI](evals/README.md) from a natural-language brief | `npm run eval` |
 
-For [generative exploration](evals/generative/README.md), run `npm run eval:explore -- --out .eval-runs/my-briefs`. The executing agent designs three responses per task using the SDK’s public contract, then reviews the rendered results. No model provider is configured by the kit.
+The agent running the generative evaluation authors the drafts and reviews the rendered results. The separate reference chat scripts exercise IUIChat.
 
 ## Documentation & License
 

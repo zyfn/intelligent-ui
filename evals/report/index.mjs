@@ -1,9 +1,14 @@
 import { readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-import { parseArgs } from "node:util";
-import { hasText, idPattern, sha } from "./core.mjs";
-import { dashboard } from "./dashboard.mjs";
+import { join } from "node:path";
+import { hasText, idPattern, sha } from "../runner/shared.mjs";
+
+// Keep the report portable, including on a machine without Node or the repository.
+export function dashboard(report, cases, images) {
+  const template = readFileSync(new URL("viewer.html", import.meta.url), "utf8");
+  const { results, ...meta } = report;
+  const json = JSON.stringify({ meta, cases, images }).replaceAll("<", "\\u003c");
+  return template.replace("/*EVIDENCE*/", () => json);
+}
 
 const read = (dir, name) => JSON.parse(readFileSync(join(dir, name), "utf8"));
 const themes = lightOnly => lightOnly ? ["light"] : ["light", "dark"];
@@ -104,13 +109,11 @@ export function makeReport(dir) {
   };
   writeFileSync(join(dir, "scores.json"), JSON.stringify(report, null, 2) + "\n");
   writeFileSync(join(dir, "index.html"), dashboard(report, rows, shots));
-  console.log(report.summary, join(dir,"index.html"));
+  for (const [name, s] of Object.entries(report.stages ?? { "固定回归": report.summary })) {
+    const vision = s.reviewed ? "视觉达标 " + s.visualPass + "/" + s.reviewed : "未评视觉";
+    const task = s.fulfilled === undefined || !s.reviewed ? "" : " · 任务满足 " + s.fulfilled + "/" + s.reviewed;
+    console.log(name + " · 结构通过 " + s.structuralPass + "/" + s.total + " · 已采图 " + s.captured + " · " + vision + task);
+  }
+  console.log("报告 " + join(dir, "index.html"));
   return report;
-}
-
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const { values } = parseArgs({ options:{ run:{type:"string"}, gate:{type:"boolean"} } });
-  if (!values.run) throw new Error("Supply --run <run directory>");
-  const {summary:s} = makeReport(resolve(values.run));
-  if (values.gate && (s.structuralPass !== s.total || (s.accepted ?? s.visualPass) !== s.total)) process.exitCode = 1;
 }

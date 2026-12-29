@@ -359,7 +359,7 @@ public struct DesignSpecView: View {
 
             specCard(title: preferences.isEnglish ? "Unified Single-Path Compilation Pipeline" : "统一单链路服务端编译管道") {
                 let tiers: [(String, String)] = [
-                    ("1. Server Macro Inlining (Zero App Releases)", preferences.isEnglish ? "Every Tier-2 macro lives on the server and inlines into one flat UIProgramPayload over the 37 pure native primitives — visual updates take effect immediately with zero client release." : "所有 Tier-2 宏留在服务端并内联为基于 37 个纯原生原语的扁平 UIProgramPayload，服务端改版即刻全端生效、零发版。"),
+                    ("1. Server Macro Inlining", preferences.isEnglish ? "The server expands each macro into a single UIProgramPayload using native primitives." : "服务端以原生组件展开每个宏，生成一份 UIProgramPayload。"),
                     ("2. Singleton Sandbox & Incremental Tree Diff", preferences.isEnglish ? "Every streaming frame runs in the pre-warmed singleton JSC sandbox (~1 ms) and emits minimal 6-op PatchOp[] diffs against the live virtual tree — zero flicker and preserved local signals." : "每一帧流式输出都在预热单例 JSC 沙箱中执行（约 1 ms），对当前虚拟树计算最小 6-op PatchOp[] 增量补丁，零闪屏且保留本地状态。"),
                 ]
                 VStack(alignment: .leading, spacing: 10) {

@@ -1,6 +1,6 @@
 # 消费与图文首轮评审 · iOS 26.5
 
-本轮在 `013cb8a` 运行，SDK 来源为 `e9ff3e2`。采用 iPhone 16 模拟器、393 pt 宽的原生回答画布、默认字号、两种主题。由当次执行 Agent 逐例按[五项标准](../../rubric.md)看图评分。结果是用于比较迭代的观察基线，不是模型能力排名或已验收的发布标准。
+本轮在 `013cb8a` 运行，SDK 来源为 `e9ff3e2`。采用 iPhone 16 模拟器、393 pt 宽的原生回答画布、默认字号、两种主题。由当次执行 Agent 逐例按[五项标准](../../report/rubric.md)看图评分。结果是用于比较迭代的观察基线，不是模型能力排名或已验收的发布标准。
 
 ## 样本与分母
 
@@ -40,12 +40,6 @@
 
 ![长地名在相邻标记下被遮挡，原生截图缩略图](E09-03-light.png)
 
-## 如何重放
+## 历史记录
 
-在仓库根目录执行，IUI_SIM 指向本机 iPhone 模拟器。每条命令均生成新目录，按[评审流程](../../prompts/evaluate.md)看图后填入新评语。保留每轮原始 PNG 与 HTML 在本地运行目录。Git 中只保存评分、指纹、取证摘要和三张代表图。
-
-```sh
-npm run eval:ui -- --pilot --ios "$IUI_SIM"
-npm run eval:ui -- --pairs --ios "$IUI_SIM"
-npm run eval:ui -- --case E09-01 --case E09-03 --case E09-04 --case C03-03 --case C07-03 --case E03-06 --ios "$IUI_SIM"
-```
+此目录保留首次静态验收时的观察与证据。要复现当时的执行器和分数，请对照当时的提交 `013cb8a`。当前版本在 [Gallery](../../../examples/gallery/README.md) 中直接切换精选案例和版式，`npm run test:gallery` 单独运行自动回归。静态案例不再进入生成式评测。

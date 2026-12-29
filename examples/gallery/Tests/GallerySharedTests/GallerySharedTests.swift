@@ -3,7 +3,7 @@ import GalleryShared
 import IntelligentUICore
 import Testing
 
-@Test("GalleryCatalogLoader decodes real Schema v2 catalog with 33 primitives, 4 macros, and 18 scenes")
+@Test("Gallery keeps the original 18 technical scenes and covers 33 primitives and 4 macros")
 func galleryCatalogDecodesRealSchemaV2() throws {
     let catalog = try GalleryCatalogLoader.load()
     #expect(catalog.schemaVersion == 2)
@@ -24,6 +24,42 @@ func galleryCatalogDecodesRealSchemaV2() throws {
     #expect(actualMacros == expectedMacros)
     for macro in catalog.macros {
         #expect(!macro.presets.isEmpty, "Macro \(macro.jsxName) must expose at least one preset")
+    }
+}
+
+@Test("Each featured scene links its source, program, and entity data across three selectable examples")
+func featuredScenesKeepTheirOwnInputs() async throws {
+    let catalog = try GalleryCatalogLoader.load()
+    #expect(catalog.items(in: "commerce").count == 6)
+    #expect(catalog.items(in: "editorial").count == 6)
+    #expect(catalog.featured.count == 12)
+    #expect(catalog.scenes.count == 30)
+    let presets = catalog.featured.flatMap(\.presets)
+    #expect(presets.count == 36)
+    #expect(Set(presets.map(\.id)).count == 36)
+    #expect(catalog.sceneSelection(for: "C03")?.index == 0)
+    #expect(catalog.sceneSelection(for: "C03-01")?.index == 1)
+    #expect(catalog.sceneSelection(for: "E03-90")?.index == 0)
+    #expect(catalog.sceneSelection(for: "01")?.scene.id == catalog.items.first?.id)
+    #expect(catalog.sceneSelection(for: "unknown") == nil)
+
+    for scene in catalog.featured {
+        #expect(scene.presets.count == 3)
+        #expect(Set(scene.presets.map(\.labelZh)).count == 3)
+        #expect(Set(scene.presets.map(\.labelEn)).count == 3)
+        for preset in scene.presets {
+            let selection = try #require(catalog.sceneSelection(for: preset.id))
+            #expect(selection.scene.id == scene.id)
+            #expect(selection.scene.presets[selection.index].mdx == preset.mdx)
+            #expect(preset.payload.programId == preset.id)
+            let result = await GalleryLiveCompiler.shared.compile(
+                mdx: preset.mdx, programId: preset.id, generation: 1,
+                constants: preset.payload.constants, componentResults: preset.payload.componentResults
+            )
+            let compiled = try result.get().payload
+            #expect(compiled.code == preset.payload.code)
+            #expect(compiled.componentResults == preset.payload.componentResults)
+        }
     }
 }
 

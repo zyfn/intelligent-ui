@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { badge, button, card, col, familyCases, image, row, table, text, title } from "./library.mjs";
 
-const catalogPath = new URL("../../examples/gallery/Resources/gallery-catalog.json", import.meta.url);
+const catalogPath = new URL("../../Resources/gallery-catalog.json", import.meta.url);
 const catalog = JSON.parse(readFileSync(catalogPath, "utf8"));
 const baselines = [
   ["col", "layered-surfaces", "纵向排列与语义间距", "同组说明保持相邻，子表面顺序清楚", "Compiler Guard"],

@@ -1,7 +1,8 @@
 import { compileMdx } from "@intelligent-ui/compiler";
 import { parseUIProgramPayload, VirtualNodeStore } from "@intelligent-ui/protocol";
 import { EmbeddedWebSandboxHost, renderStoreToVNode } from "@intelligent-ui/web";
-import { hasText, observe, sha } from "../core.mjs";
+import { hasText, sha } from "./shared.mjs";
+import { observe } from "../../examples/shared/observe-tree.mjs";
 
 // Keep generated input on the compiler + bundled Web sandbox path. Never import
 // answer files as modules or accept precompiled payloads from the author.

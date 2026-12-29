@@ -241,18 +241,19 @@ public struct CanvasStageView: View {
 
     @ViewBuilder
     private var canvasSubBar: some View {
-        let hasPresets = (sidebarMode == .components || sidebarMode == .macros) && (selectedComponent?.presets.count ?? 0) > 1
+        let presets = (sidebarMode == .scenes ? selectedScene?.presets : selectedComponent?.presets) ?? []
+        let hasPresets = presets.count > 1
 
         if hasPresets || engine.isStreaming {
             HStack(spacing: 10) {
-                if hasPresets, let comp = selectedComponent {
+                if hasPresets {
                     Text(preferences.isEnglish ? "Example" : "示例")
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(.secondary)
 
-                    let currentIdx = min(max(0, selectedPresetIndex), comp.presets.count - 1)
+                    let currentIdx = min(max(0, selectedPresetIndex), presets.count - 1)
                     Menu {
-                        ForEach(Array(comp.presets.enumerated()), id: \.element.id) { idx, preset in
+                        ForEach(Array(presets.enumerated()), id: \.element.id) { idx, preset in
                             Button {
                                 selectedPresetIndex = idx
                             } label: {
@@ -264,7 +265,7 @@ public struct CanvasStageView: View {
                             }
                         }
                     } label: {
-                        Text(comp.presets[currentIdx].localizedLabel(isEnglish: preferences.isEnglish))
+                        Text(presets[currentIdx].localizedLabel(isEnglish: preferences.isEnglish))
                             .font(.system(size: 12, weight: .medium))
                     }
                     .menuStyle(.borderlessButton)

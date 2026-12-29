@@ -19,7 +19,7 @@ export const COMPONENT_GROUPS = [
 
 export const COMPONENT_SPECS = [
   // =========================================================================
-  // 1. Layout (9)
+  // 1. Layout
   // =========================================================================
   {
     tag: "col",
@@ -833,7 +833,7 @@ const { payload } = compileMdx(source, { programId: "demo-1", fallbackMarkdown: 
   },
 
   // =========================================================================
-  // 3. Interactive & Forms (15)
+  // 3. Interactive & Forms
   // =========================================================================
   {
     tag: "button",
@@ -1060,7 +1060,7 @@ const done = computed(() => (a.value ? 1 : 0) + (b.value ? 1 : 0) + (c.value ? 1
     <Badge color="secondary" variant={done.value === 3 ? "solid" : "soft"} pill={true}>{done.value} / 3 done</Badge>
   </Row>
   <Col>
-    <Checkbox checked={a.value} onChange={(v) => { a.value = v; }} lineThrough={true} label="Architecture & 37-primitive sync gate passed" />
+    <Checkbox checked={a.value} onChange={(v) => { a.value = v; }} lineThrough={true} label="Architecture and primitive checks passed" />
     <Checkbox checked={b.value} onChange={(v) => { b.value = v; }} lineThrough={true} label="Light & Dark visual snapshots verified" />
     <Checkbox checked={c.value} onChange={(v) => { c.value = v; }} lineThrough={true} label="Update changelog and release notes" />
   </Col>
@@ -1166,7 +1166,7 @@ const audit = signal(false);
   {tab.value === "overview" ? (
     <Card variant="soft">
       <Text weight="semibold">Two-Tier Architecture</Text>
-      <Text variant="caption" color="secondary">37 pure primitives plus server-inlined host macros with incremental Tree Diff.</Text>
+      <Text variant="caption" color="secondary">Native primitives and server-defined macros share a single update path.</Text>
     </Card>
   ) : tab.value === "security" ? (
     <Card variant="soft">
@@ -1398,7 +1398,7 @@ const end = signal("2026-10-18");
     <Loading variant="skeleton" label="Fetching remote metrics..." />
   ) : (
     <Card variant="soft">
-      <Text weight="semibold">Hydration Complete · 37 Primitives Ready</Text>
+      <Text weight="semibold">Content ready</Text>
       <Text variant="caption" color="secondary">P50 latency 14ms · Cache hit ratio 98.4%</Text>
     </Card>
   )}
@@ -1408,7 +1408,7 @@ const end = signal("2026-10-18");
   },
 
   // =========================================================================
-  // 4. Extended Primitives (6)
+  // 4. Extended Primitives
   // =========================================================================
   {
     tag: "chart",
@@ -1599,7 +1599,7 @@ const end = signal("2026-10-18");
       { tag: "line", x1: 240, y1: 54, x2: 266, y2: 54, stroke: "#64748B", strokeWidth: 1.5 },
       { tag: "polygon", points: "266,49 274,54 266,59", fill: "#64748B" },
       { tag: "rect", x: 274, y: 20, width: 78, height: 68, rx: 12, fill: "#F3F4F6", stroke: "#334155", strokeWidth: 1.4 },
-      { tag: "text", x: 313, y: 48, text: "37 Native", textAnchor: "middle", fontSize: 11, fontWeight: "600", fill: "#0F172A" },
+      { tag: "text", x: 313, y: 48, text: "Native UI", textAnchor: "middle", fontSize: 11, fontWeight: "600", fill: "#0F172A" },
       { tag: "text", x: 313, y: 66, text: "Primitives", textAnchor: "middle", fontSize: 10, fill: "#64748B" }
     ]}
   />
@@ -1709,7 +1709,7 @@ const end = signal("2026-10-18");
   items={[
     {
       title: "Register Host Macros",
-      description: "Define reusable domain cards with defineComposite() over the 37 pure primitives.",
+      description: "Define reusable domain cards with defineComposite() using native primitives.",
       tags: ["Server", "AST Guarded"]
     },
     {

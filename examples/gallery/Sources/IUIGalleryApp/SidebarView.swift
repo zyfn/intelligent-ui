@@ -52,7 +52,7 @@ public struct SidebarView: View {
                     mode: .scenes,
                     icon: "square.stack.3d.up",
                     title: preferences.isEnglish ? "Scenes" : "场景库",
-                    count: "\(catalog.items.count)"
+                    count: "\(catalog.scenes.count)"
                 )
                 sidebarModeButton(
                     mode: .components,
@@ -265,7 +265,7 @@ public struct SidebarView: View {
                                 Text(item.indexBadge)
                                     .font(.system(size: 10, weight: .semibold, design: .monospaced))
                                     .foregroundStyle(selected ? .primary : .secondary)
-                                    .frame(width: 22, alignment: .leading)
+                                    .frame(width: 25, alignment: .leading)
                                 Text(item.localizedTitle(isEnglish: preferences.isEnglish))
                                     .font(.system(size: 12.5, weight: selected ? .semibold : .regular))
                                     .foregroundStyle(.primary)

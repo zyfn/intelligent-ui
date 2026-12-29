@@ -53,7 +53,7 @@ public struct WorkbenchRootView: View {
     @Bindable public var preferences: GalleryPreferences
 
     @StateObject private var engine = GallerySceneEngine()
-    @State private var sidebarMode: GallerySidebarMode = .components
+    @State private var sidebarMode: GallerySidebarMode = .scenes
     @State private var searchText = ""
     @State private var selectedComponentTag: String
     @State private var selectedMacroTag: String
@@ -73,10 +73,14 @@ public struct WorkbenchRootView: View {
         let defaultTag = catalog.components.first(where: { $0.tag == "col" })?.tag
             ?? catalog.components.first?.tag ?? "col"
         let defaultMacro = catalog.macros.first?.tag ?? "product-card"
-        let defaultScene = catalog.items.first?.id ?? "01-surfaces-layout"
+        let env = ProcessInfo.processInfo.environment
+        let initialScene = (env["IUI_GALLERY_INITIAL_TAB"] ?? "scenes").lowercased() == "scenes"
+            ? env["IUI_GALLERY_INITIAL_ID"].flatMap { catalog.sceneSelection(for: $0) }
+            : nil
         _selectedComponentTag = State(initialValue: defaultTag)
         _selectedMacroTag = State(initialValue: defaultMacro)
-        _selectedSceneId = State(initialValue: defaultScene)
+        _selectedSceneId = State(initialValue: initialScene?.scene.id ?? catalog.scenes.first?.id ?? "01-surfaces-layout")
+        _selectedPresetIndex = State(initialValue: initialScene?.index ?? 0)
     }
 
     private var selectedComponent: GalleryComponentDoc? {
@@ -96,13 +100,13 @@ public struct WorkbenchRootView: View {
     }
 
     private var selectedPreset: GalleryComponentPreset? {
-        guard let comp = activeComponentDoc, !comp.presets.isEmpty else { return nil }
-        let idx = min(max(0, selectedPresetIndex), comp.presets.count - 1)
-        return comp.presets[idx]
+        let presets = sidebarMode == .scenes ? selectedScene?.presets : activeComponentDoc?.presets
+        guard let presets else { return nil }
+        return presets.indices.contains(selectedPresetIndex) ? presets[selectedPresetIndex] : presets.first
     }
 
     private var selectedScene: GalleryItem? {
-        catalog.items.first(where: { $0.id == selectedSceneId }) ?? catalog.items.first
+        catalog.scenes.first(where: { $0.id == selectedSceneId }) ?? catalog.scenes.first
     }
 
     private var activeEnabledExtended: Set<PrimitiveTag> {
@@ -118,7 +122,7 @@ public struct WorkbenchRootView: View {
             let presetId = selectedPreset?.id ?? "default"
             return "macro::\(selectedMacroTag)::\(presetId)"
         case .scenes:
-            return "scene::\(selectedSceneId)"
+            return "scene::\(selectedPreset?.id ?? selectedSceneId)"
         case .designSpec:
             return "design-spec"
         }
@@ -207,24 +211,13 @@ public struct WorkbenchRootView: View {
             syncSelectionToEngine(resetEditor: true)
             scheduleSnapshotCaptureIfRequested()
         }
-        .onChange(of: sidebarMode) { _, _ in
-            selectedPresetIndex = 0
-            syncSelectionToEngine(resetEditor: true)
-        }
-        .onChange(of: selectedComponentTag) { _, _ in
-            selectedPresetIndex = 0
-            syncSelectionToEngine(resetEditor: true)
-        }
-        .onChange(of: selectedMacroTag) { _, _ in
-            selectedPresetIndex = 0
-            syncSelectionToEngine(resetEditor: true)
-        }
+        .onChange(of: sidebarMode) { _, _ in selectFirstExample() }
+        .onChange(of: selectedComponentTag) { _, _ in selectFirstExample() }
+        .onChange(of: selectedMacroTag) { _, _ in selectFirstExample() }
         .onChange(of: selectedPresetIndex) { _, _ in
             syncSelectionToEngine(resetEditor: true)
         }
-        .onChange(of: selectedSceneId) { _, _ in
-            syncSelectionToEngine(resetEditor: true)
-        }
+        .onChange(of: selectedSceneId) { _, _ in selectFirstExample() }
         .onChange(of: preferences.isDarkMode) { _, isDark in
             let appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
             for window in NSApplication.shared.windows {
@@ -283,9 +276,6 @@ public struct WorkbenchRootView: View {
             } else if sidebarMode == .macros,
                       let match = catalog.macros.first(where: { $0.tag.caseInsensitiveCompare(id) == .orderedSame || $0.jsxName.caseInsensitiveCompare(id) == .orderedSame }) {
                 selectedMacroTag = match.tag
-            } else if sidebarMode == .scenes,
-                      let match = catalog.items.first(where: { $0.id == id || $0.id.hasPrefix("\(id)-") }) {
-                selectedSceneId = match.id
             } else if sidebarMode == .designSpec,
                       let match = DesignSpecSection(rawValue: id.lowercased()) {
                 selectedSpecSection = match
@@ -354,9 +344,18 @@ public struct WorkbenchRootView: View {
         try? await Task.sleep(nanoseconds: 150_000_000)
     }
 
+    private func selectFirstExample() {
+        if selectedPresetIndex == 0 {
+            syncSelectionToEngine(resetEditor: true)
+        } else {
+            // The index observer mounts the new item exactly once.
+            selectedPresetIndex = 0
+        }
+    }
+
     private func syncSelectionToEngine(resetEditor: Bool) {
         switch sidebarMode {
-        case .components, .macros:
+        case .components, .macros, .scenes:
             guard let preset = selectedPreset else { return }
             if resetEditor {
                 originalMdx = preset.mdx
@@ -364,19 +363,6 @@ public struct WorkbenchRootView: View {
             }
             engine.mountPrecompiled(
                 payload: preset.payload,
-                contextKey: activeContextKey,
-                enabledExtended: activeEnabledExtended,
-                hostContext: preferences.hostContext(),
-                preserveOnSameKey: false
-            )
-        case .scenes:
-            guard let scene = selectedScene else { return }
-            if resetEditor {
-                originalMdx = scene.mdx
-                editorText = scene.mdx
-            }
-            engine.mountPrecompiled(
-                payload: scene.payload,
                 contextKey: activeContextKey,
                 enabledExtended: activeEnabledExtended,
                 hostContext: preferences.hostContext(),

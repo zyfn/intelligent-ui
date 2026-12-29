@@ -193,10 +193,12 @@ final class IUIGallerySnapshotTests: XCTestCase {
 
     func testExportAllGallerySnapshots() async throws {
         let catalog = try GalleryCatalogLoader.load(from: .main)
-        XCTAssertEqual(catalog.coveredPrimitives.count, 38, "Catalog must cover all 38 canonical primitives")
-        XCTAssertEqual(catalog.components.count, 38, "Catalog must expose all 38 component docs")
-        XCTAssertEqual(catalog.macros.count, 5, "Catalog must expose all 5 Tier-2 extension macros")
-        XCTAssertEqual(catalog.items.count, 18, "Catalog must contain all 18 showcase scenes")
+        let expectedTags = PrimitiveTag.allCases.map(\.rawValue).sorted()
+        XCTAssertEqual(catalog.coveredPrimitives.sorted(), expectedTags)
+        XCTAssertEqual(catalog.components.map(\.tag).sorted(), expectedTags)
+        XCTAssertEqual(catalog.macros.map(\.jsxName).sorted(), ["FollowUp", "ProductCard", "TransportCard", "WeatherCard"])
+        XCTAssertEqual(catalog.items.count, 18)
+        XCTAssertEqual(catalog.featured.count, 12)
 
         let envDir = ProcessInfo.processInfo.environment["GALLERY_SNAPSHOT_DIR"]?
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -246,10 +248,10 @@ final class IUIGallerySnapshotTests: XCTestCase {
             outputURL: outDir.appendingPathComponent("app-home-dark.png")
         )
 
-        // 2. Export all 18 showcase scenes in Light & Dark
+        // 2. Export each scene's default presentation. Browse variants in the native Gallery.
         var entries: [SnapshotManifestEntry] = []
 
-        for item in catalog.items {
+        for item in catalog.scenes {
             let entry = try await captureScenePair(
                 item: item,
                 payload: item.payload,
@@ -295,7 +297,7 @@ final class IUIGallerySnapshotTests: XCTestCase {
         let lightH = try await captureFullHeightScene(
             item: item,
             payload: payload,
-            variantLabel: nil,
+            variantLabel: item.labelEn,
             store: lightResult.store,
             fallbackMarkdown: lightResult.fallbackMarkdown,
             isDark: false,
@@ -314,7 +316,7 @@ final class IUIGallerySnapshotTests: XCTestCase {
         let darkH = try await captureFullHeightScene(
             item: item,
             payload: payload,
-            variantLabel: nil,
+            variantLabel: item.labelEn,
             store: darkResult.store,
             fallbackMarkdown: darkResult.fallbackMarkdown,
             isDark: true,
