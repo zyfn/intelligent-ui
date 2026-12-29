@@ -329,4 +329,29 @@ test("P0-4 & P1-12: Web SVG/HTML XSS sanitization, CSS injection guard, protocol
   await mbCtrl.dispatchCallback(pickBCb, []);
   assert.ok(renderStoreToHtml(mbCtrl.store, { nodeIds: mbCtrl.store.getMessageSegments()[2]!.nodeIds }).includes("当前选择：B"));
   await mbCtrl.unmount();
+
+  // Data separation on WebProgramSessionController: Gen 2 omits constants & LRU eviction remounts with cached lastConstants
+  const sepWebHost = new EmbeddedWebSandboxHost();
+  const sepCtrl = new WebProgramSessionController("web-data-sep", sepWebHost);
+  const { payload: w1 } = compileMdx(`<Text>{String(constants.label)}</Text>`, {
+    programId: "web-data-sep",
+    generation: 1,
+    constants: { label: "BoundOnce" },
+    fallbackMarkdown: "BoundOnce",
+  });
+  await sepCtrl.load(w1);
+  assert.ok(renderStoreToHtml(sepCtrl.store).includes("BoundOnce"));
+  const { payload: w2Raw } = compileMdx(`<Text>{"Stream:" + String(constants.label)}</Text>`, {
+    programId: "web-data-sep",
+    generation: 2,
+    streaming: true,
+    fallbackMarkdown: "Stream",
+  });
+  assert.equal(w2Raw.constants, undefined);
+  await sepCtrl.load(w2Raw);
+  assert.ok(renderStoreToHtml(sepCtrl.store).includes("Stream:BoundOnce"));
+  await sepWebHost.unmount("web-data-sep");
+  await sepCtrl.updateHostContext({ theme: "dark" });
+  assert.ok(renderStoreToHtml(sepCtrl.store).includes("Stream:BoundOnce"));
+  await sepCtrl.unmount();
 });

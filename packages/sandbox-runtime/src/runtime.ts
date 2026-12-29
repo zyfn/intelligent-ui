@@ -204,7 +204,8 @@ export interface SandboxHost {
     generation: number,
     code: string,
     constants?: Record<string, unknown>,
-    hostContext?: HostContext
+    hostContext?: HostContext,
+    asyncData?: Record<string, AsyncDataEnvelope>
   ): SandboxStepResult;
   updateAsyncData(contextId: string, asyncData: Record<string, AsyncDataEnvelope>): SandboxStepResult;
   updateHostContext(contextId: string, hostContext: PartialHostContext): SandboxStepResult;
@@ -290,7 +291,8 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
         const raw = Object.prototype.hasOwnProperty.call(ctx.asyncData, safe)
           ? ctx.asyncData[String(safe)]
           : undefined;
-        return raw ?? { status: "pending" };
+        if (!raw) return Object.freeze({ status: "pending" }) as AsyncDataEnvelope;
+        return deepFreezeValue(clonePlainJsonValue(raw)) as AsyncDataEnvelope;
       },
       useAction() {
         return (action: ActionEnvelope): { ok: boolean; code?: string; message?: string } => {
@@ -438,7 +440,7 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
       return evaluateAndCommit(ctx, true);
     },
 
-    updateGeneration(contextId, generation, code, constants = {}, hostContext) {
+    updateGeneration(contextId, generation, code, constants, hostContext, asyncData) {
       const ctx = contexts.get(contextId);
       if (!ctx) {
         return {
@@ -452,7 +454,12 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
       touchLru(ctx);
       ctx.generation = generation;
       ctx.code = code;
-      ctx.constants = constants;
+      if (constants !== undefined) {
+        ctx.constants = constants;
+      }
+      if (asyncData !== undefined) {
+        ctx.asyncData = { ...ctx.asyncData, ...asyncData };
+      }
       if (hostContext) {
         ctx.hostContext = hostContext;
         ctx.signals.updateHostContext(hostContext);

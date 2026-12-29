@@ -14,7 +14,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createUISession } from "@intelligent-ui/compiler";
+import { createUISession, pruneConstantsByReferencedIds } from "@intelligent-ui/compiler";
 import { isCallbackHandle } from "@intelligent-ui/protocol";
 import {
   DARK_WEB_THEME_TOKENS,
@@ -37,6 +37,7 @@ import {
   unwrapMdxFences,
 } from "./prompt.mjs";
 import { SessionStore, toSessionMeta } from "./session-store.mjs";
+import { toToolUIEnvelope } from "./tool-envelope.mjs";
 import {
   AGENT_TOOL_DEFINITIONS,
   executeAgentTool,
@@ -416,6 +417,7 @@ export function createAgentServer(options = {}) {
       autoGenerateFallbackMarkdown: true,
       onlyWhenRichUI: true,
       fallbackOnError: false,
+      pruneConstants: pruneConstantsByReferencedIds,
     });
     let accumulated = "";
     const toolEvents = [];
@@ -464,7 +466,7 @@ export function createAgentServer(options = {}) {
         }
       } else {
         const systemContent = flyai.enabled
-          ? `${SYSTEM_PROMPT}\n\nFlyAI travel tools (${flyai.toolNames.join(", ")}) are enabled for real-time hotels, attractions, flights, and domestic trains. Use returned imageUrl/bookingUrl verbatim and crs="gcj02" for FlyAI coordinates.`
+          ? `${SYSTEM_PROMPT}\n\nFlyAI travel tools (${flyai.toolNames.join(", ")}) are enabled for real-time hotels, attractions, flights, and domestic trains. Pass the returned short item id directly to <ProductCard id="h1" reason="..." /> or <TransportCard id="t1" /> — verified photos and booking URLs are hydrated automatically from hidden tool metadata; use crs="gcj02" for FlyAI coordinates and never fabricate URLs.`
           : SYSTEM_PROMPT;
         const conversation = [{ role: "system", content: systemContent }, ...messages];
         liveConversation = conversation;
@@ -533,10 +535,12 @@ export function createAgentServer(options = {}) {
             };
             toolEvents.push(record);
             sendEvent({ type: "tool_end", ...record });
+            const envelope = toToolUIEnvelope(tc.function.name, result, toolEvents.length);
+            const bound = uiSession.bindToolResult(`${tc.function.name}_${toolEvents.length}`, envelope);
             conversation.push({
               role: "tool",
               tool_call_id: tc.id,
-              content: JSON.stringify(result),
+              content: JSON.stringify(bound.forModel),
             });
           }
         }

@@ -350,4 +350,17 @@ func coreHardeningRegressions() throws {
     var onlyBreaks = VirtualNodeStore()
     onlyBreaks.apply([.createElement(id: 1, type: "message-break"), .moveNode(id: 1, parentId: 0, index: 0)], generation: 1)
     #expect(onlyBreaks.messageSegments.isEmpty)
+
+    // AsyncDataEnvelope.resolved optional meta round-trip & backward-compatible decode
+    let withMeta = AsyncDataEnvelope.resolved(
+        state: ["count": .number(2)],
+        meta: ["bookingUrl": .string("https://book.example/h1")]
+    )
+    let encodedWithMeta = try JSONEncoder().encode(withMeta)
+    let decodedWithMeta = try JSONDecoder().decode(AsyncDataEnvelope.self, from: encodedWithMeta)
+    #expect(decodedWithMeta == withMeta)
+
+    let legacyResolvedJSON = Data(#"{"status":"resolved","state":{"count":2}}"#.utf8)
+    let decodedLegacy = try JSONDecoder().decode(AsyncDataEnvelope.self, from: legacyResolvedJSON)
+    #expect(decodedLegacy == .resolved(state: ["count": .number(2)], meta: nil))
 }

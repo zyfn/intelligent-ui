@@ -12,6 +12,7 @@ import {
   parseUIProgramPayload,
   PRIMITIVES,
   PRIMITIVE_BY_TAG,
+  stripToolEnvelopeForModel,
   validateActionEnvelope,
   validateStateSnapshot,
   VirtualNodeStore,
@@ -338,4 +339,36 @@ test("MessageBreak partitions top-level segments, ignores empty groups, keeps Di
   const emptyBreakStore = new VirtualNodeStore();
   emptyBreakStore.apply([[1, 1, "message-break"], [4, 1, 0, 0]], 1);
   assert.deepEqual(emptyBreakStore.getMessageSegments(), []);
+
+  // Three-channel ToolUIEnvelope strips _meta completely & AsyncDataEnvelope accepts optional meta
+  const modelView = stripToolEnvelopeForModel({
+    content: "Found 2 hotels",
+    structuredContent: { items: [{ id: "h1", name: "Lakeside" }] },
+    _meta: { byId: { h1: { imageUrl: "https://cdn.example/signed-very-long", bookingUrl: "https://book.example/pay" } } },
+  });
+  assert.equal("_meta" in modelView, false);
+  assert.equal(JSON.stringify(modelView).includes("cdn.example"), false);
+  assert.deepEqual(modelView.structuredContent, { items: [{ id: "h1", name: "Lakeside" }] });
+
+  const withMeta = parseUIProgramPayload({
+    version: 1,
+    programId: "meta-payload",
+    generation: 1,
+    code: 'DIL.render(() => DIL.jsx("text", null, "ok"));',
+    asyncData: {
+      hotels: { status: "resolved", state: { count: 1 }, meta: { secretUrl: "https://book.example/1" } },
+    },
+    fallbackMarkdown: "ok",
+  });
+  assert.equal((withMeta.asyncData?.hotels as { meta?: Record<string, unknown> })?.meta?.secretUrl, "https://book.example/1");
+  assert.throws(() =>
+    parseUIProgramPayload({
+      version: 1,
+      programId: "bad-meta",
+      generation: 1,
+      code: 'DIL.render(() => DIL.jsx("text", null, "ok"));',
+      asyncData: { hotels: { status: "resolved", state: {}, meta: ["not-an-object"] } },
+      fallbackMarkdown: "ok",
+    })
+  );
 });

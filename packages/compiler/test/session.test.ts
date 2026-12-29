@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createUISession, defineComposite } from "@intelligent-ui/compiler";
+import { createUISession, defineComposite, pruneConstantsByReferencedIds } from "@intelligent-ui/compiler";
 import { VirtualNodeStore } from "@intelligent-ui/protocol";
 import { createSandboxHost } from "@intelligent-ui/sandbox-runtime";
 
@@ -120,4 +120,82 @@ test("createUISession handles 3-line streaming throttling, auto-close, increment
   const segs = sStore.getMessageSegments();
   assert.equal(segs.length, 3, "Consecutive <MessageBreak /> must be ignored, yielding 3 non-empty segments");
   assert.equal(segs[1]!.nodeIds.length, 2, "Middle bubble holds both Card elements");
+
+  // Data separation: bindToolResult strips _meta from model view, streaming push() sends constants once, finish() prunes unreferenced IDs
+  const HotelMacro = defineComposite({
+    source: `(props) => {
+      const byId = constants && constants.__byId ? constants.__byId : {};
+      const item = byId[props.id] || {};
+      return (
+        <Card>
+          <Image src={String(item.imageUrl || "")} alt={String(item.title || "")} />
+          <Text>{String(item.title || "")}</Text>
+          <Button label="Book" action={{ type: "open_url", payload: { url: String(item.bookingUrl || "") } }} />
+        </Card>
+      );
+    }`,
+  });
+  const sepSession = createUISession({
+    programId: "session-data-sep",
+    throttleMs: 0,
+    composites: { HotelMacro },
+    pruneConstants: pruneConstantsByReferencedIds,
+  });
+  const bound = sepSession.bindToolResult("search_hotels", {
+    content: "Found 2 hotels",
+    structuredContent: { items: [{ id: "h1", name: "West Lake Villa" }, { id: "h2", name: "Unused Hotel" }] },
+    _meta: {
+      byId: {
+        h1: {
+          title: "West Lake Villa",
+          imageUrl: "https://cdn.example/very-long-signed-photo-h1.jpg",
+          bookingUrl: "https://book.example/checkout?id=h1&sig=secret",
+        },
+        h2: {
+          title: "Unused Hotel",
+          imageUrl: "https://cdn.example/unused-h2.jpg",
+          bookingUrl: "https://book.example/checkout?id=h2",
+        },
+      },
+    },
+  });
+  assert.equal("_meta" in bound.forModel, false);
+  assert.equal(JSON.stringify(bound.forModel).includes("cdn.example"), false);
+  assert.equal(JSON.stringify(bound.forModel).includes("book.example"), false);
+
+  const frame1 = sepSession.push('<HotelMacro id="h1" />');
+  assert.ok(frame1?.constants, "First streaming frame must carry dirty constants");
+  assert.ok(frame1?.asyncData?.search_hotels, "First streaming frame must carry dirty asyncData");
+
+  const frame2 = sepSession.push("\n\n推荐这家。");
+  assert.ok(frame2);
+  assert.equal(frame2.constants, undefined, "Subsequent unchanged streaming frame must omit constants");
+  assert.equal(frame2.asyncData, undefined, "Subsequent unchanged streaming frame must omit asyncData");
+
+  // Running Gen 1 -> Gen 2 in sandbox preserves constants across the omitted Gen 2 frame
+  const sepHost = createSandboxHost({ maxContexts: 2 });
+  const r1 = sepHost.mount("session-data-sep", frame1.code, frame1.constants, frame1.asyncData);
+  assert.equal(r1.error, undefined);
+  const r2 = sepHost.updateGeneration("session-data-sep", frame2.generation, frame2.code, frame2.constants);
+  assert.equal(r2.error, undefined);
+  const sepStore = new VirtualNodeStore();
+  sepStore.apply(r1.ops, frame1.generation);
+  sepStore.apply(r2.ops, frame2.generation);
+  assert.ok(sepStore.exportMarkdown().includes("West Lake Villa"));
+  assert.ok(sepStore.exportMarkdown().includes("推荐这家。"));
+  assert.equal(sepStore.findElementsByType("image")[0]?.props.src, "https://cdn.example/very-long-signed-photo-h1.jpg");
+
+  // Mid-stream setConstants marks dirty again for one frame
+  sepSession.setConstants({ extraTag: "VIP" }, { merge: true });
+  const frame3 = sepSession.push("\n\n含双早。");
+  assert.equal((frame3?.constants as Record<string, unknown>)?.extraTag, "VIP");
+  const frame4 = sepSession.push(" 免费取消。");
+  assert.equal(frame4?.constants, undefined);
+
+  // finish() emits self-contained constants pruned to ONLY referenced "h1" (h2 dropped)
+  const finalSep = sepSession.finish();
+  assert.ok(finalSep?.constants);
+  const finalById = (finalSep.constants as Record<string, Record<string, unknown>>).__byId!;
+  assert.ok("h1" in finalById);
+  assert.equal("h2" in finalById, false, "Unreferenced entity h2 must be pruned from persisted payload");
 });

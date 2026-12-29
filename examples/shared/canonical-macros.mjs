@@ -126,14 +126,16 @@ export function createCanonicalMacros(defineComposite) {
     }),
 
     ProductCard: defineComposite({
-      version: "1.1.0",
+      version: "1.2.0",
       priority: 1,
       description:
-        "Entity card for hotels, venues, or products with photo, attributes, tags (max 3), price, and action.",
+        "Entity card for hotels, venues, or products with photo, attributes, tags (max 3), price, and action. Supports short `id` lookup from bound tool metadata or direct props.",
       props: {
-        title: { type: "string", required: true },
+        id: { type: "string" },
+        title: { type: "string" },
         subtitle: { type: "string" },
         description: { type: "string" },
+        reason: { type: "string" },
         badge: { type: "string" },
         image: { type: "string | object" },
         imagePosition: { type: "string" },
@@ -145,43 +147,66 @@ export function createCanonicalMacros(defineComposite) {
         ctaUrl: { type: "string" },
       },
       propsSummary:
-        'title: string, subtitle?, description?, badge?, image?: string | { src, alt?, position?: "top"|"leading" }, tags?: string[], price?: number | string | { amount, currency?, unit?, original?, promotion?, subtext? }, action?: { label, url?, message? }',
+        'id?: string, title?: string, subtitle?, description?, reason?, badge?, image?: string | { src, alt?, position?: "top"|"leading" }, tags?: string[], price?: number | string | { amount, currency?, unit?, original?, promotion?, subtext? }, action?: { label, url?, message? }',
       example:
         '<ProductCard title="Linen Desk Lamp" subtitle="Warm 2700K LED" badge="Editor\'s Pick" image={{ src: "https://...", position: "top" }} tags={["Dimmable", "USB-C"]} price={{ amount: 189, currency: "$" }} action={{ label: "Inspect", message: "Compare specs" }} />',
       source: `(props) => {
-        const rawImg = props.image !== undefined ? props.image : (props.imageUrl || null);
+        const lookupById = (rawId) => {
+          if (!rawId || typeof constants !== "object" || !constants) return null;
+          const byId = constants.__byId && typeof constants.__byId === "object" ? constants.__byId : null;
+          if (byId && Object.keys(byId).includes(rawId)) return byId[rawId];
+          return null;
+        };
+        const ref = props.id !== undefined && props.id !== null ? lookupById(String(props.id).trim()) : null;
+        const resolvedTitle = props.title !== undefined && props.title !== null && String(props.title).trim() !== ""
+          ? String(props.title)
+          : (ref && ref.title ? String(ref.title) : "");
+        const resolvedSubtitle = props.subtitle !== undefined ? props.subtitle : (ref ? ref.subtitle : undefined);
+        const resolvedDescription = props.reason !== undefined
+          ? props.reason
+          : (props.description !== undefined ? props.description : (ref ? ref.description : undefined));
+        const resolvedBadge = props.badge !== undefined ? props.badge : (ref ? ref.badge : undefined);
+        const rawImg = props.image !== undefined
+          ? props.image
+          : (props.imageUrl !== undefined
+              ? props.imageUrl
+              : (ref ? (ref.image !== undefined ? ref.image : ref.imageUrl) : null));
         const imgObj = typeof rawImg === "string"
-          ? { src: rawImg, alt: props.title }
+          ? { src: rawImg, alt: resolvedTitle }
           : (rawImg && typeof rawImg === "object"
               ? { src: rawImg.src || rawImg.url || "", alt: rawImg.alt, position: rawImg.position }
               : null);
         const imgSrc = imgObj && typeof imgObj.src === "string" ? imgObj.src.trim() : "";
         const hasImg = imgSrc.startsWith("https://") || imgSrc.startsWith("http://") || (imgSrc.startsWith("/") && !imgSrc.startsWith("//") && !imgSrc.startsWith("/\\\\"));
         const isLeading = hasImg && (imgObj.position === "leading" || props.imagePosition === "leading");
-        const isZh = /[\\u4e00-\\u9fff]/.test(String(props.title || "") + String(props.subtitle || "") + String(props.description || ""));
+        const isZh = /[\\u4e00-\\u9fff]/.test(String(resolvedTitle || "") + String(resolvedSubtitle || "") + String(resolvedDescription || ""));
 
-        const rawPrice = props.price;
+        const rawPrice = props.price !== undefined ? props.price : (ref ? ref.price : undefined);
         const priceObj = typeof rawPrice === "number" || typeof rawPrice === "string"
           ? { amount: rawPrice }
           : (rawPrice && typeof rawPrice === "object" ? rawPrice : null);
         const hasPrice = Boolean(priceObj && priceObj.amount !== undefined && priceObj.amount !== null && String(priceObj.amount).trim() !== "");
+        if (!resolvedTitle && !hasImg && !hasPrice) return null;
 
+        const refActionUrl = ref && (ref.bookingUrl || ref.url) ? String(ref.bookingUrl || ref.url).trim() : "";
         const rawAction = props.action && typeof props.action === "object" ? props.action : null;
-        const actionUrl = (rawAction && rawAction.url ? String(rawAction.url).trim() : "") || (props.ctaUrl ? String(props.ctaUrl).trim() : "");
+        const actionUrl = (rawAction && rawAction.url ? String(rawAction.url).trim() : "")
+          || (props.ctaUrl ? String(props.ctaUrl).trim() : "")
+          || refActionUrl;
         const actionLabel = (rawAction && rawAction.label ? String(rawAction.label).trim() : "")
           || (props.ctaLabel ? String(props.ctaLabel).trim() : "")
           || (actionUrl ? (isZh ? "查看详情" : "Open") : ((rawAction && rawAction.message) ? (isZh ? "详情" : "Details") : ""));
         const actionMsg = (rawAction && rawAction.message ? String(rawAction.message).trim() : "")
-          || (!actionUrl && actionLabel ? (isZh ? ("了解更多关于 " + String(props.title || actionLabel)) : ("Tell me more about " + String(props.title || actionLabel))) : "");
+          || (!actionUrl && actionLabel ? (isZh ? ("了解更多关于 " + String(resolvedTitle || actionLabel)) : ("Tell me more about " + String(resolvedTitle || actionLabel))) : "");
         const hasAction = Boolean(actionLabel && (actionUrl || actionMsg));
         const actionEnvelope = actionUrl
           ? { type: "open_url", payload: { url: actionUrl } }
-          : { type: "continue_conversation", payload: { message: actionMsg || (isZh ? ("了解更多关于 " + String(props.title || "")) : ("Tell me more about " + String(props.title || ""))) } };
+          : { type: "continue_conversation", payload: { message: actionMsg || (isZh ? ("了解更多关于 " + String(resolvedTitle || "")) : ("Tell me more about " + String(resolvedTitle || ""))) } };
 
-        const badgeText = props.badge ? String(props.badge).trim() : "";
+        const badgeText = resolvedBadge ? String(resolvedBadge).trim() : "";
         const rawTags = Array.isArray(props.tags)
           ? props.tags
-          : (Array.isArray(props.highlights) ? props.highlights : []);
+          : (Array.isArray(props.highlights) ? props.highlights : (ref && Array.isArray(ref.tags) ? ref.tags : []));
         const tags = [];
         const seenTags = new Set();
         if (isLeading && badgeText) {
@@ -200,21 +225,21 @@ export function createCanonicalMacros(defineComposite) {
         const titleBlock = (!isLeading && badgeText) ? (
           <Row justify="between" align="start" gap="sm">
             <Col grow={true}>
-              <Title level={3} maxLines={2} truncate={true}>{String(props.title || "")}</Title>
+              <Title level={3} maxLines={2} truncate={true}>{String(resolvedTitle || "")}</Title>
             </Col>
             <Badge color="secondary" variant="soft" pill={true}>{badgeText}</Badge>
           </Row>
         ) : (
-          <Title level={3} maxLines={2} truncate={true}>{String(props.title || "")}</Title>
+          <Title level={3} maxLines={2} truncate={true}>{String(resolvedTitle || "")}</Title>
         );
 
         const infoBlock = (
           <Col gap="sm">
             <Col gap="xs">
               {titleBlock}
-              {props.subtitle ? <Text variant="caption" color="secondary" maxLines={2} truncate={true}>{String(props.subtitle)}</Text> : null}
-              {props.description ? (
-                <Text variant="caption" color="secondary" maxLines={isLeading ? 2 : 3} truncate={true}>{String(props.description)}</Text>
+              {resolvedSubtitle ? <Text variant="caption" color="secondary" maxLines={2} truncate={true}>{String(resolvedSubtitle)}</Text> : null}
+              {resolvedDescription ? (
+                <Text variant="caption" color="secondary" maxLines={isLeading ? 2 : 3} truncate={true}>{String(resolvedDescription)}</Text>
               ) : null}
             </Col>
             {tags.length > 0 ? (
@@ -257,7 +282,7 @@ export function createCanonicalMacros(defineComposite) {
               <Row align="stretch">
                 <Image
                   src={imgSrc}
-                  alt={String(imgObj.alt || props.title || "")}
+                  alt={String(imgObj.alt || resolvedTitle || "")}
                   size="thumb"
                   aspectRatio={2 / 3}
                   fit="cover"
@@ -282,7 +307,7 @@ export function createCanonicalMacros(defineComposite) {
             {hasImg ? (
               <Image
                 src={imgSrc}
-                alt={String(imgObj.alt || props.title || "")}
+                alt={String(imgObj.alt || resolvedTitle || "")}
                 aspectRatio={16 / 9}
                 fit="cover"
                 radius="lg"
@@ -297,12 +322,13 @@ export function createCanonicalMacros(defineComposite) {
     }),
 
     TransportCard: defineComposite({
-      version: "1.1.0",
+      version: "1.2.0",
       priority: 1,
       description:
-        "Flight, rail, bus, taxi, or ferry itinerary card with route segments, times, structured fare, and booking action.",
+        "Flight, rail, bus, taxi, or ferry itinerary card with route segments, times, structured fare, and booking action. Supports short `id` lookup from bound tool metadata or direct props.",
       props: {
-        segments: { type: "array", required: true },
+        id: { type: "string" },
+        segments: { type: "array" },
         tags: { type: "array" },
         highlights: { type: "array" },
         price: { type: "number | string | object" },
@@ -311,13 +337,21 @@ export function createCanonicalMacros(defineComposite) {
         ctaLabel: { type: "string" },
       },
       propsSummary:
-        'segments: [{ mode: "flight"|"train"|"bus"|"taxi"|"ferry", from: { name, time?, date? }, to: { name, time?, date?, dayOffset? }, duration?, tag?, details? }], price?: { amount, currency?, unit?, original?, subtext? }, bookingUrl?, action?: { label, url?, message? }',
+        'id?: string, segments?: [{ mode: "flight"|"train"|"bus"|"taxi"|"ferry", from: { name, time?, date? }, to: { name, time?, date?, dayOffset? }, duration?, tag?, details? }], price?: { amount, currency?, unit?, original?, subtext? }, bookingUrl?, action?: { label, url?, message? }',
       example:
         '<TransportCard segments={[{ mode: "train", from: { name: "上海虹桥", time: "08:00" }, to: { name: "北京南", time: "12:28" }, duration: "4小时28分", details: "G6 复兴号 · 二等座" }]} price={{ amount: 662, currency: "¥", subtext: "二等座" }} action={{ label: "查看详情", url: "https://..." }} />',
       source: `(props) => {
-        const segments = Array.isArray(props.segments)
-          ? props.segments.filter((s) => s && typeof s === "object")
-          : [];
+        const lookupById = (rawId) => {
+          if (!rawId || typeof constants !== "object" || !constants) return null;
+          const byId = constants.__byId && typeof constants.__byId === "object" ? constants.__byId : null;
+          if (byId && Object.keys(byId).includes(rawId)) return byId[rawId];
+          return null;
+        };
+        const ref = props.id !== undefined && props.id !== null ? lookupById(String(props.id).trim()) : null;
+        const rawSegs = Array.isArray(props.segments)
+          ? props.segments
+          : (ref && Array.isArray(ref.segments) ? ref.segments : []);
+        const segments = rawSegs.filter((s) => s && typeof s === "object");
         if (segments.length === 0) return null;
         const cardIsZh = segments.some((s) => {
           const fn = s.from && typeof s.from === "object" ? String(s.from.name || "") : String(s.from || "");
@@ -350,9 +384,10 @@ export function createCanonicalMacros(defineComposite) {
           if (lower === "transfer" || lower === "connecting") return isZh ? "中转" : "Transfer";
           return String(rawTag).trim();
         };
-        let priceObj = typeof props.price === "number" || typeof props.price === "string"
-          ? { amount: props.price }
-          : (props.price && typeof props.price === "object" ? props.price : null);
+        const rawPriceInput = props.price !== undefined ? props.price : (ref ? ref.price : undefined);
+        let priceObj = typeof rawPriceInput === "number" || typeof rawPriceInput === "string"
+          ? { amount: rawPriceInput }
+          : (rawPriceInput && typeof rawPriceInput === "object" ? rawPriceInput : null);
         if (!priceObj || priceObj.amount === undefined || priceObj.amount === null || String(priceObj.amount).trim() === "") {
           for (const seg of segments) {
             const det = seg && seg.details ? String(seg.details) : "";
@@ -368,7 +403,8 @@ export function createCanonicalMacros(defineComposite) {
           }
         }
         const hasPrice = Boolean(priceObj && priceObj.amount !== undefined && priceObj.amount !== null && String(priceObj.amount).trim() !== "");
-        const fallbackBookingUrl = props.bookingUrl ? String(props.bookingUrl).trim() : "";
+        const fallbackBookingUrl = (props.bookingUrl ? String(props.bookingUrl).trim() : "")
+          || (ref && (ref.bookingUrl || ref.url) ? String(ref.bookingUrl || ref.url).trim() : "");
         const rawAction = props.action && typeof props.action === "object" ? props.action : null;
         const actionUrl = (rawAction && rawAction.url ? String(rawAction.url).trim() : "") || fallbackBookingUrl;
         const actionLabel = (rawAction && rawAction.label ? String(rawAction.label).trim() : "")
@@ -380,7 +416,7 @@ export function createCanonicalMacros(defineComposite) {
 
         const rawCardTags = Array.isArray(props.tags)
           ? props.tags
-          : (Array.isArray(props.highlights) ? props.highlights : []);
+          : (Array.isArray(props.highlights) ? props.highlights : (ref && Array.isArray(ref.tags) ? ref.tags : []));
         const cardTags = [];
         const seenCardTags = new Set();
         for (const t of rawCardTags) {

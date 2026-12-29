@@ -82,7 +82,8 @@ const bridge = Object.freeze({
                   breakpoint: req.hostContext.breakpoint ?? "compact",
                   locale: req.hostContext.locale ?? "en-US",
                 }
-              : undefined
+              : undefined,
+            req.asyncData as never
           );
           break;
         case "updateAsyncData":

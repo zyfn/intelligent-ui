@@ -311,7 +311,8 @@ public final class JavaScriptCoreSandbox: @unchecked Sendable {
         generation: Int,
         code: String,
         constants: [String: PropValue]? = nil,
-        hostContext: HostContext? = nil
+        hostContext: HostContext? = nil,
+        asyncData: [String: AsyncDataEnvelope]? = nil
     ) async -> SandboxStepResult {
         struct UpdateGenReq: Encodable {
             let method = "updateGeneration"
@@ -320,6 +321,7 @@ public final class JavaScriptCoreSandbox: @unchecked Sendable {
             let code: String
             let constants: [String: PropValue]?
             let hostContext: HostContext?
+            let asyncData: [String: AsyncDataEnvelope]?
         }
         return await sendRPC(
             UpdateGenReq(
@@ -327,7 +329,8 @@ public final class JavaScriptCoreSandbox: @unchecked Sendable {
                 generation: generation,
                 code: code,
                 constants: constants,
-                hostContext: hostContext
+                hostContext: hostContext,
+                asyncData: asyncData
             ),
             isUserInteraction: false
         )

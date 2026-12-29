@@ -8,11 +8,11 @@ public enum AsyncFailureCode: String, Sendable, Codable, Equatable {
 
 public enum AsyncDataEnvelope: Sendable, Equatable, Codable {
     case pending
-    case resolved(state: [String: PropValue])
+    case resolved(state: [String: PropValue], meta: [String: PropValue]? = nil)
     case failed(code: AsyncFailureCode, retryable: Bool)
 
     private enum CodingKeys: String, CodingKey {
-        case status, state, code, retryable
+        case status, state, meta, code, retryable
     }
 
     public init(from decoder: Decoder) throws {
@@ -23,7 +23,8 @@ public enum AsyncDataEnvelope: Sendable, Equatable, Codable {
             self = .pending
         case "resolved":
             let state = try container.decode([String: PropValue].self, forKey: .state)
-            self = .resolved(state: state)
+            let meta = try container.decodeIfPresent([String: PropValue].self, forKey: .meta)
+            self = .resolved(state: state, meta: meta)
         case "failed":
             let code = try container.decode(AsyncFailureCode.self, forKey: .code)
             let retryable = try container.decode(Bool.self, forKey: .retryable)
@@ -38,9 +39,12 @@ public enum AsyncDataEnvelope: Sendable, Equatable, Codable {
         switch self {
         case .pending:
             try container.encode("pending", forKey: .status)
-        case let .resolved(state):
+        case let .resolved(state, meta):
             try container.encode("resolved", forKey: .status)
             try container.encode(state, forKey: .state)
+            if let meta {
+                try container.encode(meta, forKey: .meta)
+            }
         case let .failed(code, retryable):
             try container.encode("failed", forKey: .status)
             try container.encode(code, forKey: .code)

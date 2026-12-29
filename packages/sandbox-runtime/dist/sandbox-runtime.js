@@ -1804,7 +1804,8 @@
         useAppData(key) {
           const safe = safeKey(key);
           const raw = Object.prototype.hasOwnProperty.call(ctx.asyncData, safe) ? ctx.asyncData[String(safe)] : void 0;
-          return raw ?? { status: "pending" };
+          if (!raw) return Object.freeze({ status: "pending" });
+          return deepFreezeValue(clonePlainJsonValue(raw));
         },
         useAction() {
           return (action) => {
@@ -1930,7 +1931,7 @@ ${ctx.code}`
         touchLru(ctx);
         return evaluateAndCommit(ctx, true);
       },
-      updateGeneration(contextId, generation, code, constants = {}, hostContext) {
+      updateGeneration(contextId, generation, code, constants, hostContext, asyncData) {
         const ctx = contexts.get(contextId);
         if (!ctx) {
           return {
@@ -1944,7 +1945,12 @@ ${ctx.code}`
         touchLru(ctx);
         ctx.generation = generation;
         ctx.code = code;
-        ctx.constants = constants;
+        if (constants !== void 0) {
+          ctx.constants = constants;
+        }
+        if (asyncData !== void 0) {
+          ctx.asyncData = { ...ctx.asyncData, ...asyncData };
+        }
         if (hostContext) {
           ctx.hostContext = hostContext;
           ctx.signals.updateHostContext(hostContext);
@@ -2112,7 +2118,8 @@ ${ctx.code}`
                 theme: req.hostContext.theme ?? "light",
                 breakpoint: req.hostContext.breakpoint ?? "compact",
                 locale: req.hostContext.locale ?? "en-US"
-              } : void 0
+              } : void 0,
+              req.asyncData
             );
             break;
           case "updateAsyncData":

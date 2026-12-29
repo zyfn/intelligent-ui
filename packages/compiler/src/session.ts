@@ -1,6 +1,9 @@
 import {
   PRIMITIVES,
+  stripToolEnvelopeForModel,
   type AsyncDataEnvelope,
+  type ToolModelView,
+  type ToolUIEnvelope,
   type UIProgramPayload,
 } from "@intelligent-ui/protocol";
 import { compileMdx, compileWithRepair } from "./compile.js";
@@ -123,16 +126,90 @@ export interface UISessionOptions {
    */
   readonly fallbackOnError?: boolean;
   readonly maxSteps?: number;
+  /**
+   * Optional hook invoked on `finish()` / `finishWithRepair()` to prune unused entries from
+   * `constants` before emitting the final persisted `UIProgramPayload` (e.g. `pruneConstantsByReferencedIds`).
+   */
+  readonly pruneConstants?: (constants: Record<string, unknown>, source: string) => Record<string, unknown>;
   /** Injectable clock for deterministic tests (defaults to `Date.now`). */
   readonly now?: () => number;
+}
+
+export interface BoundToolResult {
+  readonly key: string;
+  /** Model-safe view containing ONLY `content` and `structuredContent` (`_meta` is 100% stripped). */
+  readonly forModel: ToolModelView;
+}
+
+/**
+ * Default persistence pruner for `constants.__byId`: keeps only entity records whose ID appears
+ * in the final compiled MDX source, avoiding persisting dozens of unrendered search candidates.
+ */
+export function pruneConstantsByReferencedIds(
+  constants: Record<string, unknown>,
+  mdxSource: string
+): Record<string, unknown> {
+  const rawById = constants.__byId;
+  if (!rawById || typeof rawById !== "object" || Array.isArray(rawById)) {
+    return constants;
+  }
+  const byId = rawById as Record<string, unknown>;
+  const keptById: Record<string, unknown> = {};
+  for (const [id, value] of Object.entries(byId)) {
+    if (id && mdxSource.includes(id)) {
+      keptById[id] = value;
+    }
+  }
+  const pruned: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(constants)) {
+    if (k === "__byId") {
+      if (Object.keys(keptById).length > 0) pruned.__byId = keptById;
+    } else if (v && typeof v === "object" && !Array.isArray(v)) {
+      const obj = v as Record<string, unknown>;
+      const nestedMeta = obj._meta;
+      if (nestedMeta && typeof nestedMeta === "object" && !Array.isArray(nestedMeta)) {
+        const metaObj = nestedMeta as Record<string, unknown>;
+        if (metaObj.byId && typeof metaObj.byId === "object" && !Array.isArray(metaObj.byId)) {
+          const keptNested: Record<string, unknown> = {};
+          for (const [id, val] of Object.entries(metaObj.byId as Record<string, unknown>)) {
+            if (id && mdxSource.includes(id)) keptNested[id] = val;
+          }
+          pruned[k] = { ...obj, _meta: { ...metaObj, byId: keptNested } };
+          continue;
+        }
+      }
+      pruned[k] = v;
+    } else {
+      pruned[k] = v;
+    }
+  }
+  return pruned;
 }
 
 export interface UISession {
   readonly programId: string;
   readonly generation: number;
   readonly source: string;
+  readonly constants: Record<string, unknown> | undefined;
+  readonly asyncData: Record<string, AsyncDataEnvelope> | undefined;
   readonly lastPayload: UIProgramPayload | null;
   readonly lastError: Error | null;
+  /**
+   * Updates session `constants` out-of-band without resetting streaming state.
+   * The next emitted streaming frame includes the updated `constants`; subsequent unchanged
+   * streaming frames omit `constants` so clients reuse their mounted snapshot.
+   */
+  setConstants(next: Record<string, unknown>, opts?: { readonly merge?: boolean }): void;
+  /**
+   * Updates session `asyncData` out-of-band (default shallow merge).
+   */
+  setAsyncData(next: Record<string, AsyncDataEnvelope>, opts?: { readonly merge?: boolean }): void;
+  /**
+   * Binds a three-channel `ToolUIEnvelope` (`content` + `structuredContent` + `_meta`):
+   * - Returns `forModel` with `_meta` completely stripped (never enters LLM context).
+   * - Injects `structuredContent` + `_meta` out-of-band into `constants` and `asyncData[key]`.
+   */
+  bindToolResult(key: string, envelope: ToolUIEnvelope): BoundToolResult;
   /**
    * Appends a streaming LLM text delta, throttles compilation, auto-closes partial MDX,
    * and returns the next monotonically increasing `UIProgramPayload` (or `null` when throttled
@@ -187,12 +264,28 @@ export function createUISession(options: UISessionOptions): UISession {
   let lastCompileAt: number | null = null;
   let lastPayload: UIProgramPayload | null = null;
   let lastError: Error | null = null;
+  let currentConstants: Record<string, unknown> | undefined = options.constants
+    ? { ...options.constants }
+    : undefined;
+  let currentAsyncData: Record<string, AsyncDataEnvelope> | undefined = options.asyncData
+    ? { ...options.asyncData }
+    : undefined;
+  let constantsDirty = currentConstants !== undefined && Object.keys(currentConstants).length > 0;
+  let asyncDataDirty = currentAsyncData !== undefined && Object.keys(currentAsyncData).length > 0;
 
   const prepareSource = (): string | null => {
     const text = shouldUnwrapFences ? unwrapMdxFences(buffer, options.composites) : buffer.trim();
     if (!text) return null;
     if (onlyWhenRichUI && !RICH_UI_SYNTAX_RE.test(text)) return null;
     return text;
+  };
+
+  const resolveFinalConstants = (preparedSource: string): Record<string, unknown> | undefined => {
+    if (!currentConstants || Object.keys(currentConstants).length === 0) return undefined;
+    const resolved = options.pruneConstants
+      ? options.pruneConstants(currentConstants, preparedSource)
+      : currentConstants;
+    return Object.keys(resolved).length > 0 ? resolved : undefined;
   };
 
   return {
@@ -205,11 +298,65 @@ export function createUISession(options: UISessionOptions): UISession {
     get source() {
       return buffer;
     },
+    get constants() {
+      return currentConstants;
+    },
+    get asyncData() {
+      return currentAsyncData;
+    },
     get lastPayload() {
       return lastPayload;
     },
     get lastError() {
       return lastError;
+    },
+
+    setConstants(next: Record<string, unknown>, opts?: { readonly merge?: boolean }): void {
+      currentConstants = opts?.merge ? { ...(currentConstants ?? {}), ...next } : { ...next };
+      constantsDirty = true;
+    },
+
+    setAsyncData(next: Record<string, AsyncDataEnvelope>, opts?: { readonly merge?: boolean }): void {
+      const shouldMerge = opts?.merge ?? true;
+      currentAsyncData = shouldMerge ? { ...(currentAsyncData ?? {}), ...next } : { ...next };
+      asyncDataDirty = true;
+    },
+
+    bindToolResult(key: string, envelope: ToolUIEnvelope): BoundToolResult {
+      const forModel = stripToolEnvelopeForModel(envelope);
+      const state = envelope.structuredContent ? { ...envelope.structuredContent } : {};
+      const meta = envelope._meta ? { ...envelope._meta } : undefined;
+
+      currentAsyncData = {
+        ...(currentAsyncData ?? {}),
+        [key]: {
+          status: "resolved",
+          state,
+          ...(meta ? { meta } : {}),
+        },
+      };
+      asyncDataDirty = true;
+
+      const existingById =
+        currentConstants?.__byId && typeof currentConstants.__byId === "object" && !Array.isArray(currentConstants.__byId)
+          ? (currentConstants.__byId as Record<string, unknown>)
+          : undefined;
+      const incomingById =
+        meta?.byId && typeof meta.byId === "object" && !Array.isArray(meta.byId)
+          ? (meta.byId as Record<string, unknown>)
+          : undefined;
+
+      currentConstants = {
+        ...(currentConstants ?? {}),
+        [key]: {
+          ...state,
+          ...(meta ? { _meta: meta } : {}),
+        },
+        ...(incomingById ? { __byId: { ...(existingById ?? {}), ...incomingById } } : {}),
+      };
+      constantsDirty = true;
+
+      return { key, forModel };
     },
 
     push(delta: string): UIProgramPayload | null {
@@ -230,8 +377,8 @@ export function createUISession(options: UISessionOptions): UISession {
           generation: nextGen,
           streaming: true,
           fallbackMarkdown: prepared,
-          constants: options.constants,
-          asyncData: options.asyncData,
+          constants: constantsDirty ? currentConstants : undefined,
+          asyncData: asyncDataDirty ? currentAsyncData : undefined,
           composites: options.composites,
           stripDisallowedProps,
           validateInitialRender: false,
@@ -242,6 +389,8 @@ export function createUISession(options: UISessionOptions): UISession {
         lastCompileAt = now;
         lastPayload = payload;
         lastError = null;
+        constantsDirty = false;
+        asyncDataDirty = false;
         return payload;
       } catch (err) {
         lastError = err instanceof Error ? err : new Error(String(err));
@@ -255,14 +404,15 @@ export function createUISession(options: UISessionOptions): UISession {
 
       const nextGen = generation + 1;
       const fallback = fallbackMarkdown ?? prepared;
+      const finalConstants = resolveFinalConstants(prepared);
       try {
         const { payload } = compileMdx(prepared, {
           programId: options.programId,
           generation: nextGen,
           streaming: false,
           fallbackMarkdown: fallback,
-          constants: options.constants,
-          asyncData: options.asyncData,
+          constants: finalConstants,
+          asyncData: currentAsyncData,
           composites: options.composites,
           stripDisallowedProps,
           validateInitialRender,
@@ -274,6 +424,8 @@ export function createUISession(options: UISessionOptions): UISession {
         lastCompileAt = clock();
         lastPayload = payload;
         lastError = null;
+        constantsDirty = false;
+        asyncDataDirty = false;
         return payload;
       } catch (err) {
         lastError = err instanceof Error ? err : new Error(String(err));
@@ -294,6 +446,7 @@ export function createUISession(options: UISessionOptions): UISession {
 
       const nextGen = generation + 1;
       const fallback = fallbackMarkdown ?? prepared;
+      const finalConstants = resolveFinalConstants(prepared);
       const outcome = await compileWithRepair(
         prepared,
         {
@@ -301,8 +454,8 @@ export function createUISession(options: UISessionOptions): UISession {
           generation: nextGen,
           streaming: false,
           fallbackMarkdown: fallback,
-          constants: options.constants,
-          asyncData: options.asyncData,
+          constants: finalConstants,
+          asyncData: currentAsyncData,
           composites: options.composites,
           stripDisallowedProps,
           validateInitialRender,
@@ -316,6 +469,8 @@ export function createUISession(options: UISessionOptions): UISession {
       lastCompileAt = clock();
       lastPayload = outcome.payload;
       lastError = null;
+      constantsDirty = false;
+      asyncDataDirty = false;
       return outcome;
     },
 

@@ -1,4 +1,10 @@
-import type { ActionEnvelope, AsyncDataEnvelope, UIProgramPayload } from "./types.js";
+import type {
+  ActionEnvelope,
+  AsyncDataEnvelope,
+  ToolModelView,
+  ToolUIEnvelope,
+  UIProgramPayload,
+} from "./types.js";
 
 export const STATE_LIMITS = {
   maxBytes: 8192,
@@ -239,11 +245,31 @@ export function isGestureRequiredAction(actionType: string): boolean {
   return GESTURE_REQUIRED_ACTIONS.has(actionType);
 }
 
+/**
+ * Strips widget-only `_meta` from a three-channel `ToolUIEnvelope` so long media URLs,
+ * signed booking links, and opaque transaction parameters never enter the LLM context.
+ */
+export function stripToolEnvelopeForModel(envelope: ToolUIEnvelope): ToolModelView {
+  const out: { content?: string | readonly unknown[]; structuredContent?: Record<string, unknown> } = {};
+  if (envelope.content !== undefined) {
+    out.content = envelope.content;
+  }
+  if (envelope.structuredContent !== undefined) {
+    out.structuredContent = envelope.structuredContent;
+  }
+  return out;
+}
+
 function isAsyncDataEnvelope(value: unknown): value is AsyncDataEnvelope {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
   const obj = value as Record<string, unknown>;
   if (obj.status === "pending") return true;
-  if (obj.status === "resolved") return typeof obj.state === "object" && obj.state !== null && !Array.isArray(obj.state);
+  if (obj.status === "resolved") {
+    const validState = typeof obj.state === "object" && obj.state !== null && !Array.isArray(obj.state);
+    const validMeta =
+      obj.meta === undefined || (typeof obj.meta === "object" && obj.meta !== null && !Array.isArray(obj.meta));
+    return validState && validMeta;
+  }
   if (obj.status === "failed") {
     return (
       (obj.code === "tool_failed" || obj.code === "unavailable" || obj.code === "invalid_result") &&

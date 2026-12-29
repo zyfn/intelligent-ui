@@ -435,4 +435,43 @@ test("P0-2 & P1-1/P1-3/P1-4/P1-6/P1-7/P1-10: hardened intrinsics, action TOCTOU,
   assert.equal(cbForge.error, undefined);
   const forgedProp = cbForge.ops.find((op: unknown[]) => op[0] === 5 && op[2] === "onClick");
   assert.equal(forgedProp?.[3]?.$cb, undefined, "Forged $cb handle from constants must be stripped");
+
+  // Data separation: updateGeneration preserves constants when omitted, updates when provided, and exposes frozen useAppData().meta
+  const sepCode1 = `
+    DIL.render(() => {
+      const d = DIL.useAppData("hotels");
+      return DIL.jsx("text", null, String(DIL.constants.hotelName) + "|" + String(d.meta && d.meta.bookUrl));
+    });
+  `;
+  const sepMount = call({
+    method: "mount",
+    contextId: "ctx-data-sep",
+    code: sepCode1,
+    constants: { hotelName: "West Lake Inn" },
+    asyncData: { hotels: { status: "resolved", state: { count: 1 }, meta: { bookUrl: "https://book.example/h1" } } },
+  });
+  assert.equal(sepMount.error, undefined);
+  assert.equal(sepMount.ops.find((op: unknown[]) => op[0] === 2)[2], "West Lake Inn|https://book.example/h1");
+
+  // Streaming updateGeneration OMITS constants -> must preserve "West Lake Inn" (NOT wipe with {})
+  const sepCode2 = `
+    DIL.render(() => {
+      const d = DIL.useAppData("hotels");
+      return DIL.jsx("text", null, "v2:" + String(DIL.constants.hotelName) + "|" + String(d.meta && d.meta.bookUrl));
+    });
+  `;
+  const sepGen2 = call({ method: "updateGeneration", contextId: "ctx-data-sep", generation: 2, code: sepCode2 });
+  assert.equal(sepGen2.error, undefined);
+  assert.equal(sepGen2.ops.find((op: unknown[]) => op[0] === 6)[2], "v2:West Lake Inn|https://book.example/h1");
+
+  // Explicit constants update replaces ctx.constants cleanly
+  const sepGen3 = call({
+    method: "updateGeneration",
+    contextId: "ctx-data-sep",
+    generation: 3,
+    code: sepCode2,
+    constants: { hotelName: "Kyoto Ryokan" },
+  });
+  assert.equal(sepGen3.error, undefined);
+  assert.equal(sepGen3.ops.find((op: unknown[]) => op[0] === 6)[2], "v2:Kyoto Ryokan|https://book.example/h1");
 });

@@ -34,7 +34,8 @@ export interface WebSandboxHostContract {
     contextId: string,
     generation: number,
     code: string,
-    constants?: Record<string, unknown>
+    constants?: Record<string, unknown>,
+    asyncData?: Record<string, AsyncDataEnvelope>
   ): Promise<WebSandboxStepResult>;
   updateAsyncData(
     contextId: string,
@@ -182,10 +183,11 @@ export class IsolatedNodeVmSandboxHost implements WebSandboxHostContract {
     contextId: string,
     generation: number,
     code: string,
-    constants?: Record<string, unknown>
+    constants?: Record<string, unknown>,
+    asyncData?: Record<string, AsyncDataEnvelope>
   ): Promise<WebSandboxStepResult> {
     return this.sendRpc(
-      { method: "updateGeneration", contextId, generation, code: "__precompiled__", constants },
+      { method: "updateGeneration", contextId, generation, code: "__precompiled__", constants, asyncData },
       code
     );
   }
@@ -325,9 +327,10 @@ export class WebWorkerSandboxHost implements WebSandboxHostContract {
     contextId: string,
     generation: number,
     code: string,
-    constants?: Record<string, unknown>
+    constants?: Record<string, unknown>,
+    asyncData?: Record<string, AsyncDataEnvelope>
   ): Promise<WebSandboxStepResult> {
-    return this.sendRpc({ method: "updateGeneration", contextId, generation, code, constants });
+    return this.sendRpc({ method: "updateGeneration", contextId, generation, code, constants, asyncData });
   }
 
   async updateAsyncData(
@@ -414,10 +417,11 @@ export class EmbeddedWebSandboxHost implements WebSandboxHostContract {
     contextId: string,
     generation: number,
     code: string,
-    constants?: Record<string, unknown>
+    constants?: Record<string, unknown>,
+    asyncData?: Record<string, AsyncDataEnvelope>
   ): Promise<WebSandboxStepResult> {
-    if (this.isolatedVm) return this.isolatedVm.updateGeneration(contextId, generation, code, constants);
-    const res = this.fallbackHost!.updateGeneration(contextId, generation, code, constants);
+    if (this.isolatedVm) return this.isolatedVm.updateGeneration(contextId, generation, code, constants, asyncData);
+    const res = this.fallbackHost!.updateGeneration(contextId, generation, code, constants, undefined, asyncData);
     return {
       ops: res.ops,
       stateSnapshot: res.stateSnapshot,
@@ -496,6 +500,8 @@ export class WebProgramSessionController {
   private readonly contextId: string;
   private mounted = false;
   private lastPayload: UIProgramPayload | null = null;
+  private lastConstants: Record<string, unknown> | undefined;
+  private lastAsyncData: Record<string, AsyncDataEnvelope> | undefined;
   private savedState: Record<string, unknown> | undefined;
 
   constructor(contextId: string, sandbox: WebSandboxHostContract = new EmbeddedWebSandboxHost()) {
@@ -512,8 +518,8 @@ export class WebProgramSessionController {
     const res = await this.sandbox.mount(
       this.contextId,
       this.lastPayload.code,
-      this.lastPayload.constants,
-      this.lastPayload.asyncData,
+      this.lastConstants ?? this.lastPayload.constants,
+      this.lastAsyncData ?? this.lastPayload.asyncData,
       this.savedState
     );
     if (res.error) {
@@ -530,14 +536,28 @@ export class WebProgramSessionController {
   async load(payload: UIProgramPayload, savedState?: Record<string, unknown>): Promise<WebSandboxStepResult> {
     if (savedState) this.savedState = savedState;
     this.lastPayload = payload;
+    if (payload.constants !== undefined) {
+      this.lastConstants = payload.constants;
+    }
+    if (payload.asyncData !== undefined) {
+      this.lastAsyncData = { ...(this.lastAsyncData ?? {}), ...payload.asyncData };
+    }
+    const mergedConstants = payload.constants ?? this.lastConstants;
+    const mergedAsync = this.lastAsyncData ?? payload.asyncData;
 
     let res = this.mounted
-      ? await this.sandbox.updateGeneration(this.contextId, payload.generation, payload.code, payload.constants)
+      ? await this.sandbox.updateGeneration(
+          this.contextId,
+          payload.generation,
+          payload.code,
+          payload.constants,
+          payload.asyncData
+        )
       : await this.sandbox.mount(
           this.contextId,
           payload.code,
-          payload.constants,
-          payload.asyncData,
+          mergedConstants,
+          mergedAsync,
           this.savedState
         );
 
@@ -547,8 +567,8 @@ export class WebProgramSessionController {
       res = await this.sandbox.mount(
         this.contextId,
         payload.code,
-        payload.constants,
-        payload.asyncData,
+        mergedConstants,
+        mergedAsync,
         this.savedState
       );
     }
@@ -566,6 +586,7 @@ export class WebProgramSessionController {
   }
 
   async updateAsyncData(asyncData: Record<string, AsyncDataEnvelope>): Promise<WebSandboxStepResult> {
+    this.lastAsyncData = { ...(this.lastAsyncData ?? {}), ...asyncData };
     if (!this.mounted) return { ops: [] };
     let res = await this.sandbox.updateAsyncData(this.contextId, asyncData);
     if (res.error?.code === "CONTEXT_NOT_FOUND" && (await this.remountCached())) {

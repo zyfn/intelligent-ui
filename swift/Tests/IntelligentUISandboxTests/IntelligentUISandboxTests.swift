@@ -386,4 +386,60 @@ func sandboxHardeningAndRecoveryRegressions() async throws {
     let remountedCbId = try #require(store.findElements(ofType: "button").first?.props["onClick"]?.callbackId)
     store = await victim.dispatchCallback(callbackId: remountedCbId, args: [])
     #expect(store.exportMarkdown().contains("C=3|T=dark"))
+
+    // Data separation: streaming Gen 2 omitting constants preserves mounted constants + asyncData meta, and survives LRU eviction
+    let sepGen1 = UIProgramPayload(
+        programId: "swift-data-sep",
+        generation: 1,
+        code: """
+        DIL.render(() => {
+          const d = DIL.useAppData("hotels");
+          const h = DIL.constants.__byId && DIL.constants.__byId.h1;
+          return DIL.jsx("text", null, (h ? h.title : "missing") + "|" + (d.meta ? d.meta.bookUrl : "nometa"));
+        });
+        """,
+        constants: [
+            "__byId": .object([
+                "h1": .object([
+                    "title": .string("West Lake Villa"),
+                    "imageUrl": .string("https://cdn.example/h1.jpg"),
+                ])
+            ])
+        ],
+        asyncData: [
+            "hotels": .resolved(
+                state: ["count": .number(1)],
+                meta: ["bookUrl": .string("https://book.example/h1")]
+            )
+        ],
+        fallbackMarkdown: "West Lake Villa"
+    )
+    let sepCtrl = ProgramSessionController(contextId: "swift-sep-ctx", sandbox: sandbox)
+    var sepStore = await sepCtrl.load(payload: sepGen1)
+    #expect(sepStore.exportMarkdown() == "West Lake Villa|https://book.example/h1")
+
+    // Streaming Gen 2 omits constants (nil) & asyncData (nil) -> JSC must preserve mounted constants & meta
+    let sepGen2 = UIProgramPayload(
+        programId: "swift-data-sep",
+        generation: 2,
+        code: """
+        DIL.render(() => {
+          const d = DIL.useAppData("hotels");
+          const h = DIL.constants.__byId && DIL.constants.__byId.h1;
+          return DIL.jsx("text", null, "v2:" + (h ? h.title : "missing") + "|" + (d.meta ? d.meta.bookUrl : "nometa") + "|" + DIL.theme);
+        });
+        """,
+        constants: nil,
+        asyncData: nil,
+        fallbackMarkdown: "West Lake Villa"
+    )
+    sepStore = await sepCtrl.load(payload: sepGen2, hostContext: HostContext(theme: .light))
+    #expect(sepStore.exportMarkdown() == "v2:West Lake Villa|https://book.example/h1|light")
+
+    // Force LRU eviction -> remountFromCachedPayload must restore lastConstants + lastAsyncData (including meta)
+    for i in 0..<34 {
+        _ = await sandbox.mount(contextId: "sep-flood-\(i)", code: filler)
+    }
+    sepStore = await sepCtrl.updateHostContext(HostContext(theme: .dark))
+    #expect(sepStore.exportMarkdown() == "v2:West Lake Villa|https://book.example/h1|dark")
 }

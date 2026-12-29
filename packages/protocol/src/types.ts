@@ -1,11 +1,33 @@
 export type AsyncDataEnvelope =
   | { readonly status: "pending" }
-  | { readonly status: "resolved"; readonly state: Record<string, unknown> }
+  | {
+      readonly status: "resolved";
+      readonly state: Record<string, unknown>;
+      readonly meta?: Record<string, unknown>;
+    }
   | {
       readonly status: "failed";
       readonly code: "tool_failed" | "unavailable" | "invalid_result";
       readonly retryable: boolean;
     };
+
+/**
+ * Standard three-channel tool response contract:
+ * - `content`: concise narrative text/blocks visible to the model
+ * - `structuredContent`: compact decision data (short IDs, ratings, prices) visible to model & UI
+ * - `_meta`: widget-only hidden metadata (long signed image/booking URLs, transaction tokens)
+ *   stripped before entering LLM context and delivered out-of-band via `constants` / `asyncData`.
+ */
+export interface ToolUIEnvelope {
+  readonly content?: string | readonly unknown[];
+  readonly structuredContent?: Record<string, unknown>;
+  readonly _meta?: Record<string, unknown>;
+}
+
+export interface ToolModelView {
+  readonly content?: string | readonly unknown[];
+  readonly structuredContent?: Record<string, unknown>;
+}
 
 export interface CallbackHandle {
   readonly $cb: number;

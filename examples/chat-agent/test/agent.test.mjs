@@ -826,4 +826,83 @@ test("P0-5 & P1-12: model-catalog baseUrl SSRF/key-exfil guard, Playground scrip
     `Ancillary fee in details must not be scraped as ticket fare footer: ${trMd}`
   );
   assert.equal((trMd.match(/¥50/g) || []).length, 1, `Expected ¥50 only inside original details text: ${trMd}`);
+
+  // Three-channel ToolUIEnvelope + ID-referenced ProductCard / TransportCard macros (URLs hidden in _meta)
+  const { toToolUIEnvelope } = await import("../tool-envelope.mjs");
+  const { createUISession, pruneConstantsByReferencedIds } = await import("@intelligent-ui/compiler");
+  const hotelEnv = toToolUIEnvelope("flyai_search_hotels", {
+    ok: true,
+    provider: "flyai",
+    items: [
+      {
+        name: "杭州西溪悦榕庄",
+        address: "紫金港路21号",
+        star: "豪华型",
+        price: 1880,
+        imageUrl: "https://cdn.example/very-long-signed-hotel-pic.jpg?token=secret",
+        bookingUrl: "https://book.example/hotel/12345?sig=abc",
+      },
+      {
+        name: "未选中酒店",
+        address: "西湖区",
+        price: 999,
+        imageUrl: "https://cdn.example/unused.jpg",
+        bookingUrl: "https://book.example/hotel/99999",
+      },
+    ],
+  });
+  const trainEnv = toToolUIEnvelope("flyai_search_domestic_train", {
+    ok: true,
+    provider: "flyai",
+    items: [
+      {
+        price: 553,
+        bookingUrl: "https://book.example/train/G10?sig=xyz",
+        journeys: [
+          {
+            totalDuration: 268,
+            segments: [
+              {
+                marketingTransportNo: "G10",
+                depStationName: "上海虹桥",
+                arrStationName: "北京南",
+                depDateTime: "2026-05-01 09:00",
+                arrDateTime: "2026-05-01 13:28",
+                seatClassName: "二等座",
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+
+  const session = createUISession({
+    programId: "agent-data-sep",
+    throttleMs: 0,
+    composites: AGENT_COMPOSITES,
+    pruneConstants: pruneConstantsByReferencedIds,
+  });
+  const hBound = session.bindToolResult("flyai_search_hotels_1", hotelEnv);
+  const tBound = session.bindToolResult("flyai_search_domestic_train_2", trainEnv);
+  assert.equal(JSON.stringify(hBound.forModel).includes("cdn.example"), false, "imageUrl must stay out of model view");
+  assert.equal(JSON.stringify(hBound.forModel).includes("book.example"), false, "bookingUrl must stay out of model view");
+  assert.equal(JSON.stringify(tBound.forModel).includes("book.example"), false, "train bookingUrl must stay out of model view");
+
+  session.push(`<Col>\n<ProductCard id="h1" reason="带爸妈住安静舒适" />\n<TransportCard id="t1" />\n</Col>`);
+  const sepFinal = session.finish();
+  assert.ok(sepFinal?.constants?.__byId?.h1);
+  assert.ok(sepFinal?.constants?.__byId?.t1);
+  assert.equal("h2" in sepFinal.constants.__byId, false, "Unused hotel h2 must be pruned on finish()");
+
+  const sepMount = host.mount("agent-data-sep", sepFinal.code, sepFinal.constants, sepFinal.asyncData);
+  assert.equal(sepMount.error, undefined);
+  const sepStore = new VirtualNodeStore();
+  sepStore.apply(sepMount.ops, 1);
+  assert.equal(sepStore.findElementsByType("image")[0]?.props.src, "https://cdn.example/very-long-signed-hotel-pic.jpg?token=secret");
+  const btns = sepStore.findElementsByType("button");
+  assert.equal(btns[0]?.props.action?.payload?.url, "https://book.example/hotel/12345?sig=abc");
+  assert.equal(btns[1]?.props.action?.payload?.url, "https://book.example/train/G10?sig=xyz");
+  assert.ok(sepStore.exportMarkdown().includes("杭州西溪悦榕庄"));
+  assert.ok(sepStore.exportMarkdown().includes("带爸妈住安静舒适"));
 });

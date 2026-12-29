@@ -17,6 +17,7 @@ public actor ProgramSessionController {
     private var isMounted = false
     private var lastPayload: UIProgramPayload?
     private var lastHostContext = HostContext()
+    private var lastConstants: [String: PropValue]?
     private var lastAsyncData: [String: AsyncDataEnvelope] = [:]
 
     // Non-reentrant FIFO mutex preventing actor interleaving across `await sandbox.*` suspensions.
@@ -62,11 +63,12 @@ public actor ProgramSessionController {
     /// after an LRU context eviction or watchdog VM recycle (`CONTEXT_NOT_FOUND`).
     private func remountFromCachedPayload() async -> Bool {
         guard let cached = lastPayload else { return false }
+        let mergedConstants = lastConstants ?? cached.constants
         let mergedAsync = lastAsyncData.isEmpty ? cached.asyncData : lastAsyncData
         let remounted = await sandbox.mount(
             contextId: contextId,
             code: cached.code,
-            constants: cached.constants,
+            constants: mergedConstants,
             asyncData: mergedAsync,
             savedState: savedState,
             hostContext: lastHostContext
@@ -111,6 +113,10 @@ public actor ProgramSessionController {
         }
 
         self.lastPayload = payload
+        if let incomingConstants = payload.constants {
+            lastConstants = incomingConstants
+        }
+        let mergedConstants = payload.constants ?? lastConstants
         if let incomingAsync = payload.asyncData {
             for (k, v) in incomingAsync {
                 if case .pending = v, let existing = lastAsyncData[k], existing != .pending {
@@ -128,7 +134,8 @@ public actor ProgramSessionController {
                 generation: payload.generation,
                 code: payload.code,
                 constants: payload.constants,
-                hostContext: hostContext
+                hostContext: hostContext,
+                asyncData: payload.asyncData
             )
             if result.error?.code == "CONTEXT_NOT_FOUND" {
                 isMounted = false
@@ -136,7 +143,7 @@ public actor ProgramSessionController {
                 result = await sandbox.mount(
                     contextId: contextId,
                     code: payload.code,
-                    constants: payload.constants,
+                    constants: mergedConstants,
                     asyncData: mergedAsync,
                     savedState: savedState,
                     hostContext: hostContext
@@ -149,7 +156,7 @@ public actor ProgramSessionController {
             result = await sandbox.mount(
                 contextId: contextId,
                 code: payload.code,
-                constants: payload.constants,
+                constants: mergedConstants,
                 asyncData: mergedAsync,
                 savedState: savedState,
                 hostContext: hostContext
