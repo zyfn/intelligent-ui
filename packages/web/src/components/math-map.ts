@@ -109,7 +109,16 @@ export function parseMathLatex(raw: string): WebMathNode {
       }
       return { kind: "sqrt", inner: parseGroup(), ...(index ? { index } : {}) };
     }
-    if (cmd === "text" || cmd === "mathrm" || cmd === "mathbf" || cmd === "operatorname") {
+    if (cmd === "text" || cmd === "operatorname" || cmd === "textbf" || cmd === "textit") {
+      skipSpaces();
+      const literal = /^\{([^{}\\]*)\}/.exec(input.slice(pos));
+      if (literal) {
+        pos += literal[0].length;
+        return { kind: "text", value: literal[1]! };
+      }
+      return parseGroup();
+    }
+    if (cmd === "mathrm" || cmd === "mathbf") {
       return parseGroup();
     }
     if (cmd === "left" || cmd === "right") {
@@ -172,6 +181,18 @@ export function parseMathLatex(raw: string): WebMathNode {
   return parseSequence();
 }
 
+function spacedToken(nodes: readonly WebMathNode[], index: number): string | undefined {
+  const item = nodes[index];
+  if (item?.kind !== "text" || item.value.length !== 1 || !"=≈≠≤≥<>±∓×÷→⇔+−".includes(item.value)) return;
+  if (item.value === "−" || item.value === "+") {
+    const prev = nodes[index - 1];
+    const prior = nodes[index - 2];
+    if (!prev || (prev.kind === "text" && "=≈≠≤≥<>±∓×÷→⇔+−([{,;:·/".includes(prev.value))) return;
+    if (prev.kind === "text" && /^[Ee]$/.test(prev.value) && prior?.kind === "text" && /\d$/.test(prior.value)) return;
+  }
+  return "\u2009" + item.value + "\u2009";
+}
+
 function renderMathAst<TNode>(
   node: WebMathNode,
   isBlock: boolean,
@@ -201,7 +222,7 @@ function renderMathAst<TNode>(
       return h(
         "span",
         { key: path, style: { display: "inline-flex", alignItems: "center", whiteSpace: "nowrap", verticalAlign: "middle", gap: "1px" } },
-        ...node.children.map((c, i) => renderMathAst(c, isBlock, h, tokens, `${path}-${i}`))
+        ...node.children.map((c, i) => spacedToken(node.children, i) ?? renderMathAst(c, isBlock, h, tokens, `${path}-${i}`))
       );
     case "frac":
       return h(

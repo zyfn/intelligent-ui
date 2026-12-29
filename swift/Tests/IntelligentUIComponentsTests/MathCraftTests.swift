@@ -20,3 +20,15 @@ func boundedMathDepth() {
     let nested = MathParser.parse(String(repeating: #"\sqrt"#, count: 10_000) + "x")
     #expect(String(describing: nested).count < 2048)
 }
+
+@Test("Math spacing distinguishes subtraction, signed values, exponents, scripts and prose")
+func signedMathSpacing() {
+    let thin = "\u{2009}"
+    #expect(MathSpacing.display("11940-10000-2000=-60", size: 18)
+        == ["11940","−","10000","−","2000","=","−60"].joined(separator: thin))
+    #expect(MathSpacing.display("-4+(-2)", size: 18) == "−4\(thin)+\(thin)(−2)")
+    #expect(MathSpacing.display("3e-8", size: 18) == "3e−8")
+    #expect(MathSpacing.display("-a", size: 18, afterOperand: true) == "\(thin)−\(thin)a")
+    #expect(MathSpacing.display("x-1", size: 11) == "x−1")
+    #expect(MathParser.parse(#"\text{check-in day}"#) == .literal("check-in day"))
+}

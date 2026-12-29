@@ -98,10 +98,52 @@ private struct AccentRule: View {
     }
 }
 
+/// Keep signs attached to negative coefficients and exponents. Plain
+/// text retains hyphens. Operators can directly follow a script or fraction.
+enum MathSpacing {
+    static let relations = "=≈≠≤≥<>±∓×÷→⇔"
+    static let operators = relations + "+−-"
+    static func endsOperand(_ character: Character) -> Bool {
+        !operators.contains(character) && !"([{,;:·/".contains(character)
+    }
+
+    static func display(_ source: String, size: CGFloat, afterOperand: Bool = false) -> String {
+        guard source.contains(where: { operators.contains($0) }) else { return source }
+        var ink = ""
+        var followsOperand = afterOperand
+        var previous: Character?
+        var beforePrevious: Character?
+        var skipSpace = false
+        for raw in source {
+            if raw.isWhitespace {
+                if !skipSpace { ink.append(raw) }
+                continue
+            }
+            let ch: Character = raw == "-" ? "−" : raw
+            let sign = ch == "−" || ch == "+"
+            let exponent = (previous == "e" || previous == "E") && beforePrevious?.isNumber == true
+            let unary = sign && (!followsOperand || exponent)
+            let spaced = size >= 14 && (relations.contains(ch) || (sign && !unary))
+            if spaced {
+                while ink.last?.isWhitespace == true { ink.removeLast() }
+                ink += "\u{2009}" + String(ch) + "\u{2009}"
+            } else {
+                ink.append(ch)
+            }
+            skipSpace = spaced || unary
+            followsOperand = endsOperand(ch)
+            beforePrevious = previous
+            previous = ch
+        }
+        return ink
+    }
+}
+
 /// Lightweight native LaTeX math parser & SwiftUI typesetter supporting fractions (`\frac`),
 /// square roots (`\sqrt`), superscripts (`^`), subscripts (`_`), Greek letters, and operators.
 indirect enum MathNode: Equatable, Sendable {
     case text(String)
+    case literal(String)
     case sequence([MathNode])
     case fraction(numerator: MathNode, denominator: MathNode)
     case sqrt(MathNode)
@@ -109,20 +151,35 @@ indirect enum MathNode: Equatable, Sendable {
     case accent(MathAccent, MathNode)
     case script(base: MathNode, sup: MathNode?, sub: MathNode?)
 
+    var endsOperand: Bool {
+        if case let .text(s) = self {
+            guard let last = s.last(where: { !$0.isWhitespace }) else { return false }
+            return MathSpacing.endsOperand(last)
+        }
+        return true
+    }
+
+    func displayText(_ text: String, size: CGFloat, afterOperand: Bool) -> String {
+        if case .literal = self { return text }
+        return MathSpacing.display(text, size: size, afterOperand: afterOperand)
+    }
+
     /// Renders inline math as native concatenatable `SwiftUI.Text` with baseline-shifted
     /// subscripts and superscripts so formulas flow and wrap naturally inside prose paragraphs.
-    func inlineSwiftUIText(baseSize: CGFloat, color: Color, baseline: CGFloat = 0) -> SwiftUI.Text {
+    func inlineSwiftUIText(baseSize: CGFloat, color: Color, baseline: CGFloat = 0, afterOperand: Bool = false) -> SwiftUI.Text {
         switch self {
-        case let .text(str):
-            return SwiftUI.Text(str)
+        case let .text(str), let .literal(str):
+            return SwiftUI.Text(displayText(str, size: baseSize, afterOperand: afterOperand))
                 .font(.system(size: baseSize, design: .serif))
                 .foregroundStyle(color)
                 .baselineOffset(baseline)
 
         case let .sequence(children):
             var acc = SwiftUI.Text("")
+            var previous = afterOperand
             for child in children {
-                acc = acc + child.inlineSwiftUIText(baseSize: baseSize, color: color, baseline: baseline)
+                acc = acc + child.inlineSwiftUIText(baseSize: baseSize, color: color, baseline: baseline, afterOperand: previous)
+                previous = child.endsOperand
             }
             return acc
 
@@ -345,6 +402,18 @@ enum MathParser {
                 _ = parseAtom(chars, &idx, depth: depth + 1)
                 return parseAtom(chars, &idx, depth: depth + 1) ?? .text("")
             }
+            // Text tokens own their hyphens and spaces. Keep the normal
+            // parser for nested commands, escapes and rich math groups.
+            if cmd == "text" || cmd == "operatorname" || cmd == "textbf" || cmd == "textit" {
+                skipSpaces(chars, &idx)
+                if idx < chars.count, chars[idx] == "{",
+                   let end = chars[(idx+1)...].firstIndex(where: { $0 == "{" || $0 == "}" || $0 == "\\" }),
+                   chars[end] == "}" {
+                    let text = String(chars[(idx+1)..<end])
+                    idx = end + 1
+                    return .literal(text)
+                }
+            }
             if ["text", "mathrm", "mathbf", "mathit", "mathsf", "mathcal", "textbf", "textit", "operatorname", "boxed"].contains(cmd) {
                 return parseAtom(chars, &idx, depth: depth + 1) ?? .text("")
             }
@@ -396,6 +465,7 @@ struct MathNodeView: View {
     let node: MathNode
     let baseSize: CGFloat
     let color: Color
+    var afterOperand = false
 
     var body: some View {
         renderedNode
@@ -412,30 +482,11 @@ struct MathNodeView: View {
             }
     }
 
-    private func typeset(_ raw: String) -> String {
-        // Separate binary and relation symbols in display math, leaving
-        // negative signs attached and keeping the smaller index lines tight.
-        guard baseSize >= 14, raw.contains(where: { "=≈≠≤≥±+×÷".contains($0) }) else { return raw }
-        var result = ""
-        var followingSymbol = false
-        for character in raw {
-            if "=≈≠≤≥±+×÷".contains(character) {
-                if result.last?.isWhitespace == true { result.removeLast() }
-                result += "\u{2009}" + String(character) + "\u{2009}"
-                followingSymbol = true
-            } else if !followingSymbol || !character.isWhitespace {
-                result.append(character)
-                followingSymbol = false
-            }
-        }
-        return result
-    }
-
     private var renderedNode: AnyView {
         switch node {
-        case let .text(str):
+        case let .text(str), let .literal(str):
             return AnyView(
-                SwiftUI.Text(typeset(str))
+                SwiftUI.Text(node.displayText(str, size: baseSize, afterOperand: afterOperand))
                     .font(.system(size: ["∑", "∫", "∏"].contains(str) ? baseSize * 1.2 : baseSize, design: .serif))
                     .foregroundStyle(color)
                     .fixedSize(horizontal: true, vertical: true)
@@ -444,8 +495,9 @@ struct MathNodeView: View {
         case let .sequence(children):
             return AnyView(
                 HStack(alignment: .center, spacing: 1.5) {
-                    ForEach(Array(children.enumerated()), id: \.offset) { _, child in
-                        MathNodeView(node: child, baseSize: baseSize, color: color)
+                    ForEach(Array(children.enumerated()), id: \.offset) { i, child in
+                        MathNodeView(node: child, baseSize: baseSize, color: color,
+                                     afterOperand: i == 0 ? afterOperand : children[i - 1].endsOperand)
                     }
                 }
             )
