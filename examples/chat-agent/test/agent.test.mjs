@@ -1453,3 +1453,39 @@ test("An in-memory Playground never resolves the SQLite sentinel into a working-
   await app.ready;
   assert.equal(app.sessionStore.dbPath,":memory:");
 });
+
+
+test("Assistant examples ground costs and trips and demonstrate changed, tied and bounded tool states",()=>{
+  function lesson(id) {
+    const example=CHAT_AGENT_EXAMPLES.find(e=>e.id===id);
+    const {payload}=compileMdx(example.idealMdx,{
+      programId:id,components:AGENT_COMPONENTS,componentResults:example.sampleComponentResults,
+      fallbackMarkdown:"",validateInitialRender:true,autoGenerateFallbackMarkdown:true
+    });
+    return payload;
+  }
+  const stay=lesson("rich-media-stays");
+  const h1=stay.componentResults.h1.state.price.amount,h2=stay.componentResults.h2.state.price.amount;
+  assert.ok(stay.fallbackMarkdown.includes("¥"+(h1*2).toLocaleString("en-US")));
+  assert.ok(stay.fallbackMarkdown.includes("¥"+(h2*2-h1*2)));
+  assert.match(stay.fallbackMarkdown,/噪声都没查到/);
+  const trip=lesson("day-itinerary-weather-map");
+  assert.doesNotMatch(trip.fallbackMarkdown,/阳光温和|风力不大|5.2 公里|18 分钟|¥22/);
+  const map=renderPayloadToStore(trip).store.findElementsByType("map")[0];
+  assert.equal(map.props.routes,undefined);
+  assert.equal(map.props.markers.length,2);
+  const formula=renderPayloadToStore(lesson("read-the-equation")).store.findElementsByType("math");
+  assert.equal(formula.length,1);
+  assert.equal(formula[0].props.block,true);
+  const tool=lesson("capacity-break-even"),host=createSandboxHost(), store=new VirtualNodeStore();
+  const initial=host.mount(tool.programId,tool.code);
+  assert.ok(store.apply(initial.ops,1));
+  const id=store.findElementsByType("slider")[0].props.onChange.$cb;
+  for(const [people,fact] of [[1,"按人付省 ¥180"],[4,"两种都是 ¥240"],[10,"包场省 ¥360"],[3,"按人付省 ¥60"]]){
+    const changed=host.dispatchCallback(tool.programId,id,[people],true);
+    assert.equal(changed.error,undefined);
+    store.apply(changed.ops,1);
+    assert.ok(store.exportMarkdown().includes(fact),fact);
+  }
+  host.unmount(tool.programId);
+});

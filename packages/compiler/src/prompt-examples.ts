@@ -30,7 +30,8 @@ export const DEFAULT_PROMPT_EXAMPLES: readonly PromptExample[] = [
     id: "data-chart-table",
     scenario: "Structured comparison with chart and table",
     userPrompt: "Compare Q1–Q4 revenue ($k) for Plan A vs Plan B.",
-    idealMdx: `Plan B overtook Plan A in Q3 and finished the year 31% ahead:
+    groundedContext: "Quarterly revenue in thousands of dollars. Plan A [120, 135, 142, 150]. Plan B [95, 128, 165, 196].",
+    idealMdx: `Plan B passed A in **Q3**. It finished Q4 ahead by **$46k**. Over the whole year the lead was $37k ($584k vs $547k).
 
 <Chart
   xAxis="quarter"
@@ -48,7 +49,7 @@ export const DEFAULT_PROMPT_EXAMPLES: readonly PromptExample[] = [
   ]}
 />
 
-| Quarter | Plan A | Plan B | Delta |
+| Quarter | Plan A | Plan B | B vs A |
 | --- | ---: | ---: | ---: |
 | Q1 | $120k | $95k | -21% |
 | Q2 | $135k | $128k | -5% |
@@ -63,13 +64,17 @@ export const DEFAULT_PROMPT_EXAMPLES: readonly PromptExample[] = [
     idealMdx: `export const monthly = signal(500);
 const annual = computed(() => monthly.value * 12);
 
-<Card variant="default">
-  <Title level={3}>Annual Savings Estimator</Title>
-  <Slider min={100} max={2000} step={50} value={monthly.value} onChange={(v) => monthly.set(v)} />
+<Card>
   <Row justify="between" align="baseline">
-    <Text variant="caption" color="secondary">Monthly: \${monthly.value}</Text>
-    <Text variant="number-lg" tabularNums={true}>\${annual.value}/yr</Text>
+    <Text>Monthly deposit</Text>
+    <Text weight="semibold" tabularNums={true}>{"$" + monthly.value}</Text>
   </Row>
+  <Slider min={100} max={2000} step={50} value={monthly.value} onChange={v => monthly.set(v)} />
+  <Row justify="between" align="baseline">
+    <Text>After 12 months</Text>
+    <Text variant="number-lg" tabularNums={true}>{"$" + annual.value}</Text>
+  </Row>
+  <Text variant="caption" color="secondary">Twelve equal deposits. Excludes interest and fees.</Text>
 </Card>`,
     requiresInteractiveForms: true,
   },
