@@ -121,3 +121,20 @@ func comparisonColumnCounts() {
     #expect(AdaptiveGrid.columns(count: 1, width: 950, minimum: 148, spacing: 12) == 1)
     #expect(AdaptiveGrid.columns(count: 0, width: 320, minimum: 96, spacing: 12) == 0)
 }
+
+@Test("A long paragraph in a comparison column gets room to read while short figures remain paired")
+@MainActor
+func gridReadingMeasure() throws {
+    var store = VirtualNodeStore()
+    store.apply([.createElement(id:1,type:"grid"),.moveNode(id:1,parentId:0,index:0),
+                 .createElement(id:2,type:"col"),.moveNode(id:2,parentId:1,index:0),
+                 .setProp(id:2,name:"surface",value:.string("subtle")),
+                 .createElement(id:3,type:"text"),.moveNode(id:3,parentId:2,index:0),
+                 .createText(id:4,text:"3 人 × 60 元"),.moveNode(id:4,parentId:3,index:0)], generation:1)
+    let el = try #require(store.element(for:1))
+    let figure = GridPrimitiveView(store:store,element:el,config:.init())
+    #expect(figure.minimumReadingWidth(preset:148) == 148)
+    store.apply([.setText(id:4,text:"每位参与者先听同一段录音，再分别标记两次播放的先后顺序。主持人最后收回问卷。")],generation:1)
+    let prose = GridPrimitiveView(store:store,element:el,config:.init())
+    #expect(prose.minimumReadingWidth(preset:148) > 180)
+}

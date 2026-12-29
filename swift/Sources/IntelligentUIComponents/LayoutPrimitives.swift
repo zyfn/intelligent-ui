@@ -351,11 +351,12 @@ struct GridPrimitiveView: View {
 
     var body: some View {
         let spacing = CGFloat(config.tokens.spacing.verticalDefault)
-        let minWidth: CGFloat = switch element.props["columns"]?.stringValue ?? "md" {
+        let preset: CGFloat = switch element.props["columns"]?.stringValue ?? "md" {
         case "sm": 96
         case "lg": 220
         default: 148
         }
+        let minWidth = minimumReadingWidth(preset: preset)
         Group {
             if element.children.count <= 16 {
                 AdaptiveGrid(minimum: minWidth, spacing: spacing) { items }
@@ -368,9 +369,39 @@ struct GridPrimitiveView: View {
         .environment(\.iuiInsideGrid, true)
     }
 
+    // A grid of two measurements should stay side by side. A paragraph
+    // that would turn into a thin ribbon gets a wider reading column.
+    func minimumReadingWidth(preset: CGFloat) -> CGFloat {
+        guard element.children.count <= 16 else { return preset }
+        var required = preset
+        for id in element.children {
+            guard let column = store.element(for: id), column.type == "col",
+                  (column.props["surface"]?.stringValue ?? "clear") != "clear",
+                  column.children.allSatisfy({ child in
+                      guard let type = store.element(for: child)?.type else { return false }
+                      return ["text", "title", "markdown", "badge"].contains(type)
+                  }) else { continue }
+            for childID in column.children {
+                guard let child = store.element(for: childID), ["text","markdown"].contains(child.type),
+                      (child.props["variant"]?.stringValue ?? "body") == "body",
+                      child.props["maxLines"] == nil else { continue }
+                let raw = child.props["children"]?.stringValue ?? store.collectPlainText(nodeId: childID)
+                guard raw.count > 18 else { continue }
+                let measure = TablePrimitiveView.measureTextWidth(String(raw.prefix(200)),
+                    fontSize: CGFloat(config.tokens.bodySize), bold: false, monospacedDigits: false)
+                let floor = ceil(measure / 3) + 2 * CGFloat(config.tokens.spacing.md)
+                required = max(required, min(280, floor))
+            }
+        }
+        return required
+    }
+
     private var items: some View {
         ForEach(element.children, id: \.self) { childId in
+            let child = store.element(for: childId)
+            let painted = child?.type == "col" && (child?.props["surface"]?.stringValue ?? "clear") != "clear"
             PrimitiveNodeView(store: store, nodeId: childId, config: config)
+                .environment(\.iuiInsideStretchRow, painted)
                 .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         }
     }

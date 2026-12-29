@@ -313,7 +313,22 @@ export function renderStoreToVNode<TNode>(
       }
       case "grid": {
         const colPreset = str(el.props.columns, "md");
-        const minW = colPreset === "sm" ? 76 : colPreset === "lg" ? 220 : 132;
+        let minW = colPreset === "sm" ? 96 : colPreset === "lg" ? 220 : 148;
+        if (el.children.length <= 16) for (const cid of el.children) {
+          const child = store.getNode(cid);
+          if (child?.kind !== "element" || child.type !== "col" || !child.props.surface || child.props.surface === "clear") continue;
+          if (!child.children.every(id=>["title","text","markdown","badge"].includes(nodeType(id)))) continue;
+          for (const id of child.children) {
+            const line = store.getNode(id);
+            if (line?.kind !== "element" || !["text","markdown"].includes(line.type) || line.props.maxLines !== undefined ||
+                str(line.props.variant,"body") !== "body") continue;
+            const raw = str(line.props.children) || store.collectPlainText(id);
+            if (raw.length <= 18) continue;
+            // Approximate typographic measure without a DOM in the renderer.
+            const em = [...raw.slice(0,200)].reduce((sum,ch)=>sum+(ch.codePointAt(0)! > 0x2e7f ? 1 : 0.55),0);
+            minW = Math.max(minW, Math.min(280, Math.ceil(em * tokens.bodySize / 3) + 2 * tokens.spacing.md));
+          }
+        }
         return h(
           "div",
           {
@@ -321,7 +336,7 @@ export function renderStoreToVNode<TNode>(
             "data-iui": "grid",
             style: {
               display: "grid",
-              gridTemplateColumns: `repeat(auto-fit, minmax(${minW}px, 1fr))`,
+              gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, ${minW}px), 1fr))`,
               gap: `${tokens.spacing.md}px`,
               width: "100%",
             },
