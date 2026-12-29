@@ -1,3 +1,4 @@
+import { readableInk } from "./semantic-ink.js";
 import {
   validateActionEnvelope,
   type ActionEnvelope,
@@ -246,13 +247,13 @@ export function resolveSemanticColor(name: string | undefined, tokens: WebThemeT
   switch (name) {
     case "secondary": return tokens.textSecondary;
     case "tertiary": return tokens.textTertiary;
-    case "success": return tokens.successColor;
-    case "warning": return tokens.warningColor;
-    case "danger": return tokens.dangerColor;
-    case "info": return tokens.infoColor;
-    case "discovery": return tokens.discoveryColor;
-    case "highlight": return tokens.highlightColor;
-    case "link": return tokens.linkColor ?? tokens.infoColor;
+    case "success": return readableInk(tokens.successColor, tokens.cardSurface);
+    case "warning": return readableInk(tokens.warningColor, tokens.cardSurface);
+    case "danger": return readableInk(tokens.dangerColor, tokens.cardSurface);
+    case "info": return readableInk(tokens.infoColor, tokens.cardSurface);
+    case "discovery": return readableInk(tokens.discoveryColor, tokens.cardSurface);
+    case "highlight": return readableInk(tokens.highlightColor, tokens.cardSurface);
+    case "link": return readableInk(tokens.linkColor ?? tokens.infoColor, tokens.cardSurface);
     default: return tokens.textPrimary;
   }
 }

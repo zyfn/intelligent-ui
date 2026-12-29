@@ -446,7 +446,7 @@ export function renderStoreToVNode<TNode>(
         const colorName = str(el.props.color, "primary");
         const iconStart = str(el.props.iconStart);
         const iconEnd = str(el.props.iconEnd);
-        const tint = colorName === "danger" ? tokens.dangerColor : colorName === "secondary" ? tokens.textSecondary : tokens.accentColor;
+        const tint = colorName === "danger" ? resolveSemanticColor("danger", tokens) : colorName === "secondary" ? tokens.textSecondary : tokens.accentColor;
         const isBlockGhost = variant === "ghost" && bool(el.props.block);
         const cb = isCallbackHandle(el.props.onClick) ? el.props.onClick.$cb : undefined;
         const declAction = parseDeclarativeAction(el.props.action);

@@ -87,7 +87,7 @@ extension View {
                 if invalid {
                     Image(systemName: "exclamationmark.circle.fill")
                         .font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(config.tokens.dangerColor.swiftUIColor)
+                        .foregroundStyle(config.tokens.semanticForegroundColor(for: "danger"))
                         .padding(.trailing, 4)
                         .accessibilityHidden(true)
                         .allowsHitTesting(false)

@@ -32,18 +32,16 @@ struct ButtonPrimitiveView: View {
         let isIconOnly = !block && trimmedLabel.isEmpty && iconOnlyName != nil
 
         let baseSolidFill: Color = switch colorName {
-        case "danger": config.tokens.dangerColor.swiftUIColor
+        case "danger": config.tokens.semanticForegroundColor(for: "danger")
         default: config.tokens.accentColor.swiftUIColor
         }
         let solidFill: Color = loading ? baseSolidFill.opacity(0.82) : baseSolidFill
-        let solidForeground: Color = colorName == "danger"
-            ? .white
-            : config.tokens.onAccentColor.swiftUIColor
+        let solidForeground: Color = config.tokens.onAccentColor.swiftUIColor
         let nonSolidForeground: Color = colorName == "danger"
-            ? config.tokens.dangerColor.swiftUIColor
+            ? config.tokens.semanticForegroundColor(for: "danger")
             : config.tokens.semanticForegroundColor(for: "default")
         let spinnerScheme: ColorScheme = (variant == "solid")
-            ? (colorName == "danger" ? .dark : (colorScheme == .dark ? .light : .dark))
+            ? (colorScheme == .dark ? .light : .dark)
             : colorScheme
 
         let cornerRadius = Self.resolvedCornerRadius(
@@ -266,7 +264,7 @@ struct InputPrimitiveView: View {
         let fill = config.tokens.cardSurface.swiftUIColor
         let defaultBorder = colorScheme == .dark ? Color.white.opacity(0.16) : Color.primary.opacity(0.13)
         let borderColor: Color = invalid
-            ? config.tokens.dangerColor.swiftUIColor
+            ? config.tokens.semanticForegroundColor(for: "danger")
             : (isFocused ? config.tokens.accentColor.swiftUIColor : defaultBorder)
         let borderWidth: CGFloat = (invalid || isFocused) ? 1.25 : 1
 
@@ -352,7 +350,7 @@ struct TextareaPrimitiveView: View {
         let fill = config.tokens.cardSurface.swiftUIColor
         let defaultBorder = colorScheme == .dark ? Color.white.opacity(0.16) : Color.primary.opacity(0.13)
         let borderColor: Color = invalid
-            ? config.tokens.dangerColor.swiftUIColor
+            ? config.tokens.semanticForegroundColor(for: "danger")
             : (isFocused ? config.tokens.accentColor.swiftUIColor : defaultBorder)
         let borderWidth: CGFloat = (invalid || isFocused) ? 1.25 : 1
         let lineHeight = CGFloat(max(20, config.tokens.bodySize * 1.38))

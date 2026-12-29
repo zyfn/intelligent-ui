@@ -302,19 +302,19 @@ extension ThemeTokens {
         case "tertiary":
             return textTertiary?.swiftUIColor ?? Color.secondary.opacity(0.72)
         case "success":
-            return successColor.swiftUIColor
+            return successColor.readableInk(on: cardSurface).swiftUIColor
         case "warning":
-            return warningColor.swiftUIColor
+            return warningColor.readableInk(on: cardSurface).swiftUIColor
         case "danger":
-            return dangerColor.swiftUIColor
+            return dangerColor.readableInk(on: cardSurface).swiftUIColor
         case "info":
-            return infoColor.swiftUIColor
+            return infoColor.readableInk(on: cardSurface).swiftUIColor
         case "discovery":
-            return discoveryColor.swiftUIColor
+            return discoveryColor.readableInk(on: cardSurface).swiftUIColor
         case "highlight":
-            return highlightColor.swiftUIColor
+            return highlightColor.readableInk(on: cardSurface).swiftUIColor
         case "link":
-            return linkColor?.swiftUIColor ?? infoColor.swiftUIColor
+            return (linkColor ?? infoColor).readableInk(on: cardSurface).swiftUIColor
         default:
             return textPrimary?.swiftUIColor ?? .primary
         }
