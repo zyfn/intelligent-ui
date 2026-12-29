@@ -286,18 +286,17 @@ struct InputPrimitiveView: View {
             .font(.system(size: CGFloat(config.tokens.bodySize)))
             .foregroundStyle(config.tokens.semanticForegroundColor(for: "default"))
             .monospacedDigit()
+            .invalidInput(invalid, config: config)
             .padding(.horizontal, 12)
             .padding(.vertical, 9.5)
-            .frame(minWidth: insideRow ? 92 : nil, maxWidth: .infinity)
+            .frame(minWidth: insideRow ? 92 : nil, maxWidth: .infinity, minHeight: 44)
             .background(fill, in: shape)
             .overlay {
                 shape.strokeBorder(borderColor, lineWidth: borderWidth)
             }
             .disabled(disabled)
             .opacity(disabled ? 0.48 : 1.0)
-            .onChange(of: controlled) { _, newValue in
-                optimistic.syncFromSandbox(newValue)
-            }
+            .controlFeedback($optimistic, remote: controlled, editing: isFocused)
     }
 }
 
@@ -381,6 +380,7 @@ struct TextareaPrimitiveView: View {
             .scrollContentBackground(.hidden)
             .font(.system(size: CGFloat(config.tokens.bodySize)))
             .foregroundStyle(config.tokens.semanticForegroundColor(for: "default"))
+            .invalidInput(invalid, config: config)
             .frame(minHeight: autoResize ? targetHeight : minHeight, maxHeight: maxHeight)
             .padding(8)
             .background(fill, in: shape)
@@ -389,9 +389,7 @@ struct TextareaPrimitiveView: View {
             }
             .disabled(disabled)
             .opacity(disabled ? 0.48 : 1.0)
-            .onChange(of: controlled) { _, newValue in
-                optimistic.syncFromSandbox(newValue)
-            }
+            .controlFeedback($optimistic, remote: controlled, editing: isFocused)
     }
 }
 
@@ -461,6 +459,7 @@ struct CheckboxPrimitiveView: View {
                 }
             }
             .padding(.vertical, groupedRow ? 9 : 2.5)
+            .frame(minWidth: 44, minHeight: 44, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -468,9 +467,7 @@ struct CheckboxPrimitiveView: View {
         .opacity(disabled ? 0.45 : 1.0)
         .accessibilityAddTraits(isChecked ? .isSelected : [])
         .accessibilityValue(isChecked ? config.strings.checked : config.strings.unchecked)
-        .onChange(of: controlled) { _, newValue in
-            optimistic.syncFromSandbox(newValue)
-        }
+        .controlFeedback($optimistic, remote: controlled)
     }
 }
 
@@ -517,7 +514,7 @@ struct RadioGroupPrimitiveView: View {
                                     ))
                                     .foregroundStyle(config.tokens.semanticForegroundColor(for: "default"))
                             }
-                            .padding(.vertical, 2)
+                            .frame(minWidth: 44, minHeight: 44, alignment: .leading)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -556,6 +553,7 @@ struct RadioGroupPrimitiveView: View {
                             }
                             .padding(.horizontal, 12)
                             .padding(.vertical, 10)
+                            .frame(minHeight: 44)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -570,9 +568,7 @@ struct RadioGroupPrimitiveView: View {
                 }
             }
         }
-        .onChange(of: controlled) { _, newValue in
-            optimistic.syncFromSandbox(newValue)
-        }
+        .controlFeedback($optimistic, remote: controlled)
     }
 
     @ViewBuilder

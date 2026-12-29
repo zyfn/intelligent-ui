@@ -6,6 +6,7 @@ struct TabsPrimitiveView: View {
     let config: IntelligentUIRenderConfig
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var optimistic: OptimisticControlState<String>
 
     init(element: VirtualElementNode, config: IntelligentUIRenderConfig) {
@@ -24,10 +25,7 @@ struct TabsPrimitiveView: View {
         let disabled = element.props["disabled"]?.boolValue ?? false
         let onChangeCb = element.props["onChange"]?.callbackId
         let controlled = element.props["value"]?.stringValue
-        let totalChars = options.reduce(0) { $0 + $1.label.count }
-        let maxSingleChars = options.map(\.label.count).max() ?? 0
-        let fitsCompactBar = options.count <= 4 && totalChars <= 20 && maxSingleChars <= 7
-        let useEqualSegments = explicitBlock ?? fitsCompactBar
+        let useEqualSegments = explicitBlock ?? (options.count <= 4)
         let trackShape = RoundedRectangle(cornerRadius: 12, style: .continuous)
         let trackFill = colorScheme == .dark ? Color.white.opacity(0.08) : Color.primary.opacity(0.065)
 
@@ -44,58 +42,52 @@ struct TabsPrimitiveView: View {
         Group {
             if options.isEmpty {
                 EmptyView()
-            } else if useEqualSegments {
-                HStack(spacing: 2) {
-                    ForEach(options) { opt in
-                        tabSegmentButton(opt: opt, binding: binding, fillsSegment: true)
-                    }
-                }
-                .padding(3)
-                .frame(maxWidth: .infinity)
-                .background(trackFill, in: trackShape)
-            } else if explicitBlock == false && fitsCompactBar {
-                HStack(spacing: 2) {
-                    ForEach(options) { opt in
-                        tabSegmentButton(opt: opt, binding: binding, fillsSegment: false)
-                    }
-                }
-                .padding(3)
-                .background(trackFill, in: trackShape)
             } else {
-                ScrollViewReader { proxy in
-                    ZStack(alignment: .trailing) {
+                ViewThatFits(in: .horizontal) {
+                    if useEqualSegments {
+                        EqualTabLayout {
+                            ForEach(options) { opt in
+                                tabSegmentButton(opt: opt, binding: binding, fillsSegment: true)
+                            }
+                        }
+                        .padding(.horizontal, 3)
+                    }
+                    HStack(spacing: 2) {
+                        ForEach(options) { opt in
+                            tabSegmentButton(opt: opt, binding: binding, fillsSegment: false)
+                        }
+                    }
+                    .fixedSize(horizontal: true, vertical: false)
+                    .padding(.horizontal, 3)
+                    ScrollViewReader { proxy in
                         ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 3) {
+                            HStack(spacing: 2) {
                                 ForEach(options) { opt in
                                     tabSegmentButton(opt: opt, binding: binding, fillsSegment: false)
                                         .id(opt.value)
                                 }
                             }
-                            .padding(3)
+                            .padding(.horizontal, 3)
                         }
-                        LinearGradient(
-                            colors: [.clear, config.tokens.cardSurface.swiftUIColor.opacity(0.55)],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                        .frame(width: 14)
-                        .allowsHitTesting(false)
-                    }
-                    .background(trackFill, in: trackShape)
-                    .clipShape(trackShape)
-                    .onChange(of: optimistic.value) { _, next in
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            proxy.scrollTo(next, anchor: .center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .onAppear { proxy.scrollTo(optimistic.value, anchor: .center) }
+                        .onChange(of: optimistic.value) { _, next in
+                            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+                                proxy.scrollTo(next, anchor: .center)
+                            }
                         }
                     }
                 }
+                .background(trackFill, in: trackShape)
+                .clipShape(trackShape)
             }
         }
+        #if os(iOS)
+        .sensoryFeedback(.selection, trigger: optimistic.pendingGeneration)
+        #endif
         .disabled(disabled)
         .opacity(disabled ? 0.45 : 1.0)
-        .onChange(of: controlled) { _, newValue in
-            optimistic.syncFromSandbox(newValue)
-        }
+        .controlFeedback($optimistic, remote: controlled)
     }
 
     @ViewBuilder
@@ -107,7 +99,7 @@ struct TabsPrimitiveView: View {
         let thumbShape = RoundedRectangle(cornerRadius: 9.5, style: .continuous)
 
         Button {
-            guard !opt.disabled else { return }
+            guard !opt.disabled && !selected else { return }
             binding.wrappedValue = opt.value
         } label: {
             SwiftUI.Text(opt.label)
@@ -115,9 +107,8 @@ struct TabsPrimitiveView: View {
                 .foregroundStyle(fgColor)
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
-                .padding(.horizontal, fillsSegment ? 10 : 13)
-                .padding(.vertical, 6.5)
-                .frame(maxWidth: fillsSegment ? .infinity : nil)
+                .padding(.horizontal, fillsSegment ? 9 : 13)
+                .frame(minWidth: 44, maxWidth: fillsSegment ? .infinity : nil, minHeight: 38)
                 .background {
                     if selected {
                         if colorScheme == .dark {
@@ -133,11 +124,36 @@ struct TabsPrimitiveView: View {
                         }
                     }
                 }
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: selected)
+                .padding(.vertical, 3)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(opt.disabled)
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// Require the real widest label to fit every segment, including Dynamic
+/// Type and localization. ViewThatFits can then choose the scrolling strip.
+private struct EqualTabLayout: Layout {
+    private let gap: CGFloat = 2
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        let count = CGFloat(max(1, sizes.count))
+        let ideal = (sizes.map(\.width).max() ?? 0) * count + gap * (count - 1)
+        let offered = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? 0
+        return CGSize(width: max(ideal, offered), height: sizes.map(\.height).max() ?? 44)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let count = CGFloat(max(1, subviews.count))
+        let slot = max(0, (bounds.width - gap * (count - 1)) / count)
+        for (index, child) in subviews.enumerated() {
+            child.place(at: CGPoint(x: bounds.minX + CGFloat(index) * (slot + gap), y: bounds.midY),
+                        anchor: .leading, proposal: ProposedViewSize(width: slot, height: bounds.height))
+        }
     }
 }
 
@@ -240,9 +256,7 @@ struct SelectPrimitiveView: View {
             }
         }
         .disabled(disabled)
-        .onChange(of: controlled) { _, newValue in
-            optimistic.syncFromSandbox(newValue)
-        }
+        .controlFeedback($optimistic, remote: controlled)
     }
 
     private func searchablePickerSheet(
@@ -308,309 +322,6 @@ struct SelectPrimitiveView: View {
             }
         }
         .presentationDetents([.medium, .large])
-    }
-}
-
-struct SliderPrimitiveView: View {
-    let element: VirtualElementNode
-    let config: IntelligentUIRenderConfig
-
-    @Environment(\.iuiInsideGrid) private var insideGrid
-    @Environment(\.layoutDirection) private var layoutDirection
-    @Environment(\.colorScheme) private var colorScheme
-    @State private var optimistic: OptimisticControlState<Double>
-    @State private var isDragging = false
-
-    nonisolated static let thumbDiameter: CGFloat = 20
-    nonisolated static let thumbRadius: CGFloat = 10
-    nonisolated static let trackHeight: CGFloat = 4
-    nonisolated static let hitHeight: CGFloat = 32
-
-    private struct SliderMark: Identifiable {
-        let id: String
-        let value: Double?
-        let label: String
-    }
-
-    init(element: VirtualElementNode, config: IntelligentUIRenderConfig) {
-        self.element = element
-        self.config = config
-        let minVal = element.props["min"]?.numberValue ?? 0
-        let maxVal = max(minVal + 1, element.props["max"]?.numberValue ?? 100)
-        let raw = element.props["value"]?.numberValue ?? element.props["defaultValue"]?.numberValue ?? minVal
-        let clamped = min(max(raw, minVal), maxVal)
-        self._optimistic = State(initialValue: OptimisticControlState(initialValue: clamped))
-    }
-
-    nonisolated static func snapToStep(_ raw: Double, min minVal: Double, max maxVal: Double, step: Double?) -> Double {
-        let clamped = min(max(raw, minVal), maxVal)
-        guard let step, step.isFinite, step > 0 else { return clamped }
-        let steps = ((clamped - minVal) / step).rounded()
-        let snapped = min(max(minVal + steps * step, minVal), maxVal)
-        let decimals = max(decimalPlaces(minVal), decimalPlaces(step))
-        guard decimals > 0 else { return snapped.rounded() }
-        let factor = pow(10.0, Double(decimals))
-        return (snapped * factor).rounded() / factor
-    }
-
-    nonisolated static func normalizedFraction(for value: Double, min minVal: Double, max maxVal: Double) -> CGFloat {
-        guard maxVal > minVal else { return 0 }
-        return CGFloat(Swift.min(1, Swift.max(0, (value - minVal) / (maxVal - minVal))))
-    }
-
-    nonisolated static func thumbCenterX(
-        fraction: CGFloat,
-        trackWidth: CGFloat,
-        thumbRadius: CGFloat = thumbRadius,
-        isRTL: Bool = false
-    ) -> CGFloat {
-        let span = Swift.max(0, trackWidth - thumbRadius * 2)
-        let ltrX = thumbRadius + span * Swift.min(1, Swift.max(0, fraction))
-        return isRTL ? (trackWidth - ltrX) : ltrX
-    }
-
-    nonisolated static func valueForLocationX(
-        _ x: CGFloat,
-        trackWidth: CGFloat,
-        min minVal: Double,
-        max maxVal: Double,
-        step: Double?,
-        thumbRadius: CGFloat = thumbRadius,
-        isRTL: Bool = false
-    ) -> Double {
-        let span = Swift.max(1, trackWidth - thumbRadius * 2)
-        let effectiveX = isRTL ? (trackWidth - x) : x
-        let fraction = Swift.min(1, Swift.max(0, (effectiveX - thumbRadius) / span))
-        let raw = minVal + Double(fraction) * (maxVal - minVal)
-        return snapToStep(raw, min: minVal, max: maxVal, step: step)
-    }
-
-    nonisolated static func discreteStepCount(min minVal: Double, max maxVal: Double, step: Double?) -> Int? {
-        guard let step, step.isFinite, step > 0, maxVal > minVal else { return nil }
-        let raw = (maxVal - minVal) / step
-        guard raw.isFinite, raw >= 1, raw <= 12, abs(raw - raw.rounded()) < 1e-6 else { return nil }
-        return Int(raw.rounded())
-    }
-
-    nonisolated private static func decimalPlaces(_ value: Double) -> Int {
-        guard value.isFinite else { return 0 }
-        let formatted = String(format: "%.6f", abs(value))
-        guard let dot = formatted.firstIndex(of: ".") else { return 0 }
-        let fraction = formatted[formatted.index(after: dot)...].reversed().drop(while: { $0 == "0" })
-        return min(6, fraction.count)
-    }
-
-    private static func formattedValue(_ value: Double) -> String {
-        guard value.isFinite else { return "0" }
-        if abs(value - value.rounded()) < 1e-6, let intVal = PropValue.safeInt(value.rounded()) {
-            return String(intVal)
-        }
-        return String(format: "%g", value)
-    }
-
-    var body: some View {
-        let minVal = element.props["min"]?.numberValue ?? 0
-        let maxVal = max(minVal + 1, element.props["max"]?.numberValue ?? 100)
-        let stepVal = element.props["step"]?.numberValue
-        let disabled = element.props["disabled"]?.boolValue ?? false
-        let onChangeCb = element.props["onChange"]?.callbackId
-        let controlled = element.props["value"]?.numberValue.map { min(max($0, minVal), maxVal) }
-        let isRTL = layoutDirection == .rightToLeft
-        let currentValue = min(max(optimistic.value, minVal), maxVal)
-        let currentFraction = Self.normalizedFraction(for: currentValue, min: minVal, max: maxVal)
-        let discreteSteps = Self.discreteStepCount(min: minVal, max: maxVal, step: stepVal)
-
-        let marks: [SliderMark] = (element.props["marks"]?.arrayValue ?? []).enumerated().compactMap { idx, item in
-            if let obj = item.objectValue {
-                let v = obj["value"]?.numberValue
-                let lbl = obj["label"]?.stringValue ?? obj["value"]?.displayString ?? ""
-                return lbl.isEmpty ? nil : SliderMark(id: "\(idx)-\(lbl)", value: v, label: lbl)
-            }
-            let txt = item.displayString
-            return txt.isEmpty ? nil : SliderMark(id: "\(idx)-\(txt)", value: item.numberValue, label: txt)
-        }
-        let markFractions: [CGFloat] = marks.enumerated().map { idx, mark in
-            if let v = mark.value {
-                return Self.normalizedFraction(for: v, min: minVal, max: maxVal)
-            }
-            guard marks.count > 1 else { return 0 }
-            return CGFloat(idx) / CGFloat(marks.count - 1)
-        }
-
-        let trackFill = colorScheme == .dark ? Color.white.opacity(0.16) : Color.primary.opacity(0.10)
-        let activeFill = config.tokens.accentColor.swiftUIColor
-        let adjustDelta = (stepVal != nil && stepVal! > 0) ? stepVal! : max(1, (maxVal - minVal) / 10)
-
-        VStack(alignment: .leading, spacing: 2) {
-            GeometryReader { geo in
-                let width = max(Self.thumbDiameter, geo.size.width)
-                let thumbX = Self.thumbCenterX(fraction: currentFraction, trackWidth: width, isRTL: isRTL)
-                let activeWidth = isRTL ? max(Self.thumbRadius, width - thumbX) : max(Self.thumbRadius, thumbX)
-                let activeOffsetX = isRTL ? thumbX : 0
-
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(trackFill)
-                        .frame(width: width, height: Self.trackHeight)
-                        .position(x: width / 2, y: Self.hitHeight / 2)
-
-                    Capsule()
-                        .fill(activeFill)
-                        .frame(width: activeWidth, height: Self.trackHeight)
-                        .position(x: activeOffsetX + activeWidth / 2, y: Self.hitHeight / 2)
-
-                    if let discreteSteps, discreteSteps >= 2 {
-                        ForEach(1..<discreteSteps, id: \.self) { idx in
-                            let stepFrac = CGFloat(idx) / CGFloat(discreteSteps)
-                            let dotX = Self.thumbCenterX(fraction: stepFrac, trackWidth: width, isRTL: isRTL)
-                            let isFilled = stepFrac <= currentFraction + 1e-6
-                            Circle()
-                                .fill(
-                                    isFilled
-                                        ? config.tokens.onAccentColor.swiftUIColor.opacity(0.55)
-                                        : (colorScheme == .dark ? Color.white.opacity(0.28) : Color.black.opacity(0.22))
-                                )
-                                .frame(width: 3, height: 3)
-                                .position(x: dotX, y: Self.hitHeight / 2)
-                        }
-                    }
-
-                    Circle()
-                        .fill(Color.white)
-                        .frame(width: Self.thumbDiameter, height: Self.thumbDiameter)
-                        .overlay {
-                            Circle()
-                                .strokeBorder(Color.black.opacity(0.14), lineWidth: 1)
-                        }
-                        .shadow(
-                            color: Color.black.opacity(colorScheme == .dark ? 0.35 : 0.14),
-                            radius: 4,
-                            x: 0,
-                            y: 1.5
-                        )
-                        .scaleEffect(isDragging ? 1.08 : 1.0)
-                        .animation(.easeOut(duration: 0.12), value: isDragging)
-                        .position(x: thumbX, y: Self.hitHeight / 2)
-                }
-                .frame(width: width, height: Self.hitHeight)
-                .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { gesture in
-                            guard !disabled else { return }
-                            if !isDragging { isDragging = true }
-                            let next = Self.valueForLocationX(
-                                gesture.location.x,
-                                trackWidth: width,
-                                min: minVal,
-                                max: maxVal,
-                                step: stepVal,
-                                isRTL: isRTL
-                            )
-                            if abs(next - optimistic.value) > 1e-9 {
-                                optimistic.applyLocalEdit(next)
-                                if let onChangeCb {
-                                    config.onCallback(onChangeCb, [.number(next)])
-                                }
-                            }
-                        }
-                        .onEnded { _ in
-                            isDragging = false
-                            optimistic.commitInteractionFinished(remoteValue: controlled)
-                        }
-                )
-            }
-            .frame(height: Self.hitHeight)
-            .accessibilityElement(children: .ignore)
-            .accessibilityValue(Self.formattedValue(currentValue))
-            .accessibilityAdjustableAction { direction in
-                guard !disabled else { return }
-                let delta = direction == .increment ? adjustDelta : -adjustDelta
-                let next = Self.snapToStep(currentValue + delta, min: minVal, max: maxVal, step: stepVal)
-                if abs(next - optimistic.value) > 1e-9 {
-                    optimistic.applyLocalEdit(next)
-                    if let onChangeCb {
-                        config.onCallback(onChangeCb, [.number(next)])
-                    }
-                    optimistic.commitInteractionFinished(remoteValue: controlled)
-                }
-            }
-
-            if !insideGrid && !marks.isEmpty {
-                SliderMarksLayout(
-                    fractions: markFractions,
-                    thumbRadius: Self.thumbRadius,
-                    isRTL: isRTL
-                ) {
-                    ForEach(marks) { mark in
-                        SwiftUI.Text(mark.label)
-                            .font(.system(size: CGFloat(config.tokens.microSize)))
-                            .foregroundStyle(config.tokens.semanticForegroundColor(for: "tertiary"))
-                            .monospacedDigit()
-                            .lineLimit(1)
-                            .fixedSize()
-                    }
-                }
-            }
-        }
-        .opacity(disabled ? 0.42 : 1.0)
-        .onChange(of: controlled) { _, newValue in
-            optimistic.syncFromSandbox(newValue)
-        }
-    }
-}
-
-private struct SliderMarksLayout: Layout {
-    let fractions: [CGFloat]
-    let thumbRadius: CGFloat
-    let isRTL: Bool
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width ?? 240
-        let maxHeight = subviews.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0
-        return CGSize(width: width, height: maxHeight)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        guard !subviews.isEmpty else { return }
-        let width = bounds.width
-        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
-
-        var desiredRects: [CGRect] = []
-        desiredRects.reserveCapacity(subviews.count)
-        for idx in subviews.indices {
-            let frac = idx < fractions.count ? fractions[idx] : 0
-            let centerX = SliderPrimitiveView.thumbCenterX(
-                fraction: frac,
-                trackWidth: width,
-                thumbRadius: thumbRadius,
-                isRTL: isRTL
-            )
-            let sz = sizes[idx]
-            let rawX = bounds.minX + centerX - sz.width / 2
-            let clampedX = min(max(bounds.minX, rawX), bounds.maxX - sz.width)
-            desiredRects.append(CGRect(x: clampedX, y: bounds.minY, width: sz.width, height: sz.height))
-        }
-
-        // Always place first and last marks; place interior marks when they do not collide with neighbors.
-        var placed: [CGRect] = []
-        let lastIndex = subviews.count - 1
-        let lastRect = desiredRects[lastIndex]
-
-        for idx in subviews.indices {
-            let rect = desiredRects[idx]
-            let isEdge = (idx == 0 || idx == lastIndex)
-            let collidesPrev = placed.contains { $0.insetBy(dx: -3, dy: 0).intersects(rect) }
-            let collidesLast = !isEdge && lastIndex > 0 && lastRect.insetBy(dx: -3, dy: 0).intersects(rect)
-
-            if isEdge || (!collidesPrev && !collidesLast) {
-                subviews[idx].place(at: rect.origin, proposal: ProposedViewSize(rect.size))
-                placed.append(rect)
-            } else {
-                // Hide colliding interior mark cleanly off-size when overcrowded
-                subviews[idx].place(at: CGPoint(x: bounds.maxX + 10_000, y: bounds.minY), proposal: .zero)
-            }
-        }
     }
 }
 
@@ -743,9 +454,7 @@ struct DatePickerPrimitiveView: View {
         }
         .disabled(disabled)
         .opacity(disabled ? 0.45 : 1.0)
-        .onChange(of: controlled) { _, newValue in
-            optimistic.syncFromSandbox(newValue)
-        }
+        .controlFeedback($optimistic, remote: controlled)
     }
 
     @ViewBuilder
