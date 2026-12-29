@@ -35,6 +35,16 @@ function inspect(store) {
 
 const enabled = c => !c.props.disabled && !c.props.loading && Number.isInteger(c.props[c.event]?.$cb);
 
+// Compare all reachable props, including visual-only changes such as emphasis.
+// Node and callback handles may be reallocated without a visible change.
+function signature(tree) {
+  function read(id) {
+    const n = tree.getNode(id);
+    return n.kind === "text" ? n.text : [n.type,n.props,n.children.map(read)];
+  }
+  return JSON.stringify(tree.rootIds.map(read),(key,v) => key === "$cb" ? 0 : v);
+}
+
 // Bound work for large domains. Always test returning to the initial value.
 // For a single toggle button the second press may close it; never follow a host action.
 function argumentsFor({tag,props:p}) {
@@ -81,15 +91,19 @@ export async function probeInteraction(item, tree, dispatch) {
   const inputs = argumentsFor(initial.controls[0]);
   if (!inputs.length) return {...trace,status:"manual"};
   try {
+    const start = signature(tree);
+    let unchanged = true;
     for (const args of inputs) {
       const matches = inspect(tree).controls.filter(c => c.tag === tag && c.event === event && enabled(c));
       if (matches.length !== 1) return {...trace,status:"manual"};
       const next = await dispatch(matches[0].props[event].$cb,args);
       if (next.emittedActions?.length) return {...trace,status:"manual"};
       const after = state();
+      if (signature(tree) !== start) unchanged = false;
       trace.steps.push({tag,event,args,after});
     }
-    return {...trace,status:"replayed"};
+    // A callable no-op is not evidence that the user can change anything.
+    return {...trace,status:unchanged ? "unchanged" : "replayed"};
   } catch (error) {
     if (error.message.includes("outside this task")) throw error;
     return {...trace,status:"error",error:error.message};

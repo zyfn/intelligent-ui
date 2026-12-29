@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { crc32, inflateSync } from "node:zlib";
 import { hasText, idPattern, sha } from "../runner/shared.mjs";
 import { focusNames } from "../runner/briefs.mjs";
-import { assess } from "./assessment.mjs";
+import { assess, axes } from "./assessment.mjs";
 
 // Keep the report portable, including on a machine without Node or the repository.
 export function dashboard(report, cases, images) {
@@ -133,6 +133,55 @@ export function summarize(rows) {
   };
 }
 
+// Count a question once. Follow-up requirements and unreviewed pairs cannot
+// establish that a different expression solves the original problem.
+export function compareApproaches(rows) {
+  const stats = {both:[],firstOnly:[],alternateOnly:[],neither:[],incomplete:[],constrained:[]};
+  const tasks = new Set(rows.map(c => c.family));
+  for (const id of tasks) {
+    const a = rows.find(c => c.family === id && c.stage === 1);
+    const b = rows.find(c => c.family === id && c.stage === 2);
+    if (!a?.grade || !b?.grade || a.taskHash !== b.taskHash || b.grade.difference === "unknown") {
+      stats.incomplete.push(id);
+      continue;
+    }
+    if (b.grade.difference === "constrained") stats.constrained.push(id);
+    const key = a.grade.accepted
+      ? (b.grade.accepted ? "both" : "firstOnly")
+      : (b.grade.accepted ? "alternateOnly" : "neither");
+    stats[key].push(id);
+  }
+  return {total:tasks.size,compared:tasks.size-stats.incomplete.length,...stats};
+}
+
+// A node count measures reach, never visual quality. Count distinct tasks and
+// drafts separately, with all stages kept visible for each scene group.
+export function coverage(rows) {
+  const seen = new Map();
+  for (const c of rows) {
+    if (c.errors.length) continue;
+    for (const key of Object.keys(c.counts ?? {})) {
+      if (!seen.has(key)) seen.set(key,{tasks:new Set(),drafts:0});
+      const record = seen.get(key);
+      record.tasks.add(c.family);
+      record.drafts++;
+    }
+  }
+  const allGroups=[...new Set(rows.map(c=>c.group))];
+  const counts = Object.fromEntries([...seen.keys()].sort().map(tag => {
+    const {tasks,drafts}=seen.get(tag);
+    return [tag,{tasks:tasks.size,drafts}];
+  }));
+  const stages=Object.fromEntries([...new Set(rows.map(c=>c.variant))].map(stage=>{
+    const subset=rows.filter(c=>c.variant===stage);
+    return [stage,{
+      groups:Object.fromEntries(allGroups.map(g=>[g,summarize(subset.filter(c=>c.group===g))])),
+      atMostThree:Object.fromEntries(axes.map((axis,i)=>[axis,subset.filter(c=>c.grade && c.grade.scores[i]<=3).length])),
+    }];
+  }));
+  return {initialTags:counts,stages};
+}
+
 export function makeReport(dir) {
   const run = read(dir, "run.json");
   const reviews = read(dir, "review.json");
@@ -154,7 +203,7 @@ export function makeReport(dir) {
     ...meta, reviewer: reviews.reviewer, model: reviews.model, summary: summarize(rows),
     groups: Object.fromEntries(groups.map(g => [g, summarize(rows.filter(c => c.group === g))])),
     ...(run.version === 2 ? {
-      focusNames, runHash:reviews.runHash,
+      focusNames, runHash:reviews.runHash, pairs:compareApproaches(rows), coverage:coverage(rows),
       byFocus:Object.fromEntries([...new Set(rows.map(c => c.focus))].map(f => [f,
         Object.fromEntries([...new Set(rows.map(c => c.variant))].map(v =>
           [v,summarize(rows.filter(c => c.focus === f && c.variant === v))]))])),
@@ -173,6 +222,9 @@ export function makeReport(dir) {
     const outcome = run.version === 2 ? " · 综合达标 " + s.accepted + "/" + s.total + " · 待评 " + s.pending : "";
     console.log(name + " · 结构通过 " + s.structuralPass + "/" + s.total + " · 已采图 " + s.captured + " · " + vision + task + outcome);
   }
+  const p=report.pairs;
+  if (p) console.log("原题对照 · 已比较 " + p.compared + "/" + p.total + " · 两稿均达标 " + p.both.length +
+    " · 仅首稿 " + p.firstOnly.length + " · 仅另一稿 " + p.alternateOnly.length + " · 两稿均未达标 " + p.neither.length);
   console.log("报告 " + join(dir, "index.html"));
   return report;
 }

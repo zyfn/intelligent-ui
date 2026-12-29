@@ -61,6 +61,7 @@ export async function replayDraft(c, { lightOnly = true } = {}) {
       return step;
     });
     if (c.probe && result.interaction?.status === "noCallback") result.violations.push("要求交互，初始树没有可用的本地回调");
+    if (c.probe && result.interaction?.status === "unchanged") result.violations.push("要求交互，所有采样输入都未改变观察内容");
     result.observations.push(...result.violations);
     if (result.interaction && result.interaction.status !== "replayed") {
       result.observations.push("需核对交互 · " + result.interaction.status);

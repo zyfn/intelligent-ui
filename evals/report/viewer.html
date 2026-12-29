@@ -31,6 +31,8 @@ progress{width:100%;height:6px;accent-color:#087360}
 .state-tools button:focus-visible,img:focus-visible{outline:3px solid #007768}.stage pre{min-width:0}
 #stageInfo{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 18px}#stageInfo button{flex:auto;text-align:left;padding:11px 15px}
 #stageInfo small{display:block;color:inherit;opacity:.82;margin-top:2px}#check{white-space:pre-line}
+#pairs{margin:-4px 0 20px;padding:10px 14px;border:1px solid #dde1e4;background:#fff;border-radius:12px}
+#pairs summary{font-size:14px;font-weight:500}#pairs p{font-size:14px;color:#4c545c;margin-top:10px}#pairs button{font-size:13px;padding:3px 9px;margin:3px}
 details{border-top:1px solid #d8dce0;margin-top:16px;padding-top:14px}
 summary{font-weight:550}pre{background:#182126;color:#f4f7f8;overflow:auto;padding:16px;border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.6 ui-monospace,monospace}
 footer{margin-top:32px;border-top:1px solid #dadfe1;padding:18px 0;color:#626970;font-size:13px}
@@ -96,6 +98,34 @@ if(meta.stages){
    focus.onchange=()=>filter();stage.before(focus);
    $('status').options[2].text='综合达标';$('status').append(new Option('视觉达标','visual'),new Option('任务未满足','failed'));
    $('rules').textContent='五项各 0–5 分，合计乘 4。视觉达标需总分至少 80，每项至少 3。综合达标还需完成任务、公开能力有证据、无 P0/P1，并满足阶段要求。每阶段的分母为该阶段全部稿件。卡片上方的视觉和履约比例只统计已评首稿。';
+   const p=meta.pairs;
+   if(p){
+     const detail=el('details','');detail.id='pairs';
+     detail.append(el('summary','原题对照　'+p.compared+'/'+p.total+' 已比较　·　仅另一稿达标 '+p.alternateOnly.length+'　·　两稿均未达标 '+p.neither.length));
+     for(const [key,title] of [['alternateOnly','仅另一稿达标'],['neither','两稿均未达标'],['firstOnly','仅首稿达标'],['both','两稿均达标'],['incomplete','缺少对照']]){
+       if(!p[key].length)continue;
+       const row=el('p',title+'　');
+       for(const family of p[key]){
+         const b=el('button',family);
+         b.onclick=()=>{group='all';focus.value='';$('status').value='all';$('search').value='';stage.value='另一解法';const id=family+'-02';filter(id);location.hash=id;detail.open=false};
+         row.append(b);
+       }
+       detail.append(row);
+     }
+     const v=meta.summary.preferences;
+     detail.append(el('p','同题偏好　首稿 '+v.first+'　另一解法 '+v.alternate+'　相当 '+v.tie+'　待定 '+v.unknown+'。其中 '+p.constrained.length+' 题允许短答保留相近结构。偏好与达标分开记录，追问不参加比较。'));
+     if(meta.coverage){
+       for(const [phase,data] of Object.entries(meta.coverage.stages)){
+         const rates=Object.entries(data.groups).map(([k,g])=>names[k]+' '+g.accepted+'/'+g.total).join('　');
+         const watch=Object.entries(data.atMostThree).map(([k,n])=>k+' '+n).join('　');
+         detail.append(el('p',phase+'　'+rates+'　·　各项 ≤3 分的稿数　'+watch));
+       }
+       const tags=Object.entries(meta.coverage.initialTags);
+       detail.append(el('p','初始浅色树出现 '+tags.length+' 种原语，括号内为涉及的题数。挂载不代表视觉通过。'));
+       detail.append(el('p',tags.map(([tag,n])=>tag+' ('+n.tasks+')').join('　')));
+     }
+     info.after(detail);
+   }
  }
 }
 for(const key of ['all',...Object.keys(meta.groups)]){

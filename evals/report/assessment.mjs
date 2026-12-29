@@ -26,7 +26,7 @@ function validateBehavior(c,b,lightOnly) {
   if (b.method === "native" && !(lightOnly ? ["light"] : ["light","dark"])
     .every(t => steps.length > 0 && c.capture.steps?.[t] === steps.length && !c.capture.interactionErrors?.[t])) return false;
   if (b.method === "sandbox" && status !== "replayed") return false;
-  if (b.status === "pass" && (status === "error" || status === "noCallback" ||
+  if (b.status === "pass" && (["error","noCallback","unchanged"].includes(status) ||
     (status === "manual" && b.method !== "manual") || Object.keys(c.capture.interactionErrors ?? {}).length)) return false;
   return true;
 }
@@ -72,9 +72,6 @@ export function assess(run, review) {
     if (r.behavior) outcomes.push(r.behavior.status);
     if (c.violations.length) outcomes.push("fail");
     const fulfillment = outcomes.includes("fail") ? "fail" : outcomes.includes("unknown") ? "unknown" : "pass";
-    if ((r.severity || fulfillment !== "pass" || r.capability !== "A") && !r.owner) {
-      throw new Error("Provide the first layer to investigate " + r.id);
-    }
     const score = r.scores.reduce((sum,v) => sum+v,0) * 4;
     const visualPass = score >= 80 && Math.min(...r.scores) >= 3;
     const blockers = [
@@ -85,6 +82,7 @@ export function assess(run, review) {
       ...(r.capability !== "A" ? ["公开能力未证实"] : []),
       ...(![null,"structural","adapted","constrained"].includes(r.difference) ? ["变化未证实"] : []),
     ];
+    if ((r.severity || blockers.length) && !r.owner) throw new Error("Provide the first layer to investigate " + r.id);
     graded.set(r.id,{...r,score,visualPass,fulfillment,blockers,accepted:!blockers.length});
   }
   return run.cases.map(c => ({...c,grade:graded.get(c.id) ?? null}));

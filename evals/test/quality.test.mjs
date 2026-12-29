@@ -8,7 +8,7 @@ import { imageViolations } from "../runner/interaction.mjs";
 import { loadPack, prepare } from "../runner/pack.mjs";
 import { replayDraft } from "../runner/replay.mjs";
 import { axes, blankReview } from "../report/assessment.mjs";
-import { grade, summarize } from "../report/index.mjs";
+import { grade, summarize, compareApproaches, coverage } from "../report/index.mjs";
 
 const briefs = selectBriefs({all:true});
 const target = id => briefs.find(b => b.id===id);
@@ -107,6 +107,10 @@ test("Pictures in alt, duplicate URLs and partial fulfillment cannot earn a pass
   assert.deepEqual(rows().map(c=>c.grade.fulfillment),["fail","fail","pass"]);
   assert.deepEqual(rows().map(c=>c.grade.accepted),[false,false,true]);
   assert.equal(summarize(rows()).requiredMissing,2);
+  const reach=coverage(rows());
+  assert.deepEqual(reach.initialTags.image,{tasks:1,drafts:2});
+  assert.equal(reach.stages["首稿"].groups.editorial.accepted,0);
+  assert.equal(reach.stages["追问"].groups.editorial.accepted,1);
   const {rows:missing}=sample(await replay(t,"G20",["3 人", "四人平价", "5 人"]));
   assert.throws(missing,/task evidence/);
   const exact={assets:target("G17").assets.map(art),imageRule:{only:["jade-bowl"]}};
@@ -165,6 +169,18 @@ test("Initial evidence cannot substitute for a working local interaction or an a
   assert.throws(rows,/task evidence/);
 });
 
+test("Compare only reviewed original-task pairs, even when the changed task passes",()=>{
+  const rows=[];
+  for (const [id,a,b] of [["G01",true,true],["G02",true,false],["G03",false,true],["G04",false,false],["G05",null,true]]) {
+    [a,b,true].forEach((result,i)=>rows.push({family:id,stage:i+1,taskHash:i===2?"other":"same",
+      grade:result===null?null:{accepted:result,difference:[null,"structural","adapted"][i]}}));
+  }
+  assert.deepEqual(compareApproaches(rows),{total:5,compared:4,both:["G01"],firstOnly:["G02"],
+    alternateOnly:["G03"],neither:["G04"],incomplete:["G05"],constrained:[]});
+  rows[1].taskHash="changed";
+  assert.deepEqual(compareApproaches(rows).incomplete,["G01","G05"]);
+});
+
 test("Real sandbox trace preserves previous chart values, reversal, stale recommendation and return",async t=>{
   const original=contents("../baselines/exploration-01/results.json").results.find(c=>c.id==="G04-02");
   const c=(await replay(t,"G04",[original.mdx]))[0];
@@ -186,4 +202,16 @@ test("Capture toggle states and refuse a foreign image revealed only after a tap
   assert.match(a.interaction.steps[0].after.markdown,/已显示/);
   assert.equal(a.interaction.before.markdown,a.interaction.steps.at(-1).after.markdown);
   assert.match(b.errors.join(),/outside this task/);
+});
+
+test("A callback that leaves every probed state identical is not proof of interactivity",async t=>{
+  const mdx='export const hint = signal(false);\n\n<Button label="显示" onClick={() => hint.set(false)} />\n\n'+image("snow-river");
+  const [c]=await replay(t,"G28",[mdx]);
+  assert.equal(c.interaction.status,"unchanged");
+  assert.match(c.violations.join(),/未改变/);
+  const {rows,reviews}=sample([c]);
+  reviews[0].behavior={method:"native",status:"pass",evidence:"按钮可以调用"};
+  assert.throws(rows,/task evidence/);
+  reviews[0].behavior.status="fail";
+  assert.equal(rows()[0].grade.accepted,false);
 });
