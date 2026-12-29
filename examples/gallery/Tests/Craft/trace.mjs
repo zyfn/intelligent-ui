@@ -46,7 +46,7 @@ function inspect(tree) {
 }
 
 export function stream(item, step=1) {
-  const session=createUISession({programId:"craft-"+item.id,components,componentResults:item.componentResults,
+  const session=createUISession({programId:"craft-"+item.id,components:item.tier==="public"?{}:components,componentResults:item.componentResults,
     throttleMs:0,fallbackOnError:false,stripDisallowedProps:false});
   const host=createSandboxHost({maxContexts:1});
   const tree=new VirtualNodeStore();
@@ -153,8 +153,9 @@ export function buildInput() {
     return {id:item.id,characters:stats.characters,frames};
   });
   const actions=exercise(cases.find(c=>c.id==="stress").payload);
+  const streamFingerprint=createHash("sha256").update(JSON.stringify(streams)).digest("hex");
   const fingerprint=createHash("sha256").update(JSON.stringify([fixtures,probes])).digest("hex");
   const reader=fixtures.find(f=>f.id==="reader");
   const feed=stream({id:"conversation",mdx:Array(5).fill(reader.mdx).join("\n\n")},6).frames;
-  return {input:{cases,film,feed},results:{fingerprint,checks,ordered,actions}};
+  return {input:{cases,film,feed},results:{fingerprint,streamFingerprint,checks,ordered,actions}};
 }
