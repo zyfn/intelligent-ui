@@ -106,7 +106,7 @@ public struct MessageSegment: Identifiable, Sendable, Equatable {
 }
 
 public struct VirtualNodeStore: Sendable, Equatable {
-    private var nodes: [Int: VirtualNode] = [:]
+    private var nodes = NodeStorage()
     public private(set) var rootIds: [Int] = []
     public private(set) var generation: Int = -1
     public private(set) var surfaceState = RenderSurfaceState()
@@ -327,7 +327,7 @@ public struct VirtualNodeStore: Sendable, Equatable {
 
     public func findElements(ofType type: String) -> [VirtualElementNode] {
         var out: [VirtualElementNode] = []
-        for id in nodes.keys.sorted() {
+        for id in nodes.sortedIDs {
             if case let .element(el)? = nodes[id], el.type == type {
                 out.append(el)
             }
