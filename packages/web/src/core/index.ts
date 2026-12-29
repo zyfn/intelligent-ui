@@ -1,16 +1,8 @@
 import {
-  VirtualNodeStore,
   validateActionEnvelope,
   type ActionEnvelope,
-  type PatchOp,
   type PropValue,
 } from "@intelligent-ui/protocol";
-
-export interface WebNodeStoreContract {
-  readonly generation: number;
-  apply(ops: readonly PatchOp[], generation: number): boolean;
-  exportMarkdown(): string;
-}
 
 /**
  * Clean 5-step linear spacing ruler (`xs / sm / md / lg / xl`) + reading line spacing,
@@ -258,21 +250,5 @@ export function resolveSemanticColor(name: string | undefined, tokens: WebThemeT
     case "highlight": return tokens.highlightColor;
     case "link": return tokens.linkColor ?? tokens.infoColor;
     default: return tokens.textPrimary;
-  }
-}
-
-export class WebVirtualSurfaceStore implements WebNodeStoreContract {
-  readonly store = new VirtualNodeStore();
-
-  get generation(): number {
-    return this.store.generation;
-  }
-
-  apply(ops: readonly PatchOp[], generation: number): boolean {
-    return this.store.apply(ops, generation);
-  }
-
-  exportMarkdown(): string {
-    return this.store.exportMarkdown();
   }
 }

@@ -749,8 +749,8 @@ const { payload } = compileMdx(source, { programId: "demo-1", fallbackMarkdown: 
     titleZh: "图片媒体",
     titleEn: "Adaptive image",
     signature: '<Image src="..." alt="..." aspectRatio={1.777} fit="cover|contain" radius="none|sm|md|lg|xl|full" hideOnFailure={false} />',
-    summaryZh: "自适应比例图片原语，支持缓存加载、极端比例保护与失败静默折叠（hideOnFailure）。在 Tier-2 宏内额外支持 size 缩略图定宽。",
-    summaryEn: "Aspect-ratio-aware image primitive with caching, tap preview, extreme-ratio protection, and `hideOnFailure`. Unlocks `size` inside Tier-2 host macros.",
+    summaryZh: "自适应比例图片原语，支持缓存加载、极端比例保护与失败静默折叠（hideOnFailure）。在宿主组件内额外支持 size 缩略图定宽。",
+    summaryEn: "Aspect-ratio-aware image primitive with caching, tap preview, extreme-ratio protection, and `hideOnFailure`. Unlocks `size` inside host components.",
     presets: [
       {
         id: "ratios",
@@ -790,8 +790,8 @@ const { payload } = compileMdx(source, { programId: "demo-1", fallbackMarkdown: 
     titleZh: "语义图标",
     titleEn: "Semantic icon",
     signature: '<Icon name="sparkles|utensils|coffee|bed|wifi|plane|..." color="default|secondary|tertiary|success|warning|danger|info" />',
-    summaryZh: "完整内置开源 Lucide 图标库（2,200+ 矢量图标，原生 SwiftUI Path / Web SVG 渲染），天气图标默认覆盖为 3D 彩色图标，并支持宿主 iconResolver 覆盖；Tier-2 宏内支持 size (xs/sm/md/lg)。",
-    summaryEn: "Full bundled open-source Lucide icon library (2,200+ vector icons rendered natively via SwiftUI Path / Web SVG), with bundled 3D weather icon overrides and host `iconResolver` support. Unlocks `size` (`xs|sm|md|lg`) inside Tier-2 macros.",
+    summaryZh: "完整内置开源 Lucide 图标库（2,200+ 矢量图标，原生 SwiftUI Path / Web SVG 渲染），天气图标默认覆盖为 3D 彩色图标，并支持宿主 iconResolver 覆盖；宿主组件内支持 size (xs/sm/md/lg)。",
+    summaryEn: "Full bundled open-source Lucide icon library (2,200+ vector icons rendered natively via SwiftUI Path / Web SVG), with bundled 3D weather icon overrides and host `iconResolver` support. Unlocks `size` (`xs|sm|md|lg`) inside host components.",
     presets: [
       {
         id: "palette",
@@ -841,8 +841,8 @@ const { payload } = compileMdx(source, { programId: "demo-1", fallbackMarkdown: 
     titleZh: "按钮",
     titleEn: "Action button",
     signature: '<Button variant="solid|soft|outline|ghost" color="primary|secondary|danger" iconStart="..." pill={false} block={false} loading={false} disabled={false} />',
-    summaryZh: "支持声明式 ActionEnvelope 与沙箱 onClick 回调两种触发方式，内置前置图标 iconStart；在 Tier-2 宏内额外开放尾部引导图标 iconEnd。",
-    summaryEn: "Supports declarative `ActionEnvelope` triggers, sandbox `onClick` callbacks, and leading `iconStart` symbols. Unlocks trailing `iconEnd` inside Tier-2 host macros.",
+    summaryZh: "支持声明式 ActionEnvelope 与沙箱 onClick 回调两种触发方式，内置前置图标 iconStart；在宿主组件内额外开放尾部引导图标 iconEnd。",
+    summaryEn: "Supports declarative `ActionEnvelope` triggers, sandbox `onClick` callbacks, and leading `iconStart` symbols. Unlocks trailing `iconEnd` inside host components.",
     presets: [
       {
         id: "variants",
@@ -1590,7 +1590,7 @@ const end = signal("2026-10-18");
     elements={[
       { tag: "rect", x: 8, y: 20, width: 96, height: 68, rx: 12, fill: "#F3F4F6", stroke: "#334155", strokeWidth: 1.4 },
       { tag: "text", x: 56, y: 48, text: "Restricted", textAnchor: "middle", fontSize: 11, fontWeight: "600", fill: "#0F172A" },
-      { tag: "text", x: 56, y: 66, text: "MDX + Macros", textAnchor: "middle", fontSize: 10, fill: "#64748B" },
+      { tag: "text", x: 56, y: 66, text: "MDX + Components", textAnchor: "middle", fontSize: 10, fill: "#64748B" },
       { tag: "line", x1: 104, y1: 54, x2: 132, y2: 54, stroke: "#64748B", strokeWidth: 1.5 },
       { tag: "polygon", points: "132,49 140,54 132,59", fill: "#64748B" },
       { tag: "rect", x: 140, y: 16, width: 100, height: 76, rx: 12, fill: "#F3F4F6", stroke: "#0F172A", strokeWidth: 1.6 },

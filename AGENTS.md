@@ -12,14 +12,13 @@ Restricted MDX server compilation + singleton isolated JS sandbox + 6-op increme
 - `packages/sandbox-runtime/`: Shared JS runtime (`@intelligent-ui/sandbox-runtime`) bundled to single-file ES2020 `dist/sandbox-runtime.js` and synced byte-for-byte to client sandbox resources.
 - `packages/web/`: Framework-agnostic Web renderer (`core`, `sandbox`, `components`) supporting all 33 primitives, auto-spacing, `WebWorkerSandboxHost`, `IsolatedNodeVmSandboxHost`, and `WebProgramSessionController`.
 - `swift/Sources/`: SwiftPM 3-layer native Apple platform implementation (`IntelligentUICore`, `IntelligentUISandbox`, `IntelligentUIComponents` incl. `IntelligentUIStrings`) plus the thin `IntelligentUI` umbrella facade (`IntelligentUIView`), mirrored 1:1 in `swift/Tests/`.
-- `android/`: Symmetric 3-layer Kotlin Gradle module layout (`:core`, `:sandbox`, `:components`).
 - `examples/shared/components/`: Real `.jsx` source files for the standard Tier-2 host components (`ProductCard`, `TransportCard`, `WeatherCard`, `FollowUp`, internal `PriceDisplay`) shared across Gallery and Chat Agent.
 - `examples/gallery/`: Standalone universal `IUIGallery` Workbench (macOS 14+ 3-pane desktop app, iOS 17+ app, embedded JSC compiler bundle, Schema v2 33-primitive/4-component/18-scene catalog, and Light/Dark HTML snapshot exporter).
 - `docs/`: Architecture specification, integration guide, evaluation guide, and reference study.
 
 ## 2. Hard Invariants (Enforced by `scripts/check-architecture.mjs`)
 
-1. **Pure Core Layer**: `IntelligentUICore` MUST NOT import `SwiftUI` or `JavaScriptCore`; `packages/web/src/core` MUST NOT import `react`; `android/core` MUST NOT import `android.*`.
+1. **Pure Core Layer**: `IntelligentUICore` MUST NOT import `SwiftUI` or `JavaScriptCore`; `packages/web/src/core` MUST NOT import `react`.
 2. **Sandbox / UI Decoupling**: `IntelligentUISandbox` depends ONLY on `IntelligentUICore` (no `SwiftUI`); `IntelligentUIComponents` depends ONLY on `IntelligentUICore` (no `JavaScriptCore`).
 3. **Byte-Exact Runtime Sync**: `swift/Sources/IntelligentUISandbox/Resources/sandbox-runtime.js` MUST match `packages/sandbox-runtime/dist/sandbox-runtime.js` by SHA-256.
 4. **33-Primitive SSOT Sync**: `spec/schema/primitives.schema.json`, `@intelligent-ui/protocol`, `IntelligentUICore`, and `IntelligentUIComponents` MUST expose the exact same 28 Core + 5 Extended primitive tags, prop names, enum values, and `internalProps`/`internalEnumValues`.

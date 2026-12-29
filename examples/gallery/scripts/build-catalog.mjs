@@ -242,7 +242,7 @@ const SCENE_SPECS = [
 
 Pure semantic primitives keep assistant prose crisp while preserving **native text selection**, inline code \`compileMdx()\`, external links like [Protocol Spec](https://example.org/spec), and clickable numbered citations [1] [2].
 
-> CommonMark blockquotes render natively with a refined leading vertical rule, secondary ink, and balanced line height—no custom callout macro needed.
+> CommonMark blockquotes render natively with a refined leading vertical rule, secondary ink, and balanced line height—no custom callout component needed.
 
 <MessageBreak />
 
@@ -262,7 +262,7 @@ Inline physics notation such as $E = mc^2$ renders seamlessly inside flowing nar
 | --- | --- | ---: |
 | Tier 1 Core | 28 semantic primitives | Native view |
 | Tier 1 Extended | Chart, Map, Svg, Math, Timeline | Native view |
-| Tier 2 Macros | Host-defined JSX compositions | Unified JSC diff |
+| Tier 2 Components | Host-defined JSX compositions | Unified JSC diff |
 
 \`\`\`ts
 const { payload } = compileMdx(source, { programId: "brief-1", fallbackMarkdown: text });
@@ -493,7 +493,7 @@ const { payload } = compileMdx(source, { programId: "brief-1", fallbackMarkdown:
     elements={[
       { tag: "rect", x: 8, y: 24, width: 96, height: 68, rx: 12, fill: "#F3F4F6", stroke: "#334155", strokeWidth: 1.4 },
       { tag: "text", x: 56, y: 52, text: "Restricted", textAnchor: "middle", fontSize: 11, fontWeight: "600", fill: "#0F172A" },
-      { tag: "text", x: 56, y: 70, text: "MDX + Macros", textAnchor: "middle", fontSize: 10, fill: "#64748B" },
+      { tag: "text", x: 56, y: 70, text: "MDX + Components", textAnchor: "middle", fontSize: 10, fill: "#64748B" },
       { tag: "line", x1: 104, y1: 58, x2: 132, y2: 58, stroke: "#64748B", strokeWidth: 1.5 },
       { tag: "polygon", points: "132,53 140,58 132,63", fill: "#64748B" },
       { tag: "rect", x: 140, y: 18, width: 100, height: 80, rx: 12, fill: "#F3F4F6", stroke: "#0F172A", strokeWidth: 1.6 },
@@ -999,7 +999,7 @@ const showLimits = signal(false);
   <WeatherCard id="zurich-weather" />
   <FollowUp value="Explain how incremental Tree Diff preserves local signals across streaming frames" />
   <Divider />
-  <FollowUp value="Show how server-side macros update UI with zero client releases" />
+  <FollowUp value="Show how server-side components update UI with zero client releases" />
 </Col>
 `.trim(),
   },
@@ -1175,7 +1175,7 @@ function buildDesignSpec() {
   const radiiProps = themeSchema.properties.radii.properties;
   const sp = primitivesSchema.autoSpacing;
 
-  const macroOnlyPurpose = {
+  const internalPropsPurpose = {
     row: {
       purposeZh: "主轴弹性伸展（grow）与紧凑横向滚动条带（scrollable）",
       purposeEn: "Flexible main-axis expansion (grow) and compact horizontal scroll strips (scrollable)",
@@ -1197,20 +1197,20 @@ function buildDesignSpec() {
       purposeEn: "Trailing directional icon (`iconEnd`) for follow-up rows and guided CTAs",
     },
     loading: {
-      purposeZh: "骨架屏防跳动占位比例（aspectRatio）与行数（lines），仅在宏的 pending 态使用",
-      purposeEn: "CLS-safe skeleton media aspectRatio and line count inside macro pending states",
+      purposeZh: "骨架屏防跳动占位比例（aspectRatio）与行数（lines），仅在宿主组件 pending 态使用",
+      purposeEn: "CLS-safe skeleton media aspectRatio and line count inside host component pending states",
     },
   };
 
-  const macroOnlyMatrix = PRIMITIVES.filter(
+  const internalPropsMatrix = PRIMITIVES.filter(
     (p) => (p.internalProps && p.internalProps.length > 0) || p.internalEnumValues
   ).map((p) => ({
     tag: p.tag,
     jsxName: p.jsxName,
     props: [...(p.internalProps ?? [])],
     enumValues: stringifyEnumMap(p.internalEnumValues),
-    purposeZh: macroOnlyPurpose[p.tag]?.purposeZh ?? "",
-    purposeEn: macroOnlyPurpose[p.tag]?.purposeEn ?? "",
+    purposeZh: internalPropsPurpose[p.tag]?.purposeZh ?? "",
+    purposeEn: internalPropsPurpose[p.tag]?.purposeEn ?? "",
   }));
 
   return {
@@ -1263,7 +1263,7 @@ function buildDesignSpec() {
       { rule: "bodyLineSpacing", spacingPt: sp.typography.bodyLineSpacing, axis: "typography", summaryZh: "正文统一行距（Markdown 与 Text 同源）", summaryEn: "Unified body line spacing for Markdown and Text" },
       { rule: "captionLineSpacing", spacingPt: sp.typography.captionLineSpacing, axis: "typography", summaryZh: "说明文本与标题统一行距", summaryEn: "Unified caption and heading line spacing" },
     ],
-    macroOnlyMatrix,
+    internalPropsMatrix,
     cardUsageGuidelines: [
       {
         id: "flat-default",

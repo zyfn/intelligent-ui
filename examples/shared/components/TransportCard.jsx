@@ -22,7 +22,7 @@
   const rawSegs = Array.isArray(ref.segments) ? ref.segments : [];
   const segments = rawSegs.filter((s) => s && typeof s === "object");
   if (segments.length === 0) return null;
-  const carrierName = (ref.carrierName || ref.airlineName) ? String(ref.carrierName || ref.airlineName).trim() : "";
+  const carrierName = ref.carrierName ? String(ref.carrierName).trim() : "";
   const operatingCarrier = ref.operatingCarrier ? String(ref.operatingCarrier).trim() : "";
   const bookingDetails = Array.isArray(ref.bookingDetails)
     ? ref.bookingDetails.map((d) => String(d ?? "").trim()).filter(Boolean).slice(0, 3)
@@ -59,37 +59,20 @@
     return String(rawTag).trim();
   };
   const rawPriceInput = ref.price;
-  let priceObj = typeof rawPriceInput === "number" || typeof rawPriceInput === "string"
+  const priceObj = typeof rawPriceInput === "number" || typeof rawPriceInput === "string"
     ? { amount: rawPriceInput }
     : (rawPriceInput && typeof rawPriceInput === "object" ? rawPriceInput : null);
-  if (!priceObj || priceObj.amount === undefined || priceObj.amount === null || String(priceObj.amount).trim() === "") {
-    for (const seg of segments) {
-      const det = seg && seg.details ? String(seg.details) : "";
-      const m = /([¥$€£])\s*(\d+(?:,\d{3})*(?:\.\d{1,2})?)/.exec(det)
-        || /(CNY|USD|EUR|GBP|JPY|HK\$)\s*(\d+(?:,\d{3})*(?:\.\d{1,2})?)/i.exec(det);
-      if (m) {
-        const before = det.slice(Math.max(0, m.index - 12), m.index);
-        if (!/(?:改签|退票|行李|wi-?fi|bag|fee|tax|tip|meal|餐)/i.test(before)) {
-          priceObj = { amount: m[2].replace(/,/g, ""), currency: m[1] };
-          break;
-        }
-      }
-    }
-  }
   const hasPrice = Boolean(priceObj && priceObj.amount !== undefined && priceObj.amount !== null && String(priceObj.amount).trim() !== "");
   const fallbackBookingUrl = (ref.bookingUrl || ref.url) ? String(ref.bookingUrl || ref.url).trim() : "";
   const rawAction = ref.action && typeof ref.action === "object" ? ref.action : null;
   const actionUrl = (rawAction && rawAction.url ? String(rawAction.url).trim() : "") || fallbackBookingUrl;
   const actionLabel = (rawAction && rawAction.label ? String(rawAction.label).trim() : "")
-    || (ref.ctaLabel ? String(ref.ctaLabel).trim() : "")
     || (fallbackBookingUrl ? (cardIsZh ? "查看预订" : "Book") : "");
   const actionMsg = (rawAction && rawAction.message ? String(rawAction.message).trim() : "") || (!actionUrl ? actionLabel : "");
   const hasAction = Boolean(actionLabel && (actionUrl || actionMsg));
   const hasFooter = Boolean(hasPrice || hasAction);
 
-  const rawCardTags = Array.isArray(ref.tags)
-    ? ref.tags
-    : (Array.isArray(ref.highlights) ? ref.highlights : []);
+  const rawCardTags = Array.isArray(ref.tags) ? ref.tags : [];
   const cardTags = [];
   const seenCardTags = new Set();
   for (const t of rawCardTags) {

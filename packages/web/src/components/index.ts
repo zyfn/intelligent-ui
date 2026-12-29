@@ -5,7 +5,6 @@ import {
   validateActionEnvelope,
   type ActionEnvelope,
   type PropValue,
-  type UIProgramPayload,
   type VirtualElementNode,
 } from "@intelligent-ui/protocol";
 import {
@@ -40,14 +39,8 @@ export interface WebRenderConfig {
   readonly onAction?: (action: ActionEnvelope) => void;
   readonly onImagePreview?: (url: string, alt: string) => void;
   readonly iconResolver?: (name: string) => unknown;
-}
-
-export interface WebRendererContract {
-  readonly supportedPrimitives: readonly string[];
-  render(
-    payload: UIProgramPayload,
-    onCallback: (callbackId: number, args: readonly PropValue[]) => void
-  ): unknown;
+  /** When true, emits `data-iui-cb`, `data-iui-args`, and `data-iui-action` attributes directly on interactive elements. */
+  readonly emitInteractiveAttributes?: boolean;
 }
 
 export const WEB_SUPPORTED_PRIMITIVES: readonly string[] = PRIMITIVES.map((p) => p.tag);
@@ -190,6 +183,21 @@ export function renderStoreToVNode<TNode>(
       },
       ...items
     );
+  };
+
+  const emitAttrs = Boolean(config.emitInteractiveAttributes);
+  const interactiveAttrs = (
+    cb?: number,
+    action?: ActionEnvelope | null,
+    args?: readonly PropValue[]
+  ): Record<string, string> => {
+    if (!emitAttrs) return {};
+    if (cb !== undefined) {
+      return args
+        ? { "data-iui-cb": String(cb), "data-iui-args": JSON.stringify(args) }
+        : { "data-iui-cb": String(cb) };
+    }
+    return action ? { "data-iui-action": JSON.stringify(action) } : {};
   };
 
   const renderElement = (el: VirtualElementNode, insideRow: boolean, insideGrid: boolean): TNode => {
@@ -480,6 +488,7 @@ export function renderStoreToVNode<TNode>(
             "data-variant": variant,
             "data-icon-start": iconStart || undefined,
             "data-icon-end": iconEnd || undefined,
+            ...interactiveAttrs(cb, declAction),
             disabled: bool(el.props.disabled) || bool(el.props.loading),
             onClick: () => {
               if (cb !== undefined) config.onCallback?.(cb, []);
@@ -517,6 +526,7 @@ export function renderStoreToVNode<TNode>(
             role: "button",
             "aria-label": str(el.props.ariaLabel) || undefined,
             "data-iui": "pressable",
+            ...interactiveAttrs(cb, declAction),
             onClick: () => {
               if (bool(el.props.disabled)) return;
               if (cb !== undefined) config.onCallback?.(cb, []);
@@ -532,6 +542,7 @@ export function renderStoreToVNode<TNode>(
         return h("input", {
           key,
           "data-iui": "input",
+          ...interactiveAttrs(cb),
           type: str(el.props.inputType, "text"),
           value: str(el.props.value, str(el.props.defaultValue)),
           placeholder: str(el.props.placeholder),
@@ -544,6 +555,7 @@ export function renderStoreToVNode<TNode>(
         return h("textarea", {
           key,
           "data-iui": "textarea",
+          ...interactiveAttrs(cb),
           rows: num(el.props.rows, 3),
           value: str(el.props.value, str(el.props.defaultValue)),
           placeholder: str(el.props.placeholder),
@@ -559,6 +571,7 @@ export function renderStoreToVNode<TNode>(
           { key, "data-iui": "checkbox", style: { display: "inline-flex", alignItems: "center", gap: "8px" } },
           h("input", {
             type: "checkbox",
+            ...interactiveAttrs(cb),
             checked,
             disabled: bool(el.props.disabled),
             onChange: () => cb !== undefined && config.onCallback?.(cb, [!checked]),
@@ -578,6 +591,7 @@ export function renderStoreToVNode<TNode>(
             {
               key,
               "data-iui": "select",
+              ...interactiveAttrs(cb),
               value: val,
               disabled: bool(el.props.disabled),
               onChange: (ev: { target?: { value?: string } }) => cb !== undefined && config.onCallback?.(cb, [ev.target?.value ?? ""]),
@@ -596,6 +610,7 @@ export function renderStoreToVNode<TNode>(
                 key: `opt-${i}`,
                 type: "button",
                 "aria-pressed": ov === val ? "true" : "false",
+                ...interactiveAttrs(cb, null, [ov]),
                 onClick: () => cb !== undefined && config.onCallback?.(cb, [ov]),
                 style: {
                   padding: "6px 12px",
@@ -617,6 +632,7 @@ export function renderStoreToVNode<TNode>(
           "div",
           { key, "data-iui": "slider", style: { width: "100%" } },
           h("input", {
+            ...interactiveAttrs(cb),
             type: "range",
             min: num(el.props.min, 0),
             max: num(el.props.max, 100),
@@ -640,6 +656,7 @@ export function renderStoreToVNode<TNode>(
         return h("input", {
           key,
           "data-iui": "date-picker",
+          ...interactiveAttrs(cb),
           type: "date",
           value: str(el.props.value, str(el.props.defaultValue)),
           min: str(el.props.min) || undefined,
@@ -775,7 +792,7 @@ export function renderStoreToVNode<TNode>(
       case "chart":
         return renderChartElement(el, key, h, tokens);
       case "map":
-        return renderMapElement(el, key, h, tokens, config.onCallback);
+        return renderMapElement(el, key, h, tokens, config.onCallback, emitAttrs);
       case "svg":
         return renderSvgElement(el, key, store, h);
       case "math":

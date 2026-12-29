@@ -37,12 +37,12 @@ Assistant Restricted MDX (Markdown + 33 Primitives + Host Components)
 
 Every client target enforces identical compile-time import boundaries (verified by `scripts/check-architecture.mjs`), with a thin top-level SwiftPM umbrella target (`IntelligentUI`) offering a 1-line `IntelligentUIView(payload:onAction:)` for turnkey app integration:
 
-| Layer | SwiftPM Target | Web Module | Android Module | Responsibility & Boundary |
-| --- | --- | --- | --- | --- |
-| **Core** | `IntelligentUICore` | `packages/web/src/core` | `:core` | Pure data layer: flat `UIProgramPayload`, 33-primitive SSOT metadata, 6-op `VirtualNodeStore`, `WidgetStateValidator`, `ThemeTokens`, `AutoSpacingResolver`, `ActionValidator`, `MediaUrlPolicy`, and live Markdown `copySemantics`. **Zero UI framework or JS engine imports.** |
-| **Sandbox** | `IntelligentUISandbox` | `packages/web/src/sandbox` | `:sandbox` | Singleton isolated JS runtime (`sandbox-runtime.js`), `ProgramSessionController`, watchdog timeout recycling, and `updateHostContext`. **Depends only on Core; zero UI imports.** |
-| **Components** | `IntelligentUIComponents` | `packages/web/src/components` | `:components` | Platform-native views for all 33 primitives, `OptimisticControlState`, `IntelligentUITheme`, `IntelligentUIStrings`, and `IntelligentUISurfaceView`. **Depends only on Core; zero JS engine imports.** |
-| **Facade (Apple)** | `IntelligentUI` | — | — | Thin SwiftUI umbrella re-exporting Core + Sandbox + Components and exposing 1-line `IntelligentUIView(payload:onAction:)`. |
+| Layer | SwiftPM Target | Web Module | Responsibility & Boundary |
+| --- | --- | --- | --- |
+| **Core** | `IntelligentUICore` | `packages/web/src/core` | Pure data layer: flat `UIProgramPayload`, 33-primitive SSOT metadata, 6-op `VirtualNodeStore`, `WidgetStateValidator`, `ThemeTokens`, `AutoSpacingResolver`, `ActionValidator`, `MediaUrlPolicy`, and live Markdown `copySemantics`. **Zero UI framework or JS engine imports.** |
+| **Sandbox** | `IntelligentUISandbox` | `packages/web/src/sandbox` | Singleton isolated JS runtime (`sandbox-runtime.js`), `ProgramSessionController`, watchdog timeout recycling, and `updateHostContext`. **Depends only on Core; zero UI imports.** |
+| **Components** | `IntelligentUIComponents` | `packages/web/src/components` | Platform-native views for all 33 primitives, `OptimisticControlState`, `IntelligentUITheme`, `IntelligentUIStrings`, and `IntelligentUISurfaceView`. **Depends only on Core; zero JS engine imports.** |
+| **Facade (Apple)** | `IntelligentUI` | — | Thin SwiftUI umbrella re-exporting Core + Sandbox + Components and exposing 1-line `IntelligentUIView(payload:onAction:)`. |
 
 ---
 

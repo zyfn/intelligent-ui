@@ -291,7 +291,8 @@ export function renderMapElement<TNode>(
   key: string,
   h: VNodeCreateElement<TNode>,
   tokens: WebThemeTokens,
-  onCallback?: (callbackId: number, args: readonly PropValue[]) => void
+  onCallback?: (callbackId: number, args: readonly PropValue[]) => void,
+  emitInteractiveAttributes = false
 ): TNode {
   const crs = str(el.props.crs, "gcj02");
   const markerClickCb = isCallbackHandle(el.props.onMarkerClick) ? el.props.onMarkerClick.$cb : undefined;
@@ -455,6 +456,9 @@ export function renderMapElement<TNode>(
                 type: "button",
                 "data-iui": "map-poi",
                 "data-marker-id": m.id,
+                ...(emitInteractiveAttributes && markerClickCb !== undefined
+                  ? { "data-iui-cb": String(markerClickCb), "data-iui-args": JSON.stringify([m.id]) }
+                  : {}),
                 onClick: () => {
                   if (markerClickCb !== undefined) onCallback?.(markerClickCb, [m.id]);
                 },

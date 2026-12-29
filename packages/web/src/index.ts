@@ -4,7 +4,6 @@ export {
   DEFAULT_WEB_THEME_TOKENS,
   RELAXED_WEB_SPACING,
   STANDARD_WEB_SPACING,
-  WebVirtualSurfaceStore,
   parseDeclarativeAction,
   resolveHorizontalSpacing,
   resolveSemanticColor,
@@ -12,7 +11,6 @@ export {
   resolvedBodyLineHeight,
   resolvedCaptionLineHeight,
   withWebSpacing,
-  type WebNodeStoreContract,
   type WebSpacingTokens,
   type WebThemeTokens,
 } from "./core/index.js";
@@ -32,5 +30,4 @@ export {
   renderStoreToVNode,
   type CreateElementFn,
   type WebRenderConfig,
-  type WebRendererContract,
 } from "./components/index.js";

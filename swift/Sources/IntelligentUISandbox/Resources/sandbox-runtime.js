@@ -647,9 +647,6 @@
   }
 
   // packages/protocol/dist-ts/anomalies.js
-  var DEFAULT_KNOWN_JSX_TAGS = new Set(PRIMITIVES.map((p) => p.jsxName));
-
-  // packages/sandbox-runtime/src/anomaly-scan.ts
   var STANDALONE_NAN_RE = /(?:^|[^A-Za-z])NaN(?![A-Za-z])/;
   var NEGATIVE_INFINITY_RE = /(?:^|[^A-Za-z0-9])-Infinity(?![A-Za-z])/;
   var NUMERIC_INFINITY_RE = /(?:[$¥€£%+\-=/:]\s*Infinity(?![A-Za-z])|(?:^|[^A-Za-z])Infinity\s*(?:%|°|℃|℉|\/|小时|分钟|元|万|美元|日元|欧元|km\b|m\b))/;
@@ -658,31 +655,46 @@
   var FENCED_CODE_RE = /```[\s\S]*?```|~~~[\s\S]*?~~~/g;
   var INLINE_CODE_RE = /`[^`\n]*`/g;
   var RAW_PASCAL_JSX_RE = /<([A-Z][A-Za-z0-9]*)(?=[\s/>])/g;
-  var KNOWN_JSX_TAG_NAMES = new Set(
-    PRIMITIVES.map((p) => p.jsxName)
-  );
+  var DEFAULT_KNOWN_JSX_TAGS = new Set(PRIMITIVES.map((p) => p.jsxName));
   var IGNORED_PROP_KEYS = /* @__PURE__ */ new Set([
     "onClick",
     "onChange",
     "onMarkerClick",
     "action",
+    "html",
     "src",
     "url"
   ]);
-  function hasRawJsxLeak(raw) {
-    if (!raw.includes("<")) return false;
+  function buildKnownTagSet(extraTagNames) {
+    if (!extraTagNames || extraTagNames.length === 0)
+      return DEFAULT_KNOWN_JSX_TAGS;
+    const merged = new Set(DEFAULT_KNOWN_JSX_TAGS);
+    for (const name of extraTagNames) {
+      if (/^[A-Z][A-Za-z0-9]*$/.test(name))
+        merged.add(name);
+    }
+    return merged;
+  }
+  function findLeakedJsxTag(raw, knownTags) {
+    if (!raw.includes("<"))
+      return null;
     const stripped = raw.replace(FENCED_CODE_RE, " ").replace(INLINE_CODE_RE, " ");
     RAW_PASCAL_JSX_RE.lastIndex = 0;
     let match;
     while ((match = RAW_PASCAL_JSX_RE.exec(stripped)) !== null) {
-      if (KNOWN_JSX_TAG_NAMES.has(match[1])) return true;
+      const tag = match[1];
+      if (knownTags.has(tag))
+        return tag;
     }
-    return false;
+    return null;
   }
-  function classify(raw, checkRawJsx) {
-    if (!raw) return null;
-    if (OBJECT_TOSTRING_RE.test(raw)) return "[object Object]";
-    if (STANDALONE_NAN_RE.test(raw)) return "NaN";
+  function classifyStringAnomaly(raw, checkRawJsx, knownTags) {
+    if (!raw)
+      return null;
+    if (OBJECT_TOSTRING_RE.test(raw))
+      return "[object Object]";
+    if (STANDALONE_NAN_RE.test(raw))
+      return "NaN";
     const trimmed = raw.trim();
     if (trimmed === "Infinity" || trimmed === "-Infinity" || NEGATIVE_INFINITY_RE.test(raw) || NUMERIC_INFINITY_RE.test(raw)) {
       return "Infinity";
@@ -690,23 +702,29 @@
     if (trimmed === "undefined" || INTERPOLATED_UNDEFINED_RE.test(raw)) {
       return "undefined";
     }
-    if (checkRawJsx && hasRawJsxLeak(raw)) {
+    if (checkRawJsx && findLeakedJsxTag(raw, knownTags)) {
       return "raw_jsx_leak";
     }
     return null;
   }
-  function scanValue(nodeId, propPath, val, out, checkRawJsx, depth = 0) {
-    if (depth > 6 || out.length >= 32 || val === null || val === void 0) return;
+  function scanScalarOrNested(nodeId, propPath, val, out, checkRawJsx, knownTags, depth = 0) {
+    if (depth > 6 || out.length >= 32 || val === null || val === void 0)
+      return;
     if (typeof val === "number") {
       if (Number.isNaN(val)) {
         out.push({ nodeId, ...propPath ? { prop: propPath } : {}, value: "NaN", pattern: "NaN" });
       } else if (!Number.isFinite(val)) {
-        out.push({ nodeId, ...propPath ? { prop: propPath } : {}, value: String(val), pattern: "Infinity" });
+        out.push({
+          nodeId,
+          ...propPath ? { prop: propPath } : {},
+          value: String(val),
+          pattern: "Infinity"
+        });
       }
       return;
     }
     if (typeof val === "string") {
-      const pattern = classify(val, checkRawJsx);
+      const pattern = classifyStringAnomaly(val, checkRawJsx, knownTags);
       if (pattern) {
         out.push({
           nodeId,
@@ -719,28 +737,35 @@
     }
     if (Array.isArray(val)) {
       for (let i = 0; i < val.length && i < 64 && out.length < 32; i++) {
-        scanValue(nodeId, propPath ? `${propPath}[${i}]` : `[${i}]`, val[i], out, false, depth + 1);
+        scanScalarOrNested(nodeId, propPath ? `${propPath}[${i}]` : `[${i}]`, val[i], out, false, knownTags, depth + 1);
       }
       return;
     }
     if (typeof val === "object") {
       const record = val;
-      if (typeof record.$cb === "number" && Object.keys(record).length === 1) return;
+      if (typeof record.$cb === "number" && Object.keys(record).length === 1)
+        return;
       for (const [k, v] of Object.entries(record)) {
-        if (out.length >= 32) break;
-        if (IGNORED_PROP_KEYS.has(k)) continue;
-        scanValue(nodeId, propPath ? `${propPath}.${k}` : k, v, out, false, depth + 1);
+        if (out.length >= 32)
+          break;
+        if (IGNORED_PROP_KEYS.has(k))
+          continue;
+        scanScalarOrNested(nodeId, propPath ? `${propPath}.${k}` : k, v, out, false, knownTags, depth + 1);
       }
     }
   }
-  function scanPatchOpAnomalies(ops) {
+  function detectPatchOpAnomalies(ops, options) {
     const anomalies = [];
+    const knownTags = buildKnownTagSet(options?.extraTagNames);
     for (const op of ops) {
-      if (anomalies.length >= 32) break;
+      if (anomalies.length >= 32)
+        break;
       if (op[0] === 2 || op[0] === 6) {
-        scanValue(op[1], void 0, op[2], anomalies, true);
-      } else if (op[0] === 5 && !IGNORED_PROP_KEYS.has(op[2])) {
-        scanValue(op[1], op[2], op[3], anomalies, false);
+        scanScalarOrNested(op[1], void 0, op[2], anomalies, true, knownTags);
+      } else if (op[0] === 5) {
+        if (!IGNORED_PROP_KEYS.has(op[2])) {
+          scanScalarOrNested(op[1], op[2], op[3], anomalies, false, knownTags);
+        }
       }
     }
     return anomalies;
@@ -1859,7 +1884,7 @@ ${ctx.code}`
         }
         const { ops, nodeErrors } = ctx.reconciler.commit(tree);
         ctx.signals.clearDirtyRender();
-        const anomalies = scanPatchOpAnomalies(ops);
+        const anomalies = detectPatchOpAnomalies(ops);
         const accessedIds = [...ctx.accessedComponentResultIds];
         return {
           ops,

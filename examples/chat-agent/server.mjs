@@ -649,7 +649,7 @@ export function createAgentServer(options = {}) {
           return sendJson(response, 400, { error: execution.error });
         }
 
-        const rawContext = body?.context ?? body?.actionContext ?? body?.clientState;
+        const rawContext = body?.context;
         const checkedContext = rawContext !== undefined ? sanitizeClientContext(rawContext) : null;
         if (checkedContext && checkedContext.ok === false) {
           return sendJson(response, 400, { error: checkedContext.error });
@@ -735,7 +735,7 @@ export function createAgentServer(options = {}) {
       if (sanitizedMessages.length === 0) {
         return sendJson(response, 400, { error: "messages array must contain at least one message" });
       }
-      const rawContext = body?.context ?? body?.actionContext ?? body?.clientState;
+      const rawContext = body?.context;
       const checkedContext = rawContext !== undefined ? sanitizeClientContext(rawContext) : null;
       if (checkedContext && checkedContext.ok === false) {
         return sendJson(response, 400, { error: checkedContext.error });
