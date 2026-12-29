@@ -283,7 +283,7 @@ const editorial = [
   }),
   family("图中细节", "用一张原图与按位置编排的说明定位视觉细节。", "低宽屏看图注中的方向词时，应该还能在画面里定位。依次读详细条目时，正文可顺畅返回图的上下文。", (i) => {
     const details = [
-      [art.camera, "相机表面的三道亮边", ["银色顶盖压住黑色机身", "左上取景窗口下有一颗小红点", "镜头外环靠右，绿光集中在最里面"]],
+      [art.camera, "相机表面的三处细节", ["银色顶盖压住黑色机身", "取景窗右侧有一颗小红点", "镜头内圈左上有一抹绿色反光"]],
       [art.lamp, "看灯罩", ["圆罩边沿", "底座"]],
       [art.room, "日光进来以后，墙面经过三次变化", ["斜切亮区横跨画框右侧，最亮的上缘贴近画面顶端", "从蓝色圆块往下看，橙色矩形与木桌的颜色渐渐靠近", "右端的绿釉花器还有一圈窄窄的瓶口"]],
       [art.audio, "Aether 耳机的两种灰", ["外环冷灰色", "耳垫内沿是低亮度深灰", "中心附近留有蓝色反光"]],
@@ -354,9 +354,10 @@ const editorial = [
       [["岬角步道入口", "灯塔全景点"], "点开大图确认全景两侧的海岸线。"],
     ][i];
     const [places, intro] = sets;
-    const points = [[120.167, 30.257], [120.170, 30.259], [120.172, 30.260], [120.171, 30.262]].slice(0, places.length);
-    const markers = places.map((title, n) => ({ title, id: `p${n}`, lng: points[n][0], lat: points[n][1] }));
-    const map = `<Map markers=${jsx(markers)} routes=${jsx([{ points, mode: "walking" }])} crs="wgs84" />`;
+    // Map route tuples are [latitude, longitude]. Draw a schematic line without a directions request.
+    const points = [[30.257, 120.167], [30.259, 120.170], [30.260, 120.172], [30.262, 120.171]].slice(0, places.length);
+    const markers = places.map((title, n) => ({ title, id: `p${n}`, lat: points[n][0], lng: points[n][1] }));
+    const map = `<Map markers=${jsx(markers)} routes=${jsx([{ points, mode: "line" }])} crs="wgs84" />`;
     return scene(col(title("从步道入口走到灯塔"), map, text(intro), figure(art.sea, "图为灯塔和海岸轮廓示意。"),
       ...places.map((place) => bold(place))), ["map", "image", "text"], "从步道入口走到灯塔", places.at(-1));
   }),
@@ -448,3 +449,29 @@ export const cases = [
   ...familyCases("commerce", "C", commerce),
   ...familyCases("editorial", "E", editorial),
 ];
+
+// Paired diagnostics are excluded from the 180-case denominator. Preserve the
+// exact same entities, wording and assets while varying a single layout decision.
+export function controls() {
+  const [a,b,heading,ca,cb] = pairings[0];
+  const equalHeight = asset => [asset[0],asset[1],4/3];
+  return [
+    ["C03", "商品名预留两行", c => c.mdx.replaceAll(
+      /<Title level=\{3\}>(.*?)<\/Title>/g,
+      '<Text weight="semibold" minLines={2}>$1</Text>')],
+    ["C07", "推荐标签移到说明区", c => {
+      const label = badge("适合日用", "discovery");
+      return c.mdx.replace(label, "").replace("<Grid", label + "\n<Grid");
+    }],
+    ["E02", "两组图片之间加分隔线", () =>
+      col(title(heading),figure(a,ca),"<Divider />",figure(b,cb))],
+    ["E03", "两张图使用相同画幅", () =>
+      col(title(heading),text("借两张图比较光线落下的位置。"),
+        grid(figure(equalHeight(a),ca),figure(equalHeight(b),cb)))],
+  ].flatMap(([id,variant,change]) => {
+    const base = cases.find(c => c.id === id + "-01");
+    const mdx = change(base);
+    if (mdx === base.mdx) throw new Error("Control no longer changes " + id);
+    return [base,{...base,id:id+"-90",variant,title:base.title.replace("常规",variant),mdx,controlFor:base.id}];
+  });
+}

@@ -50,6 +50,15 @@ export function observe(store, expect) {
     if (n.kind === "text") { strings.push(n.text); return; }
     counts[n.type] = (counts[n.type] ?? 0) + 1;
     if (n.type === "image") images.push(n.props.src);
+    if (n.type === "map") {
+      for (const route of n.props.routes ?? []) {
+        for (const [lat,lng] of route.points ?? []) {
+          if (!Number.isFinite(lat) || Math.abs(lat)>90 || !Number.isFinite(lng) || Math.abs(lng)>180) {
+            throw new Error("Invalid route point. Expected [latitude, longitude]");
+          }
+        }
+      }
+    }
     for (const prop of ["label", "title", "placeholder", "children", "alt"]) {
       if (typeof n.props[prop] === "string") strings.push(n.props[prop]);
     }

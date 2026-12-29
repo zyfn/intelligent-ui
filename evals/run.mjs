@@ -10,13 +10,16 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
 const { values: opts } = parseArgs({ options: {
   group: { type: "string" }, suite: { type: "string" }, case: { type: "string", multiple: true },
-  pilot: { type: "boolean" }, list: { type: "boolean" }, out: { type: "string" },
+  pilot: { type: "boolean" }, pairs: { type: "boolean" }, list: { type: "boolean" }, out: { type: "string" },
   ios: { type: "string" },
 } });
-const all = [];
-for (const n of ["01","02","03","04","05"]) {
-  const { cases } = await import("./suites/" + n + ".mjs");
-  all.push(...cases);
+if (opts.pairs && opts.pilot) throw new Error("Choose either --pairs or --pilot");
+const all = opts.pairs ? (await import("./suites/04.mjs")).controls() : [];
+if (!opts.pairs) {
+  for (const n of ["01","02","03","04","05"]) {
+    const { cases } = await import("./suites/" + n + ".mjs");
+    all.push(...cases);
+  }
 }
 const selected = selectCases(validateCases(all), opts);
 if (opts.list) {

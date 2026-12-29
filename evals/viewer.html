@@ -94,7 +94,7 @@ function select(i,scroll=true){
  $('position').textContent=c.id+'　/　'+names[c.group]+'　·　'+(i+1)+' of '+visible.length;
  for(const key of ['title','target','check'])$(key).textContent=c[key];
  $('tech').textContent=(c.tier==='macro'?'共享宏':'普通 MDX')+' · '+c.mdxBytes+' B · '+(c.nodeCount??'—')+' 节点';
- $('source').textContent=c.mdx+'\n\n'+JSON.stringify({componentResults:c.componentResults,expected:c.expect,observed:c.counts,errors:c.errors,diagnostics:c.diagnostics},null,2);
+ $('source').textContent=c.mdx+'\n\n'+JSON.stringify({componentResults:c.componentResults,expected:c.expect,observed:c.counts,boundary:c.boundary,interaction:c.interaction,after:c.after,errors:c.errors,diagnostics:c.diagnostics},null,2);
  $('images').replaceChildren();
  if(!images[c.id])$('images').append(el('pre',c.errors.join('\n')||c.mdx));
  else images[c.id].forEach((data,j)=>{

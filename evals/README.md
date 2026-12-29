@@ -31,6 +31,10 @@ npm run eval:ui -- --pilot --ios "$IUI_SIM" --out .eval-runs/ui/pilot-01
 
 采集的是实际编译产物在 iOS 模拟器的 IntelligentUISurfaceView 中的静态布局。宽 393 pt、水平边距 16 pt、中文区域、标准主题、浅深两色、2× PNG。为避免顶端遮挡，以完整内容高度截图，短页至少 280 pt。按原比例观察首屏和滚动后的内容。画面不包含对话宿主或键盘。图片由 [Gallery 离线加载器](../examples/gallery/Sources/GalleryShared/GalleryDemoImageLoader.swift) 按固定名称绘制，少数缺图为故意设置。地图底图由系统提供，可受设备网络与缓存影响。无实际照片检索、价格库存和购买动作。截图不代表交互、真机手势或流式性能验证。
 
+### 固定内容对照
+
+用 `npm run eval:ui -- --pairs --ios "$IUI_SIM"` 另跑四对案例。每对的 -01 为原样，-90 为诊断变体。分别比较商品标题预留行数、推荐标签所在层、连续图注分组和双图画幅。二次排版同样可能变差，要检查删掉了哪些视觉线索。对照组单独保存，不能加入正式分母。
+
 ### 评分与报告
 
 1. 阅读本轮目录里的 `instructions.json`，按专项提示词查看 `screenshots/<id>-light.png`、`screenshots/<id>-dark.png`。未采图时只作结构检查。结构检查覆盖编译、协议、沙箱、可达节点、预期内容、异常与 Web VNode 创建。带 interaction 的用例还会通过沙箱回调核对更新后的内容。

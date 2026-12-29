@@ -8,7 +8,7 @@ import { dashboard } from "../dashboard.mjs";
 import { cases as d } from "../suites/01.mjs";
 import { cases as p } from "../suites/02.mjs";
 import { cases as l } from "../suites/03.mjs";
-import { cases as s } from "../suites/04.mjs";
+import { cases as s, controls } from "../suites/04.mjs";
 import { cases as x } from "../suites/05.mjs";
 
 const all = [...d,...p,...l,...s,...x];
@@ -45,12 +45,27 @@ test("Every fixture compiles, mounts, satisfies its assertions and renders a Web
 });
 
 test("Wrong visible fields, invalid inputs and failed updates cannot pass", () => {
+  const swapped = {...d[0],mdx:'<Map routes={[{points:[[120,30],[120,31]]}]} />'};
+  assert.match(replay(swapped).result.errors[0], /Invalid route/);
   const input = {...d[0],mdx:"<Text>¥12</Text>",expect:{tags:["button"],text:["¥13"]}};
   assert.deepEqual(replay(input).result.errors, ["Missing tag button","Missing text ¥13"]);
   assert.match(replay({...input,mdx:"<Unknown />"}).result.errors[0], /compile/);
   const callback = s.find(c => c.interaction);
   assert.ok(callback);
   assert.ok(replay({...callback,interaction:{...callback.interaction,text:["__impossible__"]}}).result.errors.length);
+});
+
+test("Paired layout diagnostics retain content and assets without inflating the suite", () => {
+  const pairs = validateCases(controls());
+  assert.equal(pairs.length,8);
+  for (const trial of pairs.filter(c => c.controlFor)) {
+    assert.ok(!all.find(c => c.id === trial.id));
+    const base = replay(all.find(c => c.id === trial.controlFor)).result;
+    const alternate = replay(trial).result;
+    assert.deepEqual(alternate.errors, []);
+    assert.deepEqual(alternate.images,base.images);
+    assert.deepEqual(alternate.expect,base.expect);
+  }
 });
 
 const run = {version:1,runId:"ui-1",suiteHash:"f".repeat(64),rubricHash:"b".repeat(64)};
