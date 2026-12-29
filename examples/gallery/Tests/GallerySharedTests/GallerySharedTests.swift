@@ -3,12 +3,12 @@ import GalleryShared
 import IntelligentUICore
 import Testing
 
-@Test("GalleryCatalogLoader decodes real Schema v2 catalog with 37 primitives, 5 macros, and 18 scenes")
+@Test("GalleryCatalogLoader decodes real Schema v2 catalog with 38 primitives, 5 macros, and 18 scenes")
 func galleryCatalogDecodesRealSchemaV2() throws {
     let catalog = try GalleryCatalogLoader.load()
     #expect(catalog.schemaVersion == 2)
-    #expect(catalog.coveredPrimitives.count == 37)
-    #expect(catalog.components.count == 37)
+    #expect(catalog.coveredPrimitives.count == 38)
+    #expect(catalog.components.count == 38)
     #expect(catalog.macros.count == 5)
     #expect(catalog.items.count == 18)
     #expect(catalog.componentGroups().count == 4)

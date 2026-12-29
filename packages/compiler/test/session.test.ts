@@ -96,4 +96,28 @@ test("createUISession handles 3-line streaming throttling, auto-close, increment
   assert.equal(staticStream.lastPayload?.generation, 1);
   staticStream.reset();
   assert.equal(staticStream.lastPayload, null);
+
+  // MessageBreak & <message_break/> streaming: 1 payload, 1 sandbox, empty segments ignored, shared state across bubbles
+  const breakSession = createUISession({
+    programId: "session-msg-break",
+    throttleMs: 0,
+    onlyWhenRichUI: true,
+  });
+  const s1 = breakSession.push("推荐以下两家酒店。\n\n<message_break/>");
+  assert.ok(s1, "Lowercase <message_break/> must activate onlyWhenRichUI session");
+  const sHost = createSandboxHost({ maxContexts: 2 });
+  const sm1 = sHost.mount("session-msg-break", s1.code);
+  assert.equal(sm1.error, undefined);
+  const sStore = new VirtualNodeStore();
+  sStore.apply(sm1.ops, s1.generation);
+  assert.equal(sStore.getMessageSegments().length, 1, "Trailing mid-stream <message_break/> must not create an empty bubble");
+
+  const s2 = breakSession.push('\n\n<Card><Text>酒店 A</Text></Card>\n<Card><Text>酒店 B</Text></Card>\n\n<MessageBreak />\n\n<MessageBreak />\n\n我更推荐第一家。');
+  assert.ok(s2);
+  const sm2 = sHost.updateGeneration("session-msg-break", s2.generation, s2.code);
+  assert.equal(sm2.error, undefined);
+  sStore.apply(sm2.ops, s2.generation);
+  const segs = sStore.getMessageSegments();
+  assert.equal(segs.length, 3, "Consecutive <MessageBreak /> must be ignored, yielding 3 non-empty segments");
+  assert.equal(segs[1]!.nodeIds.length, 2, "Middle bubble holds both Card elements");
 });

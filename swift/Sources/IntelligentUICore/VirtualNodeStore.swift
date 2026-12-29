@@ -93,6 +93,18 @@ public struct RenderSurfaceState: Sendable, Equatable {
     }
 }
 
+public struct MessageSegment: Identifiable, Sendable, Equatable {
+    public let index: Int
+    public let nodeIds: [Int]
+
+    public var id: Int { index }
+
+    public init(index: Int, nodeIds: [Int]) {
+        self.index = index
+        self.nodeIds = nodeIds
+    }
+}
+
 public struct VirtualNodeStore: Sendable, Equatable {
     private var nodes: [Int: VirtualNode] = [:]
     public private(set) var rootIds: [Int] = []
@@ -103,6 +115,68 @@ public struct VirtualNodeStore: Sendable, Equatable {
 
     public var nodeCount: Int { nodes.count }
     public var hasValidTree: Bool { !rootIds.isEmpty }
+
+    /// Partitions top-level nodes into non-empty segments separated by `<MessageBreak />` (`message-break`).
+    /// Unwraps a transparent single root wrapper (`col` or `card(variant="clear")`) when it directly
+    /// carries top-level `message-break` markers, and omits leading, trailing, consecutive, or whitespace-only
+    /// empty segments (including mid-stream trailing breaks).
+    public var messageSegments: [MessageSegment] {
+        guard !rootIds.isEmpty else { return [] }
+        var topLevel = rootIds
+        if topLevel.count == 1, hasMessageBreakInTransparentRoot(topLevel[0], depth: 0) {
+            var depth = 0
+            while topLevel.count == 1, depth < 4, let el = element(for: topLevel[0]) {
+                let isTransparent = el.type == "col" || (el.type == "card" && el.props["variant"]?.stringValue == "clear")
+                guard isTransparent, hasMessageBreakInTransparentRoot(el.id, depth: 0) else { break }
+                topLevel = el.children
+                depth += 1
+            }
+        }
+
+        var segments: [MessageSegment] = []
+        var current: [Int] = []
+        func flush() {
+            if current.contains(where: { !isEmptySegmentNode($0) }) {
+                segments.append(MessageSegment(index: segments.count, nodeIds: current))
+            }
+            current.removeAll(keepingCapacity: true)
+        }
+
+        for id in topLevel {
+            if let el = element(for: id), el.type == "message-break" {
+                flush()
+            } else {
+                current.append(id)
+            }
+        }
+        flush()
+        return segments
+    }
+
+    private func hasMessageBreakInTransparentRoot(_ id: Int, depth: Int) -> Bool {
+        guard depth <= 4, let el = element(for: id) else { return false }
+        if el.type == "message-break" { return true }
+        let isTransparent = el.type == "col" || (el.type == "card" && el.props["variant"]?.stringValue == "clear")
+        guard isTransparent else { return false }
+        return el.children.contains { hasMessageBreakInTransparentRoot($0, depth: depth + 1) }
+    }
+
+    private func isEmptySegmentNode(_ id: Int) -> Bool {
+        guard let node = nodes[id] else { return true }
+        switch node {
+        case let .text(t):
+            return t.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        case let .element(el):
+            if el.type == "message-break" { return true }
+            if el.type == "markdown" {
+                let propText = el.props["children"]?.stringValue ?? ""
+                let childText = collectPlainText(nodeId: id)
+                return propText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    && childText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            }
+            return false
+        }
+    }
 
     public func node(for id: Int) -> VirtualNode? {
         nodes[id]

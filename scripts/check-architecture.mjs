@@ -185,11 +185,11 @@ export function checkNoHardcodedCjk(files) {
 export function checkPrimitiveSync(specTags, targetSets) {
   const violations = [];
   const expected = [...new Set(specTags)].sort();
-  if (expected.length !== 37) {
+  if (expected.length !== 38) {
     violations.push({
       ruleId: "PRIMITIVE_COUNT",
       file: "spec/schema/primitives.schema.json",
-      message: `Expected exactly 37 primitives, found ${expected.length}`,
+      message: `Expected exactly 38 primitives, found ${expected.length}`,
     });
   }
   for (const [label, tags] of Object.entries(targetSets)) {
@@ -435,8 +435,8 @@ function runSelfTest() {
     failures.push("Self-test failed to reject runtime SHA-256 mismatch");
   }
 
-  const tags37 = Array.from({ length: 37 }, (_, i) => `tag-${i}`);
-  if (!checkPrimitiveSync(tags37, { mock: tags37.slice(0, 36) }).some((v) => v.ruleId === "PRIMITIVE_SYNC")) {
+  const tags38 = Array.from({ length: 38 }, (_, i) => `tag-${i}`);
+  if (!checkPrimitiveSync(tags38, { mock: tags38.slice(0, 37) }).some((v) => v.ruleId === "PRIMITIVE_SYNC")) {
     failures.push("Self-test failed to reject missing primitive tag");
   }
   if (!checkProductPurity([{ path: "docs/leak.md", content: "See /Users/dev/project/README.md" }]).some((v) => v.ruleId === "NO_LOCAL_PATHS")) {
@@ -532,11 +532,11 @@ function main() {
 
   const corePrimitives = primitivesSpec.primitives.filter((p) => p.tier === "core");
   const extendedPrimitives = primitivesSpec.primitives.filter((p) => p.tier === "extended");
-  if (corePrimitives.length !== 31 || extendedPrimitives.length !== 6 || primitivesSpec.primitives.length !== 37) {
+  if (corePrimitives.length !== 32 || extendedPrimitives.length !== 6 || primitivesSpec.primitives.length !== 38) {
     violations.push({
       ruleId: "SPEC_PRIMITIVE_COUNTS",
       file: "spec/schema/primitives.schema.json",
-      message: `Expected 31 core + 6 extended = 37 primitives, got ${corePrimitives.length} + ${extendedPrimitives.length}`,
+      message: `Expected 32 core + 6 extended = 38 primitives, got ${corePrimitives.length} + ${extendedPrimitives.length}`,
     });
   }
 
@@ -806,7 +806,7 @@ function main() {
   }
 
   console.log(
-    `[check-architecture] PASSED (self-test ok, 31+6=37 primitives + props + enums synced across spec/TS/Swift, runtime SHA-256=${distHash.slice(0, 12)}..., 0 boundary/purity/CJK violations)`
+    `[check-architecture] PASSED (self-test ok, 32+6=38 primitives + props + enums synced across spec/TS/Swift, runtime SHA-256=${distHash.slice(0, 12)}..., 0 boundary/purity/CJK violations)`
   );
 }
 

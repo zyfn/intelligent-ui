@@ -21,11 +21,11 @@ import {
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(__dirname, "../../..");
 
-test("37 primitives match spec/schema/primitives.schema.json 1:1", () => {
+test("38 primitives match spec/schema/primitives.schema.json 1:1", () => {
   const spec = JSON.parse(readFileSync(resolve(REPO_ROOT, "spec/schema/primitives.schema.json"), "utf8"));
-  assert.equal(CORE_PRIMITIVE_TAGS.length, 31);
+  assert.equal(CORE_PRIMITIVE_TAGS.length, 32);
   assert.equal(EXTENDED_PRIMITIVE_TAGS.length, 6);
-  assert.equal(PRIMITIVES.length, 37);
+  assert.equal(PRIMITIVES.length, 38);
 
   const specTags = spec.primitives.map((p: { tag: string }) => p.tag).sort();
   const codeTags = PRIMITIVES.map((p) => p.tag).sort();
@@ -288,4 +288,54 @@ test("P1 security & integrity: forbidden state keys, action URL scheme allowlist
   );
   assert.equal(store.getNode(3), undefined);
   assert.equal(store.exportMarkdown(), "Fresh text");
+});
+
+test("MessageBreak partitions top-level segments, ignores empty groups, keeps Divider visual, and resolves aliases", () => {
+  assert.equal(PRIMITIVE_BY_TAG.get("message-break")?.tier, "core");
+  assert.equal(PRIMITIVE_BY_TAG.get("message-break")?.category, "layout");
+
+  const store = new VirtualNodeStore();
+  store.apply(
+    [
+      [1, 1, "card"],
+      [5, 1, "variant", "clear"],
+      [1, 2, "message-break"],
+      [1, 3, "markdown"],
+      [5, 3, "children", "推荐以下两家酒店。"],
+      [1, 4, "message-break"],
+      [1, 5, "message-break"],
+      [1, 6, "text"],
+      [2, 7, "   "],
+      [4, 7, 6, 0],
+      [1, 8, "card"],
+      [1, 9, "divider"],
+      [1, 10, "card"],
+      [1, 11, "message-break"],
+      [1, 12, "markdown"],
+      [5, 12, "children", "我更推荐第一家。"],
+      [1, 13, "message-break"],
+      [4, 2, 1, 0],
+      [4, 3, 1, 1],
+      [4, 4, 1, 2],
+      [4, 5, 1, 3],
+      [4, 8, 1, 4],
+      [4, 9, 1, 5],
+      [4, 10, 1, 6],
+      [4, 11, 1, 7],
+      [4, 12, 1, 8],
+      [4, 13, 1, 9],
+      [4, 1, 0, 0],
+    ],
+    1
+  );
+
+  const segments = store.getMessageSegments();
+  assert.equal(segments.length, 3);
+  assert.deepEqual(segments[0], { index: 0, nodeIds: [3] });
+  assert.deepEqual(segments[1], { index: 1, nodeIds: [8, 9, 10] });
+  assert.deepEqual(segments[2], { index: 2, nodeIds: [12] });
+  // Empty-only store yields zero segments
+  const emptyBreakStore = new VirtualNodeStore();
+  emptyBreakStore.apply([[1, 1, "message-break"], [4, 1, 0, 0]], 1);
+  assert.deepEqual(emptyBreakStore.getMessageSegments(), []);
 });

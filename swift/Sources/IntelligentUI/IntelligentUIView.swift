@@ -260,6 +260,7 @@ public struct IntelligentUIView: View {
     private var onImagePreviewHandler: (@Sendable (URL, String) -> Void)?
     private var iconResolverHandler: (@Sendable (String) -> Image?)?
     private var onStateChangeHandler: (@MainActor ([String: PropValue]) -> Void)?
+    private var segmentContainerConfig: IntelligentUISegmentContainer?
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.locale) private var locale
@@ -321,6 +322,17 @@ public struct IntelligentUIView: View {
         return copy
     }
 
+    /// Wraps each non-empty `<MessageBreak />` segment (and single-segment / fallback views)
+    /// in a host-defined SwiftUI container (e.g. chat bubble background, corner radius, spacing).
+    public func segmentContainer<Container: View>(
+        spacing: CGFloat = 8,
+        @ViewBuilder _ builder: @escaping @MainActor (_ index: Int, _ content: AnyView) -> Container
+    ) -> IntelligentUIView {
+        var copy = self
+        copy.segmentContainerConfig = IntelligentUISegmentContainer(spacing: spacing, builder)
+        return copy
+    }
+
     private var currentHostContext: HostContext {
         let breakpoint: HostBreakpoint
         #if os(iOS)
@@ -360,7 +372,8 @@ public struct IntelligentUIView: View {
         IntelligentUISurfaceView(
             store: runtime.store,
             fallbackMarkdown: runtime.fallbackMarkdown.isEmpty ? payload.fallbackMarkdown : runtime.fallbackMarkdown,
-            config: config
+            config: config,
+            segmentContainer: segmentContainerConfig
         )
         .onAppear {
             syncRuntime()

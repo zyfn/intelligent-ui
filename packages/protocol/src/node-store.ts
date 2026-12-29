@@ -19,6 +19,11 @@ export interface VirtualTextNode {
 
 export type VirtualNode = VirtualElementNode | VirtualTextNode;
 
+export interface MessageSegment {
+  readonly index: number;
+  readonly nodeIds: readonly number[];
+}
+
 const MAX_VIRTUAL_NODES = 10_000;
 
 export class VirtualNodeStore {
@@ -32,6 +37,71 @@ export class VirtualNodeStore {
 
   get rootIds(): readonly number[] {
     return this.roots;
+  }
+
+  /**
+   * Partitions top-level nodes into non-empty segments separated by `<MessageBreak />` (`message-break`).
+   * Unwraps a transparent single root container (`col` or `card(variant="clear")`) when it directly
+   * carries top-level `message-break` markers, and omits leading, trailing, consecutive, or whitespace-only
+   * empty segments (including mid-stream trailing breaks).
+   */
+  getMessageSegments(): readonly MessageSegment[] {
+    if (this.roots.length === 0) return [];
+    let topLevel: readonly number[] = this.roots;
+    if (topLevel.length === 1 && this.hasMessageBreakInTransparentRoot(topLevel[0]!, 0)) {
+      let depth = 0;
+      while (topLevel.length === 1 && depth < 4) {
+        const el = this.nodes.get(topLevel[0]!);
+        if (!el || el.kind !== "element") break;
+        const isTransparent = el.type === "col" || (el.type === "card" && el.props.variant === "clear");
+        if (!isTransparent || !this.hasMessageBreakInTransparentRoot(el.id, 0)) break;
+        topLevel = el.children;
+        depth += 1;
+      }
+    }
+
+    const segments: MessageSegment[] = [];
+    let current: number[] = [];
+    const flush = () => {
+      if (current.some((cid) => !this.isEmptySegmentNode(cid))) {
+        segments.push({ index: segments.length, nodeIds: current });
+      }
+      current = [];
+    };
+    for (const id of topLevel) {
+      const node = this.nodes.get(id);
+      if (node && node.kind === "element" && node.type === "message-break") {
+        flush();
+      } else {
+        current.push(id);
+      }
+    }
+    flush();
+    return segments;
+  }
+
+  private hasMessageBreakInTransparentRoot(id: number, depth: number): boolean {
+    if (depth > 4) return false;
+    const node = this.nodes.get(id);
+    if (!node || node.kind !== "element") return false;
+    if (node.type === "message-break") return true;
+    if (node.type !== "col" && !(node.type === "card" && node.props.variant === "clear")) {
+      return false;
+    }
+    return node.children.some((cid) => this.hasMessageBreakInTransparentRoot(cid, depth + 1));
+  }
+
+  private isEmptySegmentNode(id: number): boolean {
+    const node = this.nodes.get(id);
+    if (!node) return true;
+    if (node.kind === "text") return node.text.trim().length === 0;
+    if (node.type === "message-break") return true;
+    if (node.type === "markdown") {
+      const propText = typeof node.props.children === "string" ? node.props.children : "";
+      const childText = this.collectPlainText(id);
+      return propText.trim().length === 0 && childText.trim().length === 0;
+    }
+    return false;
   }
 
   getNode(id: number): VirtualNode | undefined {

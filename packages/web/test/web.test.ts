@@ -17,8 +17,8 @@ import {
   withWebSpacing,
 } from "../dist-ts/index.js";
 
-test("@intelligent-ui/web renders all 37 primitives safely through unified sandbox and reactive callbacks", async () => {
-  assert.equal(WEB_SUPPORTED_PRIMITIVES.length, 37);
+test("@intelligent-ui/web renders all 38 primitives safely through unified sandbox and reactive callbacks", async () => {
+  assert.equal(WEB_SUPPORTED_PRIMITIVES.length, 38);
   assert.deepEqual([...WEB_SUPPORTED_PRIMITIVES].sort(), PRIMITIVES.map((p) => p.tag).sort());
 
   // Render every single one of the 37 primitives into safe HTML5
@@ -297,4 +297,42 @@ test("P0-4 & P1-12: Web SVG/HTML XSS sanitization, CSS injection guard, protocol
   await ctrl.dispatchCallback(cbId, []);
   assert.match(renderStoreToHtml(ctrl.store), /V=3/);
   await ctrl.unmount();
+
+  // MessageBreak: 1 payload + 1 sandbox sharing state/callbacks across multiple host-wrapped segments
+  const { payload: multiBubblePayload } = compileMdx(
+    `const chosen = signal("A");
+
+推荐以下两家酒店。
+
+<message_break/>
+
+<Row>
+  <Button label="选 A" onClick={() => chosen.set("A")} />
+  <Button label="选 B" onClick={() => chosen.set("B")} />
+</Row>
+
+<MessageBreak />
+
+<Text>{"当前选择：" + chosen.value}</Text>`,
+    { programId: "web-msg-break", fallbackMarkdown: "hotels" }
+  );
+  const mbCtrl = new WebProgramSessionController("web-msg-break");
+  await mbCtrl.load(multiBubblePayload);
+  assert.equal(mbCtrl.store.getMessageSegments().length, 3);
+
+  const bubbleHtml = renderStoreToHtml(mbCtrl.store, {
+    segmentSpacing: 10,
+    renderSegment: (index, content) => ({
+      html: `<section class="host-bubble" data-bubble="${index}">${content.html}</section>`,
+    }),
+  });
+  assert.ok(bubbleHtml.includes('data-bubble="0"') && bubbleHtml.includes('data-bubble="1"') && bubbleHtml.includes('data-bubble="2"'));
+  assert.ok(bubbleHtml.includes("当前选择：A"));
+
+  // Trigger button inside segment 1 -> updates text inside segment 2 via the SAME sandbox
+  const buttons = mbCtrl.store.findElementsByType("button");
+  const pickBCb = (buttons[1]!.props.onClick as { $cb: number }).$cb;
+  await mbCtrl.dispatchCallback(pickBCb, []);
+  assert.ok(renderStoreToHtml(mbCtrl.store).includes("当前选择：B"));
+  await mbCtrl.unmount();
 });

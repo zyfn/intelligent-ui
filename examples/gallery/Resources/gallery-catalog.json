@@ -19,6 +19,7 @@
     "map",
     "markdown",
     "math",
+    "message-break",
     "popover",
     "popover-content",
     "popover-trigger",
@@ -629,13 +630,58 @@
           "id": "vertical-split",
           "labelZh": "行内竖向分隔",
           "labelEn": "Vertical split row",
-          "mdx": "<Row align=\"stretch\" justify=\"around\">\n  <Col align=\"center\">\n    <Text variant=\"micro\" color=\"tertiary\">Core</Text>\n    <Text variant=\"number-md\" tabularNums={true}>31</Text>\n  </Col>\n  <Divider orientation=\"vertical\" />\n  <Col align=\"center\">\n    <Text variant=\"micro\" color=\"tertiary\">Extended</Text>\n    <Text variant=\"number-md\" tabularNums={true}>6</Text>\n  </Col>\n  <Divider orientation=\"vertical\" />\n  <Col align=\"center\">\n    <Text variant=\"micro\" color=\"tertiary\">Primitives</Text>\n    <Text variant=\"number-md\" tabularNums={true}>37</Text>\n  </Col>\n</Row>",
+          "mdx": "<Row align=\"stretch\" justify=\"around\">\n  <Col align=\"center\">\n    <Text variant=\"micro\" color=\"tertiary\">Core</Text>\n    <Text variant=\"number-md\" tabularNums={true}>32</Text>\n  </Col>\n  <Divider orientation=\"vertical\" />\n  <Col align=\"center\">\n    <Text variant=\"micro\" color=\"tertiary\">Extended</Text>\n    <Text variant=\"number-md\" tabularNums={true}>6</Text>\n  </Col>\n  <Divider orientation=\"vertical\" />\n  <Col align=\"center\">\n    <Text variant=\"micro\" color=\"tertiary\">Primitives</Text>\n    <Text variant=\"number-md\" tabularNums={true}>38</Text>\n  </Col>\n</Row>",
           "payload": {
             "version": 1,
             "programId": "comp-divider-vertical-split",
             "generation": 1,
-            "code": "const { signal, computed, batch, effect, useState, useAppData, useAction, theme, breakpoint, locale, constants } = DIL;\nDIL.render(() => {\n  if (++__budget.steps > 50000) __budget.abort();\n  return DIL.jsx(\"row\", {\n    \"align\": \"stretch\",\n    \"justify\": \"around\"\n  }, DIL.jsx(\"col\", {\n    \"align\": \"center\"\n  }, DIL.jsx(\"text\", {\n    \"variant\": \"micro\",\n    \"color\": \"tertiary\"\n  }, \"Core\"), DIL.jsx(\"text\", {\n    \"variant\": \"number-md\",\n    \"tabularNums\": true\n  }, \"31\")), DIL.jsx(\"divider\", {\n    \"orientation\": \"vertical\"\n  }), DIL.jsx(\"col\", {\n    \"align\": \"center\"\n  }, DIL.jsx(\"text\", {\n    \"variant\": \"micro\",\n    \"color\": \"tertiary\"\n  }, \"Extended\"), DIL.jsx(\"text\", {\n    \"variant\": \"number-md\",\n    \"tabularNums\": true\n  }, \"6\")), DIL.jsx(\"divider\", {\n    \"orientation\": \"vertical\"\n  }), DIL.jsx(\"col\", {\n    \"align\": \"center\"\n  }, DIL.jsx(\"text\", {\n    \"variant\": \"micro\",\n    \"color\": \"tertiary\"\n  }, \"Primitives\"), DIL.jsx(\"text\", {\n    \"variant\": \"number-md\",\n    \"tabularNums\": true\n  }, \"37\")));\n});\n",
-            "fallbackMarkdown": "Core\n\n31 Extended\n\n6 Primitives\n\n37"
+            "code": "const { signal, computed, batch, effect, useState, useAppData, useAction, theme, breakpoint, locale, constants } = DIL;\nDIL.render(() => {\n  if (++__budget.steps > 50000) __budget.abort();\n  return DIL.jsx(\"row\", {\n    \"align\": \"stretch\",\n    \"justify\": \"around\"\n  }, DIL.jsx(\"col\", {\n    \"align\": \"center\"\n  }, DIL.jsx(\"text\", {\n    \"variant\": \"micro\",\n    \"color\": \"tertiary\"\n  }, \"Core\"), DIL.jsx(\"text\", {\n    \"variant\": \"number-md\",\n    \"tabularNums\": true\n  }, \"32\")), DIL.jsx(\"divider\", {\n    \"orientation\": \"vertical\"\n  }), DIL.jsx(\"col\", {\n    \"align\": \"center\"\n  }, DIL.jsx(\"text\", {\n    \"variant\": \"micro\",\n    \"color\": \"tertiary\"\n  }, \"Extended\"), DIL.jsx(\"text\", {\n    \"variant\": \"number-md\",\n    \"tabularNums\": true\n  }, \"6\")), DIL.jsx(\"divider\", {\n    \"orientation\": \"vertical\"\n  }), DIL.jsx(\"col\", {\n    \"align\": \"center\"\n  }, DIL.jsx(\"text\", {\n    \"variant\": \"micro\",\n    \"color\": \"tertiary\"\n  }, \"Primitives\"), DIL.jsx(\"text\", {\n    \"variant\": \"number-md\",\n    \"tabularNums\": true\n  }, \"38\")));\n});\n",
+            "fallbackMarkdown": "Core\n\n32 Extended\n\n6 Primitives\n\n38"
+          }
+        }
+      ]
+    },
+    {
+      "tag": "message-break",
+      "jsxName": "MessageBreak",
+      "tier": "core",
+      "groupId": "layout",
+      "groupTitleZh": "布局",
+      "groupTitleEn": "Layout",
+      "titleZh": "消息分段",
+      "titleEn": "Message segment break",
+      "signature": "<MessageBreak />",
+      "summaryZh": "纯结构分段标记（兼容 `<message_break/>`），将单条回复拆分为多个逻辑气泡，共享同一个沙箱与状态，并自动忽略空分组；视觉分隔线请继续使用 `<Divider />`。",
+      "summaryEn": "Structural boundary (also accepts `<message_break/>`) that splits one response into multiple host-styled message segments sharing a single sandbox and state while ignoring empty groups.",
+      "allowedProps": [],
+      "enumProps": {},
+      "macroOnlyProps": [],
+      "macroOnlyEnumValues": {},
+      "presets": [
+        {
+          "id": "multi-bubble",
+          "labelZh": "多段回复与共享状态",
+          "labelEn": "Multi-segment shared state",
+          "mdx": "const pick = signal(\"A\");\n\n推荐以下两个精选方案。\n\n<MessageBreak />\n\n<Row>\n  <Button label=\"方案 A\" variant={pick.value === \"A\" ? \"solid\" : \"soft\"} onClick={() => pick.set(\"A\")} />\n  <Button label=\"方案 B\" variant={pick.value === \"B\" ? \"solid\" : \"soft\"} onClick={() => pick.set(\"B\")} />\n</Row>\n\n<MessageBreak />\n\n<Text variant=\"caption\" color=\"secondary\">{\"当前已跨段同步选择：方案 \" + pick.value}</Text>",
+          "payload": {
+            "version": 1,
+            "programId": "comp-message-break-multi-bubble",
+            "generation": 1,
+            "code": "const { signal, computed, batch, effect, useState, useAppData, useAction, theme, breakpoint, locale, constants } = DIL;\nconst pick = signal(\"A\", \"pick\");\nDIL.render(() => {\n  if (++__budget.steps > 50000) __budget.abort();\n  return DIL.jsx(\"card\", {\n    \"variant\": \"clear\"\n  }, DIL.jsx(\"markdown\", null, \"推荐以下两个精选方案。\"), DIL.jsx(\"message-break\", null), DIL.jsx(\"row\", null, DIL.jsx(\"button\", {\n    \"label\": \"方案 A\",\n    \"variant\": pick.value === \"A\" ? \"solid\" : \"soft\",\n    \"onClick\": () => {\n      if (++__budget.steps > 50000) __budget.abort();\n      return pick.set(\"A\");\n    }\n  }), DIL.jsx(\"button\", {\n    \"label\": \"方案 B\",\n    \"variant\": pick.value === \"B\" ? \"solid\" : \"soft\",\n    \"onClick\": () => {\n      if (++__budget.steps > 50000) __budget.abort();\n      return pick.set(\"B\");\n    }\n  })), DIL.jsx(\"message-break\", null), DIL.jsx(\"text\", {\n    \"variant\": \"caption\",\n    \"color\": \"secondary\"\n  }, \"当前已跨段同步选择：方案 \" + pick.value));\n});\n",
+            "fallbackMarkdown": "推荐以下两个精选方案。\n\n方案 A 方案 B\n\n当前已跨段同步选择：方案 A"
+          }
+        },
+        {
+          "id": "snake-alias-empty-guard",
+          "labelZh": "兼容别名与空段忽略",
+          "labelEn": "Alias & empty-group guard",
+          "mdx": "<message_break/>\n\n先看核心结论。\n\n<message_break/>\n<MessageBreak />\n\n<Card variant=\"soft\">\n  <Text weight=\"semibold\">主体卡片</Text>\n  <Divider />\n  <Text variant=\"caption\" color=\"secondary\">Divider 仅作卡片内视觉分隔，MessageBreak 负责外部分段。</Text>\n</Card>\n\n<MessageBreak />",
+          "payload": {
+            "version": 1,
+            "programId": "comp-message-break-snake-alias-empty-guard",
+            "generation": 1,
+            "code": "const { signal, computed, batch, effect, useState, useAppData, useAction, theme, breakpoint, locale, constants } = DIL;\nDIL.render(() => {\n  if (++__budget.steps > 50000) __budget.abort();\n  return DIL.jsx(\"card\", {\n    \"variant\": \"clear\"\n  }, DIL.jsx(\"message-break\", null), DIL.jsx(\"markdown\", null, \"先看核心结论。\"), DIL.jsx(\"message-break\", null), DIL.jsx(\"message-break\", null), DIL.jsx(\"card\", {\n    \"variant\": \"soft\"\n  }, DIL.jsx(\"text\", {\n    \"weight\": \"semibold\"\n  }, \"主体卡片\"), DIL.jsx(\"divider\", null), DIL.jsx(\"text\", {\n    \"variant\": \"caption\",\n    \"color\": \"secondary\"\n  }, \"Divider 仅作卡片内视觉分隔，MessageBreak 负责外部分段。\")), DIL.jsx(\"message-break\", null));\n});\n",
+            "fallbackMarkdown": "先看核心结论。\n\n主体卡片\n\nDivider 仅作卡片内视觉分隔，MessageBreak 负责外部分段。"
           }
         }
       ]
@@ -2776,20 +2822,21 @@
         "card",
         "markdown",
         "math",
+        "message-break",
         "table",
         "text",
         "title"
       ],
-      "mdx": "## Two-Tier Declarative Rendering Notes\n\nPure semantic primitives keep assistant prose crisp while preserving **native text selection**, inline code `compileMdx()`, external links like [Protocol Spec](https://example.org/spec), and clickable numbered citations [1] [2].\n\n> CommonMark blockquotes render natively with a refined leading vertical rule, secondary ink, and balanced line height—no custom callout macro needed.\n\n### Key Architectural Guarantees\n\n- **Zero client business logic**: all 37 primitives remain domain-agnostic [1].\n- **Incremental tree diff**: every streaming frame diffs cleanly into minimal 6-op patches inside one singleton sandbox.\n- **Native accessibility**: headings, citations, tables, and lists preserve VoiceOver and Dynamic Type.\n\nInline physics notation such as $E = mc^2$ renders seamlessly inside flowing narrative copy.\n\n1. Parse Restricted MDX with code-fence-aware streaming closure.\n2. Validate against the 37-primitive schema and two-level visibility guard.\n3. Emit a flat step-guarded payload that diffs into minimal 6-op `PatchOp[]` [2].\n\n| Layer | Responsibility | Runtime Overhead |\n| --- | --- | ---: |\n| Tier 1 Core | 31 semantic primitives | Native view |\n| Tier 1 Extended | Chart, Map, Svg, Math, Progress, Timeline | Native view |\n| Tier 2 Macros | Host-defined JSX compositions | Unified JSC diff |\n\n```ts\nconst { payload } = compileMdx(source, { programId: \"brief-1\", fallbackMarkdown: text });\n```",
+      "mdx": "## Two-Tier Declarative Rendering Notes\n\nPure semantic primitives keep assistant prose crisp while preserving **native text selection**, inline code `compileMdx()`, external links like [Protocol Spec](https://example.org/spec), and clickable numbered citations [1] [2].\n\n> CommonMark blockquotes render natively with a refined leading vertical rule, secondary ink, and balanced line height—no custom callout macro needed.\n\n<MessageBreak />\n\n### Key Architectural Guarantees\n\n- **Zero client business logic**: all 38 primitives remain domain-agnostic [1].\n- **Incremental tree diff**: every streaming frame diffs cleanly into minimal 6-op patches inside one singleton sandbox.\n- **Native accessibility**: headings, citations, tables, and lists preserve VoiceOver and Dynamic Type.\n\nInline physics notation such as $E = mc^2$ renders seamlessly inside flowing narrative copy.\n\n1. Parse Restricted MDX with code-fence-aware streaming closure.\n2. Validate against the 38-primitive schema and two-level visibility guard.\n3. Emit a flat step-guarded payload that diffs into minimal 6-op `PatchOp[]` [2].\n\n| Layer | Responsibility | Runtime Overhead |\n| --- | --- | ---: |\n| Tier 1 Core | 32 semantic primitives | Native view |\n| Tier 1 Extended | Chart, Map, Svg, Math, Progress, Timeline | Native view |\n| Tier 2 Macros | Host-defined JSX compositions | Unified JSC diff |\n\n```ts\nconst { payload } = compileMdx(source, { programId: \"brief-1\", fallbackMarkdown: text });\n```",
       "payload": {
         "version": 1,
         "programId": "04-markdown-rich",
         "generation": 1,
-        "code": "const { signal, computed, batch, effect, useState, useAppData, useAction, theme, breakpoint, locale, constants } = DIL;\nDIL.render(() => {\n  if (++__budget.steps > 50000) __budget.abort();\n  return DIL.jsx(\"card\", {\n    \"variant\": \"clear\"\n  }, DIL.jsx(\"title\", {\n    \"level\": 2\n  }, \"Two-Tier Declarative Rendering Notes\"), DIL.jsx(\"markdown\", null, \"Pure semantic primitives keep assistant prose crisp while preserving **native text selection**, inline code `compileMdx()`, external links like [Protocol Spec](https://example.org/spec), and clickable numbered citations [1] [2].\"), DIL.jsx(\"markdown\", null, \"> CommonMark blockquotes render natively with a refined leading vertical rule, secondary ink, and balanced line height—no custom callout macro needed.\"), DIL.jsx(\"title\", {\n    \"level\": 3\n  }, \"Key Architectural Guarantees\"), DIL.jsx(\"markdown\", null, \"- **Zero client business logic**: all 37 primitives remain domain-agnostic [1].\\n- **Incremental tree diff**: every streaming frame diffs cleanly into minimal 6-op patches inside one singleton sandbox.\\n- **Native accessibility**: headings, citations, tables, and lists preserve VoiceOver and Dynamic Type.\"), DIL.jsx(\"text\", null, \"Inline physics notation such as \", DIL.jsx(\"math\", {\n    \"block\": false,\n    \"value\": \"E = mc^2\"\n  }), \" renders seamlessly inside flowing narrative copy.\"), DIL.jsx(\"markdown\", null, \"1. Parse Restricted MDX with code-fence-aware streaming closure.\\n2. Validate against the 37-primitive schema and two-level visibility guard.\\n3. Emit a flat step-guarded payload that diffs into minimal 6-op `PatchOp[]` [2].\"), DIL.jsx(\"table\", {\n    \"columns\": [{\n      key: \"c0\",\n      label: \"Layer\",\n      align: \"start\"\n    }, {\n      key: \"c1\",\n      label: \"Responsibility\",\n      align: \"start\"\n    }, {\n      key: \"c2\",\n      label: \"Runtime Overhead\",\n      align: \"end\"\n    }],\n    \"rows\": [{\n      \"c0\": \"Tier 1 Core\",\n      \"c1\": \"31 semantic primitives\",\n      \"c2\": \"Native view\"\n    }, {\n      \"c0\": \"Tier 1 Extended\",\n      \"c1\": \"Chart, Map, Svg, Math, Progress, Timeline\",\n      \"c2\": \"Native view\"\n    }, {\n      \"c0\": \"Tier 2 Macros\",\n      \"c1\": \"Host-defined JSX compositions\",\n      \"c2\": \"Unified JSC diff\"\n    }],\n    \"dividers\": true\n  }), DIL.jsx(\"markdown\", null, \"```ts\\nconst { payload } = compileMdx(source, { programId: \\\"brief-1\\\", fallbackMarkdown: text });\\n```\"));\n});\n",
+        "code": "const { signal, computed, batch, effect, useState, useAppData, useAction, theme, breakpoint, locale, constants } = DIL;\nDIL.render(() => {\n  if (++__budget.steps > 50000) __budget.abort();\n  return DIL.jsx(\"card\", {\n    \"variant\": \"clear\"\n  }, DIL.jsx(\"title\", {\n    \"level\": 2\n  }, \"Two-Tier Declarative Rendering Notes\"), DIL.jsx(\"markdown\", null, \"Pure semantic primitives keep assistant prose crisp while preserving **native text selection**, inline code `compileMdx()`, external links like [Protocol Spec](https://example.org/spec), and clickable numbered citations [1] [2].\"), DIL.jsx(\"markdown\", null, \"> CommonMark blockquotes render natively with a refined leading vertical rule, secondary ink, and balanced line height—no custom callout macro needed.\"), DIL.jsx(\"message-break\", null), DIL.jsx(\"title\", {\n    \"level\": 3\n  }, \"Key Architectural Guarantees\"), DIL.jsx(\"markdown\", null, \"- **Zero client business logic**: all 38 primitives remain domain-agnostic [1].\\n- **Incremental tree diff**: every streaming frame diffs cleanly into minimal 6-op patches inside one singleton sandbox.\\n- **Native accessibility**: headings, citations, tables, and lists preserve VoiceOver and Dynamic Type.\"), DIL.jsx(\"text\", null, \"Inline physics notation such as \", DIL.jsx(\"math\", {\n    \"block\": false,\n    \"value\": \"E = mc^2\"\n  }), \" renders seamlessly inside flowing narrative copy.\"), DIL.jsx(\"markdown\", null, \"1. Parse Restricted MDX with code-fence-aware streaming closure.\\n2. Validate against the 38-primitive schema and two-level visibility guard.\\n3. Emit a flat step-guarded payload that diffs into minimal 6-op `PatchOp[]` [2].\"), DIL.jsx(\"table\", {\n    \"columns\": [{\n      key: \"c0\",\n      label: \"Layer\",\n      align: \"start\"\n    }, {\n      key: \"c1\",\n      label: \"Responsibility\",\n      align: \"start\"\n    }, {\n      key: \"c2\",\n      label: \"Runtime Overhead\",\n      align: \"end\"\n    }],\n    \"rows\": [{\n      \"c0\": \"Tier 1 Core\",\n      \"c1\": \"32 semantic primitives\",\n      \"c2\": \"Native view\"\n    }, {\n      \"c0\": \"Tier 1 Extended\",\n      \"c1\": \"Chart, Map, Svg, Math, Progress, Timeline\",\n      \"c2\": \"Native view\"\n    }, {\n      \"c0\": \"Tier 2 Macros\",\n      \"c1\": \"Host-defined JSX compositions\",\n      \"c2\": \"Unified JSC diff\"\n    }],\n    \"dividers\": true\n  }), DIL.jsx(\"markdown\", null, \"```ts\\nconst { payload } = compileMdx(source, { programId: \\\"brief-1\\\", fallbackMarkdown: text });\\n```\"));\n});\n",
         "requiredPrimitives": [
           "math"
         ],
-        "fallbackMarkdown": "## Two-Tier Declarative Rendering Notes\n\nPure semantic primitives keep assistant prose crisp while preserving **native text selection**, inline code `compileMdx()`, external links like [Protocol Spec](https://example.org/spec), and clickable numbered citations [1] [2].\n\n> CommonMark blockquotes render natively with a refined leading vertical rule, secondary ink, and balanced line height—no custom callout macro needed.\n\n### Key Architectural Guarantees\n\n- **Zero client business logic**: all 37 primitives remain domain-agnostic [1].\n- **Incremental tree diff**: every streaming frame diffs cleanly into minimal 6-op patches inside one singleton sandbox.\n- **Native accessibility**: headings, citations, tables, and lists preserve VoiceOver and Dynamic Type.\n\nInline physics notation such as $E = mc^2$ renders seamlessly inside flowing narrative copy.\n\n1. Parse Restricted MDX with code-fence-aware streaming closure.\n2. Validate against the 37-primitive schema and two-level visibility guard.\n3. Emit a flat step-guarded payload that diffs into minimal 6-op `PatchOp[]` [2].\n\n| Layer | Responsibility | Runtime Overhead |\n| --- | --- | --- |\n| Tier 1 Core | 31 semantic primitives | Native view |\n| Tier 1 Extended | Chart, Map, Svg, Math, Progress, Timeline | Native view |\n| Tier 2 Macros | Host-defined JSX compositions | Unified JSC diff |\n\n```ts\nconst { payload } = compileMdx(source, { programId: \"brief-1\", fallbackMarkdown: text });\n```"
+        "fallbackMarkdown": "## Two-Tier Declarative Rendering Notes\n\nPure semantic primitives keep assistant prose crisp while preserving **native text selection**, inline code `compileMdx()`, external links like [Protocol Spec](https://example.org/spec), and clickable numbered citations [1] [2].\n\n> CommonMark blockquotes render natively with a refined leading vertical rule, secondary ink, and balanced line height—no custom callout macro needed.\n\n### Key Architectural Guarantees\n\n- **Zero client business logic**: all 38 primitives remain domain-agnostic [1].\n- **Incremental tree diff**: every streaming frame diffs cleanly into minimal 6-op patches inside one singleton sandbox.\n- **Native accessibility**: headings, citations, tables, and lists preserve VoiceOver and Dynamic Type.\n\nInline physics notation such as $E = mc^2$ renders seamlessly inside flowing narrative copy.\n\n1. Parse Restricted MDX with code-fence-aware streaming closure.\n2. Validate against the 38-primitive schema and two-level visibility guard.\n3. Emit a flat step-guarded payload that diffs into minimal 6-op `PatchOp[]` [2].\n\n| Layer | Responsibility | Runtime Overhead |\n| --- | --- | --- |\n| Tier 1 Core | 32 semantic primitives | Native view |\n| Tier 1 Extended | Chart, Map, Svg, Math, Progress, Timeline | Native view |\n| Tier 2 Macros | Host-defined JSX compositions | Unified JSC diff |\n\n```ts\nconst { payload } = compileMdx(source, { programId: \"brief-1\", fallbackMarkdown: text });\n```"
       }
     },
     {
@@ -3182,11 +3229,11 @@
     }
   ],
   "designSpec": {
-    "primitiveCount": 37,
-    "coreCount": 31,
+    "primitiveCount": 38,
+    "coreCount": 32,
     "extendedCount": 6,
-    "summaryZh": "31 个核心原语 + 6 个扩展原语，由渲染器掌控自动间距、自适应深浅色令牌与两层编译可见性。",
-    "summaryEn": "31 Core + 6 Extended pure native semantic primitives with renderer-owned auto-spacing, adaptive Light/Dark tokens, and two-level compiler visibility.",
+    "summaryZh": "32 个核心原语 + 6 个扩展原语，由渲染器掌控自动间距、自适应深浅色令牌与两层编译可见性。",
+    "summaryEn": "32 Core + 6 Extended pure native semantic primitives with renderer-owned auto-spacing, adaptive Light/Dark tokens, and two-level compiler visibility.",
     "colors": {
       "light": [
         {

@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "coreCount": 31,
+  "coreCount": 32,
   "extendedCount": 6,
-  "totalCount": 37,
+  "totalCount": 38,
   "forbiddenProps": [
     "gap",
     "padding",
@@ -255,6 +255,14 @@
         "orientation": { "type": "enum", "values": ["horizontal", "vertical"] },
         "variant": { "type": "enum", "values": ["solid", "dashed"] }
       }
+    },
+    {
+      "tag": "message-break",
+      "jsxName": "MessageBreak",
+      "tier": "core",
+      "category": "layout",
+      "copySemantics": "omit",
+      "props": {}
     },
     {
       "tag": "title",

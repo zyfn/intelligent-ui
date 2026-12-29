@@ -1,8 +1,8 @@
 import Foundation
 
-/// Exact 31 Core + 6 Extended = 37 pure native primitives aligned with `spec/schema/primitives.schema.json`.
+/// Exact 32 Core + 6 Extended = 38 pure native primitives aligned with `spec/schema/primitives.schema.json`.
 public enum PrimitiveTag: String, CaseIterable, Sendable, Hashable, Codable {
-    // Core: Layout (10)
+    // Core: Layout (11)
     case row = "row"
     case col = "col"
     case stack = "stack"
@@ -13,6 +13,7 @@ public enum PrimitiveTag: String, CaseIterable, Sendable, Hashable, Codable {
     case carousel = "carousel"
     case table = "table"
     case divider = "divider"
+    case messageBreak = "message-break"
 
     // Core: Typography (4)
     case title = "title"
@@ -101,7 +102,7 @@ public struct PrimitiveDescriptor: Sendable, Equatable {
 public enum PrimitiveRegistry {
     public static let descriptors: [PrimitiveTag: PrimitiveDescriptor] = {
         let list: [PrimitiveDescriptor] = [
-            // Core: Layout (10)
+            // Core: Layout (11)
             .init(tag: .row, tier: .core, copySemantics: .inlineJoin),
             .init(tag: .col, tier: .core, copySemantics: .blockJoin),
             .init(tag: .stack, tier: .core, copySemantics: .blockJoin),
@@ -112,6 +113,7 @@ public enum PrimitiveRegistry {
             .init(tag: .carousel, tier: .core, copySemantics: .blockJoin),
             .init(tag: .table, tier: .core, copySemantics: .markdownTable),
             .init(tag: .divider, tier: .core, copySemantics: .omit),
+            .init(tag: .messageBreak, tier: .core, copySemantics: .omit),
 
             // Core: Typography (4)
             .init(tag: .title, tier: .core, copySemantics: .heading),
@@ -163,6 +165,7 @@ public enum PrimitiveRegistry {
         "carousel": ["activeIndex", "snap", "snapAlign", "onChange"],
         "table": ["columns", "rows", "dividers", "stickyHeader", "emptyLabel"],
         "divider": ["orientation", "variant"],
+        "message-break": [],
         "title": ["level", "maxLines", "truncate", "tabularNums", "textAlign"],
         "text": ["variant", "color", "weight", "strong", "italic", "strikethrough", "maxLines", "minLines", "truncate", "textAlign", "tabularNums"],
         "badge": ["color", "variant", "pill"],

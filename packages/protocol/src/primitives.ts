@@ -33,6 +33,7 @@ export type CopySemantics =
 export interface PrimitiveSpec {
   readonly tag: string;
   readonly jsxName: string;
+  readonly aliases?: readonly string[];
   readonly tier: PrimitiveTier;
   readonly category: PrimitiveCategory;
   readonly copySemantics: CopySemantics;
@@ -253,6 +254,15 @@ export const PRIMITIVES: readonly PrimitiveSpec[] = [
       orientation: ["horizontal", "vertical"],
       variant: ["solid", "dashed"],
     },
+  },
+  {
+    tag: "message-break",
+    jsxName: "MessageBreak",
+    aliases: ["message_break"],
+    tier: "core",
+    category: "layout",
+    copySemantics: "omit",
+    allowedProps: ["key"],
   },
 
   // Core: Typography (4)
@@ -580,6 +590,7 @@ export const PRIMITIVE_BY_JSX_NAME: ReadonlyMap<string, PrimitiveSpec> = new Map
   PRIMITIVES.flatMap((p) => [
     [p.jsxName, p] as const,
     [p.tag, p] as const,
+    ...(p.aliases ?? []).map((alias) => [alias, p] as const),
   ])
 );
 

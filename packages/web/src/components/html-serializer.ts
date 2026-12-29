@@ -1,4 +1,9 @@
-import type { PropValue } from "@intelligent-ui/protocol";
+import {
+  SVG_ALLOWED_TAGS,
+  type PropValue,
+  type VirtualElementNode,
+  type VirtualNodeStore,
+} from "@intelligent-ui/protocol";
 
 export interface HtmlNode {
   readonly html: string;
@@ -66,6 +71,24 @@ export function isSafeCssValue(raw: string): boolean {
   return !/[;{}]|url\s*\(|expression\s*\(|javascript:/i.test(raw);
 }
 
+export function resolveUrl(src: string, baseUrl?: string): string | null {
+  if (!src) return null;
+  const trimmed = src.trim();
+  if (!trimmed || /[\u0000-\u001f\u007f]/.test(trimmed)) return null;
+  if (trimmed.startsWith("//") || trimmed.startsWith("/\\")) return null;
+  try {
+    const resolved = baseUrl ? new URL(trimmed, baseUrl) : new URL(trimmed);
+    if (resolved.protocol === "https:" || resolved.protocol === "http:") {
+      return resolved.toString();
+    }
+    return null;
+  } catch {
+    return trimmed.startsWith("/") && !trimmed.startsWith("//") && !trimmed.startsWith("/\\")
+      ? trimmed
+      : null;
+  }
+}
+
 export function escapeHtml(raw: string): string {
   return raw
     .replace(/&/g, "&amp;")
@@ -73,6 +96,50 @@ export function escapeHtml(raw: string): string {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
+}
+
+export function renderSvgElement<TNode>(
+  el: VirtualElementNode,
+  key: string,
+  store: VirtualNodeStore,
+  h: (tag: string, props: Record<string, unknown> | null, ...children: (TNode | string | null | undefined)[]) => TNode
+): TNode {
+  const strVal = (v: PropValue | undefined, fallback = ""): string =>
+    typeof v === "string" ? v : typeof v === "number" ? String(v) : fallback;
+  const elems = Array.isArray(el.props.elements) ? (el.props.elements as Record<string, PropValue>[]) : [];
+  const safeElems = elems
+    .filter((item) => item && typeof item === "object" && SVG_ALLOWED_TAGS.has(strVal(item.tag).toLowerCase()))
+    .map((item, i) => {
+      const safeAttrs = sanitizeSvgChildAttrs(item);
+      return h(
+        strVal(item.tag).toLowerCase(),
+        { key: `s-${i}`, ...safeAttrs },
+        typeof item.text === "string" ? item.text : undefined
+      );
+    });
+  const renderSvgChild = (cid: number, idx: number): TNode | null => {
+    const child = store.getNode(cid);
+    if (!child || child.kind !== "element") return null;
+    const cTag = child.type.toLowerCase();
+    if (!SVG_ALLOWED_TAGS.has(cTag)) return null;
+    const safeAttrs = sanitizeSvgChildAttrs(child.props);
+    const nested = child.children
+      .map((gc, gi) => {
+        const gn = store.getNode(gc);
+        if (!gn) return null;
+        if (gn.kind === "text") return gn.text as unknown as TNode;
+        return renderSvgChild(gc, gi);
+      })
+      .filter((x): x is TNode => x !== null);
+    return h(cTag, { key: `sc-${idx}`, ...safeAttrs }, ...nested);
+  };
+  const childElems = el.children.map((cid, idx) => renderSvgChild(cid, idx)).filter((x): x is TNode => x !== null);
+  return h(
+    "svg",
+    { key, "data-iui": "svg", viewBox: strVal(el.props.viewBox, "0 0 100 100"), role: "img", "aria-label": strVal(el.props.alt) },
+    ...safeElems,
+    ...childElems
+  );
 }
 
 export function htmlCreateElement(

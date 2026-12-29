@@ -10,15 +10,16 @@ private func repoRootURL(filePath: String = #filePath) -> URL {
         .deletingLastPathComponent() // repo root
 }
 
-@Test("Registry exposes exact 31 Core + 6 Extended = 37 pure native primitives")
+@Test("Registry exposes exact 32 Core + 6 Extended = 38 pure native primitives")
 func registryCountsAndCapabilities() {
-    #expect(PrimitiveTag.allCases.count == 37)
-    #expect(PrimitiveRegistry.coreTags.count == 31)
+    #expect(PrimitiveTag.allCases.count == 38)
+    #expect(PrimitiveRegistry.coreTags.count == 32)
     #expect(PrimitiveRegistry.extendedTags.count == 6)
     #expect(PrimitiveRegistry.defaultEnabledExtendedTags.count == 6)
     #expect(PrimitiveRegistry.defaultEnabledExtendedTags.contains(.progress))
     #expect(PrimitiveRegistry.defaultEnabledExtendedTags.contains(.timeline))
     #expect(PrimitiveRegistry.coreTags.contains(.collapsible))
+    #expect(PrimitiveRegistry.coreTags.contains(.messageBreak))
 
     #expect(PrimitiveRegistry.missingCapabilities(requiredPrimitives: ["chart", "map", "progress", "timeline"]).isEmpty)
     #expect(PrimitiveRegistry.missingCapabilities(requiredPrimitives: ["custom-future-widget"]) == ["custom-future-widget"])
@@ -208,7 +209,7 @@ func themeTokensAndPropRegistryCoverage() {
     #expect(ThemeTokens.light.scaledTypography(by: 1.0) == ThemeTokens.light)
 
     // Orthogonal prop additions and pruned dead props stay synced
-    #expect(PrimitiveRegistry.allowedPropsByTag.count == 37)
+    #expect(PrimitiveRegistry.allowedPropsByTag.count == 38)
     #expect(PrimitiveRegistry.allowedProps(for: .progress) == Set(["value", "max", "label", "subtext"]))
     #expect(PrimitiveRegistry.allowedProps(for: .timeline) == Set(["title", "subtitle", "items"]))
     #expect(PrimitiveRegistry.allowedProps(for: .collapsible) == Set(["title", "subtitle", "open", "defaultOpen", "onOpenChange"]))
@@ -311,4 +312,42 @@ func coreHardeningRegressions() throws {
     ], generation: 3)
     #expect(store.node(for: 3) == nil)
     #expect(store.exportMarkdown() == "New")
+
+    // MessageBreak partitioning: unwraps transparent clear card, ignores empty groups, keeps Divider visual
+    var segStore = VirtualNodeStore()
+    segStore.apply([
+        .createElement(id: 1, type: "card"),
+        .setProp(id: 1, name: "variant", value: .string("clear")),
+        .createElement(id: 2, type: "message-break"),
+        .createElement(id: 3, type: "markdown"),
+        .setProp(id: 3, name: "children", value: .string("Intro")),
+        .createElement(id: 4, type: "message-break"),
+        .createElement(id: 5, type: "message-break"),
+        .createElement(id: 6, type: "card"),
+        .createElement(id: 7, type: "divider"),
+        .createElement(id: 8, type: "card"),
+        .createElement(id: 9, type: "message-break"),
+        .createElement(id: 10, type: "markdown"),
+        .setProp(id: 10, name: "children", value: .string("Summary")),
+        .createElement(id: 11, type: "message-break"),
+        .moveNode(id: 2, parentId: 1, index: 0),
+        .moveNode(id: 3, parentId: 1, index: 1),
+        .moveNode(id: 4, parentId: 1, index: 2),
+        .moveNode(id: 5, parentId: 1, index: 3),
+        .moveNode(id: 6, parentId: 1, index: 4),
+        .moveNode(id: 7, parentId: 1, index: 5),
+        .moveNode(id: 8, parentId: 1, index: 6),
+        .moveNode(id: 9, parentId: 1, index: 7),
+        .moveNode(id: 10, parentId: 1, index: 8),
+        .moveNode(id: 11, parentId: 1, index: 9),
+        .moveNode(id: 1, parentId: 0, index: 0),
+    ], generation: 1)
+    #expect(segStore.messageSegments == [
+        MessageSegment(index: 0, nodeIds: [3]),
+        MessageSegment(index: 1, nodeIds: [6, 7, 8]),
+        MessageSegment(index: 2, nodeIds: [10]),
+    ])
+    var onlyBreaks = VirtualNodeStore()
+    onlyBreaks.apply([.createElement(id: 1, type: "message-break"), .moveNode(id: 1, parentId: 0, index: 0)], generation: 1)
+    #expect(onlyBreaks.messageSegments.isEmpty)
 }

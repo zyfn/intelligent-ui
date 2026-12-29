@@ -246,21 +246,23 @@ Pure semantic primitives keep assistant prose crisp while preserving **native te
 
 > CommonMark blockquotes render natively with a refined leading vertical rule, secondary ink, and balanced line height—no custom callout macro needed.
 
+<MessageBreak />
+
 ### Key Architectural Guarantees
 
-- **Zero client business logic**: all 37 primitives remain domain-agnostic [1].
+- **Zero client business logic**: all 38 primitives remain domain-agnostic [1].
 - **Incremental tree diff**: every streaming frame diffs cleanly into minimal 6-op patches inside one singleton sandbox.
 - **Native accessibility**: headings, citations, tables, and lists preserve VoiceOver and Dynamic Type.
 
 Inline physics notation such as $E = mc^2$ renders seamlessly inside flowing narrative copy.
 
 1. Parse Restricted MDX with code-fence-aware streaming closure.
-2. Validate against the 37-primitive schema and two-level visibility guard.
+2. Validate against the 38-primitive schema and two-level visibility guard.
 3. Emit a flat step-guarded payload that diffs into minimal 6-op \`PatchOp[]\` [2].
 
 | Layer | Responsibility | Runtime Overhead |
 | --- | --- | ---: |
-| Tier 1 Core | 31 semantic primitives | Native view |
+| Tier 1 Core | 32 semantic primitives | Native view |
 | Tier 1 Extended | Chart, Map, Svg, Math, Progress, Timeline | Native view |
 | Tier 2 Macros | Host-defined JSX compositions | Unified JSC diff |
 
@@ -1175,11 +1177,11 @@ function buildDesignSpec() {
   }));
 
   return {
-    primitiveCount: 37,
-    coreCount: 31,
+    primitiveCount: 38,
+    coreCount: 32,
     extendedCount: 6,
-    summaryZh: "31 个核心原语 + 6 个扩展原语，由渲染器掌控自动间距、自适应深浅色令牌与两层编译可见性。",
-    summaryEn: "31 Core + 6 Extended pure native semantic primitives with renderer-owned auto-spacing, adaptive Light/Dark tokens, and two-level compiler visibility.",
+    summaryZh: "32 个核心原语 + 6 个扩展原语，由渲染器掌控自动间距、自适应深浅色令牌与两层编译可见性。",
+    summaryEn: "32 Core + 6 Extended pure native semantic primitives with renderer-owned auto-spacing, adaptive Light/Dark tokens, and two-level compiler visibility.",
     colors: {
       light: colorRoles.map((r) => ({
         name: r.key,
@@ -1337,9 +1339,9 @@ function main() {
   }
 
   const missingComponents = [...canonicalTags].filter((t) => !seenCompTags.has(t)).sort();
-  if (missingComponents.length > 0 || components.length !== 37) {
+  if (missingComponents.length > 0 || components.length !== 38) {
     throw new Error(
-      `Component library must cover all 37 canonical primitives 1:1! count=${components.length}, missing=[${missingComponents.join(", ")}]`
+      `Component library must cover all 38 canonical primitives 1:1! count=${components.length}, missing=[${missingComponents.join(", ")}]`
     );
   }
 
@@ -1461,7 +1463,7 @@ function main() {
   const missingPrimitives = [...canonicalTags].filter((t) => !globalCovered.has(t)).sort();
   if (missingPrimitives.length > 0) {
     throw new Error(
-      `Scenarios do not cover all 37 canonical primitives! Missing: ${missingPrimitives.join(", ")}`
+      `Scenarios do not cover all 38 canonical primitives! Missing: ${missingPrimitives.join(", ")}`
     );
   }
 
@@ -1507,7 +1509,7 @@ function main() {
     (g) => `${g.id}=${components.filter((c) => c.groupId === g.id).length}`
   ).join(", ");
   console.log(
-    `[gallery:catalog] Schema v2 written: ${components.length}/37 components (${groupSummary}, ${totalPresets} presets) + ${macros.length}/5 macros (${totalMacroPresets} presets) + ${items.length} scenes (37/37 covered, unified sandbox pipeline) -> ${OUTPUT_PATH}`
+    `[gallery:catalog] Schema v2 written: ${components.length}/38 components (${groupSummary}, ${totalPresets} presets) + ${macros.length}/5 macros (${totalMacroPresets} presets) + ${items.length} scenes (38/38 covered, unified sandbox pipeline) -> ${OUTPUT_PATH}`
   );
 }
 

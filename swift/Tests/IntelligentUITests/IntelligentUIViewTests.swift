@@ -134,3 +134,84 @@ func twinRuntimesWithSameProgramIdStayIsolated() async throws {
     #expect(rtB.store.exportMarkdown().contains("Count=2"))
     rtB.teardown()
 }
+
+@MainActor
+@Test("MessageBreak splits one payload into shared-state segments and invokes SwiftUI segmentContainer cleanly")
+func messageBreakSharedStateAndSegmentContainer() async throws {
+    let sandbox = JavaScriptCoreSandbox(queueLabel: "test.messagebreak")
+    let runtime = IntelligentUISessionRuntime(sandbox: sandbox)
+
+    // Generation 1 (streaming): intro + trailing MessageBreak -> only 1 non-empty segment
+    let gen1 = UIProgramPayload(
+        programId: "mb-stream-1",
+        generation: 1,
+        code: """
+        const choice = DIL.signal("Hotel A", "choice");
+        DIL.render(() => DIL.jsx("card", { variant: "clear" },
+          DIL.jsx("text", null, "Picked: " + choice.value),
+          DIL.jsx("message-break", null)
+        ));
+        """,
+        fallbackMarkdown: "Fallback"
+    )
+    runtime.apply(payload: gen1, hostContext: HostContext())
+    for _ in 0..<40 where !runtime.store.hasValidTree {
+        try await Task.sleep(nanoseconds: 10_000_000)
+    }
+    #expect(runtime.store.messageSegments.count == 1)
+
+    // Generation 2: 3 non-empty segments sharing `choice` signal + button callback in segment 1
+    let gen2 = UIProgramPayload(
+        programId: "mb-stream-1",
+        generation: 2,
+        code: """
+        const choice = DIL.signal("Hotel A", "choice");
+        DIL.render(() => DIL.jsx("card", { variant: "clear" },
+          DIL.jsx("text", null, "Picked: " + choice.value),
+          DIL.jsx("message-break", null),
+          DIL.jsx("message-break", null),
+          DIL.jsx("button", { label: "Choose B", onClick: () => choice.set("Hotel B") }),
+          DIL.jsx("message-break", null),
+          DIL.jsx("text", null, "Summary: " + choice.value)
+        ));
+        """,
+        fallbackMarkdown: "Fallback"
+    )
+    runtime.apply(payload: gen2, hostContext: HostContext())
+    for _ in 0..<40 where runtime.store.messageSegments.count < 3 {
+        try await Task.sleep(nanoseconds: 10_000_000)
+    }
+    #expect(runtime.store.messageSegments.count == 3)
+
+    // Dispatch button callback from segment 1 -> updates segment 0 and segment 2 in the SAME sandbox
+    let btn = try #require(runtime.store.findElements(ofType: "button").first)
+    let cbId = try #require(btn.props["onClick"]?.callbackId)
+    runtime.dispatchCallback(callbackId: cbId, args: [])
+    for _ in 0..<40 where !runtime.store.exportMarkdown().contains("Hotel B") {
+        try await Task.sleep(nanoseconds: 10_000_000)
+    }
+    #expect(runtime.store.exportMarkdown().contains("Picked: Hotel B"))
+    #expect(runtime.store.exportMarkdown().contains("Summary: Hotel B"))
+
+    // Verify SwiftUI host segmentContainer modifier renders all 3 non-empty segments cleanly
+    var renderedIndices: Set<Int> = []
+    let surface = IntelligentUISurfaceView(store: runtime.store, fallbackMarkdown: "Fallback")
+        .segmentContainer(spacing: 10) { idx, content in
+            let _ = renderedIndices.insert(idx)
+            content
+                .padding(12)
+                .background(Color.gray.opacity(0.1), in: RoundedRectangle(cornerRadius: 16))
+        }
+    let renderer = ImageRenderer(content: surface.frame(width: 320))
+    _ = renderer.cgImage
+    #expect(renderedIndices == Set([0, 1, 2]))
+
+    // Also verify top-level IntelligentUIView.segmentContainer facade compiles cleanly
+    let facadeView = IntelligentUIView(payload: gen2) { _ in }
+        .segmentContainer(spacing: 8) { _, content in
+            content.padding(12)
+        }
+    #expect(facadeView.payload.generation == 2)
+
+    runtime.teardown()
+}

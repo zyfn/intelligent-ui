@@ -1,6 +1,5 @@
 import {
   PRIMITIVES,
-  SVG_ALLOWED_TAGS,
   VirtualNodeStore,
   isCallbackHandle,
   type ActionEnvelope,
@@ -19,7 +18,7 @@ import {
   type WebThemeTokens,
 } from "../core/index.js";
 import { renderChartElement, renderTableElement } from "./chart-table.js";
-import { htmlCreateElement, sanitizeSvgChildAttrs } from "./html-serializer.js";
+import { htmlCreateElement, renderSvgElement, resolveUrl, type HtmlNode } from "./html-serializer.js";
 import { renderProgressElement, renderTimelineElement } from "./progress-timeline.js";
 
 export type CreateElementFn<TNode = unknown> = (
@@ -28,9 +27,11 @@ export type CreateElementFn<TNode = unknown> = (
   ...children: (TNode | string | null | undefined)[]
 ) => TNode;
 
-export interface WebRenderConfig {
+export interface WebRenderConfig<TNode = unknown> {
   readonly tokens?: WebThemeTokens;
   readonly baseUrl?: string;
+  readonly segmentSpacing?: number;
+  readonly renderSegment?: (index: number, content: TNode) => TNode;
   readonly onCallback?: (callbackId: number, args: readonly PropValue[]) => void;
   readonly onAction?: (action: ActionEnvelope) => void;
   readonly onImagePreview?: (url: string, alt: string) => void;
@@ -58,32 +59,14 @@ function bool(val: PropValue | undefined, fallback = false): boolean {
   return typeof val === "boolean" ? val : fallback;
 }
 
-function resolveUrl(src: string, baseUrl?: string): string | null {
-  if (!src) return null;
-  const trimmed = src.trim();
-  if (!trimmed || /[\u0000-\u001f\u007f]/.test(trimmed)) return null;
-  if (trimmed.startsWith("//") || trimmed.startsWith("/\\")) return null;
-  try {
-    const resolved = baseUrl ? new URL(trimmed, baseUrl) : new URL(trimmed);
-    if (resolved.protocol === "https:" || resolved.protocol === "http:") {
-      return resolved.toString();
-    }
-    return null;
-  } catch {
-    return trimmed.startsWith("/") && !trimmed.startsWith("//") && !trimmed.startsWith("/\\")
-      ? trimmed
-      : null;
-  }
-}
-
 /**
- * Framework-agnostic Web VNode renderer covering all 31 Core + 6 Extended = 37 pure native primitives.
+ * Framework-agnostic Web VNode renderer covering all 32 Core + 6 Extended = 38 pure native primitives.
  * Works directly with React (`React.createElement`), Preact (`h`), or the built-in HTML5 serializer.
  */
 export function renderStoreToVNode<TNode>(
   store: VirtualNodeStore,
   h: CreateElementFn<TNode>,
-  config: WebRenderConfig = {}
+  config: WebRenderConfig<TNode> = {}
 ): TNode {
   const tokens = config.tokens ?? DEFAULT_WEB_THEME_TOKENS;
 
@@ -383,6 +366,8 @@ export function renderStoreToVNode<TNode>(
               },
         });
       }
+      case "message-break":
+        return h("span", { key, "data-iui": "message-break", style: { display: "none" } });
       case "title": {
         const level = Math.min(Math.max(num(el.props.level, 2), 1), 3);
         const fontSize = level === 1 ? tokens.title1Size : level === 3 ? tokens.title3Size : tokens.title2Size;
@@ -763,42 +748,8 @@ export function renderStoreToVNode<TNode>(
           ...markers.map((m, i) => h("span", { key: `pin-${i}`, style: { marginRight: "8px", fontSize: `${tokens.captionSize}px` } }, str(m.title, str(m.id))))
         );
       }
-      case "svg": {
-        const elems = Array.isArray(el.props.elements) ? (el.props.elements as Record<string, PropValue>[]) : [];
-        const safeElems = elems
-          .filter((item) => item && typeof item === "object" && SVG_ALLOWED_TAGS.has(str(item.tag).toLowerCase()))
-          .map((item, i) => {
-            const safeAttrs = sanitizeSvgChildAttrs(item);
-            return h(
-              str(item.tag).toLowerCase(),
-              { key: `s-${i}`, ...safeAttrs },
-              typeof item.text === "string" ? item.text : undefined
-            );
-          });
-        const renderSvgChild = (cid: number, idx: number): TNode | null => {
-          const child = store.getNode(cid);
-          if (!child || child.kind !== "element") return null;
-          const cTag = child.type.toLowerCase();
-          if (!SVG_ALLOWED_TAGS.has(cTag)) return null;
-          const safeAttrs = sanitizeSvgChildAttrs(child.props);
-          const nested = child.children.map((gc, gi) => {
-            const gn = store.getNode(gc);
-            if (!gn) return null;
-            if (gn.kind === "text") return gn.text as unknown as TNode;
-            return renderSvgChild(gc, gi);
-          }).filter((x): x is TNode => x !== null);
-          return h(cTag, { key: `sc-${idx}`, ...safeAttrs }, ...nested);
-        };
-        const childElems = el.children
-          .map((cid, idx) => renderSvgChild(cid, idx))
-          .filter((x): x is TNode => x !== null);
-        return h(
-          "svg",
-          { key, "data-iui": "svg", viewBox: str(el.props.viewBox, "0 0 100 100"), role: "img", "aria-label": str(el.props.alt) },
-          ...safeElems,
-          ...childElems
-        );
-      }
+      case "svg":
+        return renderSvgElement(el, key, store, h);
       case "math":
         return h("code", { key, "data-iui": "math", style: { fontFamily: "serif", fontStyle: "italic" } }, str(el.props.value));
       case "progress":
@@ -817,9 +768,51 @@ export function renderStoreToVNode<TNode>(
     return renderElement(n, insideRow, insideGrid);
   };
 
-  return renderVStack(store.rootIds, "start", false, { width: "100%" });
+  const segments = store.getMessageSegments();
+  if (segments.length === 0) {
+    return h("div", { "data-iui": "surface-empty", style: { width: "100%" } });
+  }
+  if (config.renderSegment) {
+    return h(
+      "div",
+      {
+        "data-iui": "message-segments",
+        style: {
+          display: "flex",
+          flexDirection: "column",
+          gap: `${config.segmentSpacing ?? tokens.spacing.md}px`,
+          width: "100%",
+        },
+      },
+      ...segments.map((seg) =>
+        config.renderSegment!(seg.index, renderVStack(seg.nodeIds, "start", false, { width: "100%" }))
+      )
+    );
+  }
+  if (segments.length > 1) {
+    return h(
+      "div",
+      {
+        "data-iui": "message-segments",
+        style: {
+          display: "flex",
+          flexDirection: "column",
+          gap: `${config.segmentSpacing ?? tokens.spacing.xl}px`,
+          width: "100%",
+        },
+      },
+      ...segments.map((seg) =>
+        h(
+          "div",
+          { key: `seg-${seg.index}`, "data-iui": "message-segment", "data-segment-index": seg.index },
+          renderVStack(seg.nodeIds, "start", false, { width: "100%" })
+        )
+      )
+    );
+  }
+  return renderVStack(segments[0]!.nodeIds, "start", false, { width: "100%" });
 }
 
-export function renderStoreToHtml(store: VirtualNodeStore, config: WebRenderConfig = {}): string {
+export function renderStoreToHtml(store: VirtualNodeStore, config: WebRenderConfig<HtmlNode> = {}): string {
   return renderStoreToVNode(store, htmlCreateElement, config).html;
 }

@@ -56,11 +56,23 @@ const BENIGN_TAG_MAP: Readonly<Record<string, TagMapping>> = {
   h6: { tag: "Title", extraProps: "level={3}" },
   hr: { tag: "Divider", selfClosingReplacement: "<Divider />" },
   HR: { tag: "Divider", selfClosingReplacement: "<Divider />" },
+  message_break: { tag: "MessageBreak" },
+  MESSAGE_BREAK: { tag: "MessageBreak" },
+  "message-break": { tag: "MessageBreak" },
   br: { tag: "br", selfClosingReplacement: '{"\\n"}' },
   BR: { tag: "br", selfClosingReplacement: '{"\\n"}' },
 };
 
-const VOID_HTML_TAGS = new Set(["br", "BR", "hr", "HR"]);
+const VOID_HTML_TAGS = new Set([
+  "br",
+  "BR",
+  "hr",
+  "HR",
+  "MessageBreak",
+  "message-break",
+  "message_break",
+  "MESSAGE_BREAK",
+]);
 
 /**
  * Scans starting at `<` (`src[startIdx] === '<'`) and consumes one JSX opening/closing/self-closing

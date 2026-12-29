@@ -342,6 +342,15 @@
         variant: ["solid", "dashed"]
       }
     },
+    {
+      tag: "message-break",
+      jsxName: "MessageBreak",
+      aliases: ["message_break"],
+      tier: "core",
+      category: "layout",
+      copySemantics: "omit",
+      allowedProps: ["key"]
+    },
     // Core: Typography (4)
     {
       tag: "title",
@@ -658,7 +667,8 @@
   var PRIMITIVE_BY_TAG = new Map(PRIMITIVES.map((p) => [p.tag, p]));
   var PRIMITIVE_BY_JSX_NAME = new Map(PRIMITIVES.flatMap((p) => [
     [p.jsxName, p],
-    [p.tag, p]
+    [p.tag, p],
+    ...(p.aliases ?? []).map((alias) => [alias, p])
   ]));
   var CORE_PRIMITIVE_TAGS = PRIMITIVES.filter((p) => p.tier === "core").map((p) => p.tag);
   var EXTENDED_PRIMITIVE_TAGS = PRIMITIVES.filter((p) => p.tier === "extended").map((p) => p.tag);

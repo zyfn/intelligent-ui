@@ -12,7 +12,7 @@ import {
 } from "./quality-guard.js";
 
 const RICH_UI_SYNTAX_RE =
-  /<[A-Z][A-Za-z0-9]*(?=[\s/>])|(?:^|\n)[ \t]*export\s+const\s+[A-Za-z_$][\w$]*\s*=\s*(?:signal|computed)\s*\(|\$\$[\s\S]+?\$\$|(?:^|\n)[ \t]*\|.+\|[ \t]*\n[ \t]*\|[ \t:|-]+\|/;
+  /<[A-Z][A-Za-z0-9]*(?=[\s/>])|<(?:message_break|message-break)(?=[\s/>])|(?:^|\n)[ \t]*export\s+const\s+[A-Za-z_$][\w$]*\s*=\s*(?:signal|computed)\s*\(|\$\$[\s\S]+?\$\$|(?:^|\n)[ \t]*\|.+\|[ \t]*\n[ \t]*\|[ \t:|-]+\|/;
 
 const INLINE_SIGNAL_RE =
   /(?:^|\n)[ \t]*(?:export\s+)?const\s+[A-Za-z_$][\w$]*\s*=\s*(?:signal|computed)\s*\(/;
@@ -20,14 +20,14 @@ const INLINE_SIGNAL_RE =
 const PRESERVED_NON_UI_LANG_RE =
   /^(?:python|py|swift|bash|sh|zsh|shell|json|sql|go|rust|java|kotlin|c|cpp|csharp|ruby|php|yaml|yml|toml|ini|diff|mermaid|csv|plaintext|text|css|html)$/i;
 
-const PRIMITIVE_JSX_NAMES = PRIMITIVES.map((p) => p.jsxName);
+const PRIMITIVE_JSX_NAMES = PRIMITIVES.flatMap((p) => [p.jsxName, ...(p.aliases ?? [])]);
 
 function buildUiTagRegex(composites?: CompositeRegistry): RegExp {
   const names = composites
     ? [...PRIMITIVE_JSX_NAMES, ...Object.keys(composites)]
     : PRIMITIVE_JSX_NAMES;
   const escaped = names
-    .filter((n) => /^[A-Za-z][A-Za-z0-9]*$/.test(n))
+    .filter((n) => /^[A-Za-z][A-Za-z0-9_-]*$/.test(n))
     .join("|");
   return new RegExp(`<(?:${escaped})(?=[\\s/>])`);
 }

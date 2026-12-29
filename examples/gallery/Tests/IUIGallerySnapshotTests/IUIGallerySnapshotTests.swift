@@ -32,8 +32,8 @@ final class IUIGallerySnapshotTests: XCTestCase {
 
     func testExportAllGallerySnapshots() async throws {
         let catalog = try GalleryCatalogLoader.load(from: .main)
-        XCTAssertEqual(catalog.coveredPrimitives.count, 37, "Catalog must cover all 37 canonical primitives")
-        XCTAssertEqual(catalog.components.count, 37, "Catalog must expose all 37 component docs")
+        XCTAssertEqual(catalog.coveredPrimitives.count, 38, "Catalog must cover all 38 canonical primitives")
+        XCTAssertEqual(catalog.components.count, 38, "Catalog must expose all 38 component docs")
         XCTAssertEqual(catalog.macros.count, 5, "Catalog must expose all 5 Tier-2 extension macros")
         XCTAssertEqual(catalog.items.count, 18, "Catalog must contain all 18 showcase scenes")
 

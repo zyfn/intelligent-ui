@@ -26,6 +26,7 @@ const ATOMIC_VOID_TAGS = new Set([
   "Image", "image",
   "Icon", "icon",
   "Divider", "divider",
+  "MessageBreak", "message-break", "message_break", "MESSAGE_BREAK",
   "Spacer", "spacer",
   "Loading", "loading",
   "Math", "math",
@@ -287,7 +288,7 @@ function salvagePartialArray(raw: string, depth: number, allowPartialStringItem:
  * so tables grow row-by-row, timelines stream item-by-item, and cards stream text live instead of popping in at the end.
  */
 function salvagePartialJsxTag(rawFragment: string): string | null {
-  const headerMatch = /^<\s*([A-Za-z][A-Za-z0-9-]*)(\s+)/.exec(rawFragment);
+  const headerMatch = /^<\s*([A-Za-z][A-Za-z0-9_-]*)(\s+)/.exec(rawFragment);
   if (!headerMatch) return null;
   const tagName = headerMatch[1]!;
 
@@ -502,15 +503,15 @@ export function closeStreamingMdx(source: string): StreamCloseResult {
       if (ch === ">" && braceDepth === 0) {
         const rawTag = source.slice(tagStartIdx, i + 1);
         const selfClosing = /\/\s*>$/.test(rawTag);
-        const closeMatch = rawTag.match(/^<\s*\/\s*([A-Za-z][A-Za-z0-9-]*)\s*>$/);
-        const openMatch = rawTag.match(/^<\s*([A-Za-z][A-Za-z0-9-]*)/);
+        const closeMatch = rawTag.match(/^<\s*\/\s*([A-Za-z][A-Za-z0-9_-]*)\s*>$/);
+        const openMatch = rawTag.match(/^<\s*([A-Za-z][A-Za-z0-9_-]*)/);
         if (closeMatch && closeMatch[1]) {
           const closingName = closeMatch[1];
           const idx = tagStack.lastIndexOf(closingName);
           if (idx !== -1) {
             tagStack.splice(idx);
           }
-        } else if (!selfClosing && openMatch && openMatch[1]) {
+        } else if (!selfClosing && openMatch && openMatch[1] && !ATOMIC_VOID_TAGS.has(openMatch[1])) {
           tagStack.push(openMatch[1]);
         }
         inTag = false;

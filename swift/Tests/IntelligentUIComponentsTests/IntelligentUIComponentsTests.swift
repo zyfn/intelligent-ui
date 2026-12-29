@@ -31,9 +31,9 @@ func optimisticControlStatePreventsSnapBack() {
     #expect(slider.value == 500)
 }
 
-@Test("IntelligentUISurfaceView handles all 37 pure native primitives and Stale-While-Error fallback cleanly")
+@Test("IntelligentUISurfaceView handles all 38 pure native primitives and Stale-While-Error fallback cleanly")
 @MainActor
-func surfaceViewInstantiatesAll37Primitives() {
+func surfaceViewInstantiatesAll38Primitives() {
     var store = VirtualNodeStore()
     var ops: [PatchOp] = []
     ops.append(.createElement(id: 1, type: "col"))
@@ -49,9 +49,9 @@ func surfaceViewInstantiatesAll37Primitives() {
 
     store.apply(ops, generation: 1)
     #expect(store.hasValidTree == true)
-    #expect(store.nodeCount == 38)
+    #expect(store.nodeCount == 39)
 
-    // Construct view with all 37 pure native primitives
+    // Construct view with all 38 pure native primitives
     let view = IntelligentUISurfaceView(
         store: store,
         fallbackMarkdown: "Fallback content",

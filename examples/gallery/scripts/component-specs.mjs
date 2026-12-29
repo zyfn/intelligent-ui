@@ -398,7 +398,7 @@ export const COMPONENT_SPECS = [
         mdx: `<Row align="stretch" justify="around">
   <Col align="center">
     <Text variant="micro" color="tertiary">Core</Text>
-    <Text variant="number-md" tabularNums={true}>31</Text>
+    <Text variant="number-md" tabularNums={true}>32</Text>
   </Col>
   <Divider orientation="vertical" />
   <Col align="center">
@@ -408,9 +408,59 @@ export const COMPONENT_SPECS = [
   <Divider orientation="vertical" />
   <Col align="center">
     <Text variant="micro" color="tertiary">Primitives</Text>
-    <Text variant="number-md" tabularNums={true}>37</Text>
+    <Text variant="number-md" tabularNums={true}>38</Text>
   </Col>
 </Row>`,
+      },
+    ],
+  },
+
+  {
+    tag: "message-break",
+    groupId: "layout",
+    titleZh: "消息分段",
+    titleEn: "Message segment break",
+    signature: "<MessageBreak />",
+    summaryZh: "纯结构分段标记（兼容 `<message_break/>`），将单条回复拆分为多个逻辑气泡，共享同一个沙箱与状态，并自动忽略空分组；视觉分隔线请继续使用 `<Divider />`。",
+    summaryEn: "Structural boundary (also accepts `<message_break/>`) that splits one response into multiple host-styled message segments sharing a single sandbox and state while ignoring empty groups.",
+    presets: [
+      {
+        id: "multi-bubble",
+        labelZh: "多段回复与共享状态",
+        labelEn: "Multi-segment shared state",
+        mdx: `const pick = signal("A");
+
+推荐以下两个精选方案。
+
+<MessageBreak />
+
+<Row>
+  <Button label="方案 A" variant={pick.value === "A" ? "solid" : "soft"} onClick={() => pick.set("A")} />
+  <Button label="方案 B" variant={pick.value === "B" ? "solid" : "soft"} onClick={() => pick.set("B")} />
+</Row>
+
+<MessageBreak />
+
+<Text variant="caption" color="secondary">{"当前已跨段同步选择：方案 " + pick.value}</Text>`,
+      },
+      {
+        id: "snake-alias-empty-guard",
+        labelZh: "兼容别名与空段忽略",
+        labelEn: "Alias & empty-group guard",
+        mdx: `<message_break/>
+
+先看核心结论。
+
+<message_break/>
+<MessageBreak />
+
+<Card variant="soft">
+  <Text weight="semibold">主体卡片</Text>
+  <Divider />
+  <Text variant="caption" color="secondary">Divider 仅作卡片内视觉分隔，MessageBreak 负责外部分段。</Text>
+</Card>
+
+<MessageBreak />`,
       },
     ],
   },
