@@ -835,6 +835,23 @@ test("full-stack REST/SSE sessions, tool events, disk reload persistence, abort 
     body: JSON.stringify({ uiProgram: freshColdPayload, callbackId: Number(pressMatch[1]), args: [] }),
   })).json();
   assert.ok(coldCbRender.html.includes("Pick=b"));
+
+  // A matching callback number alone is never enough to clone a control.
+  for (const [id, change, user] of [
+    ["different-program", { code: coldPayload.code.replace("Pick=", "New=") }, null],
+    ["different-owner", {}, "someone-else"],
+    ["different-generation", { generation: 8 }, null],
+  ]) {
+    const payload = { ...coldPayload, ...change, programId: id };
+    const rejected = await (await fetch(`${base}/api/render-html`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...(user ? { "x-user-id": user } : {}) },
+      body: JSON.stringify({ uiProgram: payload, callbackId: Number(pressMatch[1]), args: [] }),
+    })).json();
+    assert.equal(rejected.error?.code, "CALLBACK_NOT_FOUND");
+    assert.doesNotMatch(rejected.html, /(?:Pick|New)=b/);
+    assert.deepEqual(rejected.emittedActions, []);
+  }
 });
 
 test("P0-5 & P1-12: model-catalog baseUrl SSRF/key-exfil guard, Playground script escape, and Price/TransportCard macro integrity", async () => {

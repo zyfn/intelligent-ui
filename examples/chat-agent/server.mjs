@@ -28,6 +28,7 @@ import {
 } from "./mcp-tool-bridge.mjs";
 import { loadModelCatalog, resolveModelExecution } from "./model-catalog.mjs";
 import { renderDemoMediaSvg, renderPlaygroundHtml } from "./playground-html.mjs";
+import { PlaygroundCallbacks } from "./playground-callbacks.mjs";
 import { renderInteractivePlaygroundHtml } from "./playground-renderer.mjs";
 import {
   buildRepairPrompt,
@@ -186,6 +187,7 @@ export function createAgentServer(options = {}) {
 
   const sharedSandbox = new EmbeddedWebSandboxHost(32, 50_000);
   const controllers = new Map();
+  const previewCallbacks = new PlaygroundCallbacks();
   const getController = (programId) => {
     if (controllers.has(programId)) {
       const existing = controllers.get(programId);
@@ -193,7 +195,7 @@ export function createAgentServer(options = {}) {
       controllers.set(programId, existing);
       return existing;
     }
-    const created = new WebProgramSessionController(programId, sharedSandbox);
+    const created = new WebProgramSessionController(randomUUID(), sharedSandbox);
     controllers.set(programId, created);
     if (controllers.size > 32) {
       const oldestKey = controllers.keys().next().value;
@@ -695,23 +697,15 @@ export function createAgentServer(options = {}) {
         if (!uiProgram || typeof uiProgram !== "object" || typeof uiProgram.programId !== "string") {
           return sendJson(response, 400, { error: "Missing uiProgram" });
         }
-        const controller = getController(uiProgram.programId);
-        let emittedActions = [];
-        if (typeof body.callbackId === "number") {
-          if (!controller.isMounted) {
-            await controller.load(uiProgram);
-          }
-          const step = await controller.dispatchCallback(body.callbackId, Array.isArray(body.args) ? body.args : []);
-          emittedActions = step.emittedActions ?? [];
-        } else {
-          const step = await controller.load(uiProgram);
-          emittedActions = step.emittedActions ?? [];
-        }
+        const controller = getController(JSON.stringify([userId, uiProgram.programId]));
+        const step = await previewCallbacks.render(userId, uiProgram, controller, body, controllers);
+        const emittedActions = step.emittedActions ?? [];
         const html = renderInteractivePlaygroundHtml(controller.store, body?.theme === "dark");
         const widgetState = await controller.exportWidgetState();
         return sendJson(response, 200, {
           html,
           fallbackMarkdown: uiProgram.fallbackMarkdown ?? "",
+          ...(step.error ? { error: step.error } : {}),
           emittedActions,
           widgetState,
         });
