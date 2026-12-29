@@ -32,7 +32,6 @@ public final class IntelligentUISessionRuntime: ObservableObject {
         set { cleanupBox.controller = newValue }
     }
 
-    private let instanceId = UUID().uuidString
     private var mountedProgramId: String?
     private var appliedGeneration: Int = -1
     private var inFlightProgramId: String?
@@ -42,7 +41,9 @@ public final class IntelligentUISessionRuntime: ObservableObject {
     private var deliveredActionCount: Int = 0
     private var lastReportedSignals: [String: PropValue]?
     private var loadTask: Task<Void, Never>?
-    private var sideEffectTasks: [Task<Void, Never>] = []
+    private var sideEffectTasks: [UInt64: Task<Void, Never>] = [:]
+    private var nextTaskID: UInt64 = 0
+    var pendingEffectCount: Int { sideEffectTasks.count }
 
     public var onAction: (@MainActor (ActionEnvelope) -> Void)?
     public var onWidgetStateChange: (@MainActor ([String: PropValue]) -> Void)?
@@ -62,9 +63,10 @@ public final class IntelligentUISessionRuntime: ObservableObject {
         hostContext: HostContext,
         componentResultsOverride: [String: ComponentResultEnvelope]? = nil
     ) {
-        self.fallbackMarkdown = payload.fallbackMarkdown
-
         let sameProgram = mountedProgramId == payload.programId
+        if sameProgram && payload.generation < appliedGeneration { return }
+        if inFlightProgramId == payload.programId && payload.generation < (inFlightGeneration ?? -1) { return }
+        if fallbackMarkdown != payload.fallbackMarkdown { fallbackMarkdown = payload.fallbackMarkdown }
         if sameProgram && payload.generation <= appliedGeneration {
             updateHostContext(hostContext)
             let targetAsync = componentResultsOverride ?? payload.componentResults
@@ -91,7 +93,7 @@ public final class IntelligentUISessionRuntime: ObservableObject {
             activeController = existing
         } else {
             let created = ProgramSessionController(
-                contextId: "iui::\(payload.programId)::\(instanceId)",
+                contextId: "iui::\(payload.programId)::\(UUID().uuidString)",
                 sandbox: sandbox,
                 enabledExtended: enabledExtended,
                 initialWidgetState: initialWidgetState
@@ -124,6 +126,7 @@ public final class IntelligentUISessionRuntime: ObservableObject {
 
         loadTask?.cancel()
         loadTask = Task { @MainActor [weak self] in
+            guard self?.controller === activeController else { return }
             let nextStore = await activeController.load(payload: effectivePayload, hostContext: hostContext)
             guard let self, !Task.isCancelled, self.controller === activeController else { return }
             self.inFlightProgramId = nil
@@ -139,31 +142,29 @@ public final class IntelligentUISessionRuntime: ObservableObject {
         guard hostContext != lastHostContext else { return }
         lastHostContext = hostContext
         guard let activeController = controller else { return }
-        let task = Task { @MainActor [weak self] in
+        runEffect { [weak self] in
             let nextStore = await activeController.updateHostContext(hostContext)
             guard let self, !Task.isCancelled, self.controller === activeController else { return }
             self.store = nextStore
             await self.drainSideEffects(from: activeController)
         }
-        trackSideEffectTask(task)
     }
 
     public func updateComponentResults(_ componentResults: [String: ComponentResultEnvelope]) {
         guard componentResults != lastComponentResults else { return }
         lastComponentResults = componentResults
         guard let activeController = controller else { return }
-        let task = Task { @MainActor [weak self] in
+        runEffect { [weak self] in
             let nextStore = await activeController.updateComponentResults(componentResults)
             guard let self, !Task.isCancelled, self.controller === activeController else { return }
             self.store = nextStore
             await self.drainSideEffects(from: activeController)
         }
-        trackSideEffectTask(task)
     }
 
     public func dispatchCallback(callbackId: Int, args: [PropValue]) {
         guard let activeController = controller else { return }
-        let task = Task { @MainActor [weak self] in
+        runEffect { [weak self] in
             let nextStore = await activeController.dispatchCallback(
                 callbackId: callbackId,
                 args: args,
@@ -173,14 +174,17 @@ public final class IntelligentUISessionRuntime: ObservableObject {
             self.store = nextStore
             await self.drainSideEffects(from: activeController)
         }
-        trackSideEffectTask(task)
     }
 
-    private func trackSideEffectTask(_ task: Task<Void, Never>) {
-        if sideEffectTasks.count >= 32 {
-            sideEffectTasks.removeAll { $0.isCancelled }
+    // Retain only in-flight effects. Completed tasks are not marked cancelled.
+    private func runEffect(_ operation: @escaping @MainActor () async -> Void) {
+        nextTaskID &+= 1
+        let id = nextTaskID
+        sideEffectTasks[id] = Task { @MainActor [weak self] in
+            defer { self?.sideEffectTasks[id] = nil }
+            guard !Task.isCancelled else { return }
+            await operation()
         }
-        sideEffectTasks.append(task)
     }
 
     public func exportWidgetState() async -> [String: PropValue] {
@@ -195,7 +199,7 @@ public final class IntelligentUISessionRuntime: ObservableObject {
     public func teardown() {
         loadTask?.cancel()
         loadTask = nil
-        for task in sideEffectTasks {
+        for task in sideEffectTasks.values {
             task.cancel()
         }
         sideEffectTasks.removeAll()
@@ -206,6 +210,7 @@ public final class IntelligentUISessionRuntime: ObservableObject {
         deliveredActionCount = 0
         lastReportedSignals = nil
         lastComponentResults = nil
+        lastHostContext = nil
         if let old = controller {
             controller = nil
             Task { await old.unmount() }
@@ -224,7 +229,9 @@ public final class IntelligentUISessionRuntime: ObservableObject {
             }
         }
         if let onWidgetStateChange {
-            let raw = await activeController.exportWidgetState()
+            // Every successful patch already carries a validated state snapshot.
+            // Avoid a second full RPC just to notify the observer.
+            let raw = await activeController.widgetState ?? [:]
             guard self.controller === activeController else { return }
             let signals = raw[WidgetStateLimits.signalStorageKey]?.objectValue ?? raw
             if signals != lastReportedSignals {

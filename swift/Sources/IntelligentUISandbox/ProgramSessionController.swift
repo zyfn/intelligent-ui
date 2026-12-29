@@ -88,12 +88,11 @@ public actor ProgramSessionController {
         await acquireLock()
         defer { releaseLock() }
 
-        self.fallbackMarkdown = payload.fallbackMarkdown
-        self.lastHostContext = hostContext
-
         if payload.generation < store.generation {
             return store
         }
+        self.fallbackMarkdown = payload.fallbackMarkdown
+        self.lastHostContext = hostContext
 
         let missing = PrimitiveRegistry.missingCapabilities(
             requiredPrimitives: payload.requiredPrimitives,
@@ -268,9 +267,7 @@ public actor ProgramSessionController {
             store.recordError(err, fatal: fatal)
             return
         }
-        if let nodeErrors = result.nodeErrors {
-            store.recordNodeErrors(nodeErrors)
-        }
+        store.recordNodeErrors(result.nodeErrors ?? [])
         let anomalies = result.anomalies ?? []
         self.lastAnomalies = anomalies
         store.recordAnomalies(anomalies)

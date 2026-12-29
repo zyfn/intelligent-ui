@@ -107,6 +107,7 @@ public final class ChatMessageRuntime: ObservableObject {
 
         loadTask?.cancel()
         loadTask = Task { @MainActor [weak self] in
+            guard self?.controller === activeController else { return }
             let nextStore = await activeController.load(payload: payload, hostContext: hostContext)
             guard let self, !Task.isCancelled, self.controller === activeController else { return }
             self.inFlightProgramId = nil

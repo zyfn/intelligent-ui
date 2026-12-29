@@ -243,7 +243,9 @@ public final class JavaScriptCoreSandbox: @unchecked Sendable {
             return SandboxStepResult(ops: [], error: SandboxError(code: "RPC_EMPTY_RESPONSE", message: "Sandbox returned invalid UTF-8 response"))
         }
 
-        if WidgetStateValidator.containsLoneSurrogateEscape(in: rawStr) {
+        // Most numeric patches have no escapes at all. Scan existing bytes
+        // first instead of traversing UTF-16 for every high-frequency event.
+        if respData.contains(0x5C), WidgetStateValidator.containsLoneSurrogateEscape(in: rawStr) {
             return SandboxStepResult(
                 ops: [],
                 error: SandboxError(
