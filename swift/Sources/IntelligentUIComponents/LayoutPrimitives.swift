@@ -105,6 +105,7 @@ struct CardPrimitiveView: View {
 
     @Environment(\.iuiCardDepth) private var cardDepth
     @Environment(\.iuiInsideCarousel) private var insideCarousel
+    @Environment(\.iuiInsideGrid) private var insideGrid
 
     private enum ResolvedCardSurface {
         case clear
@@ -134,6 +135,7 @@ struct CardPrimitiveView: View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         let nextDepth = (surfaceMode == .clear) ? cardDepth : (cardDepth + 1)
         let mediaInset = CGFloat(config.tokens.spacing.unit * 2)
+        let alignedFooters = insideCarousel || (insideGrid && hasValueFooter)
         let pendingCover: Bool = {
             guard element.children.count == 1,
                   let loading = store.element(for: element.children[0]), loading.type == "loading",
@@ -201,7 +203,7 @@ struct CardPrimitiveView: View {
                             .frame(maxWidth: .infinity)
                     }
                 }
-                .frame(maxWidth: .infinity, maxHeight: insideCarousel ? .infinity : nil, alignment: .topLeading)
+                .frame(maxWidth: .infinity, maxHeight: alignedFooters ? .infinity : nil, alignment: .topLeading)
                 .background(surfaceFill, in: topShape)
                 .clipShape(topShape)
                 .overlay {
@@ -235,7 +237,7 @@ struct CardPrimitiveView: View {
                     }
             }
             .environment(\.iuiCardDepth, nextDepth)
-            .frame(maxWidth: .infinity, maxHeight: insideCarousel ? .infinity : nil, alignment: .topLeading)
+            .frame(maxWidth: .infinity, maxHeight: alignedFooters ? .infinity : nil, alignment: .topLeading)
             .compositingGroup()
             .shadow(
                 color: Color.black.opacity(config.tokens.cardShadowOpacity),
@@ -258,10 +260,10 @@ struct CardPrimitiveView: View {
                                 store: store,
                                 childIds: Array(element.children.dropFirst()),
                                 alignment: .leading,
-                                pinFooter: insideCarousel,
+                                pinFooter: alignedFooters,
                                 config: config
                             )
-                            .frame(maxHeight: insideCarousel ? .infinity : nil, alignment: .topLeading)
+                            .frame(maxHeight: alignedFooters ? .infinity : nil, alignment: .topLeading)
                             .padding(.top, max(mediaInset, padding - CGFloat(config.tokens.spacing.unit)))
                             .padding(.horizontal, padding)
                             .padding(.bottom, padding)
@@ -280,13 +282,13 @@ struct CardPrimitiveView: View {
                         alignment: .leading,
                         config: config
                     )
-                    .frame(maxHeight: insideCarousel ? .infinity : nil, alignment: .topLeading)
+                    .frame(maxHeight: alignedFooters ? .infinity : nil, alignment: .topLeading)
                     .padding(padding)
                 }
             }
-            .frame(maxHeight: insideCarousel ? .infinity : nil, alignment: .topLeading)
+            .frame(maxHeight: alignedFooters ? .infinity : nil, alignment: .topLeading)
             .environment(\.iuiCardDepth, nextDepth)
-            .frame(maxWidth: .infinity, maxHeight: insideCarousel ? .infinity : nil, alignment: .topLeading)
+            .frame(maxWidth: .infinity, maxHeight: alignedFooters ? .infinity : nil, alignment: .topLeading)
             .background {
                 switch surfaceMode {
                 case .elevated:
@@ -315,7 +317,13 @@ struct CardPrimitiveView: View {
         }
     }
 
-    /// Collapses a `<Card>` whose sole child is another non-clear `<Card>`.
+    private var hasValueFooter: Bool {
+        guard let last = element.children.last, let item = store.element(for: last) else { return false }
+        if item.type == "button" { return true }
+        return item.type == "text" && (item.props["variant"]?.stringValue ?? "").hasPrefix("number-")
+    }
+
+    /// Flatten wrappers whose children already own their surfaces.
     static func isRedundantWrapperCard(element: VirtualElementNode, store: VirtualNodeStore) -> Bool {
         func ownsSurface(_ id: Int) -> Bool {
             guard let child = store.element(for: id) else { return false }
@@ -348,15 +356,23 @@ struct GridPrimitiveView: View {
         case "lg": 220
         default: 148
         }
-        let gridItems = [GridItem(.adaptive(minimum: minWidth), spacing: spacing, alignment: .top)]
-
-        LazyVGrid(columns: gridItems, alignment: .leading, spacing: spacing) {
-            ForEach(element.children, id: \.self) { childId in
-                PrimitiveNodeView(store: store, nodeId: childId, config: config)
-                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+        Group {
+            if element.children.count <= 16 {
+                AdaptiveGrid(minimum: minWidth, spacing: spacing) { items }
+            } else {
+                // Preserve lazy loading for long result sets.
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: minWidth), spacing: spacing, alignment: .top)],
+                          alignment: .leading, spacing: spacing) { items }
             }
         }
         .environment(\.iuiInsideGrid, true)
+    }
+
+    private var items: some View {
+        ForEach(element.children, id: \.self) { childId in
+            PrimitiveNodeView(store: store, nodeId: childId, config: config)
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+        }
     }
 }
 

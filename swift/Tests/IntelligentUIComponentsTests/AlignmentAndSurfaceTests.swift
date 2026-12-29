@@ -112,3 +112,12 @@ func layoutSurfaceInsets() throws {
         }
     }
 }
+
+@Test("Adaptive grids consume only live tracks and wrap narrow proposals synchronously")
+func comparisonColumnCounts() {
+    #expect(AdaptiveGrid.columns(count: 2, width: 361, minimum: 96, spacing: 12) == 2)
+    #expect(AdaptiveGrid.columns(count: 3, width: 361, minimum: 96, spacing: 12) == 3)
+    #expect(AdaptiveGrid.columns(count: 3, width: 280, minimum: 96, spacing: 12) == 2)
+    #expect(AdaptiveGrid.columns(count: 1, width: 950, minimum: 148, spacing: 12) == 1)
+    #expect(AdaptiveGrid.columns(count: 0, width: 320, minimum: 96, spacing: 12) == 0)
+}
