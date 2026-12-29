@@ -35,6 +35,7 @@
 		C10000080000000000000006 /* IntelligentUIComponents in Frameworks */ = {isa = PBXBuildFile; productRef = C10000070000000000000006 /* IntelligentUIComponents */; };
 		C10000050000000000000051 /* Photography in Resources */ = {isa = PBXBuildFile; fileRef = C10000040000000000000051 /* Photography */; };
 		C10000050000000000000052 /* Photography in Resources */ = {isa = PBXBuildFile; fileRef = C10000040000000000000051 /* Photography */; };
+		C10000050000000000000054 /* IUIChatUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000040000000000000054 /* IUIChatUITests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -54,6 +55,8 @@
 		C1000004000000000000000C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		C1000004000000000000000D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		C10000040000000000000051 /* Photography */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Photography; path = "../../gallery/Resources/Photography"; sourceTree = SOURCE_ROOT; };
+		C10000040000000000000054 /* IUIChatUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Tests/IUIChatUITests/IUIChatUITests.swift"; sourceTree = SOURCE_ROOT; };
+		C10000030000000000000004 /* IUIChatUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = IUIChatUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -77,6 +80,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C10000110000000000000004 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -85,6 +89,7 @@
 			children = (
 				C10000020000000000000002 /* Sources */,
 				C10000040000000000000051 /* Photography */,
+				C10000040000000000000054 /* IUIChatUITests.swift */,
 				C10000020000000000000006 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -138,6 +143,7 @@
 			children = (
 				C10000030000000000000001 /* IUIChat.app */,
 				C10000030000000000000002 /* IUIChatMac.app */,
+				C10000030000000000000004 /* IUIChatUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -189,6 +195,17 @@
 			productReference = C10000030000000000000002 /* IUIChatMac.app */;
 			productType = "com.apple.product-type.application";
 		};
+		C10000090000000000000004 /* IUIChatUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C10000140000000000000005;
+			buildPhases = (C10000120000000000000004, C10000110000000000000004, C10000130000000000000004);
+			buildRules = ();
+			dependencies = (C10000100000000000000003);
+			name = IUIChatUITests;
+			productName = IUIChatUITests;
+			productReference = C10000030000000000000004;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -199,6 +216,7 @@
 				LastSwiftUpdateCheck = 1600;
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
+					C10000090000000000000004 = { CreatedOnToolsVersion = 16.0; TestTargetID = C10000090000000000000001; };
 					C10000090000000000000001 = {
 						CreatedOnToolsVersion = 16.0;
 					};
@@ -225,6 +243,7 @@
 			targets = (
 				C10000090000000000000001 /* IUIChat */,
 				C10000090000000000000002 /* IUIChatMac */,
+				C10000090000000000000004 /* IUIChatUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -246,6 +265,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C10000130000000000000004 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -283,7 +303,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C10000120000000000000004 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (C10000050000000000000054); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXContainerItemProxy section */
+		C10000100000000000000004 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = C10000010000000000000001;
+			proxyType = 1;
+			remoteGlobalIDString = C10000090000000000000001;
+			remoteInfo = IUIChat;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXTargetDependency section */
+		C10000100000000000000003 = {isa = PBXTargetDependency; target = C10000090000000000000001; targetProxy = C10000100000000000000004; };
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		C10000150000000000000001 /* Debug */ = {
@@ -428,6 +463,34 @@
 			};
 			name = Release;
 		};
+		C10000150000000000000009 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.intelligentui.chat.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = IUIChat;
+			};
+			name = Debug;
+		};
+		C1000015000000000000000A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.intelligentui.chat.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = IUIChat;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -455,6 +518,12 @@
 				C10000150000000000000005 /* Debug */,
 				C10000150000000000000006 /* Release */,
 			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C10000140000000000000005 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (C10000150000000000000009, C1000015000000000000000A);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};

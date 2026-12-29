@@ -1,0 +1,120 @@
+import XCTest
+
+/// The test harness supplies an ephemeral localhost demo server. A developer's
+/// default host must never receive prompts from the UI suite.
+@MainActor
+final class IUIChatUITests: XCTestCase {
+    private func launch(_ prompt: String, theme: String) throws -> XCUIApplication {
+        continueAfterFailure = false
+        guard let value = ProcessInfo.processInfo.environment["IUI_CHAT_DEMO_PORT"] else {
+            throw XCTSkip("Run the local demo test harness to provide IUI_CHAT_DEMO_PORT")
+        }
+        let port = try XCTUnwrap(UInt16(value))
+        XCTAssertGreaterThan(port, 0)
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN",
+            "--server-url", "http://127.0.0.1:\(port)", "--color-scheme", theme, "--send-prompt", prompt,
+        ]
+        app.launch()
+        return app
+    }
+
+    private func keep(_ name: String) {
+        let file = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        file.name = name
+        file.lifetime = .keepAlways
+        add(file)
+    }
+
+    private func expectText(_ text: String, in app: XCUIApplication, timeout: TimeInterval = 5) {
+        let target = app.staticTexts.matching(
+            NSPredicate(
+                format: "label CONTAINS %@ OR label CONTAINS %@",
+                text, text.replacingOccurrences(of: " ", with: "\u{00a0}"))
+        ).firstMatch
+        XCTAssertTrue(target.waitForExistence(timeout: timeout), "\(text)\n\(app.debugDescription)")
+    }
+
+    func testRoomComparison() throws {
+        let app = try launch("我偏爱湖景。两家选一家，住两晚算上押金，¥2,700 够吗？三晚呢？", theme: "light")
+        expectText("示例报价", in: app, timeout: 25)
+        expectText("两家都够", in: app)
+        expectText("¥2,440", in: app)
+        expectText("¥1,790", in: app)
+        keep("ChatTwo")
+        let third = app.buttons.matching(NSPredicate(format: "label MATCHES %@", #"3\s*晚"#)).firstMatch
+        XCTAssertTrue(third.waitForExistence(timeout: 3), app.debugDescription)
+        third.tap()
+        expectText("只有庭院房在预算内", in: app)
+        expectText("¥3,520", in: app)
+        expectText("¥2,580", in: app)
+        keep("ChatThree")
+        let hold = app.buttons["预留可退押金"]
+        XCTAssertTrue(hold.exists, app.debugDescription)
+        hold.tap()
+        expectText("到店另备押金", in: app)
+        expectText("¥3,320", in: app)
+        expectText("¥2,480", in: app)
+        keep("ChatUnreserved")
+        let slider = app.descendants(matching: .any).matching(
+            NSPredicate(
+                format: "label CONTAINS %@ OR label CONTAINS %@", "Adjust from", "调整范围"
+            )
+        ).firstMatch
+        XCTAssertTrue(slider.waitForExistence(timeout: 3), app.debugDescription)
+        let thumb = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.43, dy: 0.50))
+        let low = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.18, dy: 0.50))
+        thumb.press(forDuration: 0.1, thenDragTo: low)
+        expectText("两家都超出预算", in: app)
+        XCTAssertLessThan(Int(slider.value as? String ?? "") ?? 5000, 2480)
+        expectText("¥2,480", in: app)
+        keep("ChatLow")
+        let high = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.50))
+        low.press(forDuration: 0.1, thenDragTo: high)
+        expectText("两家都够", in: app)
+        XCTAssertGreaterThanOrEqual(Int(slider.value as? String ?? "") ?? 0, 3320)
+        expectText("¥3,320", in: app)
+        keep("ChatHigh")
+    }
+
+    func testAddingAndCheckingAnItem() throws {
+        let app = try launch("给我一份出发前的随身清单，要能补记，也能逐项划掉。", theme: "light")
+        let add = app.buttons["添加"]
+        XCTAssertTrue(add.waitForExistence(timeout: 20), app.debugDescription)
+        XCTAssertFalse(add.isEnabled)
+        let input = app.textFields.matching(NSPredicate(format: "placeholderValue CONTAINS %@", "带一把伞")).firstMatch
+        XCTAssertTrue(input.exists, app.debugDescription)
+        input.tap()
+        input.typeText("USB")
+        XCTAssertTrue(add.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        keep("PackingEntered")
+        add.tap()
+        let item = app.buttons["USB"]
+        XCTAssertTrue(item.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(add.wait(for: \.isEnabled, toEqual: false, timeout: 5))
+        expectText("还剩 3", in: app)
+        item.tap()
+        expectText("还剩 2", in: app)
+        keep("PackingChecked")
+        input.tap()
+        input.typeText("USB")
+        expectText("清单里已经有这一项", in: app)
+        XCTAssertFalse(add.isEnabled)
+        XCTAssertEqual(app.buttons.matching(identifier: "USB").count, 1)
+        keep("PackingDuplicate")
+    }
+
+    func testReadingStudy() throws {
+        let app = try launch("同一张桌子，白天和晚上看起来为什么不一样？让我自己切换看看。", theme: "dark")
+        expectText("两幅示意图", in: app, timeout: 25)
+        expectText("杯影往右延伸", in: app)
+        keep("ChatMorning")
+        app.buttons["入夜"].tap()
+        expectText("亮处集中在书脊两侧", in: app)
+        keep("ChatEvening")
+        app.buttons["上午"].tap()
+        expectText("杯影往右延伸", in: app)
+        keep("ChatReturned")
+    }
+}

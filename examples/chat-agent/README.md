@@ -73,3 +73,7 @@ All `/api/sessions*` endpoints accept an optional `x-user-id` header (defaults t
 ```bash
 npm run test:agent
 ```
+
+### End-to-end iOS demo
+
+Run `npm run test:agent:ios -- --simulator <UDID> [--out <new-directory>]` on a Mac with an iOS simulator. The harness creates an in-memory demo server on a private loopback port without loading the project's .env. It launches the real IUIChat app and uses XCTest gestures to change nights and reserves, drag the budget thumb, switch paired illustrations, and add, check and validate a packing item. The gates read the accessibility tree and export full-screen PNG attachments and the result bundle. Without `--out`, each run is saved below `.derived-iui-chat-ui`. The development server is neither needed nor affected.
