@@ -698,7 +698,9 @@ export function compileMdx(source: string, options: CompileOptions): CompileOutp
     !options.streaming &&
     (Boolean(options.validateInitialRender) || Boolean(options.autoGenerateFallbackMarkdown));
 
-  let resolvedFallback = options.fallbackMarkdown;
+  // Plain JavaScript hosts may omit this required field. Even a visual-only
+  // result with no text alternative must survive the Swift Codable bridge.
+  let resolvedFallback = typeof options.fallbackMarkdown === "string" ? options.fallbackMarkdown : "";
   let accessedComponentResultIds: readonly string[] | undefined;
   if (shouldDryRun) {
     const dryRun = runIsolatedDryRun(

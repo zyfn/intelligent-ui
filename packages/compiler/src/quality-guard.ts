@@ -1,3 +1,4 @@
+import { interruptedMarkup } from "./stream-text.js";
 import {
   detectRenderAnomalies,
   VirtualNodeStore,
@@ -241,6 +242,14 @@ export function evaluateRenderedTreeQuality(
 } {
   const store = new VirtualNodeStore();
   store.apply(ops, 1);
+  if (options.failOnRenderAnomaly) {
+    for (const node of store.findElementsByType("markdown")) {
+      const source = typeof node.props.children === "string" ? node.props.children : store.collectPlainText(node.id);
+      if (interruptedMarkup(source)) {
+        throw new CompilerError("RENDER_ANOMALY", "Incomplete generated markup remained in a prose block");
+      }
+    }
+  }
   const anomalies = detectRenderAnomalies(store, {
     extraTagNames: options.extraTagNames,
   });
@@ -295,7 +304,7 @@ export function buildMarkdownFallbackPayload(
   generation: number,
   fallbackMarkdown: string
 ): UIProgramPayload {
-  const safeText = fallbackMarkdown.trim() || "Content could not be rendered.";
+  const safeText = fallbackMarkdown?.trim() || "Content could not be rendered.";
   return {
     version: 1,
     programId,

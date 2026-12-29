@@ -69,7 +69,12 @@ export function waitingForContent(text: string): boolean {
 // until a later successful compile supplies a complete, accessible summary.
 export function previewFallback(text: string): string {
   const start = text.search(/(?:^|\n)\s*(?:(?:export|const|let|var|function)\b|[|]|\x60{3}|~{3})|<\/?[A-Za-z]|[{}]|\$\$|\\[[(]/);
-  return (start < 0 ? text : text.slice(0,start)).trim();
+  const visible = start < 0 ? text : text.slice(0,start);
+  // A terminal failure can occur after a partial inline formula or link.
+  // Never turn that source suffix into the user's visible error message.
+  const math = visible.search(/(?:^|[^\\])\$(?=\\|[A-Za-z][^$\n]*(?:[=^_]|\\))/);
+  const safe = math < 0 ? visible : visible.slice(0,visible.indexOf("$",math));
+  return stableInlineTail(safe.replace(/(?:^|\s)<\/?$/, "")).trim();
 }
 
 export function stableInlineTail(source: string): string {
@@ -87,4 +92,25 @@ export function stableInlineTail(source: string): string {
   if (line.endsWith("**") && line.split("**").length % 2 === 0) return source.slice(0,-2);
   if (line.endsWith("*") && !line.endsWith("**") && !line.slice(0,-1).includes("*")) return source.slice(0,-1);
   return source;
+}
+
+
+// CommonMark accepts a partial tag, table separator or TeX delimiter as
+// literal prose. Validate only what survived as prose after compilation.
+// A valid table need not end with a pipe. Code samples remain literal.
+export function interruptedMarkup(markdown: string): boolean {
+  const prose = markdown
+    .replace(/(^|\n)[ \t]*(\x60{3,}|~{3,})[^\n]*\n[\s\S]*?(?:\n[ \t]*\2[ \t]*(?=\n|$)|$)/g, "$1")
+    .replace(/(\x60+)[^\n]*?\1/g, "");
+  if (/(?:^|\n)[ \t]*\|[^\n]*\|[ \t]*\n[ \t]*\|[ \t:|-]*-[ \t:|-]*$/u.test(prose)) return true;
+  if (/(?:^|\s)<\/?(?:[A-Z][A-Za-z0-9]*|message[_-]break)(?:\s+[^<>\n]*)?\/?\s*$/.test(prose)) return true;
+  if (/(?:^|\n)\s*(?:export\s+)?(?:const|let|var)\s+[\w$]+\s*=\s*(?:signal|computed|useState)\s*\(/.test(prose)) return true;
+  for (let i=0;i<prose.length;i++) {
+    if (prose[i]!=="$" && prose[i]!=="\\") continue;
+    if (prose[i]==="\\" && (prose[i+1]==="\\" || prose[i+1]==="$")) { i++; continue; }
+    const edge=mathBoundary(prose,i);
+    if (edge > i) { i=edge-1; continue; }
+    if (edge < 0 && /^(?:\$\$|\\[\[(]|\$(?:\\[a-zA-Z]|[\w][^\n$]{0,238}[\\^_=]))/.test(prose.slice(i))) return true;
+  }
+  return false;
 }

@@ -111,3 +111,37 @@ test("An interactive first block retains both node and callback identity across 
   assert.equal(slider.props.value,7);
   assert.equal(tree.getMessageSegments().length,2);
 });
+
+
+test("A final interruption never promotes source held during the stream into a visible fallback", async () => {
+  for (const suffix of ["<Card><Text>{n.val", "<UnknownToken foo='abc' />", "$$\\frac", "$\\frac{a}{b}", "| price | q |\n|---", "<MessageBreak />\n\n<Row"]) {
+    const doc = "Ready\n\n" + suffix;
+    for (const repair of [false,true]) {
+      const stream=createUISession({programId:"interrupted",throttleMs:0,validateInitialRender:true});
+      stream.push(doc);
+      const final = repair ? (await stream.finishWithRepair(async()=>null))!.payload : stream.finish()!;
+      assert.equal(final.fallbackMarkdown,"Ready",doc);
+      const result=createSandboxHost().mount("finish",final.code,final.definitions);
+      const store=new VirtualNodeStore();
+      store.apply(result.ops,1);
+      assert.equal(store.exportMarkdown(),"Ready",doc);
+    }
+  }
+});
+
+test("Complete tables without a trailing pipe, literal code, inline math and money stay intact",()=>{
+  for(const [input,visible] of [
+    ["| A | B |\n|---|---|\n| One | Two","Two"],
+    ["Price $100 or $105","$105"],
+    ["Use \x60<Row\x60 as an example.","<Row"],
+    ["\x60\x60\x60swift\nlet f = \"$$\\\\frac\"\n\x60\x60\x60","frac"],
+    ["Here $x^2$ is the square.","x^2"],
+    ["Less than < 10","< 10"],
+  ] as const) {
+    const session=createUISession({programId:"complete",throttleMs:0,validateInitialRender:true});
+    session.push(input);
+    const final=session.finish()!;
+    assert.equal(session.lastError,null,input);
+    assert.ok(final.fallbackMarkdown.includes(visible),final.fallbackMarkdown);
+  }
+});

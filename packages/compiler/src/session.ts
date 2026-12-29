@@ -377,7 +377,7 @@ export function createUISession(options: UISessionOptions): UISession {
       if (!prepared) return null;
 
       const nextGen = generation + 1;
-      const fallback = fallbackMarkdown ?? prepared;
+      const fallback = fallbackMarkdown ?? previewFallback(prepared);
       const needDryRunForPruning =
         pruneUnusedComponentResults &&
         currentComponentResults !== undefined &&
@@ -427,7 +427,7 @@ export function createUISession(options: UISessionOptions): UISession {
       if (!prepared) return null;
 
       const nextGen = generation + 1;
-      const fallback = fallbackMarkdown ?? prepared;
+      const fallback = fallbackMarkdown ?? previewFallback(prepared);
       const needDryRunForPruning =
         pruneUnusedComponentResults &&
         currentComponentResults !== undefined &&
