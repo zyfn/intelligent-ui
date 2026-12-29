@@ -29,13 +29,14 @@ const duplicate = computed(() => items.value.some(entry=>entry.name===next.value
 </Col>
 
 <Col>
-  <Text variant="caption" color="secondary">再记一件事</Text>
+  <Text variant="caption" color={duplicate.value?"danger":"secondary"}>
+    {duplicate.value?"清单里已经有这一项。":"再记一件事"}
+  </Text>
   <Row align="center">
     <Col><Input value={note.value} placeholder="例如，带一把伞" invalid={duplicate.value} onChange={v=>note.set(v)} /></Col>
     <Button label="添加" disabled={!next.value || duplicate.value}
       onClick={()=>{ if(next.value && !duplicate.value){items.set(items.value.concat([{name:next.value,done:false}])); note.set("");} }} />
   </Row>
-  {duplicate.value ? <Text variant="caption" color="danger">清单里已经有这一项。</Text> : null}
 </Col>`,[
     ["input","onChange","带上折叠伞","带上折叠伞"],
     ["button","onClick",null,"还剩 3 项"],

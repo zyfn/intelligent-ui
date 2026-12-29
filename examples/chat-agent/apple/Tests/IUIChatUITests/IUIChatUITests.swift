@@ -85,8 +85,16 @@ final class IUIChatUITests: XCTestCase {
         XCTAssertFalse(add.isEnabled)
         let input = app.textFields.matching(NSPredicate(format: "placeholderValue CONTAINS %@", "带一把伞")).firstMatch
         XCTAssertTrue(input.exists, app.debugDescription)
+        let finish = app.buttons["chat.finish-editing"]
+        let composer = app.descendants(matching: .any)["chat.compose"]
+        XCTAssertTrue(composer.exists, app.debugDescription)
+        composer.tap()
+        composer.typeText("BRB")
+        XCTAssertTrue(composer.exists)
         input.tap()
         input.typeText("USB")
+        XCTAssertTrue(finish.waitForExistence(timeout: 4), app.debugDescription)
+        XCTAssertFalse(composer.exists)
         XCTAssertTrue(add.wait(for: \.isEnabled, toEqual: true, timeout: 5))
         keep("PackingEntered")
         add.tap()
@@ -96,13 +104,30 @@ final class IUIChatUITests: XCTestCase {
         expectText("还剩 3", in: app)
         item.tap()
         expectText("还剩 2", in: app)
+        XCTAssertTrue(input.isHittable)
+        XCTAssertTrue(add.isHittable)
+        if app.keyboards.firstMatch.exists {
+            XCTAssertLessThanOrEqual(input.frame.maxY, app.keyboards.firstMatch.frame.minY)
+        }
         keep("PackingChecked")
         input.tap()
         input.typeText("USB")
         expectText("清单里已经有这一项", in: app)
         XCTAssertFalse(add.isEnabled)
         XCTAssertEqual(app.buttons.matching(identifier: "USB").count, 1)
+        let warning = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "清单里已经有这一项")).firstMatch
+        XCTAssertTrue(warning.isHittable)
+        XCTAssertLessThanOrEqual(warning.frame.maxY, input.frame.minY)
+        if app.keyboards.firstMatch.exists {
+            XCTAssertLessThanOrEqual(add.frame.maxY, app.keyboards.firstMatch.frame.minY)
+        }
         keep("PackingDuplicate")
+        finish.tap()
+        XCTAssertTrue(composer.waitForExistence(timeout: 4))
+        XCTAssertFalse(finish.exists)
+        XCTAssertEqual(composer.value as? String, "BRB")
+        expectText("清单里已经有这一项", in: app)
+        keep("PackingFinished")
     }
 
     func testReadingStudy() throws {

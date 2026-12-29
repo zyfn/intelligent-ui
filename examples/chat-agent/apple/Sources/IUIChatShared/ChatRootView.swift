@@ -1,5 +1,19 @@
 import IntelligentUICore
 import SwiftUI
+#if os(iOS)
+import UIKit
+
+private struct EditingAnswer: FocusedValueKey {
+    typealias Value = String
+}
+
+private extension FocusedValues {
+    var editingAnswer: String? {
+        get { self[EditingAnswer.self] }
+        set { self[EditingAnswer.self] = newValue }
+    }
+}
+#endif
 
 private struct TranscriptHeight: PreferenceKey {
     static let defaultValue: CGFloat = 0
@@ -8,6 +22,11 @@ private struct TranscriptHeight: PreferenceKey {
 
 public struct ChatRootView: View {
     @StateObject private var viewModel = ChatViewModel()
+    #if os(iOS)
+    @FocusedValue(\.editingAnswer) private var editingAnswer
+    #else
+    private var editingAnswer: String? { nil }
+    #endif
     @State private var composerText = ""
     @State private var showSettings = false
     @State private var showSidebarDrawer = false
@@ -140,21 +159,29 @@ public struct ChatRootView: View {
                                 .font(.system(size: 16, weight: .medium))
                                 .foregroundStyle(.primary)
                         }
-                        .accessibilityLabel("Open sessions")
+                        .accessibilityLabel(currentHostContext.locale == "zh-CN" ? "打开对话列表" : "Open sessions")
                     }
                     ToolbarItem(placement: .principal) {
                         modelPickerMenu
                     }
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button {
-                            viewModel.newChat()
-                        } label: {
-                            Image(systemName: "square.and.pencil")
-                                .font(.system(size: 16, weight: .medium))
-                                .foregroundStyle(.primary)
+                        if editingAnswer != nil {
+                            Button(currentHostContext.locale == "zh-CN" ? "完成" : "Done") {
+                                UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder),
+                                                                to: nil, from: nil, for: nil)
+                            }
+                            .accessibilityIdentifier("chat.finish-editing")
+                        } else {
+                            Button {
+                                viewModel.newChat()
+                            } label: {
+                                Image(systemName: "square.and.pencil")
+                                    .font(.system(size: 16, weight: .medium))
+                                    .foregroundStyle(.primary)
+                            }
+                            .disabled(viewModel.isStreaming)
+                            .accessibilityLabel(currentHostContext.locale == "zh-CN" ? "新对话" : "New chat")
                         }
-                        .disabled(viewModel.isStreaming)
-                        .accessibilityLabel("New chat")
                     }
                 }
         }
@@ -282,6 +309,9 @@ public struct ChatRootView: View {
                                     hostContext: currentHostContext
                                 )
                                 .equatable()
+                                #if os(iOS)
+                                .focusedValue(\.editingAnswer, message.id)
+                                #endif
                                 .id(message.id)
                             }
                         } else {
@@ -324,7 +354,7 @@ public struct ChatRootView: View {
                     }
                 }
                 .overlay(alignment: .bottom) {
-                    if userScrolledAway && !followsLatest && !(viewModel.activeSession?.messages.isEmpty ?? true) {
+                    if editingAnswer == nil && userScrolledAway && !followsLatest && !(viewModel.activeSession?.messages.isEmpty ?? true) {
                         Button {
                             followsLatest = true
                             userScrolledAway = false
@@ -349,25 +379,29 @@ public struct ChatRootView: View {
                 }
             }
 
-            ChatComposerView(
-                text: $composerText,
-                isStreaming: viewModel.isStreaming,
-                isDisabled: !viewModel.isServerOnline,
-                onSend: submitComposer,
-                onStop: { viewModel.stopStreaming() }
-            )
-            .frame(maxWidth: 740)
-            .padding(.horizontal, 14)
-            .padding(.top, 6)
-            .padding(.bottom, 12)
-            .frame(maxWidth: .infinity)
-            .background(
-                LinearGradient(
-                    colors: [canvasBackground.opacity(0), canvasBackground],
-                    startPoint: .top,
-                    endPoint: .init(x: 0.5, y: 0.35)
+            // An embedded editor owns the keyboard. Keep any chat draft
+            // in the parent, and avoid a competing field below the answer.
+            if editingAnswer == nil || viewModel.isStreaming {
+                ChatComposerView(
+                    text: $composerText,
+                    isStreaming: viewModel.isStreaming,
+                    isDisabled: !viewModel.isServerOnline,
+                    onSend: submitComposer,
+                    onStop: { viewModel.stopStreaming() }
                 )
-            )
+                .frame(maxWidth: 740)
+                .padding(.horizontal, 14)
+                .padding(.top, 6)
+                .padding(.bottom, 12)
+                .frame(maxWidth: .infinity)
+                .background(
+                    LinearGradient(
+                        colors: [canvasBackground.opacity(0), canvasBackground],
+                        startPoint: .top,
+                        endPoint: .init(x: 0.5, y: 0.35)
+                    )
+                )
+            }
         }
         .background(canvasBackground.ignoresSafeArea())
     }

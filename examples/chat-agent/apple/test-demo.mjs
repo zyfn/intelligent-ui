@@ -84,6 +84,7 @@ try {
         "PackingEntered",
         "PackingChecked",
         "PackingDuplicate",
+        "PackingFinished",
       ]) {
         if (!names.has(name)) throw Error("Incomplete IUIChat UI run, missing " + name);
       }

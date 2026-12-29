@@ -69,7 +69,7 @@ public struct ChatMessageSurfaceView: View, Equatable {
                 .background(
                     isDark
                         ? Color(red: 0.1843, green: 0.1843, blue: 0.1843)
-                        : Color(red: 0.9569, green: 0.9569, blue: 0.9569),
+                        : Color.primary.opacity(0.055),
                     in: RoundedRectangle(cornerRadius: 20, style: .continuous)
                 )
                 .textSelection(.enabled)
