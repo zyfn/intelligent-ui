@@ -5,6 +5,7 @@ import { compileMdx } from "@intelligent-ui/compiler";
 import {
   COMPACT_WEB_SPACING,
   DEFAULT_WEB_THEME_TOKENS,
+  EmbeddedWebSandboxHost,
   RELAXED_WEB_SPACING,
   STANDARD_WEB_SPACING,
   WEB_SUPPORTED_PRIMITIVES,
@@ -186,4 +187,114 @@ test("@intelligent-ui/web renders all 37 primitives safely through unified sandb
   assert.ok(ptHtml.includes('data-iui="progress"') && ptHtml.includes("78%") && ptHtml.includes("37 / 37 synced"));
   assert.ok(ptHtml.includes('data-iui="collapsible"') && ptHtml.includes("<details") && ptHtml.includes("Expanded"));
   assert.ok(ptHtml.includes('data-iui="timeline"') && ptHtml.includes("Kickoff") && ptHtml.includes("09:00"));
+});
+
+test("P0-4 & P1-12: Web SVG/HTML XSS sanitization, CSS injection guard, protocol-relative URL block, and session auto-remount", async () => {
+  // P0-4 & P1-12: SVG elements array + JSX children strip dangerous attrs, url(...), and invalid attr names
+  const store = new VirtualNodeStore();
+  store.apply(
+    [
+      [1, 1, "col"],
+      [1, 2, "svg"],
+      [5, 2, "viewBox", "0 0 40 40"],
+      [
+        5,
+        2,
+        "elements",
+        [
+          {
+            tag: "rect",
+            x: 0,
+            y: 0,
+            width: 20,
+            height: 20,
+            fill: "url(https://evil.example/x)",
+            stroke: "#111111",
+            ONMOUSEOVER: "alert(1)",
+            "x=1 onfocus": "alert(1)",
+            dangerouslySetInnerHTML: { __html: "<img src=x onerror=alert(1)>" },
+          },
+        ],
+      ],
+      [1, 3, "chart"],
+      [5, 3, "xAxis", "k"],
+      [5, 3, "data", [{ k: "A", v: 10 }]],
+      [5, 3, "series", [{ type: "bar", dataKey: "v", color: "red;background:url(https://evil.example/a)" }]],
+      [1, 4, "table"],
+      [5, 4, "columns", [{ key: "k", label: "K", align: "left;color:red" }]],
+      [5, 4, "rows", [{ k: "1" }]],
+      [1, 5, "image"],
+      [5, 5, "src", "//evil.example/img.png"],
+      [5, 5, "alt", "Blocked"],
+      [1, 6, "image"],
+      [5, 6, "src", "/\\evil.example/img.png"],
+      [5, 6, "alt", "BlockedSlash"],
+      [1, 7, "button"],
+      [5, 7, "label", "BadLink"],
+      [5, 7, "action", { type: "open_url", payload: { url: "javascript:alert(1)" } }],
+      [4, 2, 1, 0],
+      [4, 3, 1, 1],
+      [4, 4, 1, 2],
+      [4, 5, 1, 3],
+      [4, 6, 1, 4],
+      [4, 7, 1, 5],
+      [4, 1, 0, 0],
+    ],
+    1
+  );
+
+  // Verify VNode props never carry dangerouslySetInnerHTML or ONMOUSEOVER
+  let sawUnsafeVNodeProp = false;
+  const dispatchedActions: unknown[] = [];
+  const clickHandlers: Array<() => void> = [];
+  renderStoreToVNode(
+    store,
+    (tag, props, ...children) => {
+      if (props) {
+        for (const k of Object.keys(props)) {
+          if (k === "dangerouslySetInnerHTML" || k === "ONMOUSEOVER" || k.includes("onfocus")) {
+            sawUnsafeVNodeProp = true;
+          }
+        }
+        if (tag === "button" && typeof props.onClick === "function") {
+          clickHandlers.push(props.onClick as () => void);
+        }
+      }
+      return { tag, props, children };
+    },
+    { onAction: (a) => dispatchedActions.push(a) }
+  );
+  assert.equal(sawUnsafeVNodeProp, false);
+  for (const fn of clickHandlers) fn();
+  assert.deepEqual(dispatchedActions, [], "javascript: declarative action must never dispatch");
+
+  const html = renderStoreToHtml(store);
+  assert.ok(!html.toLowerCase().includes("onmouseover"));
+  assert.ok(!html.toLowerCase().includes("onfocus"));
+  assert.ok(!html.toLowerCase().includes("onerror"));
+  assert.ok(!html.includes("evil.example"));
+  assert.ok(!html.includes("color:red"));
+  assert.ok(html.includes('stroke="#111111"'));
+
+  // P1-12: WebProgramSessionController auto-remounts transparently after CONTEXT_NOT_FOUND (LRU eviction)
+  const { payload } = compileMdx(
+    `const n = signal(1, "n");\n<Col><Text>{"V=" + n.value}</Text><Button label="Inc" onClick={() => n.set(n.value + 1)} /></Col>`,
+    { programId: "web-remount-test", fallbackMarkdown: "V=1" }
+  );
+  const remountHost = new EmbeddedWebSandboxHost();
+  const ctrl = new WebProgramSessionController("web-remount-test", remountHost);
+  await ctrl.load(payload);
+  await ctrl.unmount(); // Explicit unmount marks controller unmounted
+  assert.equal(ctrl.isMounted, false);
+  // Load again and simulate external eviction directly on the host
+  await ctrl.load(payload);
+  const btn = ctrl.store.findElementsByType("button")[0]!;
+  const cbId = (btn.props.onClick as { $cb: number }).$cb;
+  await ctrl.dispatchCallback(cbId, []);
+  assert.match(renderStoreToHtml(ctrl.store), /V=2/);
+  // Force-evict host context while controller remains logically mounted -> next dispatch auto-remounts & preserves V=2!
+  await remountHost.unmount("web-remount-test");
+  await ctrl.dispatchCallback(cbId, []);
+  assert.match(renderStoreToHtml(ctrl.store), /V=3/);
+  await ctrl.unmount();
 });

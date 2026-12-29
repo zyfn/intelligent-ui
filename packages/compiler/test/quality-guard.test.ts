@@ -422,3 +422,98 @@ test("singleTilde disabled: numeric ranges (-1~3℃, 800~1500元) never become s
   assert.ok(!json.includes("-1~~3℃"), "Single-tilde temperature range must not turn into ~~strikethrough~~");
   assert.ok(json.includes("~~原价 2000~~"), "Explicit double-tilde strikethrough must be preserved");
 });
+
+test("P0-1/P0-3/P1-5/P1-11: constructor escapes, ReDoS/default-param recursion, useState persistence, and Svg/macro spread safety", () => {
+  // P0-1: Destructuring constructor & computed ["con"+"structor"] escapes must fail closed
+  const destructureExploit = `const { constructor: F } = () => {};\nconst leak = F("return typeof process")();\n<Text>{leak}</Text>`;
+  assert.throws(
+    () => compileMdx(destructureExploit, { programId: "p0-1-destructure", fallbackMarkdown: "x" }),
+    (err: unknown) => err instanceof CompilerError && err.code === "FORBIDDEN_IDENTIFIER"
+  );
+
+  const computedExploit = `const fn = () => {};\nconst F = fn["con" + "structor"];\n<Text>{String(F("return typeof process")())}</Text>`;
+  assert.throws(
+    () =>
+      compileMdx(computedExploit, {
+        programId: "p0-1-computed",
+        fallbackMarkdown: "x",
+        autoGenerateFallbackMarkdown: true,
+        validateInitialRender: true,
+      }),
+    (err: unknown) => err instanceof CompilerError
+  );
+
+  // P0-3: Regex literal & RegExp constructor rejected in untrusted MDX
+  assert.throws(
+    () => compileMdx(`const ok = /(a+)+$/.test("aaaa!");\n<Text>{String(ok)}</Text>`, { programId: "p0-3-regex", fallbackMarkdown: "x" }),
+    (err: unknown) => err instanceof CompilerError && err.code === "FORBIDDEN_SYNTAX"
+  );
+  assert.throws(
+    () => compileMdx(`const r = new RegExp("(a+)+$");\n<Text>{String(r)}</Text>`, { programId: "p0-3-regexp-ctor", fallbackMarkdown: "x" }),
+    (err: unknown) => err instanceof CompilerError && err.code === "FORBIDDEN_IDENTIFIER"
+  );
+
+  // P0-3: Default-parameter recursion (both exponential tree & linear with tight budget) cannot bypass step-guard
+  const defaultParamLoop = `const f = (n, a = n > 0 ? f(n - 1) : 0, b = n > 0 ? f(n - 1) : 0) => a + b;\nconst out = f(25);\n<Text>{String(out)}</Text>`;
+  const compiledLoop = compileMdx(defaultParamLoop, {
+    programId: "p0-3-default-param",
+    fallbackMarkdown: "x",
+    autoGenerateFallbackMarkdown: false,
+    validateInitialRender: false,
+  });
+  const loopHost = createSandboxHost({ maxContexts: 2 });
+  const loopRes = loopHost.mount("p0-3-default-param", compiledLoop.payload.code);
+  assert.equal(loopRes.error?.code, "STEP_LIMIT_EXCEEDED");
+
+  const linearDefaultLoop = compileMdx(`const f = (a = f()) => 0;\nconst out = f();\n<Text>{String(out)}</Text>`, {
+    programId: "p0-3-default-param-linear",
+    fallbackMarkdown: "x",
+    maxSteps: 100,
+    autoGenerateFallbackMarkdown: false,
+    validateInitialRender: false,
+  });
+  assert.equal(loopHost.mount("p0-3-default-param-linear", linearDefaultLoop.payload.code).error?.code, "STEP_LIMIT_EXCEEDED");
+
+  // P1-5: const [count, setCount] = useState(0) persists across clicks with a single stable key
+  const { payload: useStatePayload } = compileMdx(
+    `const [count, setCount] = useState(0);\n<Col><Text>{"Count=" + count}</Text><Button label="+" onClick={() => setCount(count + 1)} /></Col>`,
+    { programId: "p1-5-usestate", fallbackMarkdown: "Count=0", validateInitialRender: true }
+  );
+  const stateHost = createSandboxHost({ maxContexts: 2 });
+  const mounted = stateHost.mount("p1-5-usestate", useStatePayload.code);
+  assert.equal(mounted.error, undefined);
+  const store = new VirtualNodeStore();
+  store.apply(mounted.ops, 1);
+  assert.ok(store.exportMarkdown().includes("Count=0"));
+  for (let i = 1; i <= 5; i++) {
+    const btn = store.findElementsByType("button")[0]!;
+    const cbId = (btn.props.onClick as { $cb: number }).$cb;
+    const step = stateHost.dispatchCallback("p1-5-usestate", cbId, []);
+    assert.equal(step.error, undefined);
+    store.apply(step.ops, i + 1);
+    assert.ok(store.exportMarkdown().includes(`Count=${i}`), `Expected Count=${i}, got ${store.exportMarkdown()}`);
+  }
+  const snap = stateHost.exportStateSnapshot("p1-5-usestate") as Record<string, Record<string, unknown>>;
+  assert.deepEqual(Object.keys(snap["mdx-signals"] ?? {}), ["count"]);
+
+  // P1-11: Spread on <Svg> child & disallowed SVG child attr & spread on prop-less macro throw CompilerError (not TypeError)
+  assert.throws(
+    () => compileMdx(`<Svg viewBox="0 0 20 20"><rect {...{ x: 1 }} /></Svg>`, { programId: "p1-11-svg-spread", fallbackMarkdown: "x" }),
+    (err: unknown) => err instanceof CompilerError && err.code === "FORBIDDEN_SYNTAX"
+  );
+  assert.throws(
+    () => compileMdx(`<Svg viewBox="0 0 20 20"><rect ONMOUSEOVER="alert(1)" /></Svg>`, { programId: "p1-11-svg-attr", fallbackMarkdown: "x" }),
+    (err: unknown) => err instanceof CompilerError && err.code === "UNKNOWN_PROP"
+  );
+  assert.throws(
+    () =>
+      compileMdx(`<ZeroPropMacro {...{ a: 1 }} />`, {
+        programId: "p1-11-macro-spread",
+        fallbackMarkdown: "x",
+        composites: {
+          ZeroPropMacro: defineComposite({ source: `() => <Text>ok</Text>` }),
+        },
+      }),
+    (err: unknown) => err instanceof CompilerError && err.code === "FORBIDDEN_SYNTAX"
+  );
+});

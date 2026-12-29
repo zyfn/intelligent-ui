@@ -90,3 +90,47 @@ func intelligentUIViewFacadeEndToEnd() async throws {
 
     runtime.teardown()
 }
+
+@MainActor
+@Test("P1-8: Two IntelligentUISessionRuntime instances with identical programId stay isolated on shared sandbox")
+func twinRuntimesWithSameProgramIdStayIsolated() async throws {
+    let sandbox = JavaScriptCoreSandbox(queueLabel: "test.twin.isolation")
+    let rtA = IntelligentUISessionRuntime(sandbox: sandbox)
+    let rtB = IntelligentUISessionRuntime(sandbox: sandbox)
+
+    let payload = UIProgramPayload(
+        programId: "shared-program-id",
+        generation: 1,
+        code: """
+        const count = DIL.signal(1, "count");
+        DIL.render(() => DIL.jsx("col", null,
+          DIL.jsx("text", null, "Count=" + count.value),
+          DIL.jsx("button", { label: "+", onClick: () => count.set(count.value + 1) })
+        ));
+        """,
+        fallbackMarkdown: "Count=1"
+    )
+    let ctx = HostContext(theme: .light, breakpoint: .compact, locale: "en-US")
+    rtA.apply(payload: payload, hostContext: ctx)
+    rtB.apply(payload: payload, hostContext: ctx)
+
+    for _ in 0..<40 where (!rtA.store.hasValidTree || !rtB.store.hasValidTree) {
+        try await Task.sleep(nanoseconds: 10_000_000)
+    }
+    #expect(rtA.store.exportMarkdown().contains("Count=1"))
+    #expect(rtB.store.exportMarkdown().contains("Count=1"))
+
+    // Tear down A -> B must continue operating independently without CONTEXT_NOT_FOUND
+    rtA.teardown()
+    try await Task.sleep(nanoseconds: 40_000_000)
+
+    let btnB = try #require(rtB.store.findElements(ofType: "button").first)
+    let cbB = try #require(btnB.props["onClick"]?.callbackId)
+    rtB.dispatchCallback(callbackId: cbB, args: [])
+
+    for _ in 0..<40 where !rtB.store.exportMarkdown().contains("Count=2") {
+        try await Task.sleep(nanoseconds: 10_000_000)
+    }
+    #expect(rtB.store.exportMarkdown().contains("Count=2"))
+    rtB.teardown()
+}

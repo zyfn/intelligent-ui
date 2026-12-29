@@ -47,6 +47,7 @@ public enum ActionValidationError: Error, Sendable, Equatable {
     case fallbackCycleDetected
     case fallbackDepthExceeded(limit: Int)
     case userGestureRequired(actionType: String)
+    case unsafeURL(actionType: String)
 }
 
 public enum ActionValidator {
@@ -59,7 +60,32 @@ public enum ActionValidator {
         "payment",
     ]
 
+    /// Allows only `https://`, `http://`, or single-slash host-relative paths (`/...`, excluding `//...` and `/\...`).
+    public static func isAllowedActionURL(_ raw: String?) -> Bool {
+        guard let raw else { return false }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        for scalar in trimmed.unicodeScalars {
+            if scalar.value < 0x20 || scalar.value == 0x7F {
+                return false
+            }
+        }
+        if trimmed.hasPrefix("/") {
+            return !trimmed.hasPrefix("//") && !trimmed.hasPrefix("/\\")
+        }
+        guard let url = URL(string: trimmed),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "https" || scheme == "http",
+              let host = url.host,
+              !host.isEmpty else {
+            return false
+        }
+        return true
+    }
+
     public static func validate(_ action: ActionEnvelope, isUserInteraction: Bool) throws {
+        // Pass 1: structural cycle and depth check before semantic/URL checks.
+        var chain: [ActionEnvelope] = []
         var visited = Set<ObjectIdentifier>()
         var current: ActionEnvelope? = action
         var depth = 0
@@ -72,15 +98,33 @@ public enum ActionValidator {
             if depth > maxFallbackDepth {
                 throw ActionValidationError.fallbackDepthExceeded(limit: maxFallbackDepth)
             }
-            if node.type.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                throw ActionValidationError.emptyType
-            }
-            if gestureRequiredTypes.contains(node.type) && !isUserInteraction {
-                throw ActionValidationError.userGestureRequired(actionType: node.type)
-            }
             visited.insert(oid)
+            chain.append(node)
             current = node.fallbackAction
             depth += 1
+        }
+
+        // Pass 2: validate action types, user-gesture gate, and URL schemes on every link.
+        for node in chain {
+            let trimmedType = node.type.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmedType.isEmpty {
+                throw ActionValidationError.emptyType
+            }
+            if gestureRequiredTypes.contains(trimmedType) && !isUserInteraction {
+                throw ActionValidationError.userGestureRequired(actionType: trimmedType)
+            }
+            if trimmedType == "open_url" {
+                let rawURL = node.payload?["url"]?.stringValue
+                if !isAllowedActionURL(rawURL) {
+                    throw ActionValidationError.unsafeURL(actionType: trimmedType)
+                }
+            } else if (trimmedType == "share" || trimmedType == "open_citation"),
+                      let urlProp = node.payload?["url"],
+                      urlProp != .null {
+                if !isAllowedActionURL(urlProp.stringValue) {
+                    throw ActionValidationError.unsafeURL(actionType: trimmedType)
+                }
+            }
         }
     }
 }

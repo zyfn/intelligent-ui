@@ -102,7 +102,7 @@ const SCENE_SPECS = [
   </Stack>
   <Pressable
     ariaLabel="Inspect surface spacing tokens"
-    action={{ type: "continue_conversation", text: "Explain adaptive surface depth rules" }}
+    action={{ type: \"continue_conversation\", payload: { message: "Explain adaptive surface depth rules" } }}
   >
     <Card variant="soft">
       <Row align="center">
@@ -142,7 +142,7 @@ const SCENE_SPECS = [
       </Row>
       <Title level={3}>Solis Brass Desk Lamp</Title>
       <Text variant="caption" color="secondary">Machined anodized aluminum arm with stepless rotary dimmer.</Text>
-      <Button variant="solid" color="primary" block={true} label="Inspect Specs" action={{ type: "continue_conversation", text: "Compare Solis Lamp specs" }} />
+      <Button variant="solid" color="primary" block={true} label="Inspect Specs" action={{ type: \"continue_conversation\", payload: { message: "Compare Solis Lamp specs" } }} />
     </Card>
     <Card variant="default">
       <Image src="${MEDIA.espresso}" alt="Compact Espresso Machine" aspectRatio={1.777} fit="cover" radius="lg" />
@@ -152,7 +152,7 @@ const SCENE_SPECS = [
       </Row>
       <Title level={3}>Linea Compact Brewer</Title>
       <Text variant="caption" color="secondary">Dual-boiler thermal stability in a quiet stainless chassis built for morning rituals.</Text>
-      <Button variant="outline" color="primary" block={true} label="Inspect Specs" action={{ type: "continue_conversation", text: "Compare Linea Brewer specs" }} />
+      <Button variant="outline" color="primary" block={true} label="Inspect Specs" action={{ type: \"continue_conversation\", payload: { message: "Compare Linea Brewer specs" } }} />
     </Card>
     <Card variant="default">
       <Image src="${MEDIA.headphones}" alt="Studio Reference Headphones" aspectRatio={1.777} fit="cover" radius="lg" />
@@ -162,7 +162,7 @@ const SCENE_SPECS = [
       </Row>
       <Title level={3}>Aether Reference Monitor</Title>
       <Text variant="caption" color="secondary">Planar drivers with breathable velour earpads for long mastering sessions.</Text>
-      <Button variant="soft" color="primary" block={true} label="Inspect Specs" action={{ type: "continue_conversation", text: "Compare Aether Monitor specs" }} />
+      <Button variant="soft" color="primary" block={true} label="Inspect Specs" action={{ type: \"continue_conversation\", payload: { message: "Compare Aether Monitor specs" } }} />
     </Card>
   </Carousel>
 </Col>

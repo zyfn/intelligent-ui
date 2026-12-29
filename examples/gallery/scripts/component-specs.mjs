@@ -71,7 +71,7 @@ export const COMPONENT_SPECS = [
   <Title level={2} textAlign="center">30-Day Availability</Title>
   <Text variant="number-lg" color="default" tabularNums={true}>99.98%</Text>
   <Text variant="caption" color="secondary" textAlign="center">Global edge routing uptime across 7 regions</Text>
-  <Button variant="solid" color="primary" pill={true} label="View Report" action={{ type: "continue_conversation", text: "Show 30-day availability breakdown" }} />
+  <Button variant="solid" color="primary" pill={true} label="View Report" action={{ type: \"continue_conversation\", payload: { message: "Show 30-day availability breakdown" } }} />
 </Col>`,
       },
     ],
@@ -253,19 +253,19 @@ export const COMPONENT_SPECS = [
     <Image src="${MEDIA.lamp}" alt="Desk Lamp" aspectRatio={1.777} fit="cover" radius="lg" />
     <Title level={3}>Solis Brass Desk Lamp</Title>
     <Text variant="caption" color="secondary">Stepless rotary dimmer with glare-free CRI 97+ optics.</Text>
-    <Button variant="solid" color="primary" block={true} label="Inspect" action={{ type: "continue_conversation", text: "Compare Solis Lamp specs" }} />
+    <Button variant="solid" color="primary" block={true} label="Inspect" action={{ type: \"continue_conversation\", payload: { message: "Compare Solis Lamp specs" } }} />
   </Card>
   <Card variant="default">
     <Image src="${MEDIA.espresso}" alt="Espresso Machine" aspectRatio={1.777} fit="cover" radius="lg" />
     <Title level={3}>Linea Compact Brewer</Title>
     <Text variant="caption" color="secondary">Dual-boiler PID thermal stability in a quiet steel chassis.</Text>
-    <Button variant="outline" color="primary" block={true} label="Inspect" action={{ type: "continue_conversation", text: "Compare Linea Brewer specs" }} />
+    <Button variant="outline" color="primary" block={true} label="Inspect" action={{ type: \"continue_conversation\", payload: { message: "Compare Linea Brewer specs" } }} />
   </Card>
   <Card variant="default">
     <Image src="${MEDIA.headphones}" alt="Headphones" aspectRatio={1.777} fit="cover" radius="lg" />
     <Title level={3}>Aether Reference Monitor</Title>
     <Text variant="caption" color="secondary">Open-back planar drivers tuned for neutral studio mixing.</Text>
-    <Button variant="soft" color="primary" block={true} label="Inspect" action={{ type: "continue_conversation", text: "Compare Aether Monitor specs" }} />
+    <Button variant="soft" color="primary" block={true} label="Inspect" action={{ type: \"continue_conversation\", payload: { message: "Compare Aether Monitor specs" } }} />
   </Card>
 </Carousel>`,
       },
@@ -439,7 +439,7 @@ export const COMPONENT_SPECS = [
   <Row align="center">
     <Text variant="caption" color="secondary">Last checked 2 minutes ago</Text>
     <Spacer />
-    <Button variant="ghost" color="primary" label="Refresh" action={{ type: "continue_conversation", text: "Refresh edge health check" }} />
+    <Button variant="ghost" color="primary" label="Refresh" action={{ type: \"continue_conversation\", payload: { message: "Refresh edge health check" } }} />
   </Row>
 </Col>`,
       },
@@ -450,9 +450,9 @@ export const COMPONENT_SPECS = [
         mdx: `<Col>
   <Text>Promote this release channel to Staged 25% rollout?</Text>
   <Row align="center">
-    <Button variant="ghost" color="secondary" label="Cancel" action={{ type: "continue_conversation", text: "Cancel rollout" }} />
+    <Button variant="ghost" color="secondary" label="Cancel" action={{ type: \"continue_conversation\", payload: { message: "Cancel rollout" } }} />
     <Spacer />
-    <Button variant="solid" color="primary" pill={true} label="Confirm" action={{ type: "continue_conversation", text: "Confirm Staged 25% rollout" }} />
+    <Button variant="solid" color="primary" pill={true} label="Confirm" action={{ type: \"continue_conversation\", payload: { message: "Confirm Staged 25% rollout" } }} />
   </Row>
 </Col>`,
       },
@@ -801,18 +801,18 @@ const { payload } = compileMdx(source, { programId: "demo-1", fallbackMarkdown: 
         mdx: `<Col>
   <Title level={3}>Button Variants</Title>
   <Row wrap="wrap">
-    <Button variant="solid" color="primary" iconStart="sparkles" label="Primary" action={{ type: "continue_conversation", text: "Primary action triggered" }} />
-    <Button variant="soft" color="secondary" iconStart="copy" label="Soft" action={{ type: "continue_conversation", text: "Soft action triggered" }} />
-    <Button variant="outline" color="primary" iconStart="search" label="Outline" action={{ type: "continue_conversation", text: "Outline action triggered" }} />
-    <Button variant="ghost" color="secondary" iconStart="refresh" label="Ghost" action={{ type: "continue_conversation", text: "Ghost action triggered" }} />
-    <Button variant="solid" color="danger" pill={true} label="Delete" action={{ type: "continue_conversation", text: "Destructive action confirmed" }} />
+    <Button variant="solid" color="primary" iconStart="sparkles" label="Primary" action={{ type: \"continue_conversation\", payload: { message: "Primary action triggered" } }} />
+    <Button variant="soft" color="secondary" iconStart="copy" label="Soft" action={{ type: \"continue_conversation\", payload: { message: "Soft action triggered" } }} />
+    <Button variant="outline" color="primary" iconStart="search" label="Outline" action={{ type: \"continue_conversation\", payload: { message: "Outline action triggered" } }} />
+    <Button variant="ghost" color="secondary" iconStart="refresh" label="Ghost" action={{ type: \"continue_conversation\", payload: { message: "Ghost action triggered" } }} />
+    <Button variant="solid" color="danger" pill={true} label="Delete" action={{ type: \"continue_conversation\", payload: { message: "Destructive action confirmed" } }} />
   </Row>
   <Divider />
   <Row wrap="wrap">
     <Button variant="solid" color="primary" loading={true} label="Saving" />
     <Button variant="outline" color="secondary" disabled={true} label="Disabled" />
   </Row>
-  <Button variant="solid" color="primary" block={true} pill={true} label="Full-Width Primary Action" action={{ type: "continue_conversation", text: "Full-width action confirmed" }} />
+  <Button variant="solid" color="primary" block={true} pill={true} label="Full-Width Primary Action" action={{ type: \"continue_conversation\", payload: { message: "Full-width action confirmed" } }} />
 </Col>`,
       },
       {
@@ -884,7 +884,7 @@ const { payload } = compileMdx(source, { programId: "demo-1", fallbackMarkdown: 
         id: "declarative-row",
         labelZh: "声明式跳转行",
         labelEn: "Declarative action row",
-        mdx: `<Pressable ariaLabel="Open architecture overview" action={{ type: "continue_conversation", text: "Explain the two-tier architecture" }}>
+        mdx: `<Pressable ariaLabel="Open architecture overview" action={{ type: \"continue_conversation\", payload: { message: "Explain the two-tier architecture" } }}>
   <Card variant="soft">
     <Row align="center">
       <Icon name="sparkles" color="secondary" />

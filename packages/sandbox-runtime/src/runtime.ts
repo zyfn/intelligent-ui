@@ -1,10 +1,11 @@
-import type {
-  ActionEnvelope,
-  AsyncDataEnvelope,
-  HostContext,
-  PartialHostContext,
-  PropValue,
-  SandboxStepResult,
+import {
+  isAllowedActionUrl,
+  type ActionEnvelope,
+  type AsyncDataEnvelope,
+  type HostContext,
+  type PartialHostContext,
+  type PropValue,
+  type SandboxStepResult,
 } from "@intelligent-ui/protocol";
 import { scanPatchOpAnomalies } from "./anomaly-scan.js";
 import { captureFunctionConstructor } from "./harden.js";
@@ -20,6 +21,17 @@ const GESTURE_REQUIRED_ACTIONS = new Set([
   "voice_input",
   "payment",
 ]);
+const FORBIDDEN_ACCESS_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+export type CompiledProgramRunner = (
+  DIL: unknown,
+  __budget: unknown,
+  globalThis: undefined,
+  window: undefined,
+  self: undefined,
+  Function: undefined,
+  evalFn?: undefined
+) => void;
 
 interface StepBudget {
   steps: number;
@@ -42,25 +54,140 @@ interface MountedContext {
   isUserInteraction: boolean;
 }
 
-function validateActionChain(action: ActionEnvelope): { ok: boolean; code?: string; message?: string } {
-  const seen = new Set<ActionEnvelope>();
-  let cur: ActionEnvelope | undefined = action;
+function clonePlainJsonValue(val: unknown, depth = 0, seen?: Set<object>): PropValue {
+  if (depth > 16 || val === null || val === undefined) return null;
+  if (typeof val === "boolean" || typeof val === "string") return val;
+  if (typeof val === "number") return Number.isFinite(val) ? val : null;
+  if (typeof val !== "object") return null;
+  const tracker = seen ?? new Set<object>();
+  if (tracker.has(val)) return null;
+  tracker.add(val);
+  try {
+    if (Array.isArray(val)) {
+      const arr: PropValue[] = [];
+      for (let i = 0; i < val.length; i++) {
+        arr.push(clonePlainJsonValue(val[i], depth + 1, tracker));
+      }
+      return arr;
+    }
+    const out: Record<string, PropValue> = {};
+    for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+      if (FORBIDDEN_ACCESS_KEYS.has(k) || k === "$cb" || v === undefined || typeof v === "function") continue;
+      Object.defineProperty(out, k, {
+        value: clonePlainJsonValue(v, depth + 1, tracker),
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
+    }
+    return out;
+  } finally {
+    tracker.delete(val);
+  }
+}
+
+function deepFreezeValue<T>(val: T, seen = new Set<object>()): T {
+  if (!val || typeof val !== "object") return val;
+  if (seen.has(val as object)) return val;
+  seen.add(val as object);
+  if (Array.isArray(val)) {
+    for (let i = 0; i < val.length; i++) deepFreezeValue(val[i], seen);
+  } else {
+    for (const k of Object.keys(val as Record<string, unknown>)) {
+      deepFreezeValue((val as Record<string, unknown>)[k], seen);
+    }
+  }
+  try {
+    Object.freeze(val);
+  } catch {
+    // Best-effort freeze
+  }
+  return val;
+}
+
+function validateAndCloneActionChain(
+  action: ActionEnvelope,
+  isUserInteraction: boolean
+): { ok: true; cloned: ActionEnvelope } | { ok: false; code: string; message: string } {
+  if (typeof action !== "object" || action === null || Array.isArray(action)) {
+    return { ok: false, code: "ACTION_INVALID", message: "Action must be a non-null object" };
+  }
+  // Pass 1: detect cycles & max depth structurally before payload/URL checks.
+  const rawChain: Record<string, unknown>[] = [];
+  const seen = new Set<object>();
+  let cur: unknown = action;
   let depth = 0;
-  while (cur !== undefined) {
+  while (cur !== undefined && cur !== null) {
+    if (typeof cur !== "object" || Array.isArray(cur)) {
+      return { ok: false, code: "ACTION_INVALID", message: "Action must be a non-null object" };
+    }
     if (seen.has(cur)) {
       return { ok: false, code: "ACTION_CYCLE", message: "Cyclic fallbackAction chain detected" };
     }
     if (depth > 8) {
       return { ok: false, code: "ACTION_MAX_DEPTH", message: "Action fallback chain exceeded max depth" };
     }
-    if (typeof cur.type !== "string" || cur.type.length === 0) {
-      return { ok: false, code: "ACTION_INVALID", message: "Action type must be non-empty" };
-    }
     seen.add(cur);
-    cur = cur.fallbackAction;
+    const rec = cur as Record<string, unknown>;
+    rawChain.push(rec);
+    cur = rec.fallbackAction;
     depth++;
   }
-  return { ok: true };
+
+  // Pass 2: validate & clone bottom-up into fresh frozen ActionEnvelope chain.
+  let nextFallback: ActionEnvelope | undefined;
+  for (let i = rawChain.length - 1; i >= 0; i--) {
+    const rec = rawChain[i]!;
+    const rawType = rec.type;
+    if (typeof rawType !== "string" || rawType.trim().length === 0) {
+      return { ok: false, code: "ACTION_INVALID", message: "Action type must be non-empty" };
+    }
+    const actionType = rawType.trim();
+
+    if (GESTURE_REQUIRED_ACTIONS.has(actionType) && !isUserInteraction) {
+      return {
+        ok: false,
+        code: "ACTION_GESTURE_REQUIRED",
+        message: `Action "${actionType}" requires a direct user interaction gesture`,
+      };
+    }
+
+    let clonedPayload: Record<string, PropValue> | undefined;
+    if (rec.payload !== undefined && rec.payload !== null) {
+      if (typeof rec.payload !== "object" || Array.isArray(rec.payload)) {
+        return { ok: false, code: "ACTION_INVALID", message: "Action payload must be a plain object" };
+      }
+      clonedPayload = clonePlainJsonValue(rec.payload) as Record<string, PropValue>;
+    }
+
+    if (actionType === "open_url") {
+      if (!isAllowedActionUrl(clonedPayload?.url)) {
+        return {
+          ok: false,
+          code: "ACTION_UNSAFE_URL",
+          message: "open_url action requires an http://, https://, or single-slash relative URL",
+        };
+      }
+    } else if (
+      (actionType === "share" || actionType === "open_citation") &&
+      clonedPayload?.url !== undefined &&
+      !isAllowedActionUrl(clonedPayload.url)
+    ) {
+      return {
+        ok: false,
+        code: "ACTION_UNSAFE_URL",
+        message: `${actionType} action url must be an http://, https://, or single-slash relative URL`,
+      };
+    }
+
+    nextFallback = Object.freeze({
+      type: actionType,
+      ...(clonedPayload ? { payload: deepFreezeValue(clonedPayload) } : {}),
+      ...(nextFallback ? { fallbackAction: nextFallback } : {}),
+    });
+  }
+
+  return { ok: true, cloned: nextFallback! };
 }
 
 export interface SandboxHost {
@@ -92,6 +219,8 @@ export interface SandboxHost {
   getContextIds(): string[];
   inspectState(contextId: string): Record<string, unknown> | null;
   exportStateSnapshot(contextId: string): Record<string, unknown>;
+  /** Stages a precompiled runner (used in V8 vm contexts with codeGeneration.strings=false). */
+  registerPrecompiledRunner?(runner: CompiledProgramRunner): void;
 }
 
 export function createSandboxHost(options: { maxContexts?: number; maxSteps?: number } = {}): SandboxHost {
@@ -99,6 +228,7 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
   const maxSteps = options.maxSteps ?? DEFAULT_MAX_STEPS;
   const contexts = new Map<string, MountedContext>();
   const compileFactory = captureFunctionConstructor();
+  let stagedPrecompiledRunner: CompiledProgramRunner | null = null;
 
   const touchLru = (ctx: MountedContext): void => {
     contexts.delete(ctx.contextId);
@@ -123,11 +253,29 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
     },
   });
 
+  const safeKey = (key: unknown): string | number => {
+    if (typeof key === "symbol") {
+      throw Object.assign(new TypeError("Symbol property access is forbidden inside intelligent-ui sandbox"), {
+        code: "FORBIDDEN_PROPERTY_ACCESS",
+      });
+    }
+    if (typeof key === "number") return key;
+    const strKey = String(key);
+    if (FORBIDDEN_ACCESS_KEYS.has(strKey)) {
+      throw Object.assign(new TypeError(`Property access "${strKey}" is forbidden inside intelligent-ui sandbox`), {
+        code: "FORBIDDEN_PROPERTY_ACCESS",
+      });
+    }
+    return strKey;
+  };
+
   const buildRuntimeApi = (ctx: MountedContext) => {
     let capturedRender: (() => VNodeChild) | null = null;
-    const dil = {
+    const frozenConstants = deepFreezeValue(clonePlainJsonValue(ctx.constants) as Record<string, unknown>);
+    const dil = Object.assign(Object.create(null), {
       jsx,
       Fragment: FRAGMENT_TYPE,
+      safeKey,
       signal: ctx.signals.signal,
       computed: ctx.signals.computed,
       batch: ctx.signals.batch,
@@ -136,30 +284,29 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
       theme: ctx.signals.theme,
       breakpoint: ctx.signals.breakpoint,
       locale: ctx.signals.locale,
-      constants: ctx.constants,
+      constants: frozenConstants,
       useAppData(key: string): AsyncDataEnvelope {
-        return ctx.asyncData[key] ?? { status: "pending" };
+        const safe = safeKey(key);
+        const raw = Object.prototype.hasOwnProperty.call(ctx.asyncData, safe)
+          ? ctx.asyncData[String(safe)]
+          : undefined;
+        return raw ?? { status: "pending" };
       },
       useAction() {
         return (action: ActionEnvelope): { ok: boolean; code?: string; message?: string } => {
-          const check = validateActionChain(action);
+          const check = validateAndCloneActionChain(action, ctx.isUserInteraction);
           if (!check.ok) {
-            throw Object.assign(new Error(check.message ?? "Invalid action"), { code: check.code });
+            throw Object.assign(new Error(check.message), { code: check.code });
           }
-          if (GESTURE_REQUIRED_ACTIONS.has(action.type) && !ctx.isUserInteraction) {
-            throw Object.assign(
-              new Error(`Action "${action.type}" requires a direct user interaction gesture`),
-              { code: "ACTION_GESTURE_REQUIRED" }
-            );
-          }
-          ctx.pendingActions.push(action);
+          ctx.pendingActions.push(check.cloned);
           return { ok: true };
         };
       },
       render(fnOrTree: (() => VNodeChild) | VNodeChild): void {
         capturedRender = typeof fnOrTree === "function" ? (fnOrTree as () => VNodeChild) : () => fnOrTree;
       },
-    };
+    });
+    Object.freeze(dil);
     return {
       dil,
       getRenderFn: () => capturedRender,
@@ -174,15 +321,21 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
       if (recompileModule) {
         ctx.signals.beginModuleHydration();
         const { dil, getRenderFn } = buildRuntimeApi(ctx);
-        const runner = compileFactory(
-          "DIL",
-          "__budget",
-          "globalThis",
-          "window",
-          "self",
-          "Function",
-          `"use strict";\n${ctx.code}`
-        );
+        let runner: CompiledProgramRunner;
+        if (stagedPrecompiledRunner) {
+          runner = stagedPrecompiledRunner;
+          stagedPrecompiledRunner = null;
+        } else {
+          runner = compileFactory(
+            "DIL",
+            "__budget",
+            "globalThis",
+            "window",
+            "self",
+            "Function",
+            `"use strict";\n${ctx.code}`
+          ) as unknown as CompiledProgramRunner;
+        }
         runner(dil, ctx.budget, undefined, undefined, undefined, undefined);
         ctx.renderFn = getRenderFn();
         ctx.signals.markReady();
@@ -195,22 +348,31 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
         };
       }
 
-      const tree = ctx.renderFn();
-      const { ops, nodeErrors } = ctx.reconciler.commit(tree);
-      ctx.signals.clearDirtyRender();
-      const anomalies = scanPatchOpAnomalies(ops);
+      // Evaluate render tree cleanly with a fresh render-scoped hook cursor.
+      let tree: VNodeChild;
+      ctx.signals.beginRenderPass();
+      try {
+        tree = ctx.renderFn();
+      } finally {
+        ctx.signals.endRenderPass();
+      }
 
+      // Validate state snapshot BEFORE mutating Reconciler.mountedRoots so a state quota
+      // rejection never leaves JS Reconciler out of sync with client VirtualNodeStore.
       const stateResult = ctx.signals.exportSnapshot();
       if (!stateResult.ok) {
         return {
-          ops,
+          ops: [],
           error: {
             code: stateResult.code ?? "STATE_VALIDATION_FAILED",
             message: stateResult.message ?? "State snapshot violated hard quota",
           },
-          ...(anomalies.length > 0 ? { anomalies } : {}),
         };
       }
+
+      const { ops, nodeErrors } = ctx.reconciler.commit(tree);
+      ctx.signals.clearDirtyRender();
+      const anomalies = scanPatchOpAnomalies(ops);
 
       return {
         ops,
@@ -220,6 +382,7 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
         ...(anomalies.length > 0 ? { anomalies } : {}),
       };
     } catch (err) {
+      stagedPrecompiledRunner = null;
       const e = err as Error & { code?: string };
       const code =
         e?.code ?? (e?.message === "STEP_LIMIT_EXCEEDED" ? "STEP_LIMIT_EXCEEDED" : "SANDBOX_RUNTIME_ERROR");
@@ -234,6 +397,10 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
   };
 
   return {
+    registerPrecompiledRunner(runner: CompiledProgramRunner) {
+      stagedPrecompiledRunner = runner;
+    },
+
     mount(
       contextId,
       code,
@@ -303,7 +470,6 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
       }
       touchLru(ctx);
       ctx.asyncData = { ...ctx.asyncData, ...asyncData };
-      // Re-render without recompiling module JS!
       return evaluateAndCommit(ctx, false);
     },
 
@@ -322,7 +488,6 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
         locale: hostContext.locale ?? ctx.hostContext.locale ?? "en-US",
       };
       ctx.signals.updateHostContext(hostContext);
-      // Re-render reactively without recompiling module JS or resetting signals!
       return evaluateAndCommit(ctx, false);
     },
 

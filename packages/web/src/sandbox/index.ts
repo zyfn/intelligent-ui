@@ -19,7 +19,7 @@ export interface WebSandboxStepResult {
 }
 
 /**
- * Singleton Web sandbox contract (isolated JS engine / Web Worker ready).
+ * Singleton Web sandbox contract (isolated JS engine / Web Worker / hardened Node VM).
  * Mirrors `IntelligentUISandbox` on iOS and `:sandbox` on Android.
  */
 export interface WebSandboxHostContract {
@@ -54,11 +54,115 @@ export interface WebSandboxHostContract {
   unmount(contextId: string): Promise<void>;
 }
 
-export class EmbeddedWebSandboxHost implements WebSandboxHostContract {
-  private readonly host: SandboxHost;
+interface NodeVmHandle {
+  readonly vm: {
+    createContext: (sandbox: object, opts?: Record<string, unknown>) => object;
+    runInContext: (code: string, ctx: object, opts?: { timeout?: number; filename?: string }) => unknown;
+    Script: new (code: string, opts?: { filename?: string }) => {
+      runInContext: (ctx: object, opts?: { timeout?: number }) => unknown;
+    };
+  };
+  readonly script: { runInContext: (ctx: object, opts?: { timeout?: number }) => unknown };
+}
 
-  constructor(maxContexts = 32, maxSteps = 50_000) {
-    this.host = createSandboxHost({ maxContexts, maxSteps });
+let cachedWebNodeVm: NodeVmHandle | null | undefined;
+
+function getNodeVmHandle(): NodeVmHandle | null {
+  if (cachedWebNodeVm !== undefined) return cachedWebNodeVm;
+  try {
+    const proc = (
+      globalThis as {
+        process?: { getBuiltinModule?: (id: string) => unknown };
+      }
+    ).process;
+    if (!proc || typeof proc.getBuiltinModule !== "function") {
+      cachedWebNodeVm = null;
+      return null;
+    }
+    const vmMod = proc.getBuiltinModule("node:vm") as NodeVmHandle["vm"] | undefined;
+    const fsMod = proc.getBuiltinModule("node:fs") as { readFileSync: (p: string, enc: string) => string } | undefined;
+    const modUtil = proc.getBuiltinModule("node:module") as
+      | { createRequire: (url: string) => { resolve: (id: string) => string } }
+      | undefined;
+    if (!vmMod || !fsMod || !modUtil) {
+      cachedWebNodeVm = null;
+      return null;
+    }
+    const req = modUtil.createRequire(import.meta.url);
+    const bundlePath = req.resolve("@intelligent-ui/sandbox-runtime/bundle");
+    const bundleSrc = fsMod.readFileSync(bundlePath, "utf8");
+    const script = new vmMod.Script(bundleSrc, { filename: "sandbox-runtime.js" });
+    cachedWebNodeVm = { vm: vmMod, script };
+    return cachedWebNodeVm;
+  } catch {
+    cachedWebNodeVm = null;
+    return null;
+  }
+}
+
+/**
+ * Isolated V8 `node:vm` sandbox host for Node.js/SSR servers (`codeGeneration.strings=false`,
+ * full `hardenRealm()`, zero host-realm objects crossing the JSON boundary, and hard timeout).
+ */
+export class IsolatedNodeVmSandboxHost implements WebSandboxHostContract {
+  private readonly handle: NodeVmHandle;
+  private readonly timeoutMs: number;
+  private vmCtx: object;
+
+  constructor(handle: NodeVmHandle, timeoutMs = 5000) {
+    this.handle = handle;
+    this.timeoutMs = timeoutMs;
+    this.vmCtx = this.bootContext();
+  }
+
+  private bootContext(): object {
+    const ctx = this.handle.vm.createContext(Object.create(null), {
+      codeGeneration: { strings: false, wasm: false },
+    });
+    this.handle.script.runInContext(ctx, { timeout: this.timeoutMs });
+    return ctx;
+  }
+
+  private sendRpc(payload: Record<string, unknown>, precompileCode?: string): WebSandboxStepResult {
+    try {
+      if (precompileCode !== undefined) {
+        this.handle.vm.runInContext(
+          `__IUI_SANDBOX__.registerPrecompiled(function(DIL, __budget, globalThis, window, self, Function) {"use strict";\n${precompileCode}\n});`,
+          this.vmCtx,
+          { timeout: this.timeoutMs, filename: "web-sandbox-program.js" }
+        );
+      }
+      const reqJson = JSON.stringify(payload);
+      const rawOut = this.handle.vm.runInContext(
+        `__IUI_SANDBOX__.handleMessage(${JSON.stringify(reqJson)})`,
+        this.vmCtx,
+        { timeout: this.timeoutMs, filename: "web-sandbox-rpc.js" }
+      );
+      if (typeof rawOut !== "string") {
+        return { ops: [], error: { code: "SANDBOX_RUNTIME_ERROR", message: "Sandbox returned non-string response" } };
+      }
+      const parsed = JSON.parse(rawOut) as WebSandboxStepResult;
+      return {
+        ops: parsed.ops ?? [],
+        stateSnapshot: parsed.stateSnapshot,
+        emittedActions: parsed.emittedActions,
+        anomalies: parsed.anomalies,
+        error: parsed.error,
+      };
+    } catch (err) {
+      const e = err as Error & { code?: string };
+      if (e?.code === "ERR_SCRIPT_EXECUTION_TIMEOUT" || /timed out/i.test(e?.message ?? "")) {
+        this.vmCtx = this.bootContext();
+        return {
+          ops: [],
+          error: { code: "SANDBOX_TIMEOUT", message: `Sandbox execution timed out after ${this.timeoutMs}ms` },
+        };
+      }
+      return {
+        ops: [],
+        error: { code: e?.code ?? "SANDBOX_RUNTIME_ERROR", message: e?.message ?? String(err) },
+      };
+    }
   }
 
   async mount(
@@ -68,7 +172,235 @@ export class EmbeddedWebSandboxHost implements WebSandboxHostContract {
     asyncData?: Record<string, AsyncDataEnvelope>,
     savedState?: Record<string, unknown>
   ): Promise<WebSandboxStepResult> {
-    const res = this.host.mount(contextId, code, constants, asyncData, savedState);
+    return this.sendRpc(
+      { method: "mount", contextId, code: "__precompiled__", constants, asyncData, savedState },
+      code
+    );
+  }
+
+  async updateGeneration(
+    contextId: string,
+    generation: number,
+    code: string,
+    constants?: Record<string, unknown>
+  ): Promise<WebSandboxStepResult> {
+    return this.sendRpc(
+      { method: "updateGeneration", contextId, generation, code: "__precompiled__", constants },
+      code
+    );
+  }
+
+  async updateAsyncData(
+    contextId: string,
+    asyncData: Record<string, AsyncDataEnvelope>
+  ): Promise<WebSandboxStepResult> {
+    return this.sendRpc({ method: "updateAsyncData", contextId, asyncData });
+  }
+
+  async updateHostContext(
+    contextId: string,
+    hostContext: PartialHostContext
+  ): Promise<WebSandboxStepResult> {
+    return this.sendRpc({ method: "updateHostContext", contextId, hostContext });
+  }
+
+  async dispatchCallback(
+    contextId: string,
+    callbackId: number,
+    args: readonly PropValue[],
+    isUserInteraction = true
+  ): Promise<WebSandboxStepResult> {
+    return this.sendRpc({ method: "dispatchCallback", contextId, callbackId, args, isUserInteraction });
+  }
+
+  async exportStateSnapshot(contextId: string): Promise<Record<string, unknown>> {
+    try {
+      const reqJson = JSON.stringify({ method: "exportStateSnapshot", contextId });
+      const rawOut = this.handle.vm.runInContext(
+        `__IUI_SANDBOX__.handleMessage(${JSON.stringify(reqJson)})`,
+        this.vmCtx,
+        { timeout: this.timeoutMs }
+      );
+      if (typeof rawOut !== "string") return {};
+      const parsed = JSON.parse(rawOut) as { state?: Record<string, unknown> };
+      return parsed.state && typeof parsed.state === "object" ? parsed.state : {};
+    } catch {
+      return {};
+    }
+  }
+
+  async unmount(contextId: string): Promise<void> {
+    this.sendRpc({ method: "unmount", contextId });
+  }
+}
+
+/**
+ * Browser Web Worker sandbox host running the bundled hardened `sandbox-runtime.js` off the UI
+ * thread with a 5s watchdog that terminates and respawns wedged Workers cleanly.
+ */
+export class WebWorkerSandboxHost implements WebSandboxHostContract {
+  private readonly workerScriptUrl: string;
+  private readonly timeoutMs: number;
+  private worker: Worker | null = null;
+  private nextReqId = 1;
+  private pending = new Map<
+    number,
+    { resolve: (val: unknown) => void; timer: ReturnType<typeof setTimeout> }
+  >();
+
+  constructor(workerScriptUrl: string, timeoutMs = 5000) {
+    this.workerScriptUrl = workerScriptUrl;
+    this.timeoutMs = timeoutMs;
+  }
+
+  /** Creates a Blob-URL Web Worker from a bundled `sandbox-runtime.js` source string. */
+  static fromBundleSource(runtimeSource: string, timeoutMs = 5000): WebWorkerSandboxHost {
+    const workerGlue = `${runtimeSource}\nself.onmessage = function(ev) {\n  var msg = ev.data || {};\n  var out = globalThis.__IUI_SANDBOX__.handleMessage(msg.json || "{}");\n  self.postMessage({ id: msg.id, json: out });\n};\n`;
+    const blob = new Blob([workerGlue], { type: "application/javascript" });
+    return new WebWorkerSandboxHost(URL.createObjectURL(blob), timeoutMs);
+  }
+
+  private ensureWorker(): Worker {
+    if (this.worker) return this.worker;
+    const w = new Worker(this.workerScriptUrl);
+    w.onmessage = (ev: MessageEvent) => {
+      const data = ev.data as { id?: number; json?: string } | undefined;
+      if (!data || typeof data.id !== "number") return;
+      const entry = this.pending.get(data.id);
+      if (!entry) return;
+      clearTimeout(entry.timer);
+      this.pending.delete(data.id);
+      try {
+        entry.resolve(JSON.parse(data.json || "{}"));
+      } catch {
+        entry.resolve({ ops: [], error: { code: "RPC_DECODE_FAILED", message: "Invalid JSON from Worker" } });
+      }
+    };
+    w.onerror = (err) => {
+      this.recycleWorker({ ops: [], error: { code: "WORKER_ERROR", message: err.message || "Worker crashed" } });
+    };
+    this.worker = w;
+    return w;
+  }
+
+  private recycleWorker(failurePayload: WebSandboxStepResult): void {
+    const old = this.worker;
+    this.worker = null;
+    try {
+      old?.terminate();
+    } catch {}
+    for (const [, entry] of this.pending) {
+      clearTimeout(entry.timer);
+      entry.resolve(failurePayload);
+    }
+    this.pending.clear();
+  }
+
+  private sendRpc<T = WebSandboxStepResult>(payload: Record<string, unknown>): Promise<T> {
+    return new Promise((resolve) => {
+      const w = this.ensureWorker();
+      const id = this.nextReqId++;
+      const timer = setTimeout(() => {
+        this.recycleWorker({
+          ops: [],
+          error: { code: "SANDBOX_TIMEOUT", message: `Web Worker timed out after ${this.timeoutMs}ms` },
+        });
+      }, this.timeoutMs);
+      this.pending.set(id, { resolve: resolve as (val: unknown) => void, timer });
+      w.postMessage({ id, json: JSON.stringify(payload) });
+    });
+  }
+
+  async mount(
+    contextId: string,
+    code: string,
+    constants?: Record<string, unknown>,
+    asyncData?: Record<string, AsyncDataEnvelope>,
+    savedState?: Record<string, unknown>
+  ): Promise<WebSandboxStepResult> {
+    return this.sendRpc({ method: "mount", contextId, code, constants, asyncData, savedState });
+  }
+
+  async updateGeneration(
+    contextId: string,
+    generation: number,
+    code: string,
+    constants?: Record<string, unknown>
+  ): Promise<WebSandboxStepResult> {
+    return this.sendRpc({ method: "updateGeneration", contextId, generation, code, constants });
+  }
+
+  async updateAsyncData(
+    contextId: string,
+    asyncData: Record<string, AsyncDataEnvelope>
+  ): Promise<WebSandboxStepResult> {
+    return this.sendRpc({ method: "updateAsyncData", contextId, asyncData });
+  }
+
+  async updateHostContext(
+    contextId: string,
+    hostContext: PartialHostContext
+  ): Promise<WebSandboxStepResult> {
+    return this.sendRpc({ method: "updateHostContext", contextId, hostContext });
+  }
+
+  async dispatchCallback(
+    contextId: string,
+    callbackId: number,
+    args: readonly PropValue[],
+    isUserInteraction = true
+  ): Promise<WebSandboxStepResult> {
+    return this.sendRpc({ method: "dispatchCallback", contextId, callbackId, args, isUserInteraction });
+  }
+
+  async exportStateSnapshot(contextId: string): Promise<Record<string, unknown>> {
+    const res = await this.sendRpc<{ state?: Record<string, unknown> }>({
+      method: "exportStateSnapshot",
+      contextId,
+    });
+    return res?.state && typeof res.state === "object" ? res.state : {};
+  }
+
+  async unmount(contextId: string): Promise<void> {
+    await this.sendRpc({ method: "unmount", contextId });
+  }
+}
+
+/**
+ * Default Web sandbox host: automatically uses an isolated hardened Node `vm` realm when running
+ * on Node.js (zero host-realm execution, `codeGeneration.strings=false`, hard 5s timeout),
+ * or falls back to an in-process sandbox host only in browser test environments without a Worker.
+ * Production browser apps should pass `WebWorkerSandboxHost` to run untrusted code off-thread.
+ */
+export class EmbeddedWebSandboxHost implements WebSandboxHostContract {
+  private readonly isolatedVm: IsolatedNodeVmSandboxHost | null;
+  private readonly fallbackHost: SandboxHost | null;
+
+  constructor(maxContexts = 32, maxSteps = 50_000, options: { allowInProcessBrowserHost?: boolean } = {}) {
+    const vmHandle = getNodeVmHandle();
+    if (vmHandle) {
+      this.isolatedVm = new IsolatedNodeVmSandboxHost(vmHandle, 5000);
+      this.fallbackHost = null;
+    } else {
+      if (typeof window !== "undefined" && !options.allowInProcessBrowserHost) {
+        throw new Error(
+          "EmbeddedWebSandboxHost refuses unisolated execution in a browser window; pass WebWorkerSandboxHost or explicitly set allowInProcessBrowserHost: true for local tests."
+        );
+      }
+      this.isolatedVm = null;
+      this.fallbackHost = createSandboxHost({ maxContexts, maxSteps });
+    }
+  }
+
+  async mount(
+    contextId: string,
+    code: string,
+    constants?: Record<string, unknown>,
+    asyncData?: Record<string, AsyncDataEnvelope>,
+    savedState?: Record<string, unknown>
+  ): Promise<WebSandboxStepResult> {
+    if (this.isolatedVm) return this.isolatedVm.mount(contextId, code, constants, asyncData, savedState);
+    const res = this.fallbackHost!.mount(contextId, code, constants, asyncData, savedState);
     return {
       ops: res.ops,
       stateSnapshot: res.stateSnapshot,
@@ -84,7 +416,8 @@ export class EmbeddedWebSandboxHost implements WebSandboxHostContract {
     code: string,
     constants?: Record<string, unknown>
   ): Promise<WebSandboxStepResult> {
-    const res = this.host.updateGeneration(contextId, generation, code, constants);
+    if (this.isolatedVm) return this.isolatedVm.updateGeneration(contextId, generation, code, constants);
+    const res = this.fallbackHost!.updateGeneration(contextId, generation, code, constants);
     return {
       ops: res.ops,
       stateSnapshot: res.stateSnapshot,
@@ -98,7 +431,8 @@ export class EmbeddedWebSandboxHost implements WebSandboxHostContract {
     contextId: string,
     asyncData: Record<string, AsyncDataEnvelope>
   ): Promise<WebSandboxStepResult> {
-    const res = this.host.updateAsyncData(contextId, asyncData);
+    if (this.isolatedVm) return this.isolatedVm.updateAsyncData(contextId, asyncData);
+    const res = this.fallbackHost!.updateAsyncData(contextId, asyncData);
     return {
       ops: res.ops,
       stateSnapshot: res.stateSnapshot,
@@ -112,7 +446,8 @@ export class EmbeddedWebSandboxHost implements WebSandboxHostContract {
     contextId: string,
     hostContext: PartialHostContext
   ): Promise<WebSandboxStepResult> {
-    const res = this.host.updateHostContext(contextId, hostContext);
+    if (this.isolatedVm) return this.isolatedVm.updateHostContext(contextId, hostContext);
+    const res = this.fallbackHost!.updateHostContext(contextId, hostContext);
     return {
       ops: res.ops,
       stateSnapshot: res.stateSnapshot,
@@ -128,7 +463,8 @@ export class EmbeddedWebSandboxHost implements WebSandboxHostContract {
     args: readonly PropValue[],
     isUserInteraction = true
   ): Promise<WebSandboxStepResult> {
-    const res = this.host.dispatchCallback(contextId, callbackId, args, isUserInteraction);
+    if (this.isolatedVm) return this.isolatedVm.dispatchCallback(contextId, callbackId, args, isUserInteraction);
+    const res = this.fallbackHost!.dispatchCallback(contextId, callbackId, args, isUserInteraction);
     return {
       ops: res.ops,
       stateSnapshot: res.stateSnapshot,
@@ -139,48 +475,120 @@ export class EmbeddedWebSandboxHost implements WebSandboxHostContract {
   }
 
   async exportStateSnapshot(contextId: string): Promise<Record<string, unknown>> {
-    return this.host.exportStateSnapshot(contextId);
+    if (this.isolatedVm) return this.isolatedVm.exportStateSnapshot(contextId);
+    return this.fallbackHost!.exportStateSnapshot(contextId);
   }
 
   async unmount(contextId: string): Promise<void> {
-    this.host.unmount(contextId);
+    if (this.isolatedVm) return this.isolatedVm.unmount(contextId);
+    this.fallbackHost!.unmount(contextId);
   }
 }
 
 /**
  * Web session controller running every compiled `UIProgramPayload` through a single unified
- * sandbox path with automatic incremental Tree Diff (`PatchOp[]`) across streaming generations.
+ * sandbox path with automatic incremental Tree Diff (`PatchOp[]`), Stale-While-Error retention,
+ * and transparent auto-remount on LRU eviction / Worker recycle (`CONTEXT_NOT_FOUND`).
  */
 export class WebProgramSessionController {
   readonly store = new VirtualNodeStore();
   private readonly sandbox: WebSandboxHostContract;
   private readonly contextId: string;
   private mounted = false;
+  private lastPayload: UIProgramPayload | null = null;
+  private savedState: Record<string, unknown> | undefined;
 
   constructor(contextId: string, sandbox: WebSandboxHostContract = new EmbeddedWebSandboxHost()) {
     this.contextId = contextId;
     this.sandbox = sandbox;
   }
 
+  get isMounted(): boolean {
+    return this.mounted;
+  }
+
+  private async remountCached(): Promise<boolean> {
+    if (!this.lastPayload) return false;
+    const res = await this.sandbox.mount(
+      this.contextId,
+      this.lastPayload.code,
+      this.lastPayload.constants,
+      this.lastPayload.asyncData,
+      this.savedState
+    );
+    if (res.error) {
+      this.mounted = false;
+      return false;
+    }
+    this.mounted = true;
+    this.store.reset();
+    if (res.stateSnapshot) this.savedState = res.stateSnapshot;
+    if (res.ops.length > 0) this.store.apply(res.ops, this.lastPayload.generation);
+    return true;
+  }
+
   async load(payload: UIProgramPayload, savedState?: Record<string, unknown>): Promise<WebSandboxStepResult> {
-    const res = this.mounted
+    if (savedState) this.savedState = savedState;
+    this.lastPayload = payload;
+
+    let res = this.mounted
       ? await this.sandbox.updateGeneration(this.contextId, payload.generation, payload.code, payload.constants)
       : await this.sandbox.mount(
           this.contextId,
           payload.code,
           payload.constants,
           payload.asyncData,
-          savedState
+          this.savedState
         );
-    this.mounted = !res.error;
+
+    if (this.mounted && res.error?.code === "CONTEXT_NOT_FOUND") {
+      this.mounted = false;
+      this.store.reset();
+      res = await this.sandbox.mount(
+        this.contextId,
+        payload.code,
+        payload.constants,
+        payload.asyncData,
+        this.savedState
+      );
+    }
+
+    if (res.error) {
+      // Stale-While-Error: keep previous mounted state & valid VirtualNodeStore untouched.
+      return res;
+    }
+    this.mounted = true;
+    if (res.stateSnapshot) this.savedState = res.stateSnapshot;
     if (res.ops.length > 0) {
       this.store.apply(res.ops, payload.generation);
     }
     return res;
   }
 
+  async updateAsyncData(asyncData: Record<string, AsyncDataEnvelope>): Promise<WebSandboxStepResult> {
+    if (!this.mounted) return { ops: [] };
+    let res = await this.sandbox.updateAsyncData(this.contextId, asyncData);
+    if (res.error?.code === "CONTEXT_NOT_FOUND" && (await this.remountCached())) {
+      res = await this.sandbox.updateAsyncData(this.contextId, asyncData);
+    }
+    if (res.error) return res;
+    if (res.stateSnapshot) this.savedState = res.stateSnapshot;
+    if (res.ops.length > 0) {
+      this.store.apply(res.ops, this.store.generation);
+    }
+    return res;
+  }
+
   async dispatchCallback(callbackId: number, args: readonly PropValue[]): Promise<WebSandboxStepResult> {
-    const res = await this.sandbox.dispatchCallback(this.contextId, callbackId, args, true);
+    if (!this.mounted && !(await this.remountCached())) {
+      return { ops: [], error: { code: "CONTEXT_NOT_FOUND", message: `Context "${this.contextId}" is not mounted` } };
+    }
+    let res = await this.sandbox.dispatchCallback(this.contextId, callbackId, args, true);
+    if (res.error?.code === "CONTEXT_NOT_FOUND" && (await this.remountCached())) {
+      res = await this.sandbox.dispatchCallback(this.contextId, callbackId, args, true);
+    }
+    if (res.error) return res;
+    if (res.stateSnapshot) this.savedState = res.stateSnapshot;
     if (res.ops.length > 0) {
       this.store.apply(res.ops, this.store.generation);
     }
@@ -189,7 +597,12 @@ export class WebProgramSessionController {
 
   async updateHostContext(hostContext: PartialHostContext): Promise<WebSandboxStepResult> {
     if (!this.mounted) return { ops: [] };
-    const res = await this.sandbox.updateHostContext(this.contextId, hostContext);
+    let res = await this.sandbox.updateHostContext(this.contextId, hostContext);
+    if (res.error?.code === "CONTEXT_NOT_FOUND" && (await this.remountCached())) {
+      res = await this.sandbox.updateHostContext(this.contextId, hostContext);
+    }
+    if (res.error) return res;
+    if (res.stateSnapshot) this.savedState = res.stateSnapshot;
     if (res.ops.length > 0) {
       this.store.apply(res.ops, this.store.generation);
     }
@@ -197,8 +610,13 @@ export class WebProgramSessionController {
   }
 
   async exportStateSnapshot(): Promise<Record<string, unknown>> {
-    if (!this.mounted) return {};
-    return this.sandbox.exportStateSnapshot(this.contextId);
+    if (!this.mounted) return this.savedState ?? {};
+    const live = await this.sandbox.exportStateSnapshot(this.contextId);
+    if (live && Object.keys(live).length > 0) {
+      this.savedState = live;
+      return live;
+    }
+    return this.savedState ?? {};
   }
 
   async unmount(): Promise<void> {

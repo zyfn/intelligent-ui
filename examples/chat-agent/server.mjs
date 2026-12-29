@@ -19,7 +19,9 @@ import { isCallbackHandle } from "@intelligent-ui/protocol";
 import {
   DARK_WEB_THEME_TOKENS,
   DEFAULT_WEB_THEME_TOKENS,
+  EmbeddedWebSandboxHost,
   WebProgramSessionController,
+  parseDeclarativeAction,
   renderStoreToVNode,
 } from "@intelligent-ui/web";
 import { AGENT_COMPOSITES, AGENT_MACRO_NAMES } from "./composites.mjs";
@@ -75,19 +77,37 @@ function escapeHtml(raw) {
     .replace(/'/g, "&#39;");
 }
 
+const SAFE_ATTR_NAME_RE = /^[A-Za-z][A-Za-z0-9:-]*$/;
+const SAFE_CSS_KEY_RE = /^[a-zA-Z-]+$/;
+
+function isSafeStyleValue(raw) {
+  return !/[;{}]|url\s*\(|expression\s*\(|javascript:/i.test(String(raw));
+}
+
 function renderInteractivePlaygroundHtml(store, isDark = false) {
   const createNode = (tag, props, ...children) => {
+    const safeTag = SAFE_ATTR_NAME_RE.test(tag) ? tag.toLowerCase() : "span";
     const attrs = [];
     if (props) {
       for (const [key, val] of Object.entries(props)) {
-        if (val === undefined || val === null || val === false || key === "key" || key.startsWith("on")) continue;
-        if (key === "style" && typeof val === "object") {
+        if (val === undefined || val === null || val === false || key === "key") continue;
+        const lowerKey = key.toLowerCase();
+        if (
+          lowerKey.startsWith("on") ||
+          lowerKey === "dangerouslysetinnerhtml" ||
+          lowerKey === "href" ||
+          lowerKey === "xlink:href" ||
+          !SAFE_ATTR_NAME_RE.test(key)
+        ) {
+          continue;
+        }
+        if (lowerKey === "style" && typeof val === "object") {
           const css = Object.entries(val)
-            .filter(([, v]) => v !== undefined && v !== null)
+            .filter(([k, v]) => v !== undefined && v !== null && SAFE_CSS_KEY_RE.test(k) && isSafeStyleValue(v))
             .map(([k, v]) => `${k.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)}:${String(v)}`)
             .join(";");
           if (css) attrs.push(`style="${escapeHtml(css)}"`);
-        } else if (key === "src" && typeof val === "string") {
+        } else if (lowerKey === "src" && typeof val === "string") {
           const rewritten = val.replace(/^https:\/\/gallery\.intelligent-ui\.local\/media\/([a-z0-9-]+)$/i, "/media/$1.svg");
           attrs.push(`src="${escapeHtml(rewritten)}"`);
         } else if (val === true) {
@@ -103,10 +123,10 @@ function renderInteractivePlaygroundHtml(store, isDark = false) {
       .map((c) => (typeof c === "string" ? escapeHtml(c) : c.html))
       .join("");
     const attrStr = attrs.length > 0 ? " " + attrs.join(" ") : "";
-    if (tag === "img" || tag === "input" || tag === "hr") {
-      return { html: `<${tag}${attrStr} />` };
+    if (safeTag === "img" || safeTag === "input" || safeTag === "hr") {
+      return { html: `<${safeTag}${attrStr} />` };
     }
-    return { html: `<${tag}${attrStr}>${inner}</${tag}>` };
+    return { html: `<${safeTag}${attrStr}>${inner}</${safeTag}>` };
   };
 
   const baseHtml = renderStoreToVNode(
@@ -116,13 +136,17 @@ function renderInteractivePlaygroundHtml(store, isDark = false) {
   ).html;
   const buttonAnnotations = [];
   const inputAnnotations = [];
+  const selectAnnotations = [];
+  const textareaAnnotations = [];
+  const pressableAnnotations = [];
+  const collapsibleAnnotations = [];
 
   const walk = (id) => {
     const node = store.getNode(id);
     if (!node || node.kind !== "element") return;
     if (node.type === "button") {
       const cb = isCallbackHandle(node.props.onClick) ? node.props.onClick.$cb : undefined;
-      const action = node.props.action && typeof node.props.action === "object" ? node.props.action : undefined;
+      const action = parseDeclarativeAction(node.props.action) ?? undefined;
       buttonAnnotations.push({ cb, action });
     } else if (node.type === "tabs" || node.type === "radio-group") {
       const cb = isCallbackHandle(node.props.onChange) ? node.props.onChange.$cb : undefined;
@@ -138,6 +162,19 @@ function renderInteractivePlaygroundHtml(store, isDark = false) {
     ) {
       const cb = isCallbackHandle(node.props.onChange) ? node.props.onChange.$cb : undefined;
       inputAnnotations.push({ cb });
+    } else if (node.type === "select") {
+      const cb = isCallbackHandle(node.props.onChange) ? node.props.onChange.$cb : undefined;
+      selectAnnotations.push({ cb });
+    } else if (node.type === "textarea") {
+      const cb = isCallbackHandle(node.props.onChange) ? node.props.onChange.$cb : undefined;
+      textareaAnnotations.push({ cb });
+    } else if (node.type === "pressable") {
+      const cb = isCallbackHandle(node.props.onClick) ? node.props.onClick.$cb : undefined;
+      const action = parseDeclarativeAction(node.props.action) ?? undefined;
+      pressableAnnotations.push({ cb, action });
+    } else if (node.type === "collapsible") {
+      const cb = isCallbackHandle(node.props.onOpenChange) ? node.props.onOpenChange.$cb : undefined;
+      collapsibleAnnotations.push({ cb });
     }
     for (const cid of node.children) walk(cid);
   };
@@ -145,9 +182,12 @@ function renderInteractivePlaygroundHtml(store, isDark = false) {
 
   let btnIdx = 0;
   let inpIdx = 0;
+  let selIdx = 0;
+  let taIdx = 0;
+  let pressIdx = 0;
+  let colIdx = 0;
   return baseHtml
     .replace(/<button\b([^>]*)>/g, (match, attrs) => {
-      if (attrs.includes("data-iui-expand")) return match;
       const meta = buttonAnnotations[btnIdx++];
       if (!meta) return match;
       let extra = "";
@@ -163,6 +203,29 @@ function renderInteractivePlaygroundHtml(store, isDark = false) {
       const meta = inputAnnotations[inpIdx++];
       if (!meta || meta.cb === undefined) return match;
       return `${match} data-iui-cb="${meta.cb}"`;
+    })
+    .replace(/<select\b/g, (match) => {
+      const meta = selectAnnotations[selIdx++];
+      if (!meta || meta.cb === undefined) return match;
+      return `${match} data-iui-cb="${meta.cb}"`;
+    })
+    .replace(/<textarea\b/g, (match) => {
+      const meta = textareaAnnotations[taIdx++];
+      if (!meta || meta.cb === undefined) return match;
+      return `${match} data-iui-cb="${meta.cb}"`;
+    })
+    .replace(/<div\b([^>]*data-iui="pressable"[^>]*)>/g, (match, attrs) => {
+      const meta = pressableAnnotations[pressIdx++];
+      if (!meta) return match;
+      let extra = "";
+      if (meta.cb !== undefined) extra += ` data-iui-cb="${meta.cb}"`;
+      else if (meta.action) extra += ` data-iui-action="${escapeHtml(JSON.stringify(meta.action))}"`;
+      return `<div${attrs}${extra}>`;
+    })
+    .replace(/<details\b([^>]*data-iui="collapsible"[^>]*)>/g, (match, attrs) => {
+      const meta = collapsibleAnnotations[colIdx++];
+      if (!meta || meta.cb === undefined) return match;
+      return `<details${attrs} data-iui-cb="${meta.cb}">`;
     });
 }
 
@@ -273,6 +336,7 @@ export function createAgentServer(options = {}) {
   const demoChunkDelayMs = options.demoChunkDelayMs ?? 70;
   const throttleMs = options.throttleMs ?? 150;
 
+  const sharedSandbox = new EmbeddedWebSandboxHost(32, 50_000);
   const controllers = new Map();
   const getController = (programId) => {
     if (controllers.has(programId)) {
@@ -281,7 +345,7 @@ export function createAgentServer(options = {}) {
       controllers.set(programId, existing);
       return existing;
     }
-    const created = new WebProgramSessionController(programId);
+    const created = new WebProgramSessionController(programId, sharedSandbox);
     controllers.set(programId, created);
     if (controllers.size > 32) {
       const oldestKey = controllers.keys().next().value;
@@ -570,10 +634,13 @@ export function createAgentServer(options = {}) {
     }
   }
 
+  const allowedCorsOrigin = String(env.CORS_ORIGIN || "").trim();
   const server = createServer(async (request, response) => {
-    response.setHeader("access-control-allow-origin", "*");
-    response.setHeader("access-control-allow-methods", "GET, POST, DELETE, OPTIONS");
-    response.setHeader("access-control-allow-headers", "content-type");
+    if (allowedCorsOrigin) {
+      response.setHeader("access-control-allow-origin", allowedCorsOrigin);
+      response.setHeader("access-control-allow-methods", "GET, POST, DELETE, OPTIONS");
+      response.setHeader("access-control-allow-headers", "content-type");
+    }
 
     if (request.method === "OPTIONS") {
       response.writeHead(204);
@@ -716,6 +783,9 @@ export function createAgentServer(options = {}) {
         const controller = getController(uiProgram.programId);
         let emittedActions = [];
         if (typeof body.callbackId === "number") {
+          if (!controller.isMounted) {
+            await controller.load(uiProgram);
+          }
           const step = await controller.dispatchCallback(body.callbackId, Array.isArray(body.args) ? body.args : []);
           emittedActions = step.emittedActions ?? [];
         } else {

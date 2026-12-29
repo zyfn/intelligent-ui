@@ -33,8 +33,8 @@ public enum PropValue: Sendable, Hashable, Codable {
             return
         }
         if let dict = try? container.decode([String: PropValue].self) {
-            if dict.count == 1, case let .number(cbNum)? = dict["$cb"] {
-                self = .callback(Int(cbNum))
+            if dict.count == 1, case let .number(cbNum)? = dict["$cb"], let cbInt = Self.safeInt(cbNum) {
+                self = .callback(cbInt)
             } else {
                 self = .object(dict)
             }
@@ -78,8 +78,16 @@ public enum PropValue: Sendable, Hashable, Codable {
         return nil
     }
 
+    /// Safe checked conversion from `Double` to `Int` (avoids Swift fatal trap for finite values `>= 2^63` or `< Int.min`).
+    public static func safeInt(_ value: Double) -> Int? {
+        guard value.isFinite, value >= Double(Int.min), value < 9_223_372_036_854_775_808.0 else {
+            return nil
+        }
+        return Int(value)
+    }
+
     public var intValue: Int? {
-        if case let .number(n) = self, n.isFinite { return Int(n) }
+        if case let .number(n) = self { return Self.safeInt(n) }
         return nil
     }
 
@@ -105,8 +113,9 @@ public enum PropValue: Sendable, Hashable, Codable {
         case let .bool(b):
             return b ? "true" : "false"
         case let .number(n):
-            if n.isFinite && n.rounded() == n {
-                return String(Int(n))
+            guard n.isFinite else { return "" }
+            if n.rounded() == n, let intVal = Self.safeInt(n) {
+                return String(intVal)
             }
             return String(n)
         case let .string(s):

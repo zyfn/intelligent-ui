@@ -105,12 +105,16 @@ private final class JSCWorker: @unchecked Sendable {
 /// on watchdog timeout, and executes only the bundled hardened `sandbox-runtime.js` RPC bridge.
 public final class JavaScriptCoreSandbox: @unchecked Sendable {
     public static let shared = JavaScriptCoreSandbox()
+    private static let maxRPCResponseBytes = 2 * 1024 * 1024
+    private static let maxRecyclesPerWindow = 8
+    private static let recycleWindowSeconds: TimeInterval = 30.0
 
     private let queueLabel: String
     private let watchdogTimeoutSeconds: Double
     private let workerLock = NSLock()
     private var nextWorkerId = 1
     private var activeWorker: JSCWorker
+    private var recentRecycleTimestamps: [Date] = []
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
 
@@ -129,43 +133,39 @@ public final class JavaScriptCoreSandbox: @unchecked Sendable {
         return activeWorker
     }
 
-    /// Detaches a hung worker VM/queue and swaps in a fresh worker so subsequent calls never deadlock.
-    private func recycleWorkerIfMatching(_ stalled: JSCWorker) {
+    /// Detaches a hung worker VM/queue and swaps in a fresh worker so subsequent calls never deadlock,
+    /// bounded by a sliding-window circuit breaker to prevent unbounded thread exhaustion under DoS.
+    @discardableResult
+    private func recycleWorkerIfMatching(_ stalled: JSCWorker) -> Bool {
         workerLock.lock()
         defer { workerLock.unlock() }
-        guard activeWorker.id == stalled.id else { return }
+        guard activeWorker.id == stalled.id else { return true }
+        let now = Date()
+        recentRecycleTimestamps.removeAll { now.timeIntervalSince($0) > Self.recycleWindowSeconds }
+        guard recentRecycleTimestamps.count < Self.maxRecyclesPerWindow else {
+            return false
+        }
+        recentRecycleTimestamps.append(now)
         let id = nextWorkerId
         nextWorkerId &+= 1
         activeWorker = JSCWorker(id: id, queueLabel: queueLabel)
+        return true
     }
 
-    private func sendRPC<Request: Encodable>(_ request: Request, isUserInteraction: Bool = false) async -> SandboxStepResult {
-        guard let reqData = try? encoder.encode(request),
-              let reqJson = String(data: reqData, encoding: .utf8) else {
-            return SandboxStepResult(
-                ops: [],
-                error: SandboxError(code: "RPC_ENCODE_FAILED", message: "Failed to encode RPC request")
-            )
-        }
-
+    private func sendRawRPC(_ reqJson: String) async -> Result<String, SandboxError> {
         let worker = currentWorker()
 
         return await withCheckedContinuation { continuation in
             let gate = OnceContinuation(continuation)
             let timeoutSeconds = self.watchdogTimeoutSeconds
 
-            // Host watchdog fallback on top of compiler AST step-budget guard.
             let timeoutItem = DispatchWorkItem { [weak self] in
-                self?.recycleWorkerIfMatching(worker)
-                gate.resume(
-                    SandboxStepResult(
-                        ops: [],
-                        error: SandboxError(
-                            code: "SANDBOX_TIMEOUT",
-                            message: "Sandbox execution exceeded watchdog timeout (\(timeoutSeconds)s)"
-                        )
-                    )
-                )
+                let recycled = self?.recycleWorkerIfMatching(worker) ?? false
+                let code = recycled ? "SANDBOX_TIMEOUT" : "SANDBOX_CIRCUIT_OPEN"
+                let message = recycled
+                    ? "Sandbox execution exceeded watchdog timeout (\(timeoutSeconds)s)"
+                    : "Sandbox recycle rate limit exceeded; refusing to spawn additional worker VMs"
+                gate.resume(.failure(SandboxError(code: code, message: message)))
             }
             gate.attachTimeout(timeoutItem)
             DispatchQueue.global(qos: .utility).asyncAfter(
@@ -174,13 +174,13 @@ public final class JavaScriptCoreSandbox: @unchecked Sendable {
             )
 
             worker.queue.async { [weak self] in
-                guard let self else {
-                    gate.resume(SandboxStepResult(ops: [], error: SandboxError(code: "SANDBOX_DEALLOCATED", message: "Sandbox released")))
+                guard self != nil else {
+                    gate.resume(.failure(SandboxError(code: "SANDBOX_DEALLOCATED", message: "Sandbox released")))
                     return
                 }
                 let (ctx, bootErr) = worker.ensureBootedLocked()
                 guard let ctx else {
-                    gate.resume(SandboxStepResult(ops: [], error: bootErr))
+                    gate.resume(.failure(bootErr ?? SandboxError(code: "RUNTIME_BOOT_ERROR", message: "Sandbox failed to boot")))
                     return
                 }
 
@@ -192,56 +192,87 @@ public final class JavaScriptCoreSandbox: @unchecked Sendable {
                 guard let bridge = ctx.objectForKeyedSubscript("__IUI_SANDBOX__"),
                       let handleFn = bridge.objectForKeyedSubscript("handleMessage"),
                       !handleFn.isUndefined else {
-                    gate.resume(SandboxStepResult(ops: [], error: SandboxError(code: "BRIDGE_MISSING", message: "__IUI_SANDBOX__.handleMessage unavailable")))
+                    gate.resume(.failure(SandboxError(code: "BRIDGE_MISSING", message: "__IUI_SANDBOX__.handleMessage unavailable")))
                     return
                 }
 
                 let rawReturn = handleFn.call(withArguments: [reqJson])
                 if let caughtException {
-                    gate.resume(SandboxStepResult(ops: [], error: SandboxError(code: "JSC_EXCEPTION", message: caughtException)))
+                    gate.resume(.failure(SandboxError(code: "JSC_EXCEPTION", message: caughtException)))
                     return
                 }
-                guard let rawStr = rawReturn?.toString(),
-                      let respData = rawStr.data(using: .utf8) else {
-                    gate.resume(SandboxStepResult(ops: [], error: SandboxError(code: "RPC_EMPTY_RESPONSE", message: "Sandbox returned empty response")))
+                guard let rawStr = rawReturn?.toString() else {
+                    gate.resume(.failure(SandboxError(code: "RPC_EMPTY_RESPONSE", message: "Sandbox returned empty response")))
                     return
                 }
-
-                if WidgetStateValidator.containsLoneSurrogateEscape(in: rawStr) {
+                if rawStr.utf8.count > Self.maxRPCResponseBytes {
                     gate.resume(
-                        SandboxStepResult(
-                            ops: [],
-                            error: SandboxError(
-                                code: "STATE_LONE_SURROGATE",
-                                message: "Sandbox response contained unpaired UTF-16 surrogate"
+                        .failure(
+                            SandboxError(
+                                code: "RPC_PAYLOAD_TOO_LARGE",
+                                message: "Sandbox response exceeded \(Self.maxRPCResponseBytes) bytes"
                             )
                         )
                     )
                     return
                 }
+                gate.resume(.success(rawStr))
+            }
+        }
+    }
 
-                do {
-                    let decoded = try self.decoder.decode(SandboxStepResult.self, from: respData)
+    private func sendRPC<Request: Encodable>(_ request: Request, isUserInteraction: Bool = false) async -> SandboxStepResult {
+        guard let reqData = try? encoder.encode(request),
+              let reqJson = String(data: reqData, encoding: .utf8) else {
+            return SandboxStepResult(
+                ops: [],
+                error: SandboxError(code: "RPC_ENCODE_FAILED", message: "Failed to encode RPC request")
+            )
+        }
 
-                    // Defense-in-depth Swift-side validation of persisted state quota & actions
-                    if let snapshot = decoded.stateSnapshot {
-                        _ = try WidgetStateValidator.validate(snapshot)
-                    }
-                    if let actions = decoded.emittedActions {
-                        for action in actions {
-                            try ActionValidator.validate(action, isUserInteraction: isUserInteraction)
-                        }
-                    }
+        let rawOutcome = await sendRawRPC(reqJson)
+        let rawStr: String
+        switch rawOutcome {
+        case let .success(str):
+            rawStr = str
+        case let .failure(err):
+            return SandboxStepResult(ops: [], error: err)
+        }
 
-                    gate.resume(decoded)
-                } catch let stateErr as StateValidationError {
-                    gate.resume(SandboxStepResult(ops: [], error: SandboxError(code: "STATE_QUOTA_REJECTED", message: "\(stateErr)")))
-                } catch let actionErr as ActionValidationError {
-                    gate.resume(SandboxStepResult(ops: [], error: SandboxError(code: "ACTION_REJECTED", message: "\(actionErr)")))
-                } catch {
-                    gate.resume(SandboxStepResult(ops: [], error: SandboxError(code: "RPC_DECODE_FAILED", message: error.localizedDescription)))
+        guard let respData = rawStr.data(using: .utf8) else {
+            return SandboxStepResult(ops: [], error: SandboxError(code: "RPC_EMPTY_RESPONSE", message: "Sandbox returned invalid UTF-8 response"))
+        }
+
+        if WidgetStateValidator.containsLoneSurrogateEscape(in: rawStr) {
+            return SandboxStepResult(
+                ops: [],
+                error: SandboxError(
+                    code: "STATE_LONE_SURROGATE",
+                    message: "Sandbox response contained unpaired UTF-16 surrogate"
+                )
+            )
+        }
+
+        do {
+            let decoded = try self.decoder.decode(SandboxStepResult.self, from: respData)
+
+            // Defense-in-depth Swift-side validation of persisted state quota & actions
+            if let snapshot = decoded.stateSnapshot {
+                _ = try WidgetStateValidator.validate(snapshot)
+            }
+            if let actions = decoded.emittedActions {
+                for action in actions {
+                    try ActionValidator.validate(action, isUserInteraction: isUserInteraction)
                 }
             }
+
+            return decoded
+        } catch let stateErr as StateValidationError {
+            return SandboxStepResult(ops: [], error: SandboxError(code: "STATE_QUOTA_REJECTED", message: "\(stateErr)"))
+        } catch let actionErr as ActionValidationError {
+            return SandboxStepResult(ops: [], error: SandboxError(code: "ACTION_REJECTED", message: "\(actionErr)"))
+        } catch {
+            return SandboxStepResult(ops: [], error: SandboxError(code: "RPC_DECODE_FAILED", message: error.localizedDescription))
         }
     }
 
@@ -364,7 +395,7 @@ public final class JavaScriptCoreSandbox: @unchecked Sendable {
         _ = await sendRPC(UnmountReq(contextId: contextId))
     }
 
-    /// Exports a bounded copy of persisted `mdx-signals` state for the given mounted context.
+    /// Exports a bounded copy of persisted `mdx-signals` state for the given mounted context (watchdog-guarded).
     public func exportStateSnapshot(contextId: String) async -> [String: PropValue]? {
         struct SnapshotReq: Encodable {
             let method = "exportStateSnapshot"
@@ -374,76 +405,55 @@ public final class JavaScriptCoreSandbox: @unchecked Sendable {
             let state: [String: PropValue]?
         }
         guard let reqData = try? encoder.encode(SnapshotReq(contextId: contextId)),
-              let reqJson = String(data: reqData, encoding: .utf8) else {
+              let reqJson = String(data: reqData, encoding: .utf8),
+              case let .success(raw) = await sendRawRPC(reqJson),
+              !WidgetStateValidator.containsLoneSurrogateEscape(in: raw),
+              let data = raw.data(using: .utf8),
+              let decoded = try? decoder.decode(SnapshotResp.self, from: data),
+              let state = decoded.state,
+              (try? WidgetStateValidator.validate(state)) != nil else {
             return nil
         }
-        let worker = currentWorker()
-        return await withCheckedContinuation { continuation in
-            worker.queue.async { [weak self] in
-                let (ctx, _) = worker.ensureBootedLocked()
-                guard let self, let ctx,
-                      let bridge = ctx.objectForKeyedSubscript("__IUI_SANDBOX__"),
-                      let handleFn = bridge.objectForKeyedSubscript("handleMessage"),
-                      let raw = handleFn.call(withArguments: [reqJson])?.toString(),
-                      !WidgetStateValidator.containsLoneSurrogateEscape(in: raw),
-                      let data = raw.data(using: .utf8),
-                      let decoded = try? self.decoder.decode(SnapshotResp.self, from: data),
-                      let state = decoded.state,
-                      (try? WidgetStateValidator.validate(state)) != nil else {
-                    continuation.resume(returning: nil)
-                    return
-                }
-                continuation.resume(returning: state)
-            }
-        }
+        return state
     }
 
     public func hardenReport() async -> SandboxHardenReport? {
-        let worker = currentWorker()
-        return await withCheckedContinuation { continuation in
-            worker.queue.async { [weak self] in
-                let (ctx, _) = worker.ensureBootedLocked()
-                guard let self, let ctx,
-                      let bridge = ctx.objectForKeyedSubscript("__IUI_SANDBOX__"),
-                      let handleFn = bridge.objectForKeyedSubscript("handleMessage"),
-                      let raw = handleFn.call(withArguments: ["{\"method\":\"hardenReport\"}"])?.toString(),
-                      let data = raw.data(using: .utf8),
-                      let report = try? self.decoder.decode(SandboxHardenReport.self, from: data) else {
-                    continuation.resume(returning: nil)
-                    return
-                }
-                continuation.resume(returning: report)
-            }
+        guard case let .success(raw) = await sendRawRPC("{\"method\":\"hardenReport\"}"),
+              let data = raw.data(using: .utf8),
+              let report = try? decoder.decode(SandboxHardenReport.self, from: data) else {
+            return nil
         }
+        return report
     }
 
     public func contextSummary() async -> SandboxContextSummary? {
-        let worker = currentWorker()
-        return await withCheckedContinuation { continuation in
-            worker.queue.async { [weak self] in
-                let (ctx, _) = worker.ensureBootedLocked()
-                guard let self, let ctx,
-                      let bridge = ctx.objectForKeyedSubscript("__IUI_SANDBOX__"),
-                      let handleFn = bridge.objectForKeyedSubscript("handleMessage"),
-                      let raw = handleFn.call(withArguments: ["{\"method\":\"getContextCount\"}"])?.toString(),
-                      let data = raw.data(using: .utf8),
-                      let summary = try? self.decoder.decode(SandboxContextSummary.self, from: data) else {
-                    continuation.resume(returning: nil)
-                    return
-                }
-                continuation.resume(returning: summary)
-            }
+        guard case let .success(raw) = await sendRawRPC("{\"method\":\"getContextCount\"}"),
+              let data = raw.data(using: .utf8),
+              let summary = try? decoder.decode(SandboxContextSummary.self, from: data) else {
+            return nil
         }
+        return summary
     }
 
-    /// Evaluates a raw JS security probe inside the hardened realm (for test verification).
+    /// Evaluates a raw JS security probe inside the hardened realm (watchdog-guarded, for test verification).
     public func evaluateSecurityProbe(_ script: String) async -> (succeeded: Bool, errorMessage: String?) {
         let worker = currentWorker()
         return await withCheckedContinuation { continuation in
+            let gate = OnceContinuation(continuation)
+            let timeoutSeconds = self.watchdogTimeoutSeconds
+            let timeoutItem = DispatchWorkItem { [weak self] in
+                self?.recycleWorkerIfMatching(worker)
+                gate.resume((false, "Security probe exceeded watchdog timeout (\(timeoutSeconds)s)"))
+            }
+            gate.attachTimeout(timeoutItem)
+            DispatchQueue.global(qos: .utility).asyncAfter(
+                deadline: .now() + timeoutSeconds,
+                execute: timeoutItem
+            )
             worker.queue.async {
                 let (ctx, _) = worker.ensureBootedLocked()
                 guard let ctx else {
-                    continuation.resume(returning: (false, "Sandbox failed to boot"))
+                    gate.resume((false, "Sandbox failed to boot"))
                     return
                 }
                 var caught: String?
@@ -452,9 +462,9 @@ public final class JavaScriptCoreSandbox: @unchecked Sendable {
                 }
                 _ = ctx.evaluateScript(script)
                 if let caught {
-                    continuation.resume(returning: (false, caught))
+                    gate.resume((false, caught))
                 } else {
-                    continuation.resume(returning: (true, nil))
+                    gate.resume((true, nil))
                 }
             }
         }

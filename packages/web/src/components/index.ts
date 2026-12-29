@@ -19,6 +19,7 @@ import {
   type WebThemeTokens,
 } from "../core/index.js";
 import { renderChartElement, renderTableElement } from "./chart-table.js";
+import { htmlCreateElement, sanitizeSvgChildAttrs } from "./html-serializer.js";
 import { renderProgressElement, renderTimelineElement } from "./progress-timeline.js";
 
 export type CreateElementFn<TNode = unknown> = (
@@ -59,24 +60,20 @@ function bool(val: PropValue | undefined, fallback = false): boolean {
 
 function resolveUrl(src: string, baseUrl?: string): string | null {
   if (!src) return null;
+  const trimmed = src.trim();
+  if (!trimmed || /[\u0000-\u001f\u007f]/.test(trimmed)) return null;
+  if (trimmed.startsWith("//") || trimmed.startsWith("/\\")) return null;
   try {
-    const resolved = baseUrl ? new URL(src, baseUrl) : new URL(src);
+    const resolved = baseUrl ? new URL(trimmed, baseUrl) : new URL(trimmed);
     if (resolved.protocol === "https:" || resolved.protocol === "http:") {
       return resolved.toString();
     }
     return null;
   } catch {
-    return src.startsWith("/") ? src : null;
+    return trimmed.startsWith("/") && !trimmed.startsWith("//") && !trimmed.startsWith("/\\")
+      ? trimmed
+      : null;
   }
-}
-
-function escapeHtml(raw: string): string {
-  return raw
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
 }
 
 /**
@@ -769,12 +766,38 @@ export function renderStoreToVNode<TNode>(
       case "svg": {
         const elems = Array.isArray(el.props.elements) ? (el.props.elements as Record<string, PropValue>[]) : [];
         const safeElems = elems
-          .filter((item) => SVG_ALLOWED_TAGS.has(str(item.tag).toLowerCase()))
+          .filter((item) => item && typeof item === "object" && SVG_ALLOWED_TAGS.has(str(item.tag).toLowerCase()))
           .map((item, i) => {
-            const { tag, text, ...attrs } = item;
-            return h(str(tag).toLowerCase(), { key: `s-${i}`, ...attrs }, typeof text === "string" ? text : undefined);
+            const safeAttrs = sanitizeSvgChildAttrs(item);
+            return h(
+              str(item.tag).toLowerCase(),
+              { key: `s-${i}`, ...safeAttrs },
+              typeof item.text === "string" ? item.text : undefined
+            );
           });
-        return h("svg", { key, "data-iui": "svg", viewBox: str(el.props.viewBox, "0 0 100 100"), role: "img", "aria-label": str(el.props.alt) }, ...safeElems);
+        const renderSvgChild = (cid: number, idx: number): TNode | null => {
+          const child = store.getNode(cid);
+          if (!child || child.kind !== "element") return null;
+          const cTag = child.type.toLowerCase();
+          if (!SVG_ALLOWED_TAGS.has(cTag)) return null;
+          const safeAttrs = sanitizeSvgChildAttrs(child.props);
+          const nested = child.children.map((gc, gi) => {
+            const gn = store.getNode(gc);
+            if (!gn) return null;
+            if (gn.kind === "text") return gn.text as unknown as TNode;
+            return renderSvgChild(gc, gi);
+          }).filter((x): x is TNode => x !== null);
+          return h(cTag, { key: `sc-${idx}`, ...safeAttrs }, ...nested);
+        };
+        const childElems = el.children
+          .map((cid, idx) => renderSvgChild(cid, idx))
+          .filter((x): x is TNode => x !== null);
+        return h(
+          "svg",
+          { key, "data-iui": "svg", viewBox: str(el.props.viewBox, "0 0 100 100"), role: "img", "aria-label": str(el.props.alt) },
+          ...safeElems,
+          ...childElems
+        );
       }
       case "math":
         return h("code", { key, "data-iui": "math", style: { fontFamily: "serif", fontStyle: "italic" } }, str(el.props.value));
@@ -796,39 +819,6 @@ export function renderStoreToVNode<TNode>(
 
   return renderVStack(store.rootIds, "start", false, { width: "100%" });
 }
-
-interface HtmlNode {
-  readonly html: string;
-}
-
-const htmlCreateElement: CreateElementFn<HtmlNode> = (tag, props, ...children) => {
-  const attrParts: string[] = [];
-  if (props) {
-    for (const [k, v] of Object.entries(props)) {
-      if (v === undefined || v === null || v === false || k === "key" || k.startsWith("on")) continue;
-      if (k === "style" && typeof v === "object") {
-        const css = Object.entries(v as Record<string, unknown>)
-          .filter(([, sv]) => sv !== undefined && sv !== null)
-          .map(([sk, sv]) => `${sk.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)}:${String(sv)}`)
-          .join(";");
-        if (css) attrParts.push(`style="${escapeHtml(css)}"`);
-      } else if (v === true) {
-        attrParts.push(escapeHtml(k));
-      } else {
-        attrParts.push(`${escapeHtml(k)}="${escapeHtml(String(v))}"`);
-      }
-    }
-  }
-  const inner = children
-    .filter((c): c is HtmlNode | string => c !== null && c !== undefined)
-    .map((c) => (typeof c === "string" ? escapeHtml(c) : c.html))
-    .join("");
-  const attrStr = attrParts.length > 0 ? " " + attrParts.join(" ") : "";
-  if (tag === "img" || tag === "input" || tag === "hr") {
-    return { html: `<${tag}${attrStr} />` };
-  }
-  return { html: `<${tag}${attrStr}>${inner}</${tag}>` };
-};
 
 export function renderStoreToHtml(store: VirtualNodeStore, config: WebRenderConfig = {}): string {
   return renderStoreToVNode(store, htmlCreateElement, config).html;

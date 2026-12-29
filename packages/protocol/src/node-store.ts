@@ -19,6 +19,8 @@ export interface VirtualTextNode {
 
 export type VirtualNode = VirtualElementNode | VirtualTextNode;
 
+const MAX_VIRTUAL_NODES = 10_000;
+
 export class VirtualNodeStore {
   private nodes = new Map<number, VirtualNode>();
   private roots: number[] = [];
@@ -59,6 +61,11 @@ export class VirtualNodeStore {
       switch (op[0]) {
         case 1: {
           const [, id, type] = op;
+          if (this.nodes.has(id)) {
+            this.destroySubtree(id);
+          } else if (this.nodes.size >= MAX_VIRTUAL_NODES) {
+            break;
+          }
           this.nodes.set(id, {
             kind: "element",
             id,
@@ -71,6 +78,11 @@ export class VirtualNodeStore {
         }
         case 2: {
           const [, id, text] = op;
+          if (this.nodes.has(id)) {
+            this.destroySubtree(id);
+          } else if (this.nodes.size >= MAX_VIRTUAL_NODES) {
+            break;
+          }
           this.nodes.set(id, {
             kind: "text",
             id,
@@ -88,17 +100,19 @@ export class VirtualNodeStore {
           const [, id, parentId, index] = op;
           const node = this.nodes.get(id);
           if (!node) break;
-          this.detachFromParent(node);
-          node.parentId = parentId;
-          if (parentId === 0) {
+          if (parentId !== 0) {
+            if (parentId === id || this.isAncestorOf(id, parentId)) break;
+            const parent = this.nodes.get(parentId);
+            if (!parent || parent.kind !== "element") break;
+            this.detachFromParent(node);
+            node.parentId = parentId;
+            const clamped = Math.max(0, Math.min(index, parent.children.length));
+            parent.children.splice(clamped, 0, id);
+          } else {
+            this.detachFromParent(node);
+            node.parentId = 0;
             const clamped = Math.max(0, Math.min(index, this.roots.length));
             this.roots.splice(clamped, 0, id);
-          } else {
-            const parent = this.nodes.get(parentId);
-            if (parent && parent.kind === "element") {
-              const clamped = Math.max(0, Math.min(index, parent.children.length));
-              parent.children.splice(clamped, 0, id);
-            }
           }
           break;
         }
@@ -142,14 +156,29 @@ export class VirtualNodeStore {
     node.parentId = null;
   }
 
-  private destroySubtree(id: number): void {
+  private isAncestorOf(candidateAncestorId: number, nodeId: number): boolean {
+    const visited = new Set<number>();
+    let cur: number | null = nodeId;
+    while (cur !== null && cur !== 0) {
+      if (cur === candidateAncestorId) return true;
+      if (visited.has(cur)) return true;
+      visited.add(cur);
+      cur = this.nodes.get(cur)?.parentId ?? null;
+    }
+    return false;
+  }
+
+  private destroySubtree(id: number, visited: Set<number> = new Set()): void {
+    if (visited.has(id)) return;
+    visited.add(id);
     const node = this.nodes.get(id);
     if (!node) return;
     this.detachFromParent(node);
     if (node.kind === "element") {
       for (const childId of [...node.children]) {
-        this.destroySubtree(childId);
+        this.destroySubtree(childId, visited);
       }
+      node.children.length = 0;
     }
     this.nodes.delete(id);
   }
@@ -164,21 +193,26 @@ export class VirtualNodeStore {
     return results;
   }
 
-  collectPlainText(nodeId: number): string {
+  collectPlainText(nodeId: number, visited: Set<number> = new Set()): string {
+    if (visited.has(nodeId)) return "";
+    visited.add(nodeId);
     const node = this.nodes.get(nodeId);
     if (!node) return "";
     if (node.kind === "text") return node.text;
-    return node.children.map((c) => this.collectPlainText(c)).join("");
+    return node.children.map((c) => this.collectPlainText(c, visited)).join("");
   }
 
   exportMarkdown(): string {
+    const visited = new Set<number>();
     const parts = this.roots
-      .map((id) => this.renderMarkdownNode(id))
+      .map((id) => this.renderMarkdownNode(id, visited))
       .filter((s) => s.trim().length > 0);
     return parts.join("\n\n").trim();
   }
 
-  private renderMarkdownNode(id: number): string {
+  private renderMarkdownNode(id: number, visited: Set<number> = new Set()): string {
+    if (visited.has(id)) return "";
+    visited.add(id);
     const node = this.nodes.get(id);
     if (!node) return "";
     if (node.kind === "text") return node.text;
@@ -187,7 +221,7 @@ export class VirtualNodeStore {
     const semantics = spec?.copySemantics ?? "block_join";
     const childParts = () =>
       node.children
-        .map((c) => this.renderMarkdownNode(c))
+        .map((c) => this.renderMarkdownNode(c, visited))
         .filter((s) => s.trim().length > 0);
 
     switch (semantics) {
@@ -212,9 +246,9 @@ export class VirtualNodeStore {
             .map((c) => {
               const child = this.nodes.get(c);
               if (child?.kind === "element" && child.type === "text") {
-                return this.collectPlainText(c);
+                return this.collectPlainText(c, new Set(visited));
               }
-              return this.renderMarkdownNode(c);
+              return this.renderMarkdownNode(c, visited);
             })
             .join("")
             .trim();

@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import IntelligentUICore
 import SwiftUI
 
 /// Deterministically sizes `<Svg>` from the proposed container width and `viewBox` aspect ratio
@@ -40,16 +41,18 @@ enum SvgPathParser {
         var lastQuadControl: CGPoint?
 
         func hasNumber() -> Bool {
-            idx < tokens.count && Double(tokens[idx]) != nil
+            guard idx < tokens.count, let v = Double(tokens[idx]) else { return false }
+            return v.isFinite
         }
 
         func nextNum() -> CGFloat? {
-            guard idx < tokens.count, let v = Double(tokens[idx]) else { return nil }
+            guard idx < tokens.count, let v = Double(tokens[idx]), v.isFinite else { return nil }
             idx += 1
             return CGFloat(v)
         }
 
         while idx < tokens.count {
+            let loopStartIdx = idx
             let tok = tokens[idx]
             if tok.count == 1, let ch = tok.first, ch.isLetter {
                 cmd = ch
@@ -181,6 +184,12 @@ enum SvgPathParser {
                 }
 
             default:
+                cmd = " "
+            }
+
+            // Guarantee strict monotonic progress even on malformed or truncated tokens (e.g. "M 10 20 L -").
+            if idx == loopStartIdx {
+                idx += 1
                 cmd = " "
             }
         }
@@ -442,7 +451,16 @@ enum SvgPathParser {
         if !sweep && dTheta > 0 { dTheta -= 2 * .pi }
         else if sweep && dTheta < 0 { dTheta += 2 * .pi }
 
-        let segments = max(1, Int(ceil(abs(dTheta) / (.pi / 2.0))))
+        guard theta1.isFinite, dTheta.isFinite, cx.isFinite, cy.isFinite, rx.isFinite, ry.isFinite else {
+            path.addLine(to: p2)
+            return
+        }
+        let rawSegments = ceil(abs(dTheta) / (.pi / 2.0))
+        guard rawSegments.isFinite, let intSegments = PropValue.safeInt(rawSegments) else {
+            path.addLine(to: p2)
+            return
+        }
+        let segments = max(1, min(64, intSegments))
         let delta = dTheta / CGFloat(segments)
         let alpha = (4.0 / 3.0) * tan(delta / 4.0)
 

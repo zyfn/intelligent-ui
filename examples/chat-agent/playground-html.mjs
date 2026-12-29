@@ -54,10 +54,19 @@ export function renderDemoMediaSvg(rawSlug) {
 </svg>`;
 }
 
+function safeInlineJson(value) {
+  return JSON.stringify(value)
+    .replace(/</g, "\\u003c")
+    .replace(/>/g, "\\u003e")
+    .replace(/&/g, "\\u0026")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
+}
+
 export function renderPlaygroundHtml(health, modelsPayload = { defaultModelId: "demo-stream", models: [] }) {
-  const startersJson = JSON.stringify(STARTER_PROMPTS);
-  const initialHealthJson = JSON.stringify(health);
-  const initialModelsJson = JSON.stringify(modelsPayload);
+  const startersJson = safeInlineJson(STARTER_PROMPTS);
+  const initialHealthJson = safeInlineJson(health);
+  const initialModelsJson = safeInlineJson(modelsPayload);
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -442,7 +451,7 @@ export function renderPlaygroundHtml(health, modelsPayload = { defaultModelId: "
 
     threadEl.addEventListener("change", (ev) => {
       const el = ev.target.closest("[data-iui-cb]");
-      if (!el || (el.tagName !== "INPUT" && el.tagName !== "SELECT")) return;
+      if (!el || (el.tagName !== "INPUT" && el.tagName !== "SELECT" && el.tagName !== "TEXTAREA")) return;
       const msgNode = el.closest("[data-msg-id]");
       const msg = msgNode ? messages.find((m) => m.id === msgNode.dataset.msgId) : null;
       if (!msg || !msg.uiProgram) return;
@@ -451,6 +460,16 @@ export function renderPlaygroundHtml(health, modelsPayload = { defaultModelId: "
       const surface = msgNode.querySelector(".surface");
       if (surface) renderPayloadToDom(surface, msg.uiProgram, { id: cbId, args: [val] });
     });
+
+    threadEl.addEventListener("toggle", (ev) => {
+      const el = ev.target;
+      if (!el || el.tagName !== "DETAILS" || !el.dataset.iuiCb) return;
+      const msgNode = el.closest("[data-msg-id]");
+      const msg = msgNode ? messages.find((m) => m.id === msgNode.dataset.msgId) : null;
+      if (!msg || !msg.uiProgram) return;
+      const surface = msgNode.querySelector(".surface");
+      if (surface) renderPayloadToDom(surface, msg.uiProgram, { id: Number(el.dataset.iuiCb), args: [Boolean(el.open)] });
+    }, true);
 
     function humanizeToolGroup(toolEvents, hasFinalContent) {
       const visible = (toolEvents || []).filter((t) => !(hasFinalContent && !t.ok && /^Unknown tool/i.test(t.summary || "")));
@@ -675,7 +694,7 @@ export function renderPlaygroundHtml(health, modelsPayload = { defaultModelId: "
             } else if (ev.type === "done") {
               if (ev.messageId) assistantMsg.id = ev.messageId;
               assistantMsg.content = ev.content || assistantMsg.content;
-              if (ev.uiProgram) assistantMsg.uiProgram = ev.uiProgram;
+              assistantMsg.uiProgram = ev.uiProgram || null;
               if (Array.isArray(ev.toolEvents)) assistantMsg.toolEvents = ev.toolEvents;
               assistantMsg.status = "";
               assistantMsg.done = true;

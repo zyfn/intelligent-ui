@@ -778,7 +778,7 @@ private struct MapBottomPlaceCarousel: View {
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            if let rawURL = place.detailURL, !rawURL.isEmpty {
+            if let rawURL = place.detailURL, ActionValidator.isAllowedActionURL(rawURL) {
                 Button {
                     let action = ActionEnvelope(type: "open_url", payload: ["url": .string(rawURL)])
                     if (try? ActionValidator.validate(action, isUserInteraction: true)) != nil {

@@ -701,4 +701,129 @@ test("full-stack REST/SSE sessions, tool events, disk reload persistence, abort 
     }),
   });
   assert.equal(hugeRes.status, 400);
+
+  // 9. P0-5: No wildcard CORS header by default
+  const modelsHttpRes = await fetch(`${base}/api/models`);
+  assert.equal(modelsHttpRes.headers.get("access-control-allow-origin"), null);
+
+  // 10. P1-12: Cold /api/render-html callback auto-mounts, wires Select/Textarea/Pressable/Collapsible, and strips SVG XSS
+  const { payload: coldPayload } = compileMdx(
+    `const choice = signal("a", "choice");
+     const note = signal("hi", "note");
+     <Col>
+       <Select value={choice.value} options={[{ value: "a", label: "A" }, { value: "b", label: "B" }]} onChange={(v) => choice.set(v)} />
+       <Textarea value={note.value} onChange={(v) => note.set(v)} />
+       <Pressable onClick={() => choice.set("b")}><Text>{"Pick=" + choice.value}</Text></Pressable>
+       <Collapsible title="More" onOpenChange={() => {}}><Text>Body</Text></Collapsible>
+       <Svg viewBox="0 0 20 20" elements={[{ tag: "rect", x: 0, y: 0, width: 10, height: 10, ONMOUSEOVER: "alert(1)", "x=1 onfocus": "alert(1)" }]} />
+     </Col>`,
+    { programId: "cold-render-test", fallbackMarkdown: "Pick=a" }
+  );
+  const coldRender = await (await fetch(`${base}/api/render-html`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ uiProgram: coldPayload }),
+  })).json();
+  assert.ok(coldRender.html.includes("<select") && /<select[^>]+data-iui-cb="\d+"/.test(coldRender.html));
+  assert.ok(coldRender.html.includes("<textarea") && /<textarea[^>]+data-iui-cb="\d+"/.test(coldRender.html));
+  assert.ok(coldRender.html.includes('data-iui="pressable"') && /data-iui="pressable"[^>]+data-iui-cb="\d+"/.test(coldRender.html));
+  assert.ok(coldRender.html.includes("<details") && /<details[^>]+data-iui-cb="\d+"/.test(coldRender.html));
+  assert.ok(!coldRender.html.toLowerCase().includes("onmouseover"));
+  assert.ok(!coldRender.html.toLowerCase().includes("onfocus"));
+
+  // Callback directly against a brand-new (never-mounted) programId auto-mounts cleanly
+  const pressMatch = /data-iui="pressable"[^>]+data-iui-cb="(\d+)"/.exec(coldRender.html);
+  assert.ok(pressMatch);
+  const freshColdPayload = { ...coldPayload, programId: "cold-callback-only-id" };
+  const coldCbRender = await (await fetch(`${base}/api/render-html`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ uiProgram: freshColdPayload, callbackId: Number(pressMatch[1]), args: [] }),
+  })).json();
+  assert.ok(coldCbRender.html.includes("Pick=b"));
+});
+
+test("P0-5 & P1-12: model-catalog baseUrl SSRF/key-exfil guard, Playground script escape, and Price/TransportCard macro integrity", async () => {
+  // P0-5: Overriding baseUrl without explicit apiKey must be rejected for BOTH server-key models and local-ollama
+  const envCatalog = loadModelCatalog({
+    LLM_API_KEY: "sk-secret-env",
+    LLM_BASE_URL: "https://api.provider.example/v1",
+    LLM_MODEL: "test-model",
+  });
+  const exfilAttempt = resolveModelExecution(envCatalog, {
+    modelId: envCatalog.defaultModelId,
+    baseUrl: "https://attacker.example/v1",
+  });
+  assert.equal(exfilAttempt.ok, false);
+  assert.match(exfilAttempt.error || "", /baseUrl override is not allowed/i);
+
+  const ssrfAttempt = resolveModelExecution(envCatalog, {
+    modelId: "local-ollama",
+    baseUrl: "http://169.254.169.254/latest/meta-data",
+  });
+  assert.equal(ssrfAttempt.ok, false);
+  assert.match(ssrfAttempt.error || "", /requires supplying your own apiKey/i);
+
+  const customWithKey = resolveModelExecution(envCatalog, {
+    modelId: envCatalog.defaultModelId,
+    baseUrl: "https://custom.provider.example/v1",
+    apiKey: "sk-caller-own",
+  });
+  assert.equal(customWithKey.ok, true);
+  assert.equal(customWithKey.apiKey, "sk-caller-own");
+  assert.equal(customWithKey.baseUrl, "https://custom.provider.example/v1");
+
+  // P1-12: Playground inline JSON escapes </script> breakout
+  const { renderPlaygroundHtml } = await import("../playground-html.mjs");
+  const pgHtml = renderPlaygroundHtml({
+    models: [{ id: "m1", label: "</script><script>alert(1)</script>" }],
+    defaultModelId: "m1",
+    presets: [],
+  });
+  assert.ok(!pgHtml.includes("</script><script>alert(1)</script>"));
+  assert.ok(pgHtml.includes("\\u003c/script\\u003e"));
+
+  // P1-12: Price never concatenates digits from range strings ("200-300") and handles negative + currency cleanly
+  const { payload: pricePayload } = compileMdx(
+    `<Col>
+      <Price amount="200-300" original="400-500" currency="$" />
+      <Price amount={-50} currency="$" />
+    </Col>`,
+    { programId: "p1-12-price", fallbackMarkdown: "price", composites: AGENT_COMPOSITES }
+  );
+  const host = createSandboxHost({ maxContexts: 4 });
+  const priceMount = host.mount("p1-12-price", pricePayload.code);
+  assert.equal(priceMount.error, undefined);
+  const priceStore = new VirtualNodeStore();
+  priceStore.apply(priceMount.ops, 1);
+  const priceMd = priceStore.exportMarkdown();
+  assert.ok(!priceMd.includes("200300"), `Range string must not concatenate digits: ${priceMd}`);
+  assert.ok(!priceMd.includes("400500"), `Original range string must not concatenate digits: ${priceMd}`);
+  assert.ok(priceMd.includes("-$50") || priceMd.includes("-$"), `Negative price formatting expected: ${priceMd}`);
+
+  // P1-12: TransportCard renders tags, ignores ancillary fee numbers, and handles null/empty segments cleanly
+  const { payload: transportPayload } = compileMdx(
+    `<Col>
+      <TransportCard
+        mode="train"
+        segments={[{ from: "SHA", to: "BJS", depTime: "08:00", arrTime: "12:30", duration: "4h 30m", details: "改签费 ¥50" }]}
+        tags={["Wi-Fi", "Quiet Car"]}
+      />
+      <TransportCard mode="train" segments={[null]} />
+    </Col>`,
+    { programId: "p1-12-transport", fallbackMarkdown: "train", composites: AGENT_COMPOSITES }
+  );
+  const trMount = host.mount("p1-12-transport", transportPayload.code);
+  assert.equal(trMount.error, undefined);
+  const trStore = new VirtualNodeStore();
+  trStore.apply(trMount.ops, 1);
+  const trMd = trStore.exportMarkdown();
+  assert.ok(trMd.includes("Wi-Fi") && trMd.includes("Quiet Car"), `TransportCard tags should render: ${trMd}`);
+  // The details caption appears once, and no scraped ticket fare (number-md Price) is emitted in the footer
+  assert.equal(
+    trStore.findElementsByType("text").some((t) => t.props.variant === "number-md"),
+    false,
+    `Ancillary fee in details must not be scraped as ticket fare footer: ${trMd}`
+  );
+  assert.equal((trMd.match(/¥50/g) || []).length, 1, `Expected ¥50 only inside original details text: ${trMd}`);
 });

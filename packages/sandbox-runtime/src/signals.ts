@@ -1,6 +1,11 @@
 import type { HostBreakpoint, HostContext, HostThemeMode, PartialHostContext } from "@intelligent-ui/protocol";
 import { RUNTIME_STATE_LIMITS, validateAndCloneState, type GuardedStateResult } from "./state-guard.js";
 
+const FORBIDDEN_SIGNAL_NAMES = new Set(["__proto__", "constructor", "prototype"]);
+// Capture Set.prototype.forEach before any untrusted code runs so internal notifications
+// never depend on user-reachable iterator protocols.
+const setForEach = Set.prototype.forEach;
+
 export interface Signal<T> {
   value: T;
   get(): T;
@@ -14,6 +19,11 @@ export interface ReadonlySignal<T> {
 
 type Listener = () => void;
 
+interface SubscriberEntry {
+  readonly fn: Listener;
+  readonly syncInvalidate: boolean;
+}
+
 export interface SignalContext {
   signal<T>(initialValue: T, name?: string): Signal<T>;
   computed<T>(fn: () => T): ReadonlySignal<T>;
@@ -24,11 +34,30 @@ export interface SignalContext {
   readonly breakpoint: ReadonlySignal<HostBreakpoint>;
   readonly locale: ReadonlySignal<string>;
   beginModuleHydration(): void;
+  beginRenderPass(): void;
+  endRenderPass(): void;
   markReady(): void;
   updateHostContext(host: PartialHostContext): void;
   exportSnapshot(): GuardedStateResult;
   hasDirtyRender(): boolean;
   clearDirtyRender(): void;
+}
+
+function setOwnDataProp(target: Record<string, unknown>, key: string, value: unknown): void {
+  Object.defineProperty(target, key, {
+    value,
+    enumerable: true,
+    writable: true,
+    configurable: true,
+  });
+}
+
+function snapshotSet<T>(set: Set<T>): T[] {
+  const out: T[] = [];
+  setForEach.call(set, (item: T) => {
+    out.push(item);
+  });
+  return out;
 }
 
 export function createSignalContext(
@@ -44,28 +73,36 @@ export function createSignalContext(
     Object.getPrototypeOf(rawSavedSignals) === Object.prototype
   ) {
     for (const [k, v] of Object.entries(rawSavedSignals as Record<string, unknown>)) {
-      signalDict[k] = v;
+      if (!FORBIDDEN_SIGNAL_NAMES.has(k)) {
+        setOwnDataProp(signalDict, k, v);
+      }
     }
   }
 
   let syncing = true;
   let ready = false;
+  let inRenderPass = false;
   let batchDepth = 0;
   let dirtyRender = false;
   let anonCounter = 0;
+  let renderAnonCounter = 0;
 
-  let activeTracker: Set<Set<Listener>> | null = null;
+  let activeTracker: Set<Set<SubscriberEntry>> | null = null;
   const queuedListeners = new Set<Listener>();
   const pendingEffects: Array<() => void> = [];
   const activeDisposers: Array<() => void> = [];
 
-  const notifySubscribers = (subs: Set<Listener>): void => {
+  const notifySubscribers = (subs: Set<SubscriberEntry>): void => {
     dirtyRender = true;
-    for (const listener of [...subs]) {
-      if (batchDepth > 0) {
-        queuedListeners.add(listener);
+    const entries = snapshotSet(subs);
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i]!;
+      // Computed dirty invalidations must propagate synchronously even inside batch()
+      // so reads of computed.value inside event callbacks never see stale cached values.
+      if (entry.syncInvalidate || batchDepth === 0) {
+        entry.fn();
       } else {
-        listener();
+        queuedListeners.add(entry.fn);
       }
     }
   };
@@ -73,9 +110,11 @@ export function createSignalContext(
   const flushBatch = (): void => {
     if (batchDepth > 0) return;
     while (queuedListeners.size > 0) {
-      const listeners = [...queuedListeners];
+      const listeners = snapshotSet(queuedListeners);
       queuedListeners.clear();
-      for (const l of listeners) l();
+      for (let i = 0; i < listeners.length; i++) {
+        listeners[i]!();
+      }
     }
   };
 
@@ -83,14 +122,14 @@ export function createSignalContext(
     initialValue: T,
     persistKey: string | null
   ): { sig: Signal<T>; setInternal: (v: T) => void } => {
-    const subscribers = new Set<Listener>();
+    const subscribers = new Set<SubscriberEntry>();
     let currentValue: T =
       persistKey !== null && Object.prototype.hasOwnProperty.call(signalDict, persistKey)
         ? (signalDict[persistKey] as T)
         : initialValue;
 
     if (persistKey !== null && !Object.prototype.hasOwnProperty.call(signalDict, persistKey)) {
-      signalDict[persistKey] = currentValue;
+      setOwnDataProp(signalDict, persistKey, currentValue);
     }
 
     const getVal = (): T => {
@@ -104,7 +143,7 @@ export function createSignalContext(
       if (Object.is(currentValue, next)) return;
       currentValue = next;
       if (persistKey !== null) {
-        signalDict[persistKey] = next;
+        setOwnDataProp(signalDict, persistKey, next);
       }
       if (!syncing) {
         notifySubscribers(subscribers);
@@ -135,15 +174,25 @@ export function createSignalContext(
   const hostLocale = makeInternalSignal<string>(initialHostContext.locale ?? "en-US", null);
 
   const signal = <T>(initialValue: T, name?: string): Signal<T> => {
-    const key = typeof name === "string" && name.length > 0 ? name : `__anon_${++anonCounter}`;
+    if (typeof name === "string" && FORBIDDEN_SIGNAL_NAMES.has(name)) {
+      throw Object.assign(new Error(`Forbidden signal name "${name}"`), {
+        code: "STATE_FORBIDDEN_KEY",
+      });
+    }
+    const key =
+      typeof name === "string" && name.length > 0
+        ? name
+        : inRenderPass
+          ? `__render_anon_${++renderAnonCounter}`
+          : `__anon_${++anonCounter}`;
     return makeInternalSignal(initialValue, key).sig;
   };
 
   const computed = <T>(fn: () => T): ReadonlySignal<T> => {
-    const subscribers = new Set<Listener>();
+    const subscribers = new Set<SubscriberEntry>();
     let cachedValue: T;
     let stale = true;
-    let deps = new Set<Set<Listener>>();
+    let deps = new Set<Set<SubscriberEntry>>();
 
     const onDepChange = (): void => {
       if (!stale) {
@@ -151,10 +200,12 @@ export function createSignalContext(
         notifySubscribers(subscribers);
       }
     };
+    const depEntry: SubscriberEntry = { fn: onDepChange, syncInvalidate: true };
 
     const recompute = (): T => {
-      for (const d of deps) d.delete(onDepChange);
-      deps = new Set<Set<Listener>>();
+      const oldDeps = snapshotSet(deps);
+      for (let i = 0; i < oldDeps.length; i++) oldDeps[i]!.delete(depEntry);
+      deps = new Set<Set<SubscriberEntry>>();
       const prevTracker = activeTracker;
       activeTracker = deps;
       try {
@@ -163,7 +214,8 @@ export function createSignalContext(
       } finally {
         activeTracker = prevTracker;
       }
-      for (const d of deps) d.add(onDepChange);
+      const nextDeps = snapshotSet(deps);
+      for (let i = 0; i < nextDeps.length; i++) nextDeps[i]!.add(depEntry);
       return cachedValue;
     };
 
@@ -201,12 +253,13 @@ export function createSignalContext(
 
   const effect = (fn: () => void): (() => void) => {
     let disposed = false;
-    let deps = new Set<Set<Listener>>();
+    let deps = new Set<Set<SubscriberEntry>>();
 
     const run = (): void => {
       if (disposed) return;
-      for (const d of deps) d.delete(run);
-      deps = new Set<Set<Listener>>();
+      const oldDeps = snapshotSet(deps);
+      for (let i = 0; i < oldDeps.length; i++) oldDeps[i]!.delete(effectEntry);
+      deps = new Set<Set<SubscriberEntry>>();
       const prevTracker = activeTracker;
       activeTracker = deps;
       try {
@@ -214,12 +267,15 @@ export function createSignalContext(
       } finally {
         activeTracker = prevTracker;
       }
-      for (const d of deps) d.add(run);
+      const nextDeps = snapshotSet(deps);
+      for (let i = 0; i < nextDeps.length; i++) nextDeps[i]!.add(effectEntry);
     };
+    const effectEntry: SubscriberEntry = { fn: run, syncInvalidate: false };
 
     const dispose = (): void => {
       disposed = true;
-      for (const d of deps) d.delete(run);
+      const oldDeps = snapshotSet(deps);
+      for (let i = 0; i < oldDeps.length; i++) oldDeps[i]!.delete(effectEntry);
       deps.clear();
     };
     activeDisposers.push(dispose);
@@ -261,17 +317,26 @@ export function createSignalContext(
     beginModuleHydration() {
       syncing = true;
       ready = false;
+      inRenderPass = false;
       anonCounter = 0;
-      for (const dispose of activeDisposers) dispose();
+      renderAnonCounter = 0;
+      for (let i = 0; i < activeDisposers.length; i++) activeDisposers[i]!();
       activeDisposers.length = 0;
       pendingEffects.length = 0;
+    },
+    beginRenderPass() {
+      inRenderPass = true;
+      renderAnonCounter = 0;
+    },
+    endRenderPass() {
+      inRenderPass = false;
     },
     markReady() {
       syncing = false;
       ready = true;
-      const toRun = [...pendingEffects];
+      const toRun = pendingEffects.slice();
       pendingEffects.length = 0;
-      for (const run of toRun) run();
+      for (let i = 0; i < toRun.length; i++) toRun[i]!();
     },
     updateHostContext(host: PartialHostContext) {
       batch(() => {

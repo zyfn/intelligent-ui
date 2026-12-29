@@ -235,7 +235,7 @@ export function createUISession(options: UISessionOptions): UISession {
           composites: options.composites,
           stripDisallowedProps,
           validateInitialRender: false,
-          autoGenerateFallbackMarkdown,
+          autoGenerateFallbackMarkdown: false,
           maxSteps: options.maxSteps,
         });
         generation = nextGen;
@@ -322,6 +322,7 @@ export function createUISession(options: UISessionOptions): UISession {
     reset(): void {
       buffer = "";
       lastCompileAt = null;
+      lastPayload = null;
       lastError = null;
     },
   };

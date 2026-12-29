@@ -48,6 +48,8 @@ export function utf8ByteLength(text: string): number {
   return bytes;
 }
 
+const FORBIDDEN_STATE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
 export interface GuardedStateResult {
   readonly ok: boolean;
   readonly snapshot?: Record<string, unknown>;
@@ -119,6 +121,9 @@ export function validateAndCloneState(value: unknown): GuardedStateResult {
     const out: Record<string, unknown> = {};
     const keys = Object.keys(node);
     for (const key of keys) {
+      if (FORBIDDEN_STATE_KEYS.has(key)) {
+        return { ok: false, code: "STATE_FORBIDDEN_KEY", message: `Forbidden property key "${key}" in state` };
+      }
       if (hasLoneSurrogate(key)) {
         return { ok: false, code: "STATE_LONE_SURROGATE", message: "Lone UTF-16 surrogate forbidden in key" };
       }
@@ -132,7 +137,12 @@ export function validateAndCloneState(value: unknown): GuardedStateResult {
       }
       const child = cloneChecked(desc.value, depth + 1);
       if (!child.ok) return child;
-      out[key] = (child as { ok: true; value: unknown }).value;
+      Object.defineProperty(out, key, {
+        value: (child as { ok: true; value: unknown }).value,
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
     }
     seen.delete(node);
     return { ok: true, value: out };

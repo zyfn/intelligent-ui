@@ -214,3 +214,78 @@ test("detectRenderAnomalies catches malformed runtime text without false positiv
   assert.ok(ptMd.includes("### Day 1"));
   assert.ok(ptMd.includes("- **08:30** Morning Walk — Quiet temple path"));
 });
+
+test("P1 security & integrity: forbidden state keys, action URL scheme allowlist, and VirtualNodeStore cycle/duplicate guards", () => {
+  // P1-3: Own __proto__ / constructor / prototype keys must be rejected
+  const protoSnap = JSON.parse('{"__proto__":{"polluted":true}}');
+  assert.equal(validateStateSnapshot(protoSnap).code, "STATE_FORBIDDEN_KEY");
+  assert.equal(validateStateSnapshot({ nested: { constructor: 1 } }).code, "STATE_FORBIDDEN_KEY");
+  assert.equal(validateStateSnapshot({ nested: { prototype: 1 } }).code, "STATE_FORBIDDEN_KEY");
+
+  // P1-2: Action URL scheme allowlist across primary & fallback chains + null/blank guards
+  assert.equal(validateActionEnvelope(null as unknown as ActionEnvelope).code, "ACTION_INVALID_TYPE");
+  assert.equal(validateActionEnvelope({ type: "   " }).code, "ACTION_INVALID_TYPE");
+  for (const badUrl of [
+    "javascript:alert(1)",
+    "JAVASCRIPT:alert(1)",
+    "file:///etc/passwd",
+    "tel:+1234567890",
+    "//evil.example/phish",
+    "/\\evil.example/phish",
+    "https://ok.example/\nSet-Cookie:a=1",
+  ]) {
+    assert.equal(
+      validateActionEnvelope({ type: "open_url", payload: { url: badUrl } }).code,
+      "ACTION_UNSAFE_URL",
+      `Expected ACTION_UNSAFE_URL for ${badUrl}`
+    );
+    assert.equal(
+      validateActionEnvelope({
+        type: "continue_conversation",
+        payload: { message: "hi" },
+        fallbackAction: { type: "open_url", payload: { url: badUrl } },
+      }).code,
+      "ACTION_UNSAFE_URL",
+      `Expected fallback ACTION_UNSAFE_URL for ${badUrl}`
+    );
+  }
+  assert.equal(validateActionEnvelope({ type: "open_url", payload: { url: "https://example.com/a" } }).ok, true);
+  assert.equal(validateActionEnvelope({ type: "open_url", payload: { url: "/api/redir/hotel-1" } }).ok, true);
+
+  // P1-7: VirtualNodeStore duplicate ID overwrite & cyclic MoveNode never leak or overflow stack
+  const store = new VirtualNodeStore();
+  store.apply(
+    [
+      [1, 1, "col"],
+      [1, 2, "col"],
+      [2, 3, "Old child"],
+      [4, 3, 2, 0],
+      [4, 2, 1, 0],
+      [4, 1, 0, 0],
+    ],
+    1
+  );
+  // Attempt self-parent & ancestor cycle (move parent 1 under its own descendant 2)
+  store.apply(
+    [
+      [4, 1, 1, 0],
+      [4, 1, 2, 0],
+    ],
+    2
+  );
+  assert.equal(store.exportMarkdown(), "Old child");
+  assert.deepEqual(store.rootIds, [1]);
+
+  // Duplicate element ID 2 must destroy old subtree (including orphan text node 3)
+  store.apply(
+    [
+      [1, 2, "text"],
+      [2, 4, "Fresh text"],
+      [4, 4, 2, 0],
+      [4, 2, 1, 0],
+    ],
+    3
+  );
+  assert.equal(store.getNode(3), undefined);
+  assert.equal(store.exportMarkdown(), "Fresh text");
+});

@@ -138,12 +138,23 @@ public struct VirtualNodeStore: Sendable, Equatable {
         surfaceState.lastError = nil
         surfaceState.isFatal = false
 
+        let maxNodes = 10_000
         for op in ops {
             switch op {
             case let .createElement(id, type):
+                if nodes[id] != nil {
+                    destroySubtree(id: id)
+                } else if nodes.count >= maxNodes {
+                    continue
+                }
                 nodes[id] = .element(VirtualElementNode(id: id, type: type))
 
             case let .createText(id, text):
+                if nodes[id] != nil {
+                    destroySubtree(id: id)
+                } else if nodes.count >= maxNodes {
+                    continue
+                }
                 nodes[id] = .text(VirtualTextNode(id: id, text: text))
 
             case let .destroyNode(id):
@@ -151,13 +162,18 @@ public struct VirtualNodeStore: Sendable, Equatable {
 
             case let .moveNode(id, parentId, index):
                 guard var node = nodes[id] else { continue }
-                detachFromParent(node)
-                node.parentId = parentId
-                nodes[id] = node
                 if parentId == 0 {
+                    detachFromParent(node)
+                    node.parentId = 0
+                    nodes[id] = node
                     let clamped = max(0, min(index, rootIds.count))
                     rootIds.insert(id, at: clamped)
-                } else if case var .element(parent)? = nodes[parentId] {
+                } else {
+                    if parentId == id || isAncestor(id, of: parentId) { continue }
+                    guard case var .element(parent)? = nodes[parentId] else { continue }
+                    detachFromParent(node)
+                    node.parentId = parentId
+                    nodes[id] = node
                     let clamped = max(0, min(index, parent.children.count))
                     parent.children.insert(id, at: clamped)
                     nodes[parentId] = .element(parent)
@@ -195,12 +211,29 @@ public struct VirtualNodeStore: Sendable, Equatable {
         }
     }
 
+    private func isAncestor(_ candidateAncestorId: Int, of nodeId: Int) -> Bool {
+        var visited = Set<Int>()
+        var cur: Int? = nodeId
+        while let current = cur, current != 0 {
+            if current == candidateAncestorId { return true }
+            if !visited.insert(current).inserted { return true }
+            cur = nodes[current]?.parentId
+        }
+        return false
+    }
+
     private mutating func destroySubtree(id: Int) {
+        var visited = Set<Int>()
+        destroySubtree(id: id, visited: &visited)
+    }
+
+    private mutating func destroySubtree(id: Int, visited: inout Set<Int>) {
+        guard visited.insert(id).inserted else { return }
         guard let node = nodes[id] else { return }
         detachFromParent(node)
         if case let .element(el) = node {
             for childId in el.children {
-                destroySubtree(id: childId)
+                destroySubtree(id: childId, visited: &visited)
             }
         }
         nodes.removeValue(forKey: id)
@@ -217,6 +250,12 @@ public struct VirtualNodeStore: Sendable, Equatable {
     }
 
     public func collectPlainText(nodeId: Int) -> String {
+        var visited = Set<Int>()
+        return collectPlainText(nodeId: nodeId, visited: &visited)
+    }
+
+    private func collectPlainText(nodeId: Int, visited: inout Set<Int>) -> String {
+        guard visited.insert(nodeId).inserted else { return "" }
         guard let node = nodes[nodeId] else { return "" }
         switch node {
         case let .text(t):
@@ -225,20 +264,22 @@ public struct VirtualNodeStore: Sendable, Equatable {
             if el.type == "math" {
                 return el.props["value"]?.stringValue ?? ""
             }
-            return el.children.map { collectPlainText(nodeId: $0) }.joined()
+            return el.children.map { collectPlainText(nodeId: $0, visited: &visited) }.joined()
         }
     }
 
     /// Live copy semantics: exports the current interactive tree state to clean Markdown.
     public func exportMarkdown() -> String {
-        rootIds
-            .map { renderMarkdown(nodeId: $0) }
+        var visited = Set<Int>()
+        return rootIds
+            .map { renderMarkdown(nodeId: $0, visited: &visited) }
             .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
             .joined(separator: "\n\n")
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private func renderMarkdown(nodeId: Int) -> String {
+    private func renderMarkdown(nodeId: Int, visited: inout Set<Int>) -> String {
+        guard visited.insert(nodeId).inserted else { return "" }
         guard let node = nodes[nodeId] else { return "" }
         switch node {
         case let .text(t):
@@ -247,7 +288,7 @@ public struct VirtualNodeStore: Sendable, Equatable {
             let semantics = PrimitiveRegistry.copySemantics(for: el.type)
             func childParts() -> [String] {
                 el.children
-                    .map { renderMarkdown(nodeId: $0) }
+                    .map { renderMarkdown(nodeId: $0, visited: &visited) }
                     .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
             }
 

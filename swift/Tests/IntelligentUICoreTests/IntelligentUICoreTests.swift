@@ -241,3 +241,74 @@ func themeTokensAndPropRegistryCoverage() {
     #expect(PrimitiveRegistry.llmVisibleProps(for: .button).contains("iconStart"))
     #expect(PrimitiveRegistry.llmVisibleProps(for: .button).contains("variant"))
 }
+
+@Test("P0-6 & P1-2/P1-7/P1-10: PropValue safeInt overflow guard, ActionValidator URL scheme policy, lone surrogate backslash parity, and VirtualNodeStore cycle guard")
+func coreHardeningRegressions() throws {
+    // P0-6: Huge / non-finite doubles must never trap Int(Double)
+    #expect(PropValue.safeInt(1e20) == nil)
+    #expect(PropValue.safeInt(-1e20) == nil)
+    #expect(PropValue.safeInt(.infinity) == nil)
+    #expect(PropValue.safeInt(.nan) == nil)
+    #expect(PropValue.safeInt(42.0) == 42)
+    #expect(PropValue.number(1e20).intValue == nil)
+    #expect(!PropValue.number(1e20).displayString.isEmpty)
+    #expect(PropValue.number(.nan).displayString == "")
+    #expect(PropValue.number(.infinity).displayString == "")
+
+    // Decoding {"$cb": 1e20} must not trap and must fall back to .object instead of invalid callback handle
+    let hugeCbData = Data(#"{"$cb": 1e20}"#.utf8)
+    let decodedHugeCb = try JSONDecoder().decode(PropValue.self, from: hugeCbData)
+    #expect(decodedHugeCb.callbackId == nil)
+
+    // P1-2: ActionValidator URL scheme allowlist (primary & fallback)
+    for bad in ["javascript:alert(1)", "JAVASCRIPT:alert(1)", "file:///etc/passwd", "tel:911", "//evil.example/a", "/\\evil.example/a"] {
+        #expect(!ActionValidator.isAllowedActionURL(bad))
+        #expect(throws: ActionValidationError.unsafeURL(actionType: "open_url")) {
+            try ActionValidator.validate(ActionEnvelope(type: "open_url", payload: ["url": .string(bad)]), isUserInteraction: true)
+        }
+        #expect(throws: ActionValidationError.unsafeURL(actionType: "open_url")) {
+            try ActionValidator.validate(
+                ActionEnvelope(
+                    type: "continue_conversation",
+                    payload: ["message": .string("hi")],
+                    fallbackAction: ActionEnvelope(type: "open_url", payload: ["url": .string(bad)])
+                ),
+                isUserInteraction: true
+            )
+        }
+    }
+    try ActionValidator.validate(ActionEnvelope(type: "open_url", payload: ["url": .string("https://example.com/ok")]), isUserInteraction: true)
+    try ActionValidator.validate(ActionEnvelope(type: "open_url", payload: ["url": .string("/api/redir/1")]), isUserInteraction: true)
+
+    // P1-10: Escaped literal \\uD800 (even backslashes) must pass, actual lone surrogate \uD800 (odd) must fail
+    #expect(!WidgetStateValidator.containsLoneSurrogateEscape(in: #"{"lit":"\\uD800"}"#))
+    #expect(WidgetStateValidator.containsLoneSurrogateEscape(in: #"{"bad":"\uD800"}"#))
+    #expect(WidgetStateValidator.containsLoneSurrogateEscape(in: #"{"bad":"\\\uD800"}"#))
+    _ = try WidgetStateValidator.validate(["lit": .string(#"\uD800"#), "url": .string("https://example.com/a/b/c")])
+
+    // P1-7: VirtualNodeStore cycle guard & duplicate ID overwrite cleanup
+    var store = VirtualNodeStore()
+    store.apply([
+        .createElement(id: 1, type: "col"),
+        .createElement(id: 2, type: "col"),
+        .createText(id: 3, text: "Old"),
+        .moveNode(id: 3, parentId: 2, index: 0),
+        .moveNode(id: 2, parentId: 1, index: 0),
+        .moveNode(id: 1, parentId: 0, index: 0),
+    ], generation: 1)
+    store.apply([
+        .moveNode(id: 1, parentId: 1, index: 0),
+        .moveNode(id: 1, parentId: 2, index: 0),
+    ], generation: 2)
+    #expect(store.exportMarkdown() == "Old")
+    #expect(store.rootIds == [1])
+
+    store.apply([
+        .createElement(id: 2, type: "text"),
+        .createText(id: 4, text: "New"),
+        .moveNode(id: 4, parentId: 2, index: 0),
+        .moveNode(id: 2, parentId: 1, index: 0),
+    ], generation: 3)
+    #expect(store.node(for: 3) == nil)
+    #expect(store.exportMarkdown() == "New")
+}

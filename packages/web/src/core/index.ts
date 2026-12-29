@@ -218,17 +218,30 @@ export function resolveHorizontalSpacing(
   return spacing.sm;
 }
 
-export function parseDeclarativeAction(prop: PropValue | undefined): ActionEnvelope | null {
-  if (!prop || typeof prop !== "object" || Array.isArray(prop)) return null;
+export function parseDeclarativeAction(
+  prop: PropValue | undefined,
+  seen: Set<object> = new Set(),
+  depth = 0
+): ActionEnvelope | null {
+  if (!prop || typeof prop !== "object" || Array.isArray(prop) || depth > 8 || seen.has(prop)) {
+    return null;
+  }
+  seen.add(prop);
   const obj = prop as Record<string, PropValue>;
   if (typeof obj.type !== "string" || obj.type.trim().length === 0) return null;
+  let fallback: ActionEnvelope | undefined;
+  if (obj.fallbackAction !== undefined) {
+    const parsedFallback = parseDeclarativeAction(obj.fallbackAction, seen, depth + 1);
+    if (!parsedFallback) return null;
+    fallback = parsedFallback;
+  }
   const envelope: ActionEnvelope = {
     type: obj.type,
     ...(typeof obj.handler === "string" ? { handler: obj.handler } : {}),
     ...(obj.payload && typeof obj.payload === "object" && !Array.isArray(obj.payload)
       ? { payload: obj.payload as Record<string, PropValue> }
       : {}),
-    ...(obj.fallbackAction ? { fallbackAction: parseDeclarativeAction(obj.fallbackAction) ?? undefined } : {}),
+    ...(fallback ? { fallbackAction: fallback } : {}),
   };
   const check = validateActionEnvelope(envelope);
   return check.ok ? envelope : null;

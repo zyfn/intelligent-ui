@@ -44,22 +44,36 @@ export function createCanonicalMacros(defineComposite) {
           return trimmed;
         };
 
+        const parseSinglePrice = (raw) => {
+          if (typeof raw === "number") {
+            return Number.isFinite(raw) ? { num: raw, embeddedCurrency: "" } : null;
+          }
+          const s = String(raw ?? "").trim();
+          if (!s) return null;
+          const m = /^(?:([¥￥$€£₩₹]|(?:USD|EUR|GBP|CNY|RMB|JPY|HK\$|NT\$))\s*)?(-?\d[\d,]*(?:\.\d+)?)$/.exec(s);
+          if (!m) return null;
+          const n = Number(m[2].replace(/,/g, ""));
+          return Number.isFinite(n) ? { num: n, embeddedCurrency: m[1] || "" } : null;
+        };
+
         const explicitEmptyCurrency = props.currency === "";
-        const hasCurrency = props.currency !== undefined && props.currency !== null && String(props.currency).trim() !== "";
-        const currency = explicitEmptyCurrency ? "" : (hasCurrency ? normalizeCurrency(props.currency) : "¥");
+        const hasExplicitCurrency = props.currency !== undefined && props.currency !== null && String(props.currency).trim() !== "";
+        const parsedAmount = parseSinglePrice(props.amount);
+        const currency = explicitEmptyCurrency
+          ? ""
+          : hasExplicitCurrency
+            ? normalizeCurrency(props.currency)
+            : (parsedAmount && parsedAmount.embeddedCurrency ? normalizeCurrency(parsedAmount.embeddedCurrency) : "");
         const unit = props.unit ? String(props.unit).trim() : "";
         const promotion = props.promotion ? String(props.promotion).trim() : "";
         const subtext = (props.subtext || props.priceNote) ? String(props.subtext || props.priceNote).trim() : "";
 
         const cleanedAmount = typeof props.amount === "number" ? String(props.amount) : String(props.amount ?? "").trim();
-        const rawAmount = typeof props.amount === "number"
-          ? props.amount
-          : (/^\\d[\\d,]*(?:\\.\\d+)?$/.test(cleanedAmount) ? Number(cleanedAmount.replace(/,/g, "")) : NaN);
-        const isNumeric = Number.isFinite(rawAmount) && rawAmount >= 0;
+        const isNumeric = Boolean(parsedAmount && Number.isFinite(parsedAmount.num));
 
         if (!isNumeric) {
           const amountStr = cleanedAmount;
-          const displayPrice = (!explicitEmptyCurrency && hasCurrency && /^[0-9]/.test(amountStr)) ? (currency + amountStr) : amountStr;
+          const displayPrice = (!explicitEmptyCurrency && currency && /^[0-9-]/.test(amountStr)) ? (currency + amountStr) : amountStr;
           return (
             <Col align="start" gap="none">
               <Row align="baseline" gap="xs">
@@ -74,25 +88,27 @@ export function createCanonicalMacros(defineComposite) {
           );
         }
 
-        const cents = Math.round(rawAmount * 100);
-        const whole = String(Math.floor(cents / 100));
-        const rem = cents % 100;
+        const rawAmount = parsedAmount.num;
+        const isNegative = rawAmount < 0;
+        const absCents = Math.round(Math.abs(rawAmount) * 100);
+        const whole = String(Math.floor(absCents / 100));
+        const rem = absCents % 100;
         const fraction = rem === 0 ? "" : ("." + (rem < 10 ? "0" + String(rem) : String(rem)));
 
-        const origNum = typeof props.original === "number"
-          ? props.original
-          : Number(String(props.original ?? "").replace(/[^0-9.]/g, ""));
-        const origCents = Number.isFinite(origNum) && origNum >= 0 ? Math.round(origNum * 100) : 0;
-        const showOriginal = origCents > cents;
+        const parsedOriginal = parseSinglePrice(props.original);
+        const origCents = parsedOriginal && parsedOriginal.num >= 0 ? Math.round(parsedOriginal.num * 100) : 0;
+        const showOriginal = !isNegative && origCents > absCents;
         const origWhole = String(Math.floor(origCents / 100));
         const origRem = origCents % 100;
         const origFrac = origRem === 0 ? "" : ("." + (origRem < 10 ? "0" + String(origRem) : String(origRem)));
-        const origText = showOriginal ? (currency + origWhole + origFrac) : "";
+        const origCurrency = currency || (parsedOriginal && parsedOriginal.embeddedCurrency ? normalizeCurrency(parsedOriginal.embeddedCurrency) : "");
+        const origText = showOriginal ? (origCurrency + origWhole + origFrac) : "";
 
         return (
           <Col align="start" gap="none">
             <Row align="baseline" gap="xs">
               <Text variant="number-md" tabularNums={true}>
+                {isNegative ? <Text variant="number-md" weight="bold">{"-"}</Text> : null}
                 {currency ? <Text variant="micro" weight="bold">{currency}</Text> : null}
                 <Text variant="number-md" weight="bold">{whole}</Text>
                 {fraction ? <Text variant="number-sm" weight="bold">{fraction}</Text> : null}
@@ -140,8 +156,9 @@ export function createCanonicalMacros(defineComposite) {
               ? { src: rawImg.src || rawImg.url || "", alt: rawImg.alt, position: rawImg.position }
               : null);
         const imgSrc = imgObj && typeof imgObj.src === "string" ? imgObj.src.trim() : "";
-        const hasImg = imgSrc.startsWith("https://") || imgSrc.startsWith("http://") || imgSrc.startsWith("/");
+        const hasImg = imgSrc.startsWith("https://") || imgSrc.startsWith("http://") || (imgSrc.startsWith("/") && !imgSrc.startsWith("//") && !imgSrc.startsWith("/\\\\"));
         const isLeading = hasImg && (imgObj.position === "leading" || props.imagePosition === "leading");
+        const isZh = /[\\u4e00-\\u9fff]/.test(String(props.title || "") + String(props.subtitle || "") + String(props.description || ""));
 
         const rawPrice = props.price;
         const priceObj = typeof rawPrice === "number" || typeof rawPrice === "string"
@@ -153,13 +170,13 @@ export function createCanonicalMacros(defineComposite) {
         const actionUrl = (rawAction && rawAction.url ? String(rawAction.url).trim() : "") || (props.ctaUrl ? String(props.ctaUrl).trim() : "");
         const actionLabel = (rawAction && rawAction.label ? String(rawAction.label).trim() : "")
           || (props.ctaLabel ? String(props.ctaLabel).trim() : "")
-          || (actionUrl ? "Open" : ((rawAction && rawAction.message) ? "Details" : ""));
+          || (actionUrl ? (isZh ? "查看详情" : "Open") : ((rawAction && rawAction.message) ? (isZh ? "详情" : "Details") : ""));
         const actionMsg = (rawAction && rawAction.message ? String(rawAction.message).trim() : "")
-          || (!actionUrl && actionLabel ? ("Tell me more about " + String(props.title || actionLabel)) : "");
+          || (!actionUrl && actionLabel ? (isZh ? ("了解更多关于 " + String(props.title || actionLabel)) : ("Tell me more about " + String(props.title || actionLabel))) : "");
         const hasAction = Boolean(actionLabel && (actionUrl || actionMsg));
         const actionEnvelope = actionUrl
           ? { type: "open_url", payload: { url: actionUrl } }
-          : { type: "continue_conversation", payload: { message: actionMsg || ("Tell me more about " + String(props.title || "")) } };
+          : { type: "continue_conversation", payload: { message: actionMsg || (isZh ? ("了解更多关于 " + String(props.title || "")) : ("Tell me more about " + String(props.title || ""))) } };
 
         const badgeText = props.badge ? String(props.badge).trim() : "";
         const rawTags = Array.isArray(props.tags)
@@ -298,7 +315,15 @@ export function createCanonicalMacros(defineComposite) {
       example:
         '<TransportCard segments={[{ mode: "train", from: { name: "上海虹桥", time: "08:00" }, to: { name: "北京南", time: "12:28" }, duration: "4小时28分", details: "G6 复兴号 · 二等座" }]} price={{ amount: 662, currency: "¥", subtext: "二等座" }} action={{ label: "查看详情", url: "https://..." }} />',
       source: `(props) => {
-        const segments = Array.isArray(props.segments) && props.segments.length > 0 ? props.segments : [];
+        const segments = Array.isArray(props.segments)
+          ? props.segments.filter((s) => s && typeof s === "object")
+          : [];
+        if (segments.length === 0) return null;
+        const cardIsZh = segments.some((s) => {
+          const fn = s.from && typeof s.from === "object" ? String(s.from.name || "") : String(s.from || "");
+          const tn = s.to && typeof s.to === "object" ? String(s.to.name || "") : String(s.to || "");
+          return /[\\u4e00-\\u9fff]/.test(fn + tn + String(s.details || ""));
+        });
         const iconForMode = (rawMode) => {
           const mode = String(rawMode || "flight").trim().toLowerCase();
           if (mode === "train" || mode === "rail") return "train";
@@ -334,8 +359,11 @@ export function createCanonicalMacros(defineComposite) {
             const m = /([¥$€£])\\s*(\\d+(?:,\\d{3})*(?:\\.\\d{1,2})?)/.exec(det)
               || /(CNY|USD|EUR|GBP|JPY|HK\\$)\\s*(\\d+(?:,\\d{3})*(?:\\.\\d{1,2})?)/i.exec(det);
             if (m) {
-              priceObj = { amount: m[2].replace(/,/g, ""), currency: m[1] };
-              break;
+              const before = det.slice(Math.max(0, m.index - 12), m.index);
+              if (!/(?:改签|退票|行李|wi-?fi|bag|fee|tax|tip|meal|餐)/i.test(before)) {
+                priceObj = { amount: m[2].replace(/,/g, ""), currency: m[1] };
+                break;
+              }
             }
           }
         }
@@ -345,10 +373,23 @@ export function createCanonicalMacros(defineComposite) {
         const actionUrl = (rawAction && rawAction.url ? String(rawAction.url).trim() : "") || fallbackBookingUrl;
         const actionLabel = (rawAction && rawAction.label ? String(rawAction.label).trim() : "")
           || (props.ctaLabel ? String(props.ctaLabel).trim() : "")
-          || (fallbackBookingUrl ? "查看预订" : "");
+          || (fallbackBookingUrl ? (cardIsZh ? "查看预订" : "Book") : "");
         const actionMsg = (rawAction && rawAction.message ? String(rawAction.message).trim() : "") || (!actionUrl ? actionLabel : "");
         const hasAction = Boolean(actionLabel && (actionUrl || actionMsg));
         const hasFooter = Boolean(hasPrice || hasAction);
+
+        const rawCardTags = Array.isArray(props.tags)
+          ? props.tags
+          : (Array.isArray(props.highlights) ? props.highlights : []);
+        const cardTags = [];
+        const seenCardTags = new Set();
+        for (const t of rawCardTags) {
+          const s = t ? String(t).trim() : "";
+          if (s && !seenCardTags.has(s) && cardTags.length < 3) {
+            seenCardTags.add(s);
+            cardTags.push(s);
+          }
+        }
 
         return (
           <Card variant="default">
@@ -430,6 +471,13 @@ export function createCanonicalMacros(defineComposite) {
                 </Col>
               );
             })}
+            {cardTags.length > 0 ? (
+              <Row wrap="wrap" gap="xs">
+                {cardTags.map((tag, idx) => (
+                  <Badge key={String(idx)} color="secondary" variant="soft" pill={true}>{String(tag)}</Badge>
+                ))}
+              </Row>
+            ) : null}
             {hasFooter ? <Divider variant="dashed" /> : null}
             {hasFooter ? (
               <Row justify="between" align="center">

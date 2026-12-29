@@ -595,7 +595,7 @@ public final class ChatViewModel: ObservableObject {
                     role: old.role,
                     content: (content?.isEmpty == false ? content! : old.content),
                     createdAt: old.createdAt,
-                    uiProgram: uiProgram ?? old.uiProgram,
+                    uiProgram: uiProgram,
                     toolEvents: toolEvents ?? old.toolEvents,
                     statusText: nil,
                     isStreaming: false,
@@ -604,7 +604,7 @@ public final class ChatViewModel: ObservableObject {
                 activeAssistantId = serverMessageId
             } else {
                 if let content, !content.isEmpty { session.messages[idx].content = content }
-                if let uiProgram { session.messages[idx].uiProgram = uiProgram }
+                session.messages[idx].uiProgram = uiProgram
                 if let toolEvents, !toolEvents.isEmpty { session.messages[idx].toolEvents = toolEvents }
                 session.messages[idx].mode = mode ?? session.messages[idx].mode
                 session.messages[idx].statusText = nil
@@ -618,6 +618,8 @@ public final class ChatViewModel: ObservableObject {
                     guard let self else { return }
                     self.handleAction(action, sourceMessageId: msgId, hostContext: self.lastHostContext)
                 }
+            } else {
+                runtimes.removeValue(forKey: session.messages[idx].id)?.teardown()
             }
             upsertSummary(session.summary)
 

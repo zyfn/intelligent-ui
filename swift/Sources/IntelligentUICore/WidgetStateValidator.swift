@@ -55,9 +55,11 @@ public enum WidgetStateValidator {
 
         try walk(.object(state), depth: 0)
 
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.withoutEscapingSlashes]
         let data: Data
         do {
-            data = try JSONEncoder().encode(state)
+            data = try encoder.encode(state)
         } catch {
             throw StateValidationError.invalidJSON
         }
@@ -67,31 +69,50 @@ public enum WidgetStateValidator {
         return data.count
     }
 
-    /// Detects unpaired UTF-16 surrogate escapes (`\uD800`..`\uDFFF`) in raw JSON text before decode.
+    /// Detects unpaired UTF-16 surrogate escapes (`\uD800`..`\uDFFF`) in raw JSON text before decode,
+    /// properly tracking escaped backslash pairs (`\\uD800` is a literal string, NOT a surrogate escape)
+    /// without copying the entire UTF-16 buffer into a heap array.
     public static func containsLoneSurrogateEscape(in rawJSON: String) -> Bool {
-        let chars = Array(rawJSON.utf16)
-        var i = 0
-        while i + 5 < chars.count {
-            // Look for `\uXXXX`
-            if chars[i] == 0x5C && chars[i + 1] == 0x75 {
-                if let code = parseHex4(chars, start: i + 2) {
-                    if (0xD800...0xDBFF).contains(code) {
-                        // Must be immediately followed by `\uDC00`..`\uDFFF`
-                        if i + 11 < chars.count,
-                           chars[i + 6] == 0x5C,
-                           chars[i + 7] == 0x75,
-                           let low = parseHex4(chars, start: i + 8),
-                           (0xDC00...0xDFFF).contains(low) {
-                            i += 12
-                            continue
+        let view = rawJSON.utf16
+        var idx = view.startIndex
+        let end = view.endIndex
+        while idx < end {
+            if view[idx] == 0x5C {
+                // Count consecutive backslashes: only an odd run means the final `\` starts an escape sequence.
+                var slashCount = 0
+                var scan = idx
+                while scan < end && view[scan] == 0x5C {
+                    slashCount += 1
+                    scan = view.index(after: scan)
+                }
+                if slashCount % 2 == 1, scan < end, view[scan] == 0x75 {
+                    let hexStart = view.index(after: scan)
+                    if let (code, afterHex) = parseHex4(view, start: hexStart) {
+                        if (0xD800...0xDBFF).contains(code) {
+                            // High surrogate must be immediately followed by `\uDC00`..`\uDFFF`.
+                            if afterHex < end, view[afterHex] == 0x5C {
+                                let nextAfterSlash = view.index(after: afterHex)
+                                if nextAfterSlash < end, view[nextAfterSlash] == 0x75 {
+                                    let lowHexStart = view.index(after: nextAfterSlash)
+                                    if let (low, afterLow) = parseHex4(view, start: lowHexStart),
+                                       (0xDC00...0xDFFF).contains(low) {
+                                        idx = afterLow
+                                        continue
+                                    }
+                                }
+                            }
+                            return true
+                        } else if (0xDC00...0xDFFF).contains(code) {
+                            return true
                         }
-                        return true
-                    } else if (0xDC00...0xDFFF).contains(code) {
-                        return true
+                        idx = afterHex
+                        continue
                     }
                 }
+                idx = scan
+                continue
             }
-            i += 1
+            idx = view.index(after: idx)
         }
         return false
     }
@@ -116,10 +137,12 @@ public enum WidgetStateValidator {
         return decoded
     }
 
-    private static func parseHex4(_ units: [UInt16], start: Int) -> UInt16? {
+    private static func parseHex4(_ view: String.UTF16View, start: String.UTF16View.Index) -> (UInt16, String.UTF16View.Index)? {
         var value: UInt16 = 0
-        for offset in 0..<4 {
-            let c = units[start + offset]
+        var cur = start
+        for _ in 0..<4 {
+            guard cur < view.endIndex else { return nil }
+            let c = view[cur]
             let digit: UInt16
             switch c {
             case 0x30...0x39: digit = c - 0x30
@@ -128,7 +151,8 @@ public enum WidgetStateValidator {
             default: return nil
             }
             value = (value << 4) | digit
+            cur = view.index(after: cur)
         }
-        return value
+        return (value, cur)
     }
 }

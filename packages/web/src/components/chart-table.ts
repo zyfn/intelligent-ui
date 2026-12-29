@@ -21,6 +21,27 @@ function bool(v: PropValue | undefined, fallback = false): boolean {
   return typeof v === "boolean" ? v : fallback;
 }
 
+function safeTextAlign(raw: PropValue | undefined): "left" | "center" | "right" {
+  switch (str(raw).toLowerCase()) {
+    case "center":
+      return "center";
+    case "end":
+    case "right":
+      return "right";
+    default:
+      return "left";
+  }
+}
+
+const SAFE_CSS_COLOR_RE =
+  /^(?:#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})|rgba?\(\s*[\d.%\s,/]+\)|hsla?\(\s*[\d.%\s,/a-z]+\)|var\(--[a-zA-Z0-9_-]+\)|[a-z]{3,20})$/i;
+
+function safeCssColor(raw: PropValue | undefined, fallback: string): string {
+  const s = str(raw).trim();
+  if (!s || !SAFE_CSS_COLOR_RE.test(s)) return fallback;
+  return s;
+}
+
 export function renderTableElement<TNode>(
   el: VirtualElementNode,
   key: string,
@@ -57,7 +78,7 @@ export function renderTableElement<TNode>(
               {
                 key: `h-${i}`,
                 style: {
-                  textAlign: str(c.align, "left"),
+                  textAlign: safeTextAlign(c.align),
                   padding: "10px 14px",
                   color: tokens.textSecondary,
                   fontWeight: 600,
@@ -81,7 +102,7 @@ export function renderTableElement<TNode>(
                 {
                   key: `d-${ri}-${ci}`,
                   style: {
-                    textAlign: str(c.align, "left"),
+                    textAlign: safeTextAlign(c.align),
                     padding: "10px 14px",
                     fontVariantNumeric: "tabular-nums",
                   },
@@ -122,7 +143,7 @@ export function renderChartElement<TNode>(
     type: str(s.type, "bar").toLowerCase(),
     dataKey: str(s.dataKey),
     label: str(s.label, str(s.dataKey)),
-    color: str(s.color, palette[idx % palette.length] ?? tokens.accentColor),
+    color: safeCssColor(s.color, palette[idx % palette.length] ?? tokens.accentColor),
   }));
 
   const types = series.map((s) => s.type);

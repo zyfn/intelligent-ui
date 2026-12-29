@@ -18,6 +18,23 @@ export const GESTURE_REQUIRED_ACTIONS: ReadonlySet<string> = new Set([
   "payment",
 ]);
 
+export const FORBIDDEN_STATE_KEYS: ReadonlySet<string> = new Set([
+  "__proto__",
+  "constructor",
+  "prototype",
+]);
+
+export function isAllowedActionUrl(raw: unknown): boolean {
+  if (typeof raw !== "string") return false;
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) return false;
+  if (/[\u0000-\u001f\u007f]/.test(trimmed)) return false;
+  if (trimmed.startsWith("/")) {
+    return !trimmed.startsWith("//") && !trimmed.startsWith("/\\");
+  }
+  return /^https?:\/\/\S+$/i.test(trimmed);
+}
+
 export function hasLoneSurrogate(text: string): boolean {
   for (let i = 0; i < text.length; i++) {
     const code = text.charCodeAt(i);
@@ -123,6 +140,9 @@ export function validateStateSnapshot(value: unknown): StateValidationResult {
 
     const keys = Object.keys(node);
     for (const key of keys) {
+      if (FORBIDDEN_STATE_KEYS.has(key)) {
+        return { ok: false, code: "STATE_FORBIDDEN_KEY", message: `Forbidden property key "${key}" in state` };
+      }
       if (hasLoneSurrogate(key)) {
         return { ok: false, code: "STATE_LONE_SURROGATE", message: "State key contains lone UTF-16 surrogate" };
       }
@@ -157,23 +177,60 @@ export function validateStateSnapshot(value: unknown): StateValidationResult {
 }
 
 export function validateActionEnvelope(action: ActionEnvelope): { ok: boolean; code?: string; message?: string } {
+  if (typeof action !== "object" || action === null || Array.isArray(action)) {
+    return { ok: false, code: "ACTION_INVALID_TYPE", message: "Action must be a non-null object" };
+  }
+  // Pass 1: detect cycles & max depth structurally before payload/URL checks.
+  const chain: ActionEnvelope[] = [];
   const visited = new Set<ActionEnvelope>();
   let current: ActionEnvelope | undefined = action;
   let depth = 0;
 
   while (current !== undefined) {
+    if (typeof current !== "object" || current === null || Array.isArray(current)) {
+      return { ok: false, code: "ACTION_INVALID_TYPE", message: "Action in fallbackAction chain must be a non-null object" };
+    }
     if (visited.has(current)) {
       return { ok: false, code: "ACTION_CYCLE", message: "Cyclic fallbackAction chain detected" };
     }
     if (depth > STATE_LIMITS.maxActionFallbackDepth) {
       return { ok: false, code: "ACTION_MAX_DEPTH", message: "fallbackAction chain exceeds maximum depth" };
     }
-    if (typeof current.type !== "string" || current.type.length === 0) {
-      return { ok: false, code: "ACTION_INVALID_TYPE", message: "Action type must be a non-empty string" };
-    }
     visited.add(current);
+    chain.push(current);
     current = current.fallbackAction;
     depth++;
+  }
+
+  // Pass 2: validate action types and URL schemes on every link.
+  for (const link of chain) {
+    if (typeof link.type !== "string" || link.type.trim().length === 0) {
+      return { ok: false, code: "ACTION_INVALID_TYPE", message: "Action type must be a non-empty string" };
+    }
+    const actionType = link.type.trim();
+    const payloadObj =
+      link.payload && typeof link.payload === "object" && !Array.isArray(link.payload)
+        ? (link.payload as Record<string, unknown>)
+        : undefined;
+    if (actionType === "open_url") {
+      if (!isAllowedActionUrl(payloadObj?.url)) {
+        return {
+          ok: false,
+          code: "ACTION_UNSAFE_URL",
+          message: "open_url action requires an http://, https://, or single-slash relative URL",
+        };
+      }
+    } else if (
+      (actionType === "share" || actionType === "open_citation") &&
+      payloadObj?.url !== undefined &&
+      !isAllowedActionUrl(payloadObj.url)
+    ) {
+      return {
+        ok: false,
+        code: "ACTION_UNSAFE_URL",
+        message: `${actionType} action url must be an http://, https://, or single-slash relative URL`,
+      };
+    }
   }
   return { ok: true };
 }

@@ -1,0 +1,120 @@
+import type { PropValue } from "@intelligent-ui/protocol";
+
+export interface HtmlNode {
+  readonly html: string;
+}
+
+export const SVG_SAFE_ATTRS: ReadonlySet<string> = new Set([
+  "d",
+  "x",
+  "y",
+  "width",
+  "height",
+  "rx",
+  "ry",
+  "cx",
+  "cy",
+  "r",
+  "x1",
+  "y1",
+  "x2",
+  "y2",
+  "points",
+  "fill",
+  "fillOpacity",
+  "fill-opacity",
+  "stroke",
+  "strokeWidth",
+  "stroke-width",
+  "strokeDasharray",
+  "stroke-dasharray",
+  "strokeLinecap",
+  "stroke-linecap",
+  "strokeLinejoin",
+  "stroke-linejoin",
+  "opacity",
+  "fontSize",
+  "font-size",
+  "fontWeight",
+  "font-weight",
+  "textAnchor",
+  "text-anchor",
+  "dominantBaseline",
+  "dominant-baseline",
+  "transform",
+]);
+
+export const SAFE_HTML_ATTR_NAME_RE = /^[A-Za-z][A-Za-z0-9:-]*$/;
+export const SAFE_CSS_PROP_NAME_RE = /^[a-zA-Z-]+$/;
+
+export function sanitizeSvgChildAttrs(raw: Record<string, PropValue>): Record<string, string | number> {
+  const safe: Record<string, string | number> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (!SVG_SAFE_ATTRS.has(k)) continue;
+    if (typeof v === "number" && Number.isFinite(v)) {
+      safe[k] = v;
+    } else if (typeof v === "string") {
+      // Block CSS/SVG url(...) external fetches and JS injection payloads inside paint/transform attrs.
+      if (/url\s*\(|expression\s*\(|javascript:/i.test(v)) continue;
+      safe[k] = v;
+    }
+  }
+  return safe;
+}
+
+export function isSafeCssValue(raw: string): boolean {
+  return !/[;{}]|url\s*\(|expression\s*\(|javascript:/i.test(raw);
+}
+
+export function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+export function htmlCreateElement(
+  tag: string,
+  props: Record<string, unknown> | null,
+  ...children: (HtmlNode | string | null | undefined)[]
+): HtmlNode {
+  const safeTag = SAFE_HTML_ATTR_NAME_RE.test(tag) ? tag.toLowerCase() : "span";
+  const attrParts: string[] = [];
+  if (props) {
+    for (const [k, v] of Object.entries(props)) {
+      if (v === undefined || v === null || v === false || k === "key") continue;
+      const lowerKey = k.toLowerCase();
+      if (
+        lowerKey.startsWith("on") ||
+        lowerKey === "dangerouslysetinnerhtml" ||
+        lowerKey === "href" ||
+        lowerKey === "xlink:href" ||
+        !SAFE_HTML_ATTR_NAME_RE.test(k)
+      ) {
+        continue;
+      }
+      if (lowerKey === "style" && typeof v === "object") {
+        const css = Object.entries(v as Record<string, unknown>)
+          .filter(([sk, sv]) => sv !== undefined && sv !== null && SAFE_CSS_PROP_NAME_RE.test(sk) && isSafeCssValue(String(sv)))
+          .map(([sk, sv]) => `${sk.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)}:${String(sv)}`)
+          .join(";");
+        if (css) attrParts.push(`style="${escapeHtml(css)}"`);
+      } else if (v === true) {
+        attrParts.push(escapeHtml(k));
+      } else {
+        attrParts.push(`${escapeHtml(k)}="${escapeHtml(String(v))}"`);
+      }
+    }
+  }
+  const inner = children
+    .filter((c): c is HtmlNode | string => c !== null && c !== undefined)
+    .map((c) => (typeof c === "string" ? escapeHtml(c) : c.html))
+    .join("");
+  const attrStr = attrParts.length > 0 ? " " + attrParts.join(" ") : "";
+  if (safeTag === "img" || safeTag === "input" || safeTag === "hr") {
+    return { html: `<${safeTag}${attrStr} />` };
+  }
+  return { html: `<${safeTag}${attrStr}>${inner}</${safeTag}>` };
+}

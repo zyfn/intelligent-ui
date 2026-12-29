@@ -310,3 +310,80 @@ func exportStateSnapshotAndAnomaliesInJSC() async throws {
     #expect(store.hasValidTree == true)
     #expect(await controller.shouldRenderFallbackMarkdown == false)
 }
+
+@Test("P0-2 & P1-8/P1-9: JSC freezes iterator/TypedArray/Intl prototypes, serializes concurrent load+asyncData, and auto-remounts after LRU eviction")
+func sandboxHardeningAndRecoveryRegressions() async throws {
+    let sandbox = JavaScriptCoreSandbox(queueLabel: "test.p0p1.hardening")
+
+    // P0-2: Hidden iterator, TypedArray, and Intl prototypes frozen inside live JSC realm
+    let frozenCheck = await sandbox.evaluateSecurityProbe("""
+      if (
+        !Object.isFrozen(Object.getPrototypeOf([][Symbol.iterator]())) ||
+        !Object.isFrozen(Object.getPrototypeOf(new Set()[Symbol.iterator]())) ||
+        !Object.isFrozen(Object.getPrototypeOf(Uint8Array.prototype)) ||
+        !Object.isFrozen(Intl.NumberFormat.prototype)
+      ) { throw new Error("unfrozen intrinsic"); }
+    """)
+    #expect(frozenCheck.succeeded == true)
+    let mutateProbe = await sandbox.evaluateSecurityProbe(
+        #""use strict"; Object.getPrototypeOf([][Symbol.iterator]()).next = () => ({ done: true });"#
+    )
+    #expect(mutateProbe.succeeded == false)
+
+    // P1-8: Concurrent load + updateAsyncData must not drop asyncData or duplicate roots
+    let asyncCode = """
+    DIL.render(() => {
+      const d = DIL.useAppData("weather");
+      return DIL.jsx("text", null, d.status === "resolved" ? "Temp=" + d.state.temp : "Loading");
+    });
+    """
+    let asyncPayload = UIProgramPayload(
+        programId: "concurrent-async",
+        generation: 1,
+        code: asyncCode,
+        asyncData: ["weather": .pending],
+        fallbackMarkdown: "Loading"
+    )
+    let concurrentCtrl = ProgramSessionController(contextId: "concurrent-1", sandbox: sandbox)
+    async let firstLoad = concurrentCtrl.load(payload: asyncPayload)
+    async let secondAsync = concurrentCtrl.updateAsyncData([
+        "weather": .resolved(state: ["temp": .number(22)])
+    ])
+    _ = await (firstLoad, secondAsync)
+    let finalStore = await concurrentCtrl.store
+    #expect(finalStore.rootIds.count == 1)
+    #expect(finalStore.exportMarkdown().contains("Temp=22"))
+
+    // P1-9: Evicting contextId via 32-context LRU triggers transparent auto-remount preserving saved signals!
+    let counterCode = """
+    const count = DIL.signal(1, "count");
+    DIL.render(() => DIL.jsx("col", null,
+      DIL.jsx("text", null, "C=" + count.value + "|T=" + DIL.theme),
+      DIL.jsx("button", { label: "+", onClick: () => count.set(count.value + 1) })
+    ));
+    """
+    let counterPayload = UIProgramPayload(
+        programId: "evict-recovery",
+        generation: 1,
+        code: counterCode,
+        fallbackMarkdown: "C=1"
+    )
+    let victim = ProgramSessionController(contextId: "victim-ctx", sandbox: sandbox)
+    var store = await victim.load(payload: counterPayload, hostContext: HostContext(theme: .light))
+    let cbId = try #require(store.findElements(ofType: "button").first?.props["onClick"]?.callbackId)
+    store = await victim.dispatchCallback(callbackId: cbId, args: [])
+    #expect(store.exportMarkdown().contains("C=2"))
+
+    // Flood 34 unrelated contexts to force LRU eviction of "victim-ctx"
+    let filler = #"DIL.render(() => DIL.jsx("text", null, "filler"));"#
+    for i in 0..<34 {
+        _ = await sandbox.mount(contextId: "flood-\(i)", code: filler)
+    }
+
+    // Subsequent updateHostContext & dispatchCallback must silently remount and preserve count=2 -> 3!
+    store = await victim.updateHostContext(HostContext(theme: .dark))
+    #expect(store.exportMarkdown().contains("C=2|T=dark"))
+    let remountedCbId = try #require(store.findElements(ofType: "button").first?.props["onClick"]?.callbackId)
+    store = await victim.dispatchCallback(callbackId: remountedCbId, args: [])
+    #expect(store.exportMarkdown().contains("C=3|T=dark"))
+}

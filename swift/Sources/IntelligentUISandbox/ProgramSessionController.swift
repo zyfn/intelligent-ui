@@ -2,7 +2,8 @@ import Foundation
 import IntelligentUICore
 
 /// UI-framework-free controller orchestrating `UIProgramPayload`, `JavaScriptCoreSandbox`,
-/// `VirtualNodeStore`, Stale-While-Error fallback, live `HostContext` updates, and persisted state snapshots.
+/// `VirtualNodeStore`, Stale-While-Error fallback, live `HostContext` updates, persisted state snapshots,
+/// FIFO non-reentrant mutation serialization, and transparent auto-remount on LRU eviction or VM recycle.
 public actor ProgramSessionController {
     public let contextId: String
     private let sandbox: JavaScriptCoreSandbox
@@ -14,6 +15,13 @@ public actor ProgramSessionController {
     public private(set) var emittedActions: [ActionEnvelope] = []
     public private(set) var lastAnomalies: [RenderAnomaly] = []
     private var isMounted = false
+    private var lastPayload: UIProgramPayload?
+    private var lastHostContext = HostContext()
+    private var lastAsyncData: [String: AsyncDataEnvelope] = [:]
+
+    // Non-reentrant FIFO mutex preventing actor interleaving across `await sandbox.*` suspensions.
+    private var isBusy = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
 
     public init(
         contextId: String,
@@ -31,9 +39,55 @@ public actor ProgramSessionController {
         store.surfaceState.shouldFallbackToMarkdown(hasValidTree: store.hasValidTree)
     }
 
+    private func acquireLock() async {
+        if !isBusy {
+            isBusy = true
+            return
+        }
+        await withCheckedContinuation { cont in
+            waiters.append(cont)
+        }
+    }
+
+    private func releaseLock() {
+        if !waiters.isEmpty {
+            let next = waiters.removeFirst()
+            next.resume()
+        } else {
+            isBusy = false
+        }
+    }
+
+    /// Re-mounts the last known payload onto a fresh `VirtualNodeStore` using `savedState`
+    /// after an LRU context eviction or watchdog VM recycle (`CONTEXT_NOT_FOUND`).
+    private func remountFromCachedPayload() async -> Bool {
+        guard let cached = lastPayload else { return false }
+        let mergedAsync = lastAsyncData.isEmpty ? cached.asyncData : lastAsyncData
+        let remounted = await sandbox.mount(
+            contextId: contextId,
+            code: cached.code,
+            constants: cached.constants,
+            asyncData: mergedAsync,
+            savedState: savedState,
+            hostContext: lastHostContext
+        )
+        guard remounted.error == nil else {
+            isMounted = false
+            return false
+        }
+        isMounted = true
+        store = VirtualNodeStore()
+        applySandboxResult(remounted, generation: cached.generation)
+        return true
+    }
+
     @discardableResult
     public func load(payload: UIProgramPayload, hostContext: HostContext = HostContext()) async -> VirtualNodeStore {
+        await acquireLock()
+        defer { releaseLock() }
+
         self.fallbackMarkdown = payload.fallbackMarkdown
+        self.lastHostContext = hostContext
 
         // Reject out-of-order stale generation immediately
         if payload.generation < store.generation {
@@ -56,7 +110,18 @@ public actor ProgramSessionController {
             return store
         }
 
-        let result: SandboxStepResult
+        self.lastPayload = payload
+        if let incomingAsync = payload.asyncData {
+            for (k, v) in incomingAsync {
+                if case .pending = v, let existing = lastAsyncData[k], existing != .pending {
+                    continue
+                }
+                lastAsyncData[k] = v
+            }
+        }
+        let mergedAsync: [String: AsyncDataEnvelope]? = lastAsyncData.isEmpty ? payload.asyncData : lastAsyncData
+
+        var result: SandboxStepResult
         if isMounted {
             result = await sandbox.updateGeneration(
                 contextId: contextId,
@@ -65,12 +130,27 @@ public actor ProgramSessionController {
                 constants: payload.constants,
                 hostContext: hostContext
             )
+            if result.error?.code == "CONTEXT_NOT_FOUND" {
+                isMounted = false
+                store = VirtualNodeStore()
+                result = await sandbox.mount(
+                    contextId: contextId,
+                    code: payload.code,
+                    constants: payload.constants,
+                    asyncData: mergedAsync,
+                    savedState: savedState,
+                    hostContext: hostContext
+                )
+                if result.error == nil {
+                    isMounted = true
+                }
+            }
         } else {
             result = await sandbox.mount(
                 contextId: contextId,
                 code: payload.code,
                 constants: payload.constants,
-                asyncData: payload.asyncData,
+                asyncData: mergedAsync,
                 savedState: savedState,
                 hostContext: hostContext
             )
@@ -84,16 +164,36 @@ public actor ProgramSessionController {
 
     @discardableResult
     public func updateAsyncData(_ asyncData: [String: AsyncDataEnvelope]) async -> VirtualNodeStore {
+        await acquireLock()
+        defer { releaseLock() }
+
+        for (k, v) in asyncData {
+            lastAsyncData[k] = v
+        }
         guard isMounted else { return store }
-        let result = await sandbox.updateAsyncData(contextId: contextId, asyncData: asyncData)
+        var result = await sandbox.updateAsyncData(contextId: contextId, asyncData: asyncData)
+        if result.error?.code == "CONTEXT_NOT_FOUND" {
+            if await remountFromCachedPayload() {
+                result = await sandbox.updateAsyncData(contextId: contextId, asyncData: asyncData)
+            }
+        }
         applySandboxResult(result, generation: max(0, store.generation))
         return store
     }
 
     @discardableResult
     public func updateHostContext(_ hostContext: HostContext) async -> VirtualNodeStore {
+        await acquireLock()
+        defer { releaseLock() }
+
+        self.lastHostContext = hostContext
         guard isMounted else { return store }
         let result = await sandbox.updateHostContext(contextId: contextId, hostContext: hostContext)
+        if result.error?.code == "CONTEXT_NOT_FOUND" {
+            if await remountFromCachedPayload() {
+                return store
+            }
+        }
         applySandboxResult(result, generation: max(0, store.generation))
         return store
     }
@@ -104,21 +204,38 @@ public actor ProgramSessionController {
         args: [PropValue] = [],
         isUserInteraction: Bool = true
     ) async -> VirtualNodeStore {
+        await acquireLock()
+        defer { releaseLock() }
+
         guard isMounted else { return store }
-        let result = await sandbox.dispatchCallback(
+        var result = await sandbox.dispatchCallback(
             contextId: contextId,
             callbackId: callbackId,
             args: args,
             isUserInteraction: isUserInteraction
         )
+        if result.error?.code == "CONTEXT_NOT_FOUND" {
+            if await remountFromCachedPayload() {
+                result = await sandbox.dispatchCallback(
+                    contextId: contextId,
+                    callbackId: callbackId,
+                    args: args,
+                    isUserInteraction: isUserInteraction
+                )
+            }
+        }
         applySandboxResult(result, generation: max(0, store.generation))
         return store
     }
 
     /// Returns a clean, bounded copy of persisted `mdx-signals` state for bidirectional host loopback.
     public func exportStateSnapshot() async -> [String: PropValue] {
+        await acquireLock()
+        defer { releaseLock() }
+
         if isMounted,
-           let liveSnapshot = await sandbox.exportStateSnapshot(contextId: contextId) {
+           let liveSnapshot = await sandbox.exportStateSnapshot(contextId: contextId),
+           !liveSnapshot.isEmpty {
             self.savedState = liveSnapshot
             return liveSnapshot
         }
@@ -126,6 +243,9 @@ public actor ProgramSessionController {
     }
 
     public func unmount() async {
+        await acquireLock()
+        defer { releaseLock() }
+
         if isMounted {
             await sandbox.unmount(contextId: contextId)
             isMounted = false
@@ -136,6 +256,7 @@ public actor ProgramSessionController {
         if let err = result.error {
             let fatal = err.code == WidgetStateLimits.stepLimitErrorCode
                 || err.code == "SANDBOX_TIMEOUT"
+                || err.code == "SANDBOX_CIRCUIT_OPEN"
                 || err.code == "RUNTIME_BUNDLE_MISSING"
             // Stale-While-Error: keeps last valid tree on non-fatal streaming errors!
             store.recordError(err, fatal: fatal)

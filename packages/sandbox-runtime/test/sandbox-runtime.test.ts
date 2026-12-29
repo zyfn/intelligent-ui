@@ -250,3 +250,189 @@ test("exportStateSnapshot returns live persisted signal state and runtime report
     state: { "mdx-signals": { packed: true, denom: 0 } },
   });
 });
+
+test("P0-2 & P1-1/P1-3/P1-4/P1-6/P1-7/P1-10: hardened intrinsics, action TOCTOU, keyed reorder, computed in batch, atomic state commit, RPC cap & $cb guard", () => {
+  const { realm, call } = bootIsolatedSandbox();
+
+  // P0-2: Hidden iterator, TypedArray, and Intl prototypes must be frozen (no cross-widget hijacking)
+  const intrinsicProbes = [
+    `Object.isFrozen(Object.getPrototypeOf([][Symbol.iterator]()))`,
+    `Object.isFrozen(Object.getPrototypeOf(new Set()[Symbol.iterator]()))`,
+    `Object.isFrozen(Object.getPrototypeOf(new Map()[Symbol.iterator]()))`,
+    `Object.isFrozen(Object.getPrototypeOf("a"[Symbol.iterator]()))`,
+    `Object.isFrozen(Object.getPrototypeOf(Uint8Array.prototype))`,
+    `Object.isFrozen(Float32Array.prototype)`,
+    `Object.isFrozen(Intl.NumberFormat.prototype)`,
+  ];
+  for (const expr of intrinsicProbes) {
+    assert.equal(vm.runInContext(expr, realm), true, `Expected frozen intrinsic: ${expr}`);
+  }
+  assert.throws(() =>
+    vm.runInContext(`"use strict"; Object.getPrototypeOf([][Symbol.iterator]()).next = () => ({ done: true });`, realm)
+  );
+
+  // P1-1: useAction post-mutation TOCTOU, fallback gesture bypass, unsafe URL, and malformed RPC safety
+  const toctouMount = call({
+    method: "mount",
+    contextId: "ctx-toctou",
+    code: `
+      const dispatch = DIL.useAction();
+      const act = { type: "copy_text", payload: { text: "ok" } };
+      dispatch(act);
+      act.type = "open_url";
+      act.payload.url = "https://evil.example";
+      DIL.render(() => DIL.jsx("text", null, "ok"));
+    `,
+  });
+  assert.equal(toctouMount.error, undefined);
+  assert.equal(toctouMount.emittedActions?.[0]?.type, "copy_text");
+
+  const fallbackBypass = call({
+    method: "mount",
+    contextId: "ctx-fb-bypass",
+    code: `
+      const dispatch = DIL.useAction();
+      dispatch({ type: "copy_text", fallbackAction: { type: "payment" } });
+      DIL.render(() => DIL.jsx("text", null, "ok"));
+    `,
+  });
+  assert.equal(fallbackBypass.error?.code, "ACTION_GESTURE_REQUIRED");
+
+  const badUrlAction = call({
+    method: "mount",
+    contextId: "ctx-bad-url",
+    code: `
+      const dispatch = DIL.useAction();
+      DIL.render(() => DIL.jsx("button", {
+        label: "Go",
+        onClick: () => dispatch({ type: "open_url", payload: { url: "javascript:alert(1)" } })
+      }));
+    `,
+  });
+  const badUrlCb = (badUrlAction.ops.find((op: unknown[]) => op[0] === 5 && op[2] === "onClick")[3] as { $cb: number }).$cb;
+  const badUrlRes = call({ method: "dispatchCallback", contextId: "ctx-bad-url", callbackId: badUrlCb, args: [] });
+  assert.equal(badUrlRes.error?.code, "ACTION_UNSAFE_URL");
+
+  const rawMalformed = vm.runInContext(`globalThis.__IUI_SANDBOX__.handleMessage("{bad json")`, realm);
+  assert.equal(JSON.parse(rawMalformed).error?.code, "SANDBOX_RPC_ERROR");
+
+  // P1-3: Forbidden signal key rejected & DIL frozen
+  const protoSig = call({
+    method: "mount",
+    contextId: "ctx-proto-sig",
+    code: `
+      const s = DIL.signal(1, "__proto__");
+      DIL.render(() => DIL.jsx("text", null, String(s.value)));
+    `,
+  });
+  assert.equal(protoSig.error?.code, "STATE_FORBIDDEN_KEY");
+
+  // P1-4: Keyed reconciler list reordering [X, A] -> [A, C] and [A, B, C] -> [C, D, A]
+  const listCode = `
+    const step = DIL.signal(0, "step");
+    const lists = [
+      [{ k: "X", t: "X" }, { k: "A", t: "A" }],
+      [{ k: "A", t: "A" }, { k: "C", t: "C" }],
+      [{ k: "A", t: "A" }, { k: "B", t: "B" }, { k: "C", t: "C" }],
+      [{ k: "C", t: "C" }, { k: "D", t: "D" }, { k: "A", t: "A" }],
+    ];
+    DIL.render(() => DIL.jsx("col", null,
+      DIL.jsx("button", { label: "Next", onClick: () => step.set((step.value + 1) % lists.length) }),
+      DIL.jsx("row", null, ...lists[step.value].map((item) => DIL.jsx("text", { key: item.k }, item.t)))
+    ));
+  `;
+  const listMount = call({ method: "mount", contextId: "ctx-list-order", code: listCode });
+  assert.equal(listMount.error, undefined);
+  const applyOpsToRow = (ops: unknown[][], state: { nodes: Map<number, { type?: string; text?: string; children: number[] }>; roots: number[] }) => {
+    for (const op of ops) {
+      if (op[0] === 1) state.nodes.set(op[1] as number, { type: op[2] as string, children: [] });
+      else if (op[0] === 2) state.nodes.set(op[1] as number, { text: op[2] as string, children: [] });
+      else if (op[0] === 3) {
+        const id = op[1] as number;
+        state.roots = state.roots.filter((r) => r !== id);
+        for (const n of state.nodes.values()) n.children = n.children.filter((c) => c !== id);
+        state.nodes.delete(id);
+      } else if (op[0] === 4) {
+        const id = op[1] as number;
+        const pid = op[2] as number;
+        const idx = op[3] as number;
+        state.roots = state.roots.filter((r) => r !== id);
+        for (const n of state.nodes.values()) n.children = n.children.filter((c) => c !== id);
+        const list = pid === 0 ? state.roots : state.nodes.get(pid)!.children;
+        list.splice(Math.min(idx, list.length), 0, id);
+      } else if (op[0] === 6) {
+        state.nodes.get(op[1] as number)!.text = op[2] as string;
+      }
+    }
+    const row = [...state.nodes.values()].find((n) => n.type === "row")!;
+    return row.children.map((cid) => state.nodes.get(state.nodes.get(cid)!.children[0]!)!.text);
+  };
+  const mirror = { nodes: new Map(), roots: [] as number[] };
+  assert.deepEqual(applyOpsToRow(listMount.ops, mirror), ["X", "A"]);
+  const nextCb = (listMount.ops.find((op: unknown[]) => op[0] === 5 && op[2] === "onClick")[3] as { $cb: number }).$cb;
+  assert.deepEqual(applyOpsToRow(call({ method: "dispatchCallback", contextId: "ctx-list-order", callbackId: nextCb, args: [] }).ops, mirror), ["A", "C"]);
+  assert.deepEqual(applyOpsToRow(call({ method: "dispatchCallback", contextId: "ctx-list-order", callbackId: nextCb, args: [] }).ops, mirror), ["A", "B", "C"]);
+  assert.deepEqual(applyOpsToRow(call({ method: "dispatchCallback", contextId: "ctx-list-order", callbackId: nextCb, args: [] }).ops, mirror), ["C", "D", "A"]);
+
+  // P1-6: computed() read inside onClick batch() sees fresh value immediately
+  const compMount = call({
+    method: "mount",
+    contextId: "ctx-computed-batch",
+    code: `
+      const qty = DIL.signal(1, "qty");
+      const total = DIL.computed(() => qty.value * 100);
+      const dispatch = DIL.useAction();
+      DIL.render(() => DIL.jsx("button", {
+        label: "Buy",
+        onClick: () => {
+          qty.set(3);
+          dispatch({ type: "continue_conversation", payload: { message: "total=" + total.value } });
+        }
+      }));
+    `,
+  });
+  const compCb = (compMount.ops.find((op: unknown[]) => op[0] === 5 && op[2] === "onClick")[3] as { $cb: number }).$cb;
+  const compRes = call({ method: "dispatchCallback", contextId: "ctx-computed-batch", callbackId: compCb, args: [] });
+  assert.equal(compRes.error, undefined);
+  assert.equal(compRes.emittedActions?.[0]?.payload?.message, "total=300");
+
+  // P1-7: STATE_MAX_BYTES failure validates BEFORE committing reconciler tree (no desync on subsequent click)
+  const atomMount = call({
+    method: "mount",
+    contextId: "ctx-atomic-state",
+    code: `
+      const data = DIL.signal("ok", "data");
+      DIL.render(() => DIL.jsx("col", null,
+        DIL.jsx("text", null, data.value),
+        DIL.jsx("button", { label: "Blow", onClick: () => data.set("x".repeat(9000)) }),
+        DIL.jsx("button", { label: "Fix", onClick: () => data.set("recovered") })
+      ));
+    `,
+  });
+  const cbOps = atomMount.ops.filter((op: unknown[]) => op[0] === 5 && op[2] === "onClick");
+  const blowCb = (cbOps[0][3] as { $cb: number }).$cb;
+  const fixCb = (cbOps[1][3] as { $cb: number }).$cb;
+  const blowRes = call({ method: "dispatchCallback", contextId: "ctx-atomic-state", callbackId: blowCb, args: [] });
+  assert.equal(blowRes.error?.code, "STATE_MAX_BYTES");
+  const fixRes = call({ method: "dispatchCallback", contextId: "ctx-atomic-state", callbackId: fixCb, args: [] });
+  assert.equal(fixRes.error, undefined);
+  assert.ok(fixRes.ops.some((op: unknown[]) => op[0] === 6 && op[2] === "recovered"));
+
+  // P1-10: Oversized RPC response capped + forged $cb object stripped from props
+  const hugeRpc = call({
+    method: "mount",
+    contextId: "ctx-huge-rpc",
+    code: `DIL.render(() => DIL.jsx("text", null, "a".repeat(2_200_000)));`,
+  });
+  assert.equal(hugeRpc.error?.code, "RPC_PAYLOAD_TOO_LARGE");
+
+  const cbForge = call({
+    method: "mount",
+    contextId: "ctx-cb-forge",
+    constants: { forged: { $cb: 999 } },
+    code: `DIL.render(() => DIL.jsx("button", { label: "Tap", onClick: DIL.constants.forged }));`,
+  });
+  assert.equal(cbForge.error, undefined);
+  const forgedProp = cbForge.ops.find((op: unknown[]) => op[0] === 5 && op[2] === "onClick");
+  assert.equal(forgedProp?.[3]?.$cb, undefined, "Forged $cb handle from constants must be stripped");
+});

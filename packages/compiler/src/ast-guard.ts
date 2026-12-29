@@ -47,66 +47,16 @@ function locOf(node: AstNode | null | undefined): SourceLocation | undefined {
   return undefined;
 }
 
+import {
+  FORBIDDEN_IDENTIFIERS,
+  FORBIDDEN_NODE_TYPES,
+  FORBIDDEN_PROPERTIES,
+  SVG_ALLOWED_ATTRS,
+} from "./ast-guard-policy.js";
+
+export { SVG_ALLOWED_ATTRS };
+
 const JsxParser = Parser.extend(jsx());
-
-const FORBIDDEN_IDENTIFIERS: ReadonlySet<string> = new Set([
-  "eval",
-  "Function",
-  "AsyncFunction",
-  "GeneratorFunction",
-  "AsyncGeneratorFunction",
-  "require",
-  "module",
-  "exports",
-  "process",
-  "global",
-  "globalThis",
-  "window",
-  "self",
-  "document",
-  "fetch",
-  "XMLHttpRequest",
-  "WebSocket",
-  "Worker",
-  "SharedWorker",
-  "Proxy",
-  "Reflect",
-  "setTimeout",
-  "setInterval",
-  "setImmediate",
-  "queueMicrotask",
-  "localStorage",
-  "sessionStorage",
-  "indexedDB",
-  "navigator",
-  "location",
-  "__IUI_SANDBOX__",
-  "__budget",
-]);
-
-const FORBIDDEN_PROPERTIES: ReadonlySet<string> = new Set([
-  "__proto__",
-  "prototype",
-  "constructor",
-]);
-
-const FORBIDDEN_NODE_TYPES: ReadonlySet<string> = new Set([
-  "ImportDeclaration",
-  "ImportExpression",
-  "ExportAllDeclaration",
-  "WhileStatement",
-  "DoWhileStatement",
-  "WithStatement",
-  "DebuggerStatement",
-  "LabeledStatement",
-  "ClassDeclaration",
-  "ClassExpression",
-  "ThisExpression",
-  "Super",
-  "MetaProperty",
-  "AwaitExpression",
-  "YieldExpression",
-]);
 
 export interface CompositePropSpec {
   readonly type?: string;
@@ -560,6 +510,39 @@ export function validateAst(program: AstNode, options: GuardOptions = {}): AstGu
       }
     }
 
+    if (node.type === "Literal" && "regex" in node && node.regex && !isTrustedMacro) {
+      throw makeError(
+        "FORBIDDEN_SYNTAX",
+        "Regular expression literals are forbidden in untrusted MDX to prevent backtracking DoS",
+        node
+      );
+    }
+
+    if (node.type === "ObjectPattern") {
+      for (const prop of (node.properties as AstNode[]) ?? []) {
+        if (prop?.type !== "Property") continue;
+        const propKey = prop.key as AstNode | undefined;
+        if (!prop.computed && propKey?.type === "Identifier" && FORBIDDEN_PROPERTIES.has(String(propKey.name))) {
+          throw makeError(
+            "FORBIDDEN_IDENTIFIER",
+            `Destructuring forbidden property "${String(propKey.name)}" is not allowed in sandboxed MDX`,
+            prop
+          );
+        }
+        if (
+          propKey?.type === "Literal" &&
+          typeof propKey.value === "string" &&
+          FORBIDDEN_PROPERTIES.has(propKey.value)
+        ) {
+          throw makeError(
+            "FORBIDDEN_IDENTIFIER",
+            `Destructuring forbidden property "${propKey.value}" is not allowed in sandboxed MDX`,
+            prop
+          );
+        }
+      }
+    }
+
     if (node.type === "Identifier") {
       const name = String(node.name);
       if (FORBIDDEN_IDENTIFIERS.has(name)) {
@@ -588,20 +571,35 @@ export function validateAst(program: AstNode, options: GuardOptions = {}): AstGu
       if (nameNode.type !== "JSXIdentifier") {
         throw makeError("FORBIDDEN_SYNTAX", "Namespaced or member JSX tags are not allowed", opening);
       }
+      const openingAttrs = (opening.attributes as AstNode[]) ?? [];
+      for (const attr of openingAttrs) {
+        if (attr.type === "JSXSpreadAttribute") {
+          throw makeError("FORBIDDEN_SYNTAX", "JSX spread attributes ({...props}) are forbidden", attr);
+        }
+      }
       const rawTag = String(nameNode.name);
-      let nextInsideSvg = insideSvg;
+      let nextInsideSvg = false;
 
       if (insideSvg && SVG_ALLOWED_TAGS.has(rawTag)) {
-        // Allowed SVG geometry child inside <Svg>
+        // Allowed SVG geometry child inside <Svg>; keep insideSvg only for grouping `<g>`
+        nextInsideSvg = rawTag === "g";
+        for (const attr of openingAttrs) {
+          const attrNameNode = attr.name as AstNode;
+          const propName = String(attrNameNode.name);
+          if (!SVG_ALLOWED_ATTRS.has(propName)) {
+            throw makeError(
+              "UNKNOWN_PROP",
+              `Attribute "${propName}" is not allowed on SVG element "<${rawTag}>".`,
+              attr
+            );
+          }
+        }
       } else if (options.registeredComposites?.has(rawTag)) {
         usedComposites.add(rawTag);
         const propSpecs = options.compositeProps?.[rawTag];
         if (propSpecs) {
           const present = new Set<string>();
-          for (const attr of (opening.attributes as AstNode[]) ?? []) {
-            if (attr.type === "JSXSpreadAttribute") {
-              throw makeError("FORBIDDEN_SYNTAX", "JSX spread attributes ({...props}) are forbidden", attr);
-            }
+          for (const attr of openingAttrs) {
             present.add(String((attr.name as AstNode).name));
           }
           for (const [propKey, propSpec] of Object.entries(propSpecs)) {

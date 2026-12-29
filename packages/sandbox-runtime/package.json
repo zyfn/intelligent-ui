@@ -12,7 +12,8 @@
     ".": {
       "types": "./dist-ts/index.d.ts",
       "default": "./dist-ts/index.js"
-    }
+    },
+    "./bundle": "./dist/sandbox-runtime.js"
   },
   "scripts": {
     "build": "node scripts/build.mjs && tsc -b"

@@ -88,4 +88,12 @@ test("createUISession handles 3-line streaming throttling, auto-close, increment
   assert.equal(repaired.repaired, true);
   assert.equal(repaired.fellBackToMarkdown, false);
   assert.ok(repaired.payload.fallbackMarkdown.includes("¥199"));
+
+  // Streaming push() stays 100% static (no JS dry-run); finish() runs isolated V8 vm dry-run & reset() clears lastPayload
+  const staticStream = createUISession({ programId: "session-static-stream", throttleMs: 0 });
+  const mid = staticStream.push('<Card><Text>{"¥" + Number("bad")}</Text></Card>');
+  assert.ok(mid, "Streaming push() must stay purely static and never execute JS mid-stream");
+  assert.equal(staticStream.lastPayload?.generation, 1);
+  staticStream.reset();
+  assert.equal(staticStream.lastPayload, null);
 });

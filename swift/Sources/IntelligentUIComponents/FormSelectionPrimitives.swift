@@ -401,8 +401,9 @@ struct SliderPrimitiveView: View {
     }
 
     private static func formattedValue(_ value: Double) -> String {
-        if abs(value - value.rounded()) < 1e-6 {
-            return String(Int(value.rounded()))
+        guard value.isFinite else { return "0" }
+        if abs(value - value.rounded()) < 1e-6, let intVal = PropValue.safeInt(value.rounded()) {
+            return String(intVal)
         }
         return String(format: "%g", value)
     }

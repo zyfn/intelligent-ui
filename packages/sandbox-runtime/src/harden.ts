@@ -41,6 +41,21 @@ const FROZEN_BUILTIN_NAMES: readonly string[] = [
   "Float64Array",
 ];
 
+const EXTRA_FROZEN_GLOBAL_NAMES: readonly string[] = [
+  "Uint8ClampedArray",
+  "Int16Array",
+  "Uint16Array",
+  "Uint32Array",
+  "Float32Array",
+  "BigInt64Array",
+  "BigUint64Array",
+  "SharedArrayBuffer",
+  "Atomics",
+  "WeakRef",
+  "FinalizationRegistry",
+  "WebAssembly",
+];
+
 let capturedFunctionCtor: ProgramFactory | null = null;
 let hardened = false;
 
@@ -54,6 +69,29 @@ export function captureFunctionConstructor(): ProgramFactory {
 export interface HardenReport {
   readonly blockedFunctionConstructors: number;
   readonly frozenBuiltins: number;
+  readonly frozenIntrinsicPrototypes?: number;
+}
+
+function safeFreezeChain(obj: unknown, seen: Set<object>): number {
+  let count = 0;
+  let cur: unknown = obj;
+  while (cur && (typeof cur === "object" || typeof cur === "function")) {
+    const target = cur as object;
+    if (seen.has(target)) break;
+    seen.add(target);
+    try {
+      Object.freeze(target);
+      count++;
+    } catch {
+      // Ignore engine-specific exotic prototype restriction
+    }
+    try {
+      cur = Object.getPrototypeOf(target);
+    } catch {
+      break;
+    }
+  }
+  return count;
 }
 
 export function hardenRealm(globalObj: Record<string, unknown> = globalThis as unknown as Record<string, unknown>): HardenReport {
@@ -113,6 +151,7 @@ export function hardenRealm(globalObj: Record<string, unknown> = globalThis as u
   }
 
   let frozenCount = 0;
+  const seenProtos = new Set<object>();
   for (const name of FROZEN_BUILTIN_NAMES) {
     const builtin = globalObj[name] as (Record<string, unknown> & { prototype?: object }) | undefined;
     if (!builtin || (typeof builtin !== "function" && typeof builtin !== "object")) {
@@ -120,7 +159,7 @@ export function hardenRealm(globalObj: Record<string, unknown> = globalThis as u
     }
     try {
       if (builtin.prototype && typeof builtin.prototype === "object") {
-        Object.freeze(builtin.prototype);
+        safeFreezeChain(builtin.prototype, seenProtos);
       }
     } catch {
       // Ignore exotic host restriction
@@ -133,10 +172,69 @@ export function hardenRealm(globalObj: Record<string, unknown> = globalThis as u
     frozenCount++;
   }
 
+  // Freeze additional TypedArrays, concurrency/weakref globals, Intl sub-constructors, and all
+  // hidden shared iterator/generator/TypedArray intrinsic prototypes so co-resident contexts
+  // inside a singleton VM can never pollute iterator protocols or TypedArray methods.
+  let intrinsicProtoCount = 0;
+  for (const name of EXTRA_FROZEN_GLOBAL_NAMES) {
+    const builtin = globalObj[name] as (Record<string, unknown> & { prototype?: object }) | undefined;
+    if (!builtin || (typeof builtin !== "function" && typeof builtin !== "object")) continue;
+    if (builtin.prototype && typeof builtin.prototype === "object") {
+      intrinsicProtoCount += safeFreezeChain(builtin.prototype, seenProtos);
+    }
+    intrinsicProtoCount += safeFreezeChain(builtin, seenProtos);
+  }
+
+  const intlObj = globalObj["Intl"] as Record<string, unknown> | undefined;
+  if (intlObj && typeof intlObj === "object") {
+    for (const subName of [
+      "NumberFormat",
+      "DateTimeFormat",
+      "Collator",
+      "PluralRules",
+      "RelativeTimeFormat",
+      "ListFormat",
+      "DisplayNames",
+      "Locale",
+      "Segmenter",
+    ]) {
+      const sub = intlObj[subName] as (Record<string, unknown> & { prototype?: object }) | undefined;
+      if (!sub) continue;
+      if (sub.prototype) intrinsicProtoCount += safeFreezeChain(sub.prototype, seenProtos);
+      intrinsicProtoCount += safeFreezeChain(sub, seenProtos);
+    }
+  }
+
+  const probePrototypes = (): unknown[] => {
+    const list: unknown[] = [];
+    const safePush = (fn: () => unknown) => {
+      try {
+        list.push(fn());
+      } catch {
+        // Skip unsupported engine intrinsic
+      }
+    };
+    safePush(() => Object.getPrototypeOf([][Symbol.iterator]()));
+    safePush(() => Object.getPrototypeOf(new Set()[Symbol.iterator]()));
+    safePush(() => Object.getPrototypeOf(new Map()[Symbol.iterator]()));
+    safePush(() => Object.getPrototypeOf(""[Symbol.iterator]()));
+    safePush(() => Object.getPrototypeOf("".matchAll(/a/g)));
+    safePush(() => Object.getPrototypeOf((function* () {})()));
+    safePush(() => Object.getPrototypeOf((async function* () {})()));
+    safePush(() => Object.getPrototypeOf(Uint8Array));
+    safePush(() => Object.getPrototypeOf(Uint8Array.prototype));
+    return list;
+  };
+
+  for (const proto of probePrototypes()) {
+    intrinsicProtoCount += safeFreezeChain(proto, seenProtos);
+  }
+
   hardened = true;
   return {
     blockedFunctionConstructors: blockedCount,
     frozenBuiltins: frozenCount,
+    frozenIntrinsicPrototypes: intrinsicProtoCount,
   };
 }
 

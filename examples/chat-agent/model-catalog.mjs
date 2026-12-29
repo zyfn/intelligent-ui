@@ -152,12 +152,18 @@ export function resolveModelExecution(catalog, requestOverrides = {}) {
   }
 
   if (entry.keylessLocal) {
+    if (overrideBaseUrl) {
+      return {
+        ok: false,
+        error: "Per-request baseUrl override requires supplying your own apiKey.",
+      };
+    }
     return {
       ok: true,
       mode: "live",
       modelId: entry.publicModel.id,
       apiKey: "ollama",
-      baseUrl: overrideBaseUrl || entry.publicModel.defaultBaseUrl || "http://127.0.0.1:11434/v1",
+      baseUrl: entry.publicModel.defaultBaseUrl || "http://127.0.0.1:11434/v1",
       model: overrideModel || entry.publicModel.modelName || "qwen2.5:7b",
     };
   }
@@ -169,12 +175,19 @@ export function resolveModelExecution(catalog, requestOverrides = {}) {
     };
   }
 
+  if (overrideBaseUrl) {
+    return {
+      ok: false,
+      error: "Per-request baseUrl override is not allowed when using server-configured API keys.",
+    };
+  }
+
   return {
     ok: true,
     mode: "live",
     modelId: entry.publicModel.id,
     apiKey: entry.apiKey,
-    baseUrl: overrideBaseUrl || entry.publicModel.defaultBaseUrl || "https://api.deepseek.com/v1",
+    baseUrl: entry.publicModel.defaultBaseUrl || "https://api.deepseek.com/v1",
     model: overrideModel || entry.publicModel.modelName || entry.publicModel.id,
   };
 }

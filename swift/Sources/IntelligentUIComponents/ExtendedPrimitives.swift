@@ -225,8 +225,9 @@ extension ChartPrimitiveView {
     func formatPercent(_ value: Double, total: Double) -> String {
         guard total > 0, value.isFinite else { return "0%" }
         let pct = (value / total) * 100.0
-        if abs(pct - pct.rounded()) < 0.05 || pct >= 10 {
-            return "\(Int(pct.rounded()))%"
+        guard pct.isFinite else { return "0%" }
+        if (abs(pct - pct.rounded()) < 0.05 || pct >= 10), let intPct = PropValue.safeInt(pct.rounded()) {
+            return "\(intPct)%"
         }
         return String(format: "%.1f%%", pct)
     }
@@ -346,18 +347,20 @@ extension ChartPrimitiveView {
     }
 
     static func tightLineAreaDomain(seriesList: [SeriesSpec], points: [DataPoint]) -> ClosedRange<Double>? {
+        let finiteY = points.map(\.y).filter(\.isFinite)
         guard !seriesList.isEmpty,
               seriesList.allSatisfy({ $0.type == "line" || $0.type == "area" }),
-              let minY = points.map(\.y).min(),
-              let maxY = points.map(\.y).max(),
+              let minY = finiteY.min(),
+              let maxY = finiteY.max(),
               minY > 0, maxY > minY else {
             return nil
         }
         let span = maxY - minY
-        guard (span / maxY) < 0.25 else { return nil }
+        guard span.isFinite, (span / maxY) < 0.25 else { return nil }
         let pad = max(span * 0.18, maxY * 0.005)
         let lo = max(0, minY - pad)
         let hi = maxY + pad
+        guard lo.isFinite, hi.isFinite, hi > lo else { return nil }
         return lo...hi
     }
 
@@ -513,20 +516,26 @@ extension ChartPrimitiveView {
     }
 
     func niceCeiling(_ rawMax: Double, steps: Int) -> Double {
-        let rawStep = max(rawMax, 1.0) / Double(steps)
+        let clampedMax = rawMax.isFinite ? min(max(rawMax, 1.0), 1e15) : 100.0
+        let rawStep = clampedMax / Double(max(1, steps))
         let magnitude = pow(10.0, floor(log10(rawStep)))
         let normalized = rawStep / magnitude
         let candidates: [Double] = [1, 2, 3, 4, 5, 6, 8, 10]
         let chosen = candidates.first { $0 >= normalized } ?? 10
-        return chosen * magnitude * Double(steps)
+        let result = chosen * magnitude * Double(max(1, steps))
+        return result.isFinite ? result : clampedMax
     }
 
     func formatAxisTick(_ value: Double, precise: Bool = false) -> String {
+        guard value.isFinite else { return "0" }
         if precise {
             return String(format: "%.2f", value)
         }
-        if abs(value - value.rounded()) < 0.05 {
-            return String(Int(value.rounded()))
+        if abs(value - value.rounded()) < 0.05, let intVal = PropValue.safeInt(value.rounded()) {
+            return String(intVal)
+        }
+        if abs(value) >= 1e15 {
+            return String(format: "%.2g", value)
         }
         return String(format: "%.1f", value)
     }
@@ -585,15 +594,19 @@ extension ChartPrimitiveView {
 
     func parsePoints(xAxis: String, seriesList: [SeriesSpec]) -> [DataPoint] {
         guard let rows = element.props["data"]?.arrayValue else { return [] }
+        // Clamp extreme finite magnitudes to <= 1e15 so Apple Swift Charts internal axis
+        // stride computation never traps Int(Double) or overflows Double sums on 1e20/1e308 inputs.
+        let maxPlottable: Double = 1e15
+        let clampPlot: (Double) -> Double = { min(max($0, -maxPlottable), maxPlottable) }
         var out: [DataPoint] = []
         for (idx, row) in rows.enumerated() {
             guard let obj = row.objectValue else { continue }
             let rawX = obj[xAxis]
             let xLabel = rawX?.displayString ?? "\(idx)"
             let numericX: Double? = {
-                if let n = rawX?.numberValue, n.isFinite { return n }
+                if let n = rawX?.numberValue, n.isFinite { return clampPlot(n) }
                 if let s = rawX?.stringValue, let parsed = Double(s.trimmingCharacters(in: .whitespacesAndNewlines)), parsed.isFinite {
-                    return parsed
+                    return clampPlot(parsed)
                 }
                 return nil
             }()
@@ -604,7 +617,7 @@ extension ChartPrimitiveView {
                         pointIndex: idx,
                         x: xLabel,
                         numericX: numericX,
-                        y: y,
+                        y: clampPlot(y),
                         seriesId: s.id,
                         seriesLabel: s.label,
                         seriesType: s.type,

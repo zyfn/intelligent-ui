@@ -41,6 +41,20 @@
     "Int32Array",
     "Float64Array"
   ];
+  var EXTRA_FROZEN_GLOBAL_NAMES = [
+    "Uint8ClampedArray",
+    "Int16Array",
+    "Uint16Array",
+    "Uint32Array",
+    "Float32Array",
+    "BigInt64Array",
+    "BigUint64Array",
+    "SharedArrayBuffer",
+    "Atomics",
+    "WeakRef",
+    "FinalizationRegistry",
+    "WebAssembly"
+  ];
   var capturedFunctionCtor = null;
   var hardened = false;
   function captureFunctionConstructor() {
@@ -48,6 +62,26 @@
       capturedFunctionCtor = Function;
     }
     return capturedFunctionCtor;
+  }
+  function safeFreezeChain(obj, seen) {
+    let count = 0;
+    let cur = obj;
+    while (cur && (typeof cur === "object" || typeof cur === "function")) {
+      const target = cur;
+      if (seen.has(target)) break;
+      seen.add(target);
+      try {
+        Object.freeze(target);
+        count++;
+      } catch {
+      }
+      try {
+        cur = Object.getPrototypeOf(target);
+      } catch {
+        break;
+      }
+    }
+    return count;
   }
   function hardenRealm(globalObj = globalThis) {
     captureFunctionConstructor();
@@ -99,6 +133,7 @@
       }
     }
     let frozenCount = 0;
+    const seenProtos = /* @__PURE__ */ new Set();
     for (const name of FROZEN_BUILTIN_NAMES) {
       const builtin = globalObj[name];
       if (!builtin || typeof builtin !== "function" && typeof builtin !== "object") {
@@ -106,7 +141,7 @@
       }
       try {
         if (builtin.prototype && typeof builtin.prototype === "object") {
-          Object.freeze(builtin.prototype);
+          safeFreezeChain(builtin.prototype, seenProtos);
         }
       } catch {
       }
@@ -116,12 +151,547 @@
       }
       frozenCount++;
     }
+    let intrinsicProtoCount = 0;
+    for (const name of EXTRA_FROZEN_GLOBAL_NAMES) {
+      const builtin = globalObj[name];
+      if (!builtin || typeof builtin !== "function" && typeof builtin !== "object") continue;
+      if (builtin.prototype && typeof builtin.prototype === "object") {
+        intrinsicProtoCount += safeFreezeChain(builtin.prototype, seenProtos);
+      }
+      intrinsicProtoCount += safeFreezeChain(builtin, seenProtos);
+    }
+    const intlObj = globalObj["Intl"];
+    if (intlObj && typeof intlObj === "object") {
+      for (const subName of [
+        "NumberFormat",
+        "DateTimeFormat",
+        "Collator",
+        "PluralRules",
+        "RelativeTimeFormat",
+        "ListFormat",
+        "DisplayNames",
+        "Locale",
+        "Segmenter"
+      ]) {
+        const sub = intlObj[subName];
+        if (!sub) continue;
+        if (sub.prototype) intrinsicProtoCount += safeFreezeChain(sub.prototype, seenProtos);
+        intrinsicProtoCount += safeFreezeChain(sub, seenProtos);
+      }
+    }
+    const probePrototypes = () => {
+      const list = [];
+      const safePush = (fn) => {
+        try {
+          list.push(fn());
+        } catch {
+        }
+      };
+      safePush(() => Object.getPrototypeOf([][Symbol.iterator]()));
+      safePush(() => Object.getPrototypeOf((/* @__PURE__ */ new Set())[Symbol.iterator]()));
+      safePush(() => Object.getPrototypeOf((/* @__PURE__ */ new Map())[Symbol.iterator]()));
+      safePush(() => Object.getPrototypeOf(""[Symbol.iterator]()));
+      safePush(() => Object.getPrototypeOf("".matchAll(/a/g)));
+      safePush(() => Object.getPrototypeOf((function* () {
+      })()));
+      safePush(() => Object.getPrototypeOf((async function* () {
+      })()));
+      safePush(() => Object.getPrototypeOf(Uint8Array));
+      safePush(() => Object.getPrototypeOf(Uint8Array.prototype));
+      return list;
+    };
+    for (const proto of probePrototypes()) {
+      intrinsicProtoCount += safeFreezeChain(proto, seenProtos);
+    }
     hardened = true;
     return {
       blockedFunctionConstructors: blockedCount,
-      frozenBuiltins: frozenCount
+      frozenBuiltins: frozenCount,
+      frozenIntrinsicPrototypes: intrinsicProtoCount
     };
   }
+
+  // packages/protocol/dist-ts/primitives.js
+  var PRIMITIVES = [
+    // Core: Layout (10)
+    {
+      tag: "row",
+      jsxName: "Row",
+      tier: "core",
+      category: "layout",
+      copySemantics: "inline_join",
+      allowedProps: ["align", "justify", "wrap", "grow", "scrollable", "gap", "padding", "border", "surface", "radius", "clip", "key"],
+      macroOnlyProps: ["grow", "scrollable", "gap", "padding", "border"],
+      enumProps: {
+        align: ["start", "center", "end", "stretch", "baseline"],
+        justify: ["start", "center", "end", "between", "around", "evenly"],
+        wrap: ["nowrap", "wrap"],
+        gap: ["none", "xs", "sm", "md", "lg", "xl"],
+        padding: ["none", "xs", "sm", "md", "lg"],
+        border: ["none", "subtle"],
+        surface: ["clear", "subtle", "elevated"],
+        radius: ["none", "sm", "md", "lg", "xl", "full"]
+      }
+    },
+    {
+      tag: "col",
+      jsxName: "Col",
+      tier: "core",
+      category: "layout",
+      copySemantics: "block_join",
+      allowedProps: ["align", "justify", "grow", "gap", "padding", "border", "surface", "radius", "clip", "key"],
+      macroOnlyProps: ["grow", "gap", "padding", "border"],
+      enumProps: {
+        align: ["start", "center", "end", "stretch"],
+        justify: ["start", "center", "end", "between", "around", "evenly"],
+        gap: ["none", "xs", "sm", "md", "lg", "xl"],
+        padding: ["none", "xs", "sm", "md", "lg"],
+        border: ["none", "subtle"],
+        surface: ["clear", "subtle", "elevated"],
+        radius: ["none", "sm", "md", "lg", "xl", "full"]
+      }
+    },
+    {
+      tag: "stack",
+      jsxName: "Stack",
+      tier: "core",
+      category: "layout",
+      copySemantics: "block_join",
+      allowedProps: ["block", "key"]
+    },
+    {
+      tag: "stack-item",
+      jsxName: "StackItem",
+      tier: "core",
+      category: "layout",
+      copySemantics: "transparent",
+      allowedProps: ["placement", "decorative", "key"],
+      enumProps: {
+        placement: [
+          "top-start",
+          "top-center",
+          "top-end",
+          "center-start",
+          "center-center",
+          "center-end",
+          "bottom-start",
+          "bottom-center",
+          "bottom-end"
+        ]
+      }
+    },
+    {
+      tag: "spacer",
+      jsxName: "Spacer",
+      tier: "core",
+      category: "layout",
+      copySemantics: "omit",
+      allowedProps: ["key"]
+    },
+    {
+      tag: "card",
+      jsxName: "Card",
+      tier: "core",
+      category: "layout",
+      copySemantics: "block_join",
+      allowedProps: ["variant", "key"],
+      enumProps: {
+        variant: ["default", "soft", "clear"]
+      }
+    },
+    {
+      tag: "grid",
+      jsxName: "Grid",
+      tier: "core",
+      category: "layout",
+      copySemantics: "block_join",
+      allowedProps: ["columns", "key"],
+      enumProps: {
+        columns: ["sm", "md", "lg"]
+      }
+    },
+    {
+      tag: "carousel",
+      jsxName: "Carousel",
+      tier: "core",
+      category: "layout",
+      copySemantics: "block_join",
+      allowedProps: ["activeIndex", "snap", "snapAlign", "onChange", "key"],
+      enumProps: {
+        snap: ["proximity", "mandatory"],
+        snapAlign: ["start", "center", "end"]
+      }
+    },
+    {
+      tag: "table",
+      jsxName: "Table",
+      tier: "core",
+      category: "layout",
+      copySemantics: "markdown_table",
+      allowedProps: ["columns", "rows", "dividers", "stickyHeader", "emptyLabel", "key"]
+    },
+    {
+      tag: "divider",
+      jsxName: "Divider",
+      tier: "core",
+      category: "layout",
+      copySemantics: "omit",
+      allowedProps: ["orientation", "variant", "key"],
+      enumProps: {
+        orientation: ["horizontal", "vertical"],
+        variant: ["solid", "dashed"]
+      }
+    },
+    // Core: Typography (4)
+    {
+      tag: "title",
+      jsxName: "Title",
+      tier: "core",
+      category: "typography",
+      copySemantics: "heading",
+      allowedProps: ["level", "maxLines", "truncate", "tabularNums", "textAlign", "key"],
+      enumProps: {
+        level: [1, 2, 3],
+        textAlign: ["start", "center", "end"]
+      }
+    },
+    {
+      tag: "text",
+      jsxName: "Text",
+      tier: "core",
+      category: "typography",
+      copySemantics: "text",
+      allowedProps: [
+        "variant",
+        "color",
+        "weight",
+        "strong",
+        "italic",
+        "strikethrough",
+        "maxLines",
+        "minLines",
+        "truncate",
+        "textAlign",
+        "tabularNums",
+        "key"
+      ],
+      enumProps: {
+        variant: ["body", "caption", "micro", "number-sm", "number-md", "number-lg"],
+        color: ["default", "secondary", "tertiary", "success", "warning", "danger", "info", "highlight"],
+        weight: ["normal", "medium", "semibold", "bold"],
+        textAlign: ["start", "center", "end"]
+      }
+    },
+    {
+      tag: "badge",
+      jsxName: "Badge",
+      tier: "core",
+      category: "typography",
+      copySemantics: "badge",
+      allowedProps: ["color", "variant", "pill", "key"],
+      enumProps: {
+        color: ["secondary", "success", "danger", "warning", "info", "discovery"],
+        variant: ["soft", "solid"]
+      }
+    },
+    {
+      tag: "markdown",
+      jsxName: "Markdown",
+      tier: "core",
+      category: "typography",
+      copySemantics: "markdown_raw",
+      allowedProps: ["children", "key"]
+    },
+    // Core: Interactive (11)
+    {
+      tag: "button",
+      jsxName: "Button",
+      tier: "core",
+      category: "interactive",
+      copySemantics: "label_omit_decorative",
+      allowedProps: ["variant", "color", "pill", "block", "label", "iconStart", "iconEnd", "disabled", "loading", "action", "onClick", "key"],
+      macroOnlyProps: ["iconEnd"],
+      enumProps: {
+        variant: ["solid", "soft", "outline", "ghost"],
+        color: ["primary", "secondary", "danger"]
+      }
+    },
+    {
+      tag: "pressable",
+      jsxName: "Pressable",
+      tier: "core",
+      category: "interactive",
+      copySemantics: "transparent",
+      allowedProps: ["action", "onClick", "disabled", "ariaLabel", "key"]
+    },
+    {
+      tag: "input",
+      jsxName: "Input",
+      tier: "core",
+      category: "interactive",
+      copySemantics: "input_value",
+      allowedProps: ["value", "defaultValue", "placeholder", "inputType", "invalid", "disabled", "onChange", "key"],
+      enumProps: {
+        inputType: ["text", "number", "email"]
+      }
+    },
+    {
+      tag: "textarea",
+      jsxName: "Textarea",
+      tier: "core",
+      category: "interactive",
+      copySemantics: "input_value",
+      allowedProps: [
+        "value",
+        "defaultValue",
+        "placeholder",
+        "rows",
+        "maxRows",
+        "autoResize",
+        "invalid",
+        "disabled",
+        "onChange",
+        "key"
+      ]
+    },
+    {
+      tag: "checkbox",
+      jsxName: "Checkbox",
+      tier: "core",
+      category: "interactive",
+      copySemantics: "checkbox_task",
+      allowedProps: ["checked", "defaultChecked", "label", "lineThrough", "disabled", "onChange", "key"]
+    },
+    {
+      tag: "radio-group",
+      jsxName: "RadioGroup",
+      tier: "core",
+      category: "interactive",
+      copySemantics: "selected_option",
+      allowedProps: ["options", "direction", "value", "defaultValue", "disabled", "onChange", "key"],
+      enumProps: {
+        direction: ["row", "col"]
+      }
+    },
+    {
+      tag: "tabs",
+      jsxName: "Tabs",
+      tier: "core",
+      category: "interactive",
+      copySemantics: "selected_option",
+      allowedProps: ["options", "value", "defaultValue", "block", "disabled", "onChange", "key"]
+    },
+    {
+      tag: "select",
+      jsxName: "Select",
+      tier: "core",
+      category: "interactive",
+      copySemantics: "selected_option",
+      allowedProps: [
+        "options",
+        "value",
+        "defaultValue",
+        "placeholder",
+        "clearable",
+        "searchable",
+        "disabled",
+        "onChange",
+        "key"
+      ]
+    },
+    {
+      tag: "slider",
+      jsxName: "Slider",
+      tier: "core",
+      category: "interactive",
+      copySemantics: "slider_value",
+      allowedProps: ["min", "max", "step", "marks", "value", "defaultValue", "disabled", "onChange", "key"]
+    },
+    {
+      tag: "date-picker",
+      jsxName: "DatePicker",
+      tier: "core",
+      category: "interactive",
+      copySemantics: "input_value",
+      allowedProps: ["value", "defaultValue", "min", "max", "placeholder", "clearable", "disabled", "onChange", "key"]
+    },
+    {
+      tag: "collapsible",
+      jsxName: "Collapsible",
+      tier: "core",
+      category: "interactive",
+      copySemantics: "collapsible",
+      allowedProps: ["title", "subtitle", "open", "defaultOpen", "onOpenChange", "key"]
+    },
+    // Core: Media & Overlay (6)
+    {
+      tag: "image",
+      jsxName: "Image",
+      tier: "core",
+      category: "media_overlay",
+      copySemantics: "image_alt",
+      allowedProps: ["src", "alt", "size", "aspectRatio", "fit", "radius", "fallback", "hideOnFailure", "key"],
+      macroOnlyProps: ["size"],
+      enumProps: {
+        size: ["thumb", "sm", "md", "lg", "full"],
+        fit: ["cover", "contain"],
+        radius: ["none", "sm", "md", "lg", "xl", "full"]
+      }
+    },
+    {
+      tag: "icon",
+      jsxName: "Icon",
+      tier: "core",
+      category: "media_overlay",
+      copySemantics: "omit",
+      allowedProps: ["name", "size", "color", "key"],
+      macroOnlyProps: ["size"],
+      enumProps: {
+        size: ["xs", "sm", "md", "lg"],
+        color: ["default", "secondary", "tertiary", "success", "warning", "danger", "info"]
+      }
+    },
+    {
+      tag: "loading",
+      jsxName: "Loading",
+      tier: "core",
+      category: "media_overlay",
+      copySemantics: "omit",
+      allowedProps: ["variant", "label", "key"],
+      enumProps: {
+        variant: ["skeleton", "spinner"]
+      }
+    },
+    {
+      tag: "popover",
+      jsxName: "Popover",
+      tier: "core",
+      category: "media_overlay",
+      copySemantics: "transparent",
+      allowedProps: ["open", "onOpenChange", "key"]
+    },
+    {
+      tag: "popover-trigger",
+      jsxName: "PopoverTrigger",
+      tier: "core",
+      category: "media_overlay",
+      copySemantics: "transparent",
+      allowedProps: ["ariaLabel", "key"]
+    },
+    {
+      tag: "popover-content",
+      jsxName: "PopoverContent",
+      tier: "core",
+      category: "media_overlay",
+      copySemantics: "block_join",
+      allowedProps: ["side", "key"],
+      enumProps: {
+        side: ["top", "right", "bottom", "left"]
+      }
+    },
+    // Extended (7)
+    {
+      tag: "chart",
+      jsxName: "Chart",
+      tier: "extended",
+      category: "extended",
+      copySemantics: "chart_summary",
+      allowedProps: [
+        "data",
+        "xAxis",
+        "series",
+        "orientation",
+        "stacked",
+        "showValues",
+        "valuePrefix",
+        "valueSuffix",
+        "key"
+      ],
+      enumProps: {
+        orientation: ["vertical", "horizontal"]
+      }
+    },
+    {
+      tag: "map",
+      jsxName: "Map",
+      tier: "extended",
+      category: "extended",
+      copySemantics: "map_markers",
+      allowedProps: ["markers", "routes", "center", "zoom", "crs", "onMarkerClick", "key"],
+      enumProps: {
+        crs: ["gcj02", "wgs84"]
+      }
+    },
+    {
+      tag: "svg",
+      jsxName: "Svg",
+      tier: "extended",
+      category: "extended",
+      copySemantics: "image_alt",
+      allowedProps: ["viewBox", "alt", "elements", "key"]
+    },
+    {
+      tag: "math",
+      jsxName: "Math",
+      tier: "extended",
+      category: "extended",
+      copySemantics: "math_raw",
+      allowedProps: ["value", "block", "key"]
+    },
+    {
+      tag: "progress",
+      jsxName: "Progress",
+      tier: "extended",
+      category: "extended",
+      copySemantics: "progress_summary",
+      allowedProps: ["value", "max", "label", "subtext", "key"]
+    },
+    {
+      tag: "timeline",
+      jsxName: "Timeline",
+      tier: "extended",
+      category: "extended",
+      copySemantics: "timeline_list",
+      allowedProps: ["title", "subtitle", "items", "key"]
+    }
+  ];
+  var PRIMITIVE_BY_TAG = new Map(PRIMITIVES.map((p) => [p.tag, p]));
+  var PRIMITIVE_BY_JSX_NAME = new Map(PRIMITIVES.flatMap((p) => [
+    [p.jsxName, p],
+    [p.tag, p]
+  ]));
+  var CORE_PRIMITIVE_TAGS = PRIMITIVES.filter((p) => p.tier === "core").map((p) => p.tag);
+  var EXTENDED_PRIMITIVE_TAGS = PRIMITIVES.filter((p) => p.tier === "extended").map((p) => p.tag);
+
+  // packages/protocol/dist-ts/validators.js
+  function isAllowedActionUrl(raw) {
+    if (typeof raw !== "string")
+      return false;
+    const trimmed = raw.trim();
+    if (trimmed.length === 0)
+      return false;
+    if (/[\u0000-\u001f\u007f]/.test(trimmed))
+      return false;
+    if (trimmed.startsWith("/")) {
+      return !trimmed.startsWith("//") && !trimmed.startsWith("/\\");
+    }
+    return /^https?:\/\/\S+$/i.test(trimmed);
+  }
+
+  // packages/protocol/dist-ts/anomalies.js
+  var STANDARD_MACRO_TAGS = [
+    "ProductCard",
+    "TransportCard",
+    "Price",
+    "Timeline",
+    "WeatherCard",
+    "Progress",
+    "FollowUpBar"
+  ];
+  var DEFAULT_KNOWN_JSX_TAGS = /* @__PURE__ */ new Set([
+    ...PRIMITIVES.map((p) => p.jsxName),
+    ...STANDARD_MACRO_TAGS
+  ]);
 
   // packages/sandbox-runtime/src/anomaly-scan.ts
   var STANDALONE_NAN_RE = /(?:^|[^A-Za-z])NaN(?![A-Za-z])/;
@@ -343,23 +913,41 @@
     }
     return false;
   }
-  function sanitizePropValue(value) {
+  var FORBIDDEN_PROP_KEYS = /* @__PURE__ */ new Set(["__proto__", "constructor", "prototype", "$cb"]);
+  var MAX_PROP_DEPTH = 24;
+  function sanitizePropValue(value, depth = 0, seen) {
+    if (depth > MAX_PROP_DEPTH) return null;
     if (value === null || value === void 0) return null;
     if (typeof value === "boolean" || typeof value === "string") return value;
     if (typeof value === "number") return Number.isFinite(value) ? value : null;
-    if (Array.isArray(value)) {
-      return value.map((item) => sanitizePropValue(item));
-    }
-    if (typeof value === "object") {
+    if (typeof value !== "object") return null;
+    const tracker = seen ?? /* @__PURE__ */ new Set();
+    if (tracker.has(value)) return null;
+    tracker.add(value);
+    try {
+      if (Array.isArray(value)) {
+        const arr = [];
+        for (let i = 0; i < value.length; i++) {
+          arr.push(sanitizePropValue(value[i], depth + 1, tracker));
+        }
+        return arr;
+      }
       const out = {};
       for (const [k, v] of Object.entries(value)) {
+        if (FORBIDDEN_PROP_KEYS.has(k)) continue;
         if (v !== void 0 && typeof v !== "function") {
-          out[k] = sanitizePropValue(v);
+          Object.defineProperty(out, k, {
+            value: sanitizePropValue(v, depth + 1, tracker),
+            enumerable: true,
+            writable: true,
+            configurable: true
+          });
         }
       }
       return out;
+    } finally {
+      tracker.delete(value);
     }
-    return null;
   }
   var Reconciler = class {
     constructor() {
@@ -439,8 +1027,7 @@
           keyedOld.set(k, i);
         }
       }
-      const result = [];
-      const oldOrder = [];
+      const matches = new Array(newList.length);
       for (let i = 0; i < newList.length; i++) {
         const next = newList[i];
         let matchIdx;
@@ -454,36 +1041,35 @@
         }
         if (matchIdx !== void 0) {
           usedOld.add(matchIdx);
-          const existing = oldList[matchIdx];
-          this.patchNode(existing, next, ops);
-          result.push(existing);
-          oldOrder.push(matchIdx);
-        } else {
-          const created = this.mountNode(next, parentId, i, ops);
-          result.push(created);
-          oldOrder.push(-1);
+          matches[i] = matchIdx;
         }
       }
+      const liveIds = [];
       for (let i = 0; i < oldList.length; i++) {
-        if (!usedOld.has(i)) {
+        if (usedOld.has(i)) {
+          liveIds.push(oldList[i].id);
+        } else {
           this.destroyNode(oldList[i], ops);
         }
       }
-      let lastSeenOldIdx = -1;
-      let needsOrderFix = false;
-      for (const idx of oldOrder) {
-        if (idx === -1) continue;
-        if (idx < lastSeenOldIdx) {
-          needsOrderFix = true;
-          break;
-        }
-        lastSeenOldIdx = idx;
-      }
-      if (needsOrderFix) {
-        for (let i = 0; i < result.length; i++) {
-          if (oldOrder[i] !== -1) {
-            ops.push([4, result[i].id, parentId, i]);
+      const result = [];
+      for (let i = 0; i < newList.length; i++) {
+        const next = newList[i];
+        const matchIdx = matches[i];
+        if (matchIdx !== void 0) {
+          const existing = oldList[matchIdx];
+          this.patchNode(existing, next, ops);
+          if (liveIds[i] !== existing.id) {
+            ops.push([4, existing.id, parentId, i]);
+            const curIdx = liveIds.indexOf(existing.id);
+            if (curIdx !== -1) liveIds.splice(curIdx, 1);
+            liveIds.splice(i, 0, existing.id);
           }
+          result.push(existing);
+        } else {
+          const created = this.mountNode(next, parentId, i, ops);
+          liveIds.splice(i, 0, created.id);
+          result.push(created);
         }
       }
       return result;
@@ -652,6 +1238,7 @@
     }
     return bytes;
   }
+  var FORBIDDEN_STATE_KEYS = /* @__PURE__ */ new Set(["__proto__", "constructor", "prototype"]);
   function validateAndCloneState(value) {
     if (typeof value !== "object" || value === null || Array.isArray(value)) {
       return { ok: false, code: "STATE_ROOT_NOT_OBJECT", message: "State root must be a plain object" };
@@ -710,6 +1297,9 @@
       const out = {};
       const keys = Object.keys(node);
       for (const key of keys) {
+        if (FORBIDDEN_STATE_KEYS.has(key)) {
+          return { ok: false, code: "STATE_FORBIDDEN_KEY", message: `Forbidden property key "${key}" in state` };
+        }
         if (hasLoneSurrogate(key)) {
           return { ok: false, code: "STATE_LONE_SURROGATE", message: "Lone UTF-16 surrogate forbidden in key" };
         }
@@ -723,7 +1313,12 @@
         }
         const child = cloneChecked(desc.value, depth + 1);
         if (!child.ok) return child;
-        out[key] = child.value;
+        Object.defineProperty(out, key, {
+          value: child.value,
+          enumerable: true,
+          writable: true,
+          configurable: true
+        });
       }
       seen.delete(node);
       return { ok: true, value: out };
@@ -743,46 +1338,71 @@
   }
 
   // packages/sandbox-runtime/src/signals.ts
+  var FORBIDDEN_SIGNAL_NAMES = /* @__PURE__ */ new Set(["__proto__", "constructor", "prototype"]);
+  var setForEach = Set.prototype.forEach;
+  function setOwnDataProp(target, key, value) {
+    Object.defineProperty(target, key, {
+      value,
+      enumerable: true,
+      writable: true,
+      configurable: true
+    });
+  }
+  function snapshotSet(set) {
+    const out = [];
+    setForEach.call(set, (item) => {
+      out.push(item);
+    });
+    return out;
+  }
   function createSignalContext(initialSavedState, initialHostContext = { theme: "light", breakpoint: "compact" }) {
     const signalDict = {};
     const rawSavedSignals = initialSavedState?.[RUNTIME_STATE_LIMITS.signalStorageKey];
     if (rawSavedSignals && typeof rawSavedSignals === "object" && !Array.isArray(rawSavedSignals) && Object.getPrototypeOf(rawSavedSignals) === Object.prototype) {
       for (const [k, v] of Object.entries(rawSavedSignals)) {
-        signalDict[k] = v;
+        if (!FORBIDDEN_SIGNAL_NAMES.has(k)) {
+          setOwnDataProp(signalDict, k, v);
+        }
       }
     }
     let syncing = true;
     let ready = false;
+    let inRenderPass = false;
     let batchDepth = 0;
     let dirtyRender = false;
     let anonCounter = 0;
+    let renderAnonCounter = 0;
     let activeTracker = null;
     const queuedListeners = /* @__PURE__ */ new Set();
     const pendingEffects = [];
     const activeDisposers = [];
     const notifySubscribers = (subs) => {
       dirtyRender = true;
-      for (const listener of [...subs]) {
-        if (batchDepth > 0) {
-          queuedListeners.add(listener);
+      const entries = snapshotSet(subs);
+      for (let i = 0; i < entries.length; i++) {
+        const entry = entries[i];
+        if (entry.syncInvalidate || batchDepth === 0) {
+          entry.fn();
         } else {
-          listener();
+          queuedListeners.add(entry.fn);
         }
       }
     };
     const flushBatch = () => {
       if (batchDepth > 0) return;
       while (queuedListeners.size > 0) {
-        const listeners = [...queuedListeners];
+        const listeners = snapshotSet(queuedListeners);
         queuedListeners.clear();
-        for (const l of listeners) l();
+        for (let i = 0; i < listeners.length; i++) {
+          listeners[i]();
+        }
       }
     };
     const makeInternalSignal = (initialValue, persistKey) => {
       const subscribers = /* @__PURE__ */ new Set();
       let currentValue = persistKey !== null && Object.prototype.hasOwnProperty.call(signalDict, persistKey) ? signalDict[persistKey] : initialValue;
       if (persistKey !== null && !Object.prototype.hasOwnProperty.call(signalDict, persistKey)) {
-        signalDict[persistKey] = currentValue;
+        setOwnDataProp(signalDict, persistKey, currentValue);
       }
       const getVal = () => {
         if (activeTracker) {
@@ -794,7 +1414,7 @@
         if (Object.is(currentValue, next)) return;
         currentValue = next;
         if (persistKey !== null) {
-          signalDict[persistKey] = next;
+          setOwnDataProp(signalDict, persistKey, next);
         }
         if (!syncing) {
           notifySubscribers(subscribers);
@@ -822,7 +1442,12 @@
     const hostBreakpoint = makeInternalSignal(initialHostContext.breakpoint, null);
     const hostLocale = makeInternalSignal(initialHostContext.locale ?? "en-US", null);
     const signal = (initialValue, name) => {
-      const key = typeof name === "string" && name.length > 0 ? name : `__anon_${++anonCounter}`;
+      if (typeof name === "string" && FORBIDDEN_SIGNAL_NAMES.has(name)) {
+        throw Object.assign(new Error(`Forbidden signal name "${name}"`), {
+          code: "STATE_FORBIDDEN_KEY"
+        });
+      }
+      const key = typeof name === "string" && name.length > 0 ? name : inRenderPass ? `__render_anon_${++renderAnonCounter}` : `__anon_${++anonCounter}`;
       return makeInternalSignal(initialValue, key).sig;
     };
     const computed = (fn) => {
@@ -836,8 +1461,10 @@
           notifySubscribers(subscribers);
         }
       };
+      const depEntry = { fn: onDepChange, syncInvalidate: true };
       const recompute = () => {
-        for (const d of deps) d.delete(onDepChange);
+        const oldDeps = snapshotSet(deps);
+        for (let i = 0; i < oldDeps.length; i++) oldDeps[i].delete(depEntry);
         deps = /* @__PURE__ */ new Set();
         const prevTracker = activeTracker;
         activeTracker = deps;
@@ -847,7 +1474,8 @@
         } finally {
           activeTracker = prevTracker;
         }
-        for (const d of deps) d.add(onDepChange);
+        const nextDeps = snapshotSet(deps);
+        for (let i = 0; i < nextDeps.length; i++) nextDeps[i].add(depEntry);
         return cachedValue;
       };
       const getVal = () => {
@@ -884,7 +1512,8 @@
       let deps = /* @__PURE__ */ new Set();
       const run = () => {
         if (disposed) return;
-        for (const d of deps) d.delete(run);
+        const oldDeps = snapshotSet(deps);
+        for (let i = 0; i < oldDeps.length; i++) oldDeps[i].delete(effectEntry);
         deps = /* @__PURE__ */ new Set();
         const prevTracker = activeTracker;
         activeTracker = deps;
@@ -893,11 +1522,14 @@
         } finally {
           activeTracker = prevTracker;
         }
-        for (const d of deps) d.add(run);
+        const nextDeps = snapshotSet(deps);
+        for (let i = 0; i < nextDeps.length; i++) nextDeps[i].add(effectEntry);
       };
+      const effectEntry = { fn: run, syncInvalidate: false };
       const dispose = () => {
         disposed = true;
-        for (const d of deps) d.delete(run);
+        const oldDeps = snapshotSet(deps);
+        for (let i = 0; i < oldDeps.length; i++) oldDeps[i].delete(effectEntry);
         deps.clear();
       };
       activeDisposers.push(dispose);
@@ -931,17 +1563,26 @@
       beginModuleHydration() {
         syncing = true;
         ready = false;
+        inRenderPass = false;
         anonCounter = 0;
-        for (const dispose of activeDisposers) dispose();
+        renderAnonCounter = 0;
+        for (let i = 0; i < activeDisposers.length; i++) activeDisposers[i]();
         activeDisposers.length = 0;
         pendingEffects.length = 0;
+      },
+      beginRenderPass() {
+        inRenderPass = true;
+        renderAnonCounter = 0;
+      },
+      endRenderPass() {
+        inRenderPass = false;
       },
       markReady() {
         syncing = false;
         ready = true;
-        const toRun = [...pendingEffects];
+        const toRun = pendingEffects.slice();
         pendingEffects.length = 0;
-        for (const run of toRun) run();
+        for (let i = 0; i < toRun.length; i++) toRun[i]();
       },
       updateHostContext(host2) {
         batch(() => {
@@ -974,31 +1615,130 @@
     "voice_input",
     "payment"
   ]);
-  function validateActionChain(action) {
+  var FORBIDDEN_ACCESS_KEYS = /* @__PURE__ */ new Set(["__proto__", "constructor", "prototype"]);
+  function clonePlainJsonValue(val, depth = 0, seen) {
+    if (depth > 16 || val === null || val === void 0) return null;
+    if (typeof val === "boolean" || typeof val === "string") return val;
+    if (typeof val === "number") return Number.isFinite(val) ? val : null;
+    if (typeof val !== "object") return null;
+    const tracker = seen ?? /* @__PURE__ */ new Set();
+    if (tracker.has(val)) return null;
+    tracker.add(val);
+    try {
+      if (Array.isArray(val)) {
+        const arr = [];
+        for (let i = 0; i < val.length; i++) {
+          arr.push(clonePlainJsonValue(val[i], depth + 1, tracker));
+        }
+        return arr;
+      }
+      const out = {};
+      for (const [k, v] of Object.entries(val)) {
+        if (FORBIDDEN_ACCESS_KEYS.has(k) || k === "$cb" || v === void 0 || typeof v === "function") continue;
+        Object.defineProperty(out, k, {
+          value: clonePlainJsonValue(v, depth + 1, tracker),
+          enumerable: true,
+          writable: true,
+          configurable: true
+        });
+      }
+      return out;
+    } finally {
+      tracker.delete(val);
+    }
+  }
+  function deepFreezeValue(val, seen = /* @__PURE__ */ new Set()) {
+    if (!val || typeof val !== "object") return val;
+    if (seen.has(val)) return val;
+    seen.add(val);
+    if (Array.isArray(val)) {
+      for (let i = 0; i < val.length; i++) deepFreezeValue(val[i], seen);
+    } else {
+      for (const k of Object.keys(val)) {
+        deepFreezeValue(val[k], seen);
+      }
+    }
+    try {
+      Object.freeze(val);
+    } catch {
+    }
+    return val;
+  }
+  function validateAndCloneActionChain(action, isUserInteraction) {
+    if (typeof action !== "object" || action === null || Array.isArray(action)) {
+      return { ok: false, code: "ACTION_INVALID", message: "Action must be a non-null object" };
+    }
+    const rawChain = [];
     const seen = /* @__PURE__ */ new Set();
     let cur = action;
     let depth = 0;
-    while (cur !== void 0) {
+    while (cur !== void 0 && cur !== null) {
+      if (typeof cur !== "object" || Array.isArray(cur)) {
+        return { ok: false, code: "ACTION_INVALID", message: "Action must be a non-null object" };
+      }
       if (seen.has(cur)) {
         return { ok: false, code: "ACTION_CYCLE", message: "Cyclic fallbackAction chain detected" };
       }
       if (depth > 8) {
         return { ok: false, code: "ACTION_MAX_DEPTH", message: "Action fallback chain exceeded max depth" };
       }
-      if (typeof cur.type !== "string" || cur.type.length === 0) {
-        return { ok: false, code: "ACTION_INVALID", message: "Action type must be non-empty" };
-      }
       seen.add(cur);
-      cur = cur.fallbackAction;
+      const rec = cur;
+      rawChain.push(rec);
+      cur = rec.fallbackAction;
       depth++;
     }
-    return { ok: true };
+    let nextFallback;
+    for (let i = rawChain.length - 1; i >= 0; i--) {
+      const rec = rawChain[i];
+      const rawType = rec.type;
+      if (typeof rawType !== "string" || rawType.trim().length === 0) {
+        return { ok: false, code: "ACTION_INVALID", message: "Action type must be non-empty" };
+      }
+      const actionType = rawType.trim();
+      if (GESTURE_REQUIRED_ACTIONS.has(actionType) && !isUserInteraction) {
+        return {
+          ok: false,
+          code: "ACTION_GESTURE_REQUIRED",
+          message: `Action "${actionType}" requires a direct user interaction gesture`
+        };
+      }
+      let clonedPayload;
+      if (rec.payload !== void 0 && rec.payload !== null) {
+        if (typeof rec.payload !== "object" || Array.isArray(rec.payload)) {
+          return { ok: false, code: "ACTION_INVALID", message: "Action payload must be a plain object" };
+        }
+        clonedPayload = clonePlainJsonValue(rec.payload);
+      }
+      if (actionType === "open_url") {
+        if (!isAllowedActionUrl(clonedPayload?.url)) {
+          return {
+            ok: false,
+            code: "ACTION_UNSAFE_URL",
+            message: "open_url action requires an http://, https://, or single-slash relative URL"
+          };
+        }
+      } else if ((actionType === "share" || actionType === "open_citation") && clonedPayload?.url !== void 0 && !isAllowedActionUrl(clonedPayload.url)) {
+        return {
+          ok: false,
+          code: "ACTION_UNSAFE_URL",
+          message: `${actionType} action url must be an http://, https://, or single-slash relative URL`
+        };
+      }
+      nextFallback = Object.freeze({
+        type: actionType,
+        ...clonedPayload ? { payload: deepFreezeValue(clonedPayload) } : {},
+        ...nextFallback ? { fallbackAction: nextFallback } : {}
+      });
+    }
+    return { ok: true, cloned: nextFallback };
   }
   function createSandboxHost(options = {}) {
     const maxContexts = options.maxContexts ?? DEFAULT_MAX_CONTEXTS;
     const maxSteps = options.maxSteps ?? DEFAULT_MAX_STEPS;
     const contexts = /* @__PURE__ */ new Map();
     const compileFactory = captureFunctionConstructor();
+    let stagedPrecompiledRunner = null;
     const touchLru = (ctx) => {
       contexts.delete(ctx.contextId);
       contexts.set(ctx.contextId, ctx);
@@ -1020,11 +1760,28 @@
         throw err;
       }
     });
+    const safeKey = (key) => {
+      if (typeof key === "symbol") {
+        throw Object.assign(new TypeError("Symbol property access is forbidden inside intelligent-ui sandbox"), {
+          code: "FORBIDDEN_PROPERTY_ACCESS"
+        });
+      }
+      if (typeof key === "number") return key;
+      const strKey = String(key);
+      if (FORBIDDEN_ACCESS_KEYS.has(strKey)) {
+        throw Object.assign(new TypeError(`Property access "${strKey}" is forbidden inside intelligent-ui sandbox`), {
+          code: "FORBIDDEN_PROPERTY_ACCESS"
+        });
+      }
+      return strKey;
+    };
     const buildRuntimeApi = (ctx) => {
       let capturedRender = null;
-      const dil = {
+      const frozenConstants = deepFreezeValue(clonePlainJsonValue(ctx.constants));
+      const dil = Object.assign(/* @__PURE__ */ Object.create(null), {
         jsx,
         Fragment: FRAGMENT_TYPE,
+        safeKey,
         signal: ctx.signals.signal,
         computed: ctx.signals.computed,
         batch: ctx.signals.batch,
@@ -1033,30 +1790,27 @@
         theme: ctx.signals.theme,
         breakpoint: ctx.signals.breakpoint,
         locale: ctx.signals.locale,
-        constants: ctx.constants,
+        constants: frozenConstants,
         useAppData(key) {
-          return ctx.asyncData[key] ?? { status: "pending" };
+          const safe = safeKey(key);
+          const raw = Object.prototype.hasOwnProperty.call(ctx.asyncData, safe) ? ctx.asyncData[String(safe)] : void 0;
+          return raw ?? { status: "pending" };
         },
         useAction() {
           return (action) => {
-            const check = validateActionChain(action);
+            const check = validateAndCloneActionChain(action, ctx.isUserInteraction);
             if (!check.ok) {
-              throw Object.assign(new Error(check.message ?? "Invalid action"), { code: check.code });
+              throw Object.assign(new Error(check.message), { code: check.code });
             }
-            if (GESTURE_REQUIRED_ACTIONS.has(action.type) && !ctx.isUserInteraction) {
-              throw Object.assign(
-                new Error(`Action "${action.type}" requires a direct user interaction gesture`),
-                { code: "ACTION_GESTURE_REQUIRED" }
-              );
-            }
-            ctx.pendingActions.push(action);
+            ctx.pendingActions.push(check.cloned);
             return { ok: true };
           };
         },
         render(fnOrTree) {
           capturedRender = typeof fnOrTree === "function" ? fnOrTree : () => fnOrTree;
         }
-      };
+      });
+      Object.freeze(dil);
       return {
         dil,
         getRenderFn: () => capturedRender
@@ -1069,16 +1823,22 @@
         if (recompileModule) {
           ctx.signals.beginModuleHydration();
           const { dil, getRenderFn } = buildRuntimeApi(ctx);
-          const runner = compileFactory(
-            "DIL",
-            "__budget",
-            "globalThis",
-            "window",
-            "self",
-            "Function",
-            `"use strict";
+          let runner;
+          if (stagedPrecompiledRunner) {
+            runner = stagedPrecompiledRunner;
+            stagedPrecompiledRunner = null;
+          } else {
+            runner = compileFactory(
+              "DIL",
+              "__budget",
+              "globalThis",
+              "window",
+              "self",
+              "Function",
+              `"use strict";
 ${ctx.code}`
-          );
+            );
+          }
           runner(dil, ctx.budget, void 0, void 0, void 0, void 0);
           ctx.renderFn = getRenderFn();
           ctx.signals.markReady();
@@ -1089,21 +1849,26 @@ ${ctx.code}`
             error: { code: "NO_RENDER_OUTPUT", message: "Compiled program did not call DIL.render(...)" }
           };
         }
-        const tree = ctx.renderFn();
-        const { ops, nodeErrors } = ctx.reconciler.commit(tree);
-        ctx.signals.clearDirtyRender();
-        const anomalies = scanPatchOpAnomalies(ops);
+        let tree;
+        ctx.signals.beginRenderPass();
+        try {
+          tree = ctx.renderFn();
+        } finally {
+          ctx.signals.endRenderPass();
+        }
         const stateResult = ctx.signals.exportSnapshot();
         if (!stateResult.ok) {
           return {
-            ops,
+            ops: [],
             error: {
               code: stateResult.code ?? "STATE_VALIDATION_FAILED",
               message: stateResult.message ?? "State snapshot violated hard quota"
-            },
-            ...anomalies.length > 0 ? { anomalies } : {}
+            }
           };
         }
+        const { ops, nodeErrors } = ctx.reconciler.commit(tree);
+        ctx.signals.clearDirtyRender();
+        const anomalies = scanPatchOpAnomalies(ops);
         return {
           ops,
           stateSnapshot: stateResult.snapshot,
@@ -1112,6 +1877,7 @@ ${ctx.code}`
           ...anomalies.length > 0 ? { anomalies } : {}
         };
       } catch (err) {
+        stagedPrecompiledRunner = null;
         const e = err;
         const code = e?.code ?? (e?.message === "STEP_LIMIT_EXCEEDED" ? "STEP_LIMIT_EXCEEDED" : "SANDBOX_RUNTIME_ERROR");
         return {
@@ -1124,6 +1890,9 @@ ${ctx.code}`
       }
     };
     return {
+      registerPrecompiledRunner(runner) {
+        stagedPrecompiledRunner = runner;
+      },
       mount(contextId, code, constants = {}, asyncData = {}, savedState, hostContext = { theme: "light", breakpoint: "compact" }) {
         const existing = contexts.get(contextId);
         if (existing) {
@@ -1279,6 +2048,7 @@ ${ctx.code}`
   }
 
   // packages/sandbox-runtime/src/entry.ts
+  var MAX_RPC_RESPONSE_BYTES = 2 * 1024 * 1024;
   captureFunctionConstructor();
   var host = createSandboxHost();
   var hardenReport = hardenRealm(globalThis);
@@ -1293,72 +2063,99 @@ ${ctx.code}`
     getContextIds: host.getContextIds,
     inspectState: host.inspectState,
     exportStateSnapshot: host.exportStateSnapshot,
+    registerPrecompiled: (runner) => {
+      host.registerPrecompiledRunner?.(runner);
+    },
     hardenReport: Object.freeze(hardenReport),
     handleMessage(rawJson) {
-      const req = JSON.parse(rawJson);
-      let result;
-      switch (req.method) {
-        case "mount":
-          result = host.mount(
-            req.contextId ?? "",
-            req.code ?? "",
-            req.constants,
-            req.asyncData,
-            req.savedState,
-            req.hostContext ? {
-              theme: req.hostContext.theme ?? "light",
-              breakpoint: req.hostContext.breakpoint ?? "compact",
-              locale: req.hostContext.locale ?? "en-US"
-            } : void 0
-          );
-          break;
-        case "updateGeneration":
-          result = host.updateGeneration(
-            req.contextId ?? "",
-            req.generation ?? 0,
-            req.code ?? "",
-            req.constants,
-            req.hostContext ? {
-              theme: req.hostContext.theme ?? "light",
-              breakpoint: req.hostContext.breakpoint ?? "compact",
-              locale: req.hostContext.locale ?? "en-US"
-            } : void 0
-          );
-          break;
-        case "updateAsyncData":
-          result = host.updateAsyncData(req.contextId ?? "", req.asyncData ?? {});
-          break;
-        case "updateHostContext":
-          result = host.updateHostContext(req.contextId ?? "", req.hostContext ?? {});
-          break;
-        case "dispatchCallback":
-          result = host.dispatchCallback(
-            req.contextId ?? "",
-            req.callbackId ?? 0,
-            req.args ?? [],
-            req.isUserInteraction ?? true
-          );
-          break;
-        case "unmount":
-          result = host.unmount(req.contextId ?? "");
-          break;
-        case "getContextCount":
-          result = { count: host.getContextCount(), ids: host.getContextIds() };
-          break;
-        case "inspectState":
-          result = { state: host.inspectState(req.contextId ?? "") };
-          break;
-        case "exportStateSnapshot":
-          result = { state: host.exportStateSnapshot(req.contextId ?? "") };
-          break;
-        case "hardenReport":
-          result = hardenReport;
-          break;
-        default:
-          result = { ops: [], error: { code: "UNKNOWN_METHOD", message: `Unknown method: ${req.method}` } };
-          break;
+      try {
+        const req = JSON.parse(rawJson);
+        if (!req || typeof req !== "object" || Array.isArray(req)) {
+          return JSON.stringify({
+            ops: [],
+            error: { code: "INVALID_RPC_REQUEST", message: "RPC request must be a JSON object" }
+          });
+        }
+        let result;
+        switch (req.method) {
+          case "mount":
+            result = host.mount(
+              req.contextId ?? "",
+              req.code ?? "",
+              req.constants,
+              req.asyncData,
+              req.savedState,
+              req.hostContext ? {
+                theme: req.hostContext.theme ?? "light",
+                breakpoint: req.hostContext.breakpoint ?? "compact",
+                locale: req.hostContext.locale ?? "en-US"
+              } : void 0
+            );
+            break;
+          case "updateGeneration":
+            result = host.updateGeneration(
+              req.contextId ?? "",
+              req.generation ?? 0,
+              req.code ?? "",
+              req.constants,
+              req.hostContext ? {
+                theme: req.hostContext.theme ?? "light",
+                breakpoint: req.hostContext.breakpoint ?? "compact",
+                locale: req.hostContext.locale ?? "en-US"
+              } : void 0
+            );
+            break;
+          case "updateAsyncData":
+            result = host.updateAsyncData(req.contextId ?? "", req.asyncData ?? {});
+            break;
+          case "updateHostContext":
+            result = host.updateHostContext(req.contextId ?? "", req.hostContext ?? {});
+            break;
+          case "dispatchCallback":
+            result = host.dispatchCallback(
+              req.contextId ?? "",
+              req.callbackId ?? 0,
+              req.args ?? [],
+              req.isUserInteraction ?? true
+            );
+            break;
+          case "unmount":
+            result = host.unmount(req.contextId ?? "");
+            break;
+          case "getContextCount":
+            result = { count: host.getContextCount(), ids: host.getContextIds() };
+            break;
+          case "inspectState":
+            result = { state: host.inspectState(req.contextId ?? "") };
+            break;
+          case "exportStateSnapshot":
+            result = { state: host.exportStateSnapshot(req.contextId ?? "") };
+            break;
+          case "hardenReport":
+            result = hardenReport;
+            break;
+          default:
+            result = { ops: [], error: { code: "UNKNOWN_METHOD", message: `Unknown method: ${String(req.method)}` } };
+            break;
+        }
+        const serialized = JSON.stringify(result);
+        if (utf8ByteLength(serialized) > MAX_RPC_RESPONSE_BYTES) {
+          return JSON.stringify({
+            ops: [],
+            error: {
+              code: "RPC_PAYLOAD_TOO_LARGE",
+              message: `Sandbox RPC response exceeded maximum ${MAX_RPC_RESPONSE_BYTES} bytes`
+            }
+          });
+        }
+        return serialized;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        return JSON.stringify({
+          ops: [],
+          error: { code: "SANDBOX_RPC_ERROR", message: msg }
+        });
       }
-      return JSON.stringify(result);
     }
   });
   Object.defineProperty(globalThis, "__IUI_SANDBOX__", {

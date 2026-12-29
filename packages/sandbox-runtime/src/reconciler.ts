@@ -145,23 +145,43 @@ function deepEqual(a: unknown, b: unknown): boolean {
   return false;
 }
 
-function sanitizePropValue(value: unknown): PropValue {
+const FORBIDDEN_PROP_KEYS = new Set(["__proto__", "constructor", "prototype", "$cb"]);
+const MAX_PROP_DEPTH = 24;
+
+function sanitizePropValue(value: unknown, depth = 0, seen?: Set<object>): PropValue {
+  if (depth > MAX_PROP_DEPTH) return null;
   if (value === null || value === undefined) return null;
   if (typeof value === "boolean" || typeof value === "string") return value;
   if (typeof value === "number") return Number.isFinite(value) ? value : null;
-  if (Array.isArray(value)) {
-    return value.map((item) => sanitizePropValue(item));
-  }
-  if (typeof value === "object") {
+  if (typeof value !== "object") return null;
+
+  const tracker = seen ?? new Set<object>();
+  if (tracker.has(value)) return null;
+  tracker.add(value);
+  try {
+    if (Array.isArray(value)) {
+      const arr: PropValue[] = [];
+      for (let i = 0; i < value.length; i++) {
+        arr.push(sanitizePropValue(value[i], depth + 1, tracker));
+      }
+      return arr;
+    }
     const out: Record<string, PropValue> = {};
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (FORBIDDEN_PROP_KEYS.has(k)) continue;
       if (v !== undefined && typeof v !== "function") {
-        out[k] = sanitizePropValue(v);
+        Object.defineProperty(out, k, {
+          value: sanitizePropValue(v, depth + 1, tracker),
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        });
       }
     }
     return out;
+  } finally {
+    tracker.delete(value);
   }
-  return null;
 }
 
 export class Reconciler {
@@ -253,13 +273,11 @@ export class Reconciler {
       }
     }
 
-    const result: MountedNode[] = [];
-    const oldOrder: number[] = [];
-
+    // Phase 1: determine reuse matches before mutating client child positions.
+    const matches: Array<number | undefined> = new Array(newList.length);
     for (let i = 0; i < newList.length; i++) {
       const next = newList[i]!;
       let matchIdx: number | undefined;
-
       if (next.key !== null) {
         const candidate = keyedOld.get(next.key);
         if (candidate !== undefined && !usedOld.has(candidate) && this.canReuse(oldList[candidate]!, next)) {
@@ -268,44 +286,41 @@ export class Reconciler {
       } else if (i < oldList.length && !usedOld.has(i) && oldList[i]!.key === null && this.canReuse(oldList[i]!, next)) {
         matchIdx = i;
       }
-
       if (matchIdx !== undefined) {
         usedOld.add(matchIdx);
-        const existing = oldList[matchIdx]!;
-        this.patchNode(existing, next, ops);
-        result.push(existing);
-        oldOrder.push(matchIdx);
-      } else {
-        const created = this.mountNode(next, parentId, i, ops);
-        result.push(created);
-        oldOrder.push(-1);
+        matches[i] = matchIdx;
       }
     }
 
-    // Destroy unreferenced old nodes before issuing reordering moves.
+    // Phase 2: destroy unreferenced old nodes FIRST and mirror exact surviving child order in VirtualNodeStore.
+    const liveIds: number[] = [];
     for (let i = 0; i < oldList.length; i++) {
-      if (!usedOld.has(i)) {
+      if (usedOld.has(i)) {
+        liveIds.push(oldList[i]!.id);
+      } else {
         this.destroyNode(oldList[i]!, ops);
       }
     }
 
-    // Detect if surviving nodes changed relative order and emit minimal MoveNode ops.
-    let lastSeenOldIdx = -1;
-    let needsOrderFix = false;
-    for (const idx of oldOrder) {
-      if (idx === -1) continue;
-      if (idx < lastSeenOldIdx) {
-        needsOrderFix = true;
-        break;
-      }
-      lastSeenOldIdx = idx;
-    }
-
-    if (needsOrderFix) {
-      for (let i = 0; i < result.length; i++) {
-        if (oldOrder[i] !== -1) {
-          ops.push([4, result[i]!.id, parentId, i]);
+    // Phase 3: patch/reorder surviving nodes and mount new nodes against the live child order.
+    const result: MountedNode[] = [];
+    for (let i = 0; i < newList.length; i++) {
+      const next = newList[i]!;
+      const matchIdx = matches[i];
+      if (matchIdx !== undefined) {
+        const existing = oldList[matchIdx]!;
+        this.patchNode(existing, next, ops);
+        if (liveIds[i] !== existing.id) {
+          ops.push([4, existing.id, parentId, i]);
+          const curIdx = liveIds.indexOf(existing.id);
+          if (curIdx !== -1) liveIds.splice(curIdx, 1);
+          liveIds.splice(i, 0, existing.id);
         }
+        result.push(existing);
+      } else {
+        const created = this.mountNode(next, parentId, i, ops);
+        liveIds.splice(i, 0, created.id);
+        result.push(created);
       }
     }
 

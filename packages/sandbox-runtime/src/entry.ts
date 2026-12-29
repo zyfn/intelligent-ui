@@ -1,12 +1,15 @@
 import { captureFunctionConstructor, hardenRealm } from "./harden.js";
-import { createSandboxHost } from "./runtime.js";
+import { createSandboxHost, type CompiledProgramRunner } from "./runtime.js";
+import { utf8ByteLength } from "./state-guard.js";
+
+const MAX_RPC_RESPONSE_BYTES = 2 * 1024 * 1024;
 
 /**
- * Embedded single-file bundle entry executed inside JavaScriptCore, QuickJS, or Web Workers.
+ * Embedded single-file bundle entry executed inside JavaScriptCore, QuickJS, Node VM, or Web Workers.
  * Order is security-critical:
  * 1. Capture private Function constructor closure for module compilation.
  * 2. Construct the singleton SandboxHost.
- * 3. Harden the entire JS realm (block 4 function constructors + freeze 33 built-ins).
+ * 3. Harden the entire JS realm (block 4 function constructors + freeze built-ins & hidden intrinsics).
  * 4. Expose ONLY the controlled `__IUI_SANDBOX__` RPC bridge on globalThis.
  */
 captureFunctionConstructor();
@@ -24,88 +27,115 @@ const bridge = Object.freeze({
   getContextIds: host.getContextIds,
   inspectState: host.inspectState,
   exportStateSnapshot: host.exportStateSnapshot,
+  registerPrecompiled: (runner: CompiledProgramRunner): void => {
+    host.registerPrecompiledRunner?.(runner);
+  },
   hardenReport: Object.freeze(hardenReport),
   handleMessage(rawJson: string): string {
-    const req = JSON.parse(rawJson) as {
-      method: string;
-      contextId?: string;
-      code?: string;
-      constants?: Record<string, unknown>;
-      asyncData?: Record<string, unknown>;
-      savedState?: Record<string, unknown>;
-      hostContext?: { theme?: "light" | "dark"; breakpoint?: "compact" | "regular" | "expanded"; locale?: string };
-      generation?: number;
-      callbackId?: number;
-      args?: unknown[];
-      isUserInteraction?: boolean;
-    };
-    let result: unknown;
-    switch (req.method) {
-      case "mount":
-        result = host.mount(
-          req.contextId ?? "",
-          req.code ?? "",
-          req.constants,
-          req.asyncData as never,
-          req.savedState,
-          req.hostContext
-            ? {
-                theme: req.hostContext.theme ?? "light",
-                breakpoint: req.hostContext.breakpoint ?? "compact",
-                locale: req.hostContext.locale ?? "en-US",
-              }
-            : undefined
-        );
-        break;
-      case "updateGeneration":
-        result = host.updateGeneration(
-          req.contextId ?? "",
-          req.generation ?? 0,
-          req.code ?? "",
-          req.constants,
-          req.hostContext
-            ? {
-                theme: req.hostContext.theme ?? "light",
-                breakpoint: req.hostContext.breakpoint ?? "compact",
-                locale: req.hostContext.locale ?? "en-US",
-              }
-            : undefined
-        );
-        break;
-      case "updateAsyncData":
-        result = host.updateAsyncData(req.contextId ?? "", (req.asyncData ?? {}) as never);
-        break;
-      case "updateHostContext":
-        result = host.updateHostContext(req.contextId ?? "", req.hostContext ?? {});
-        break;
-      case "dispatchCallback":
-        result = host.dispatchCallback(
-          req.contextId ?? "",
-          req.callbackId ?? 0,
-          (req.args ?? []) as never,
-          req.isUserInteraction ?? true
-        );
-        break;
-      case "unmount":
-        result = host.unmount(req.contextId ?? "");
-        break;
-      case "getContextCount":
-        result = { count: host.getContextCount(), ids: host.getContextIds() };
-        break;
-      case "inspectState":
-        result = { state: host.inspectState(req.contextId ?? "") };
-        break;
-      case "exportStateSnapshot":
-        result = { state: host.exportStateSnapshot(req.contextId ?? "") };
-        break;
-      case "hardenReport":
-        result = hardenReport;
-        break;
-      default:
-        result = { ops: [], error: { code: "UNKNOWN_METHOD", message: `Unknown method: ${req.method}` } };
-        break;
+    try {
+      const req = JSON.parse(rawJson) as {
+        method: string;
+        contextId?: string;
+        code?: string;
+        constants?: Record<string, unknown>;
+        asyncData?: Record<string, unknown>;
+        savedState?: Record<string, unknown>;
+        hostContext?: { theme?: "light" | "dark"; breakpoint?: "compact" | "regular" | "expanded"; locale?: string };
+        generation?: number;
+        callbackId?: number;
+        args?: unknown[];
+        isUserInteraction?: boolean;
+      };
+      if (!req || typeof req !== "object" || Array.isArray(req)) {
+        return JSON.stringify({
+          ops: [],
+          error: { code: "INVALID_RPC_REQUEST", message: "RPC request must be a JSON object" },
+        });
+      }
+      let result: unknown;
+      switch (req.method) {
+        case "mount":
+          result = host.mount(
+            req.contextId ?? "",
+            req.code ?? "",
+            req.constants,
+            req.asyncData as never,
+            req.savedState,
+            req.hostContext
+              ? {
+                  theme: req.hostContext.theme ?? "light",
+                  breakpoint: req.hostContext.breakpoint ?? "compact",
+                  locale: req.hostContext.locale ?? "en-US",
+                }
+              : undefined
+          );
+          break;
+        case "updateGeneration":
+          result = host.updateGeneration(
+            req.contextId ?? "",
+            req.generation ?? 0,
+            req.code ?? "",
+            req.constants,
+            req.hostContext
+              ? {
+                  theme: req.hostContext.theme ?? "light",
+                  breakpoint: req.hostContext.breakpoint ?? "compact",
+                  locale: req.hostContext.locale ?? "en-US",
+                }
+              : undefined
+          );
+          break;
+        case "updateAsyncData":
+          result = host.updateAsyncData(req.contextId ?? "", (req.asyncData ?? {}) as never);
+          break;
+        case "updateHostContext":
+          result = host.updateHostContext(req.contextId ?? "", req.hostContext ?? {});
+          break;
+        case "dispatchCallback":
+          result = host.dispatchCallback(
+            req.contextId ?? "",
+            req.callbackId ?? 0,
+            (req.args ?? []) as never,
+            req.isUserInteraction ?? true
+          );
+          break;
+        case "unmount":
+          result = host.unmount(req.contextId ?? "");
+          break;
+        case "getContextCount":
+          result = { count: host.getContextCount(), ids: host.getContextIds() };
+          break;
+        case "inspectState":
+          result = { state: host.inspectState(req.contextId ?? "") };
+          break;
+        case "exportStateSnapshot":
+          result = { state: host.exportStateSnapshot(req.contextId ?? "") };
+          break;
+        case "hardenReport":
+          result = hardenReport;
+          break;
+        default:
+          result = { ops: [], error: { code: "UNKNOWN_METHOD", message: `Unknown method: ${String(req.method)}` } };
+          break;
+      }
+      const serialized = JSON.stringify(result);
+      if (utf8ByteLength(serialized) > MAX_RPC_RESPONSE_BYTES) {
+        return JSON.stringify({
+          ops: [],
+          error: {
+            code: "RPC_PAYLOAD_TOO_LARGE",
+            message: `Sandbox RPC response exceeded maximum ${MAX_RPC_RESPONSE_BYTES} bytes`,
+          },
+        });
+      }
+      return serialized;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return JSON.stringify({
+        ops: [],
+        error: { code: "SANDBOX_RPC_ERROR", message: msg },
+      });
     }
-    return JSON.stringify(result);
   },
 });
 

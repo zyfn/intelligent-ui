@@ -3,6 +3,7 @@ import {
   resolvePrimitiveTag,
   STATE_LIMITS,
   type AsyncDataEnvelope,
+  type SandboxStepResult,
   type UIProgramPayload,
 } from "@intelligent-ui/protocol";
 import { createSandboxHost } from "@intelligent-ui/sandbox-runtime";
@@ -279,15 +280,189 @@ function attachSignalVariableNames(stmt: AstNode): AstNode {
       const id = d.id as AstNode;
       const init = d.init as AstNode;
       const callee = init?.type === "CallExpression" ? (init.callee as AstNode) : null;
-      if (id?.type === "Identifier" && callee?.type === "Identifier" && (callee.name === "signal" || callee.name === "useState")) {
+      if (callee?.type === "Identifier" && (callee.name === "signal" || callee.name === "useState")) {
         const args = (init.arguments as AstNode[]) ?? [];
         if (args.length === 1) {
-          args.push({ type: "Literal", value: String(id.name), raw: JSON.stringify(String(id.name)) });
+          let boundName: string | null = null;
+          if (id?.type === "Identifier") {
+            boundName = String(id.name);
+          } else if (id?.type === "ArrayPattern" && callee.name === "useState") {
+            const first = ((id.elements as Array<AstNode | null>) ?? [])[0];
+            if (first?.type === "Identifier") {
+              boundName = String(first.name);
+            }
+          }
+          if (boundName) {
+            args.push({ type: "Literal", value: boundName, raw: JSON.stringify(boundName) });
+          }
         }
       }
     }
   }
   return decl;
+}
+
+const SAFE_STATIC_MEMBER_FORBIDDEN = new Set(["__proto__", "constructor", "prototype"]);
+
+/**
+ * Rewrites every dynamic computed `obj[expr]` property access into `obj[DIL.safeKey(expr)]`
+ * so expressions like `f["con" + "structor"]` or `obj[dynamicKey]` can never reach
+ * `constructor`, `__proto__`, `prototype`, or Symbol intrinsics at runtime while preserving
+ * `this` binding, optional chaining, and assignment targets.
+ */
+function guardDynamicMemberAccess(ast: AstNode): AstNode {
+  const walk = (node: AstNode | null | undefined): void => {
+    if (!node || typeof node !== "object") return;
+
+    for (const [key, val] of Object.entries(node)) {
+      if (key === "type" || key === "start" || key === "end" || key === "loc") continue;
+      if (Array.isArray(val)) {
+        for (const item of val) {
+          if (item && typeof item === "object" && "type" in item) {
+            walk(item as AstNode);
+          }
+        }
+      } else if (val && typeof val === "object" && "type" in val) {
+        walk(val as AstNode);
+      }
+    }
+
+    if (node.type === "MemberExpression" && node.computed === true) {
+      const prop = node.property as AstNode | undefined;
+      if (!prop) return;
+      if (
+        prop.type === "Literal" &&
+        (typeof prop.value === "number" ||
+          (typeof prop.value === "string" && !SAFE_STATIC_MEMBER_FORBIDDEN.has(prop.value)))
+      ) {
+        return;
+      }
+      node.property = {
+        type: "CallExpression",
+        callee: {
+          type: "MemberExpression",
+          object: { type: "Identifier", name: "DIL" },
+          property: { type: "Identifier", name: "safeKey" },
+          computed: false,
+          optional: false,
+        },
+        arguments: [prop],
+        optional: false,
+      };
+    }
+  };
+  walk(ast);
+  return ast;
+}
+
+interface CachedNodeVmRuntime {
+  readonly vm: {
+    createContext: (sandbox: object, opts?: Record<string, unknown>) => object;
+    runInContext: (code: string, ctx: object, opts?: { timeout?: number; filename?: string }) => unknown;
+    Script: new (code: string, opts?: { filename?: string }) => {
+      runInContext: (ctx: object, opts?: { timeout?: number }) => unknown;
+    };
+  };
+  readonly script: { runInContext: (ctx: object, opts?: { timeout?: number }) => unknown };
+}
+
+let cachedNodeVmRuntime: CachedNodeVmRuntime | null | undefined;
+
+function getIsolatedNodeVmRuntime(): CachedNodeVmRuntime | null {
+  if (cachedNodeVmRuntime !== undefined) return cachedNodeVmRuntime;
+  try {
+    const proc = (
+      globalThis as {
+        process?: { getBuiltinModule?: (id: string) => unknown };
+      }
+    ).process;
+    if (!proc || typeof proc.getBuiltinModule !== "function") {
+      cachedNodeVmRuntime = null;
+      return null;
+    }
+    const vmMod = proc.getBuiltinModule("node:vm") as CachedNodeVmRuntime["vm"] | undefined;
+    const fsMod = proc.getBuiltinModule("node:fs") as { readFileSync: (p: string, enc: string) => string } | undefined;
+    const modUtil = proc.getBuiltinModule("node:module") as
+      | { createRequire: (url: string) => { resolve: (id: string) => string } }
+      | undefined;
+    if (!vmMod || !fsMod || !modUtil) {
+      cachedNodeVmRuntime = null;
+      return null;
+    }
+    const req = modUtil.createRequire(import.meta.url);
+    const bundlePath = req.resolve("@intelligent-ui/sandbox-runtime/bundle");
+    const bundleSrc = fsMod.readFileSync(bundlePath, "utf8");
+    const script = new vmMod.Script(bundleSrc, { filename: "sandbox-runtime.js" });
+    cachedNodeVmRuntime = { vm: vmMod, script };
+    return cachedNodeVmRuntime;
+  } catch {
+    cachedNodeVmRuntime = null;
+    return null;
+  }
+}
+
+const DRY_RUN_TIMEOUT_MS = 1000;
+
+function runIsolatedDryRun(
+  generatedCode: string,
+  options: CompileOptions,
+  maxSteps: number
+): SandboxStepResult {
+  const nodeVm = getIsolatedNodeVmRuntime();
+  if (nodeVm) {
+    // Disposable V8 vm context with zero host objects, V8 codeGeneration disabled (strings: false, wasm: false),
+    // full realm hardening inside the VM, and a hard wall-clock interrupt timeout.
+    const vmCtx = nodeVm.vm.createContext(Object.create(null), {
+      codeGeneration: { strings: false, wasm: false },
+    });
+    try {
+      nodeVm.script.runInContext(vmCtx, { timeout: DRY_RUN_TIMEOUT_MS });
+      nodeVm.vm.runInContext(
+        `__IUI_SANDBOX__.registerPrecompiled(function(DIL, __budget, globalThis, window, self, Function) {"use strict";\n${generatedCode}\n});`,
+        vmCtx,
+        { timeout: DRY_RUN_TIMEOUT_MS, filename: "dry-run-program.js" }
+      );
+      const reqJson = JSON.stringify({
+        method: "mount",
+        contextId: "compile-dry-run",
+        code: "__precompiled__",
+        constants: options.constants ?? {},
+        asyncData: options.asyncData ?? {},
+      });
+      const rawOut = nodeVm.vm.runInContext(
+        `__IUI_SANDBOX__.handleMessage(${JSON.stringify(reqJson)})`,
+        vmCtx,
+        { timeout: DRY_RUN_TIMEOUT_MS, filename: "dry-run-mount.js" }
+      );
+      if (typeof rawOut !== "string") {
+        return {
+          ops: [],
+          error: { code: "SANDBOX_RUNTIME_ERROR", message: "Isolated dry-run returned non-string response" },
+        };
+      }
+      return JSON.parse(rawOut) as SandboxStepResult;
+    } catch (err) {
+      const e = err as Error & { code?: string };
+      if (e?.code === "ERR_SCRIPT_EXECUTION_TIMEOUT" || /timed out/i.test(e?.message ?? "")) {
+        throw new CompilerError(
+          "SANDBOX_TIMEOUT",
+          `Initial render dry-run timed out after ${DRY_RUN_TIMEOUT_MS}ms`
+        );
+      }
+      throw new CompilerError(e?.code ?? "SANDBOX_RUNTIME_ERROR", e?.message ?? String(err));
+    }
+  }
+
+  // Fallback for non-Node environments (e.g. Apple JavaScriptCore compiler-bundle.js, which already runs inside an isolated JSVirtualMachine).
+  const evaluator = createSandboxHost({ maxContexts: 1, maxSteps });
+  const dryRun = evaluator.mount(
+    "compile-dry-run",
+    generatedCode,
+    options.constants,
+    options.asyncData
+  );
+  evaluator.unmount("compile-dry-run");
+  return dryRun;
 }
 
 function findImplicitRootExpression(bodyStmts: AstNode[]): { expr: AstNode; consumeIdx: number } | null {
@@ -530,6 +705,7 @@ export function compileMdx(source: string, options: CompileOptions): CompileOutp
   };
 
   transformJsxToDilCalls(finalProgramAst, registeredComposites);
+  guardDynamicMemberAccess(finalProgramAst);
   injectStepGuard(finalProgramAst, maxSteps);
 
   const preamble =
@@ -538,19 +714,12 @@ export function compileMdx(source: string, options: CompileOptions): CompileOutp
 
   const failOnAnomaly = options.failOnRenderAnomaly ?? Boolean(options.validateInitialRender);
   const shouldDryRun =
-    Boolean(options.validateInitialRender && !options.streaming) ||
-    Boolean(options.autoGenerateFallbackMarkdown);
+    !options.streaming &&
+    (Boolean(options.validateInitialRender) || Boolean(options.autoGenerateFallbackMarkdown));
 
   let resolvedFallback = options.fallbackMarkdown;
   if (shouldDryRun) {
-    const evaluator = createSandboxHost({ maxContexts: 1, maxSteps });
-    const dryRun = evaluator.mount(
-      "compile-dry-run",
-      generatedCode,
-      options.constants,
-      options.asyncData
-    );
-    evaluator.unmount("compile-dry-run");
+    const dryRun = runIsolatedDryRun(generatedCode, options, maxSteps);
     if (dryRun.error) {
       throw new CompilerError(dryRun.error.code, dryRun.error.message);
     }
