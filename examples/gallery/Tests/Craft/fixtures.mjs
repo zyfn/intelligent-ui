@@ -164,6 +164,15 @@ export const photographic = [
 // Stress material for second-pass inspection. Keep the original feed and
 // fourteen streaming sequences comparable across revisions.
 export const diagnostics = [
+  {id:"route-only",label:"只有轨迹的地图",mdx:'<Map crs="gcj02" routes={[{mode:"line",points:[[30.259,120.154],[30.254,120.147],[30.245,120.146]]}]} />'},
+  {id:"nearby",label:"重叠站点与分组",mdx:`## 湖畔走一圈
+
+<Map crs="gcj02" markers={[
+  {id:"a",title:"入口广场",subtitle:"地铁口会合",lat:30.259,lng:120.154,group:"上午"},
+  {id:"b",title:"一楼展厅",subtitle:"从同一个门进入",lat:30.254,lng:120.147,group:"上午"},
+  {id:"c",title:"楼上书店",subtitle:"二楼靠窗的位置",lat:30.254,lng:120.147,group:"下午"},
+  {id:"d",title:"南岸步道",lat:30.245,lng:120.146,group:"下午"}
+]} routes={[{group:"上午",mode:"line"},{group:"下午",mode:"line"}]} />`},
   {id:"week",label:"一周温差与降水",mdx:'<WeatherCard id="week" />',componentResults:{week:resolved({
     city:"杭州", date:"2026-10-17",current:{condition:"小雨",tempC:17,humidity:78,windKmh:15},
     daily:[["周六",14,19,"小雨",60],["周日",16,22,"多云",10],["周一",15,21,"晴",5],["周二",15,23,"晴",5],

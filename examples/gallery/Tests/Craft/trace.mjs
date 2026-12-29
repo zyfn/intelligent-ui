@@ -14,9 +14,10 @@ function profile(values) {
   return {n:values.length,median:round(q(.5)),p95:round(q(.95)),max:round(q(1))};
 }
 function compile(item) {
-  return compileMdx(item.mdx,{programId:"craft-"+item.id,generation:1,components,
+  const result = compileMdx(item.mdx,{programId:"craft-"+item.id,generation:1,components,fallbackMarkdown:"",
     componentResults:item.componentResults,validateInitialRender:true,failOnRenderAnomaly:true,
     stripDisallowedProps:false,autoGenerateFallbackMarkdown:true}).payload;
+  return parseUIProgramPayload(JSON.parse(JSON.stringify(result)));
 }
 
 // These are targeted checks against this corpus only. Do not attempt to
