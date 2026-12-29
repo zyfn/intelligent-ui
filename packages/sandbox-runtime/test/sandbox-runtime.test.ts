@@ -52,6 +52,35 @@ test("embedded sandbox-runtime.js hardens realm: blocks all 4 function construct
   assert.throws(() => vm.runInContext(`"use strict"; Array.prototype.polluted = 1;`, realm));
 });
 
+test("Host definitions from an unordered wire object resolve nested imports on mount and update", () => {
+  const { call } = bootIsolatedSandbox();
+  const definitions = {
+    Tile: 'const { Label } = __iui.components; return p => __iui.jsx(Label, p);',
+    Label: 'const { Value } = __iui.components; return p => __iui.jsx(Value, p);',
+    Value: 'return p => __iui.jsx("text", null, p.name);',
+  };
+  const code = 'const { Tile } = __iui.components; __iui.render(() => __iui.jsx(Tile, { name: "74.50" }));';
+  for (const order of [["Tile","Label","Value"],["Value","Label","Tile"],["Label","Tile","Value"]]) {
+    const entries = order.map(name => [name, definitions[name as keyof typeof definitions]]);
+    const contextId = order.join("-");
+    const result = call({method:"mount", contextId, code, definitions:Object.fromEntries(entries)});
+    assert.equal(result.error, undefined);
+    assert.deepEqual(result.ops.filter((op: unknown[]) => op[0] === 1), [[1,1,"text"]]);
+    assert.ok(result.ops.some((op: unknown[]) => op[0] === 2 && op[2] === "74.50"));
+    const next = call({method:"updateGeneration", contextId, generation:2, code,
+      definitions:{Value:'return p => __iui.jsx("text", null, p.name + " EUR");'}});
+    assert.deepEqual(next.ops,[[6,2,"74.50 EUR"]]);
+  }
+});
+
+test("An unresolved JSX type cannot produce a null createElement wire op", () => {
+  const { call } = bootIsolatedSandbox();
+  const step = call({ method: "mount", contextId: "missing-type",
+    code: "__iui.render(() => __iui.jsx(__iui.components.NotLoaded, {}));" });
+  assert.equal(step.error.code, "SANDBOX_RUNTIME_ERROR");
+  assert.deepEqual(step.ops, []);
+});
+
 test("mdx-signals preserves named state across streaming signal insertion and gates effect() until ready", () => {
   const { call } = bootIsolatedSandbox();
 

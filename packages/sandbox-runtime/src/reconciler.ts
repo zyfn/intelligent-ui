@@ -241,6 +241,9 @@ export class Reconciler {
         }
         continue;
       }
+      if (typeof node.type !== "string" || !node.type) {
+        throw new TypeError("Missing element type in the rendered tree");
+      }
       if (node.type === FRAGMENT_TYPE) {
         for (const expanded of this.expandComposites(node.children, nodeErrors)) {
           out.push(expanded);

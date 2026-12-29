@@ -405,6 +405,21 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
         const precompiledDefs = stagedPrecompiledDefinitions;
         stagedPrecompiledDefinitions = null;
 
+        // Definitions cross a JSON object / native Dictionary boundary. A factory
+        // may destructure a dependency before its entry is visited, even when
+        // the server emitted the two definitions in dependency order. Provide
+        // forward references scoped to this render generation only.
+        for (const name of Object.keys(ctx.definitions)) {
+          const forward: ComponentFn = props => {
+            const implementation = components[name];
+            if (!implementation || implementation === forward) {
+              throw new TypeError(`Component "${name}" is not initialized`);
+            }
+            return implementation(props);
+          };
+          components[name] = forward;
+        }
+
         // Materialize deduplicated host component definitions (cached by exact source string).
         for (const [name, source] of Object.entries(ctx.definitions)) {
           let factory: CompiledDefinitionRunner;

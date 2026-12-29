@@ -941,6 +941,9 @@
           }
           continue;
         }
+        if (typeof node.type !== "string" || !node.type) {
+          throw new TypeError("Missing element type in the rendered tree");
+        }
         if (node.type === FRAGMENT_TYPE) {
           for (const expanded of this.expandComposites(node.children, nodeErrors)) {
             out.push(expanded);
@@ -1809,6 +1812,16 @@
           const { runtime, components, getRenderFn } = buildRuntimeApi(ctx);
           const precompiledDefs = stagedPrecompiledDefinitions;
           stagedPrecompiledDefinitions = null;
+          for (const name of Object.keys(ctx.definitions)) {
+            const forward = (props) => {
+              const implementation = components[name];
+              if (!implementation || implementation === forward) {
+                throw new TypeError(`Component "${name}" is not initialized`);
+              }
+              return implementation(props);
+            };
+            components[name] = forward;
+          }
           for (const [name, source] of Object.entries(ctx.definitions)) {
             let factory;
             const cached = ctx.definitionFactories.get(name);
