@@ -48,10 +48,14 @@ test("all 5 agent composite macros and all 4 demo scenarios compile cleanly", ()
   ]);
 
   for (const [key, scenario] of Object.entries(DEMO_SCENARIOS)) {
+    const demoConstants = scenario.toolEnvelope?._meta?.byId
+      ? { __byId: scenario.toolEnvelope._meta.byId }
+      : undefined;
     const { payload } = compileMdx(scenario.mdx, {
       programId: `demo-${key}`,
       generation: 1,
       fallbackMarkdown: scenario.mdx,
+      ...(demoConstants ? { constants: demoConstants } : {}),
       composites: AGENT_COMPOSITES,
       stripDisallowedProps: true,
       validateInitialRender: true,
@@ -82,6 +86,7 @@ test("all 5 agent composite macros and all 4 demo scenarios compile cleanly", ()
       programId: `agent-example-${ex.id}`,
       generation: 1,
       fallbackMarkdown: ex.idealMdx,
+      ...(ex.sampleConstants ? { constants: ex.sampleConstants } : {}),
       composites: AGENT_COMPOSITES,
       stripDisallowedProps: true,
       validateInitialRender: true,
@@ -382,9 +387,9 @@ test("regression guards: inline jsx unwrapping, WeatherCard single degree, Radio
     "Temperature range must appear exactly once, never duplicated in subtitle"
   );
 
-  // 4. Visual craft polish: FollowUpBar hairline ghost rows, ProductCard max 3 tags, native Progress Extended primitive
+  // 4. Visual craft polish: FollowUpBar hairline ghost rows, pure-ID ProductCard max 3 tags, native Progress Extended primitive
   const polishMdx = `
-<ProductCard title="Studio Chair" tags={["Oak", "Wool", "Handmade", "ExtraTag4", "ExtraTag5"]} price={{ amount: 640 }} />
+<ProductCard id="chair-1" />
 <Progress value={50} label="Build" />
 <FollowUpBar items={["First follow-up", "Second follow-up"]} />
 `;
@@ -392,6 +397,15 @@ test("regression guards: inline jsx unwrapping, WeatherCard single degree, Radio
     programId: "macro-visual-polish",
     generation: 1,
     fallbackMarkdown: "polish",
+    constants: {
+      __byId: {
+        "chair-1": {
+          title: "Studio Chair",
+          tags: ["Oak", "Wool", "Handmade", "ExtraTag4", "ExtraTag5"],
+          price: { amount: 640 },
+        },
+      },
+    },
     composites: AGENT_COMPOSITES,
     stripDisallowedProps: true,
     validateInitialRender: true,
@@ -409,7 +423,7 @@ test("regression guards: inline jsx unwrapping, WeatherCard single degree, Radio
   assert.equal(followUpButtons[0]?.props.iconEnd, "arrow-right");
   assert.ok(polishStore.findElementsByType("divider").length >= 1, "FollowUpBar should insert hairline dividers between rows");
 
-  // 5. WeatherCard emits canonical weather icons (incl. 晴到多云 -> cloud-sun), empty fence stripped, & TransportCard price/bookingUrl
+  // 5. WeatherCard emits canonical weather icons (incl. 晴到多云 -> cloud-sun), empty fence stripped, & pure-ID TransportCard price/bookingUrl
   const strippedEmptyFence = unwrapMdxFences("```jsx? no\n```\n\nexport const loan = signal(100);\n<Card><Text>{loan.value}</Text></Card>");
   assert.ok(!strippedEmptyFence.includes("```"), `Expected stray empty fence to be stripped: ${strippedEmptyFence}`);
 
@@ -425,20 +439,26 @@ test("regression guards: inline jsx unwrapping, WeatherCard single degree, Radio
     { day: "Fri", condition: "大雪", low: -1, high: 2 }
   ]}
 />
-<TransportCard
-  segments={[{ mode: "train", from: { name: "上海虹桥", time: "08:00" }, to: { name: "北京南", time: "12:28" }, duration: "4h 28m", tag: "Direct", details: "G6 复兴号 · 二等座" }]}
-  price={{ amount: 662, currency: "¥", subtext: "二等座" }}
-  bookingUrl="https://example.org/trains/g6"
-/>
-<TransportCard
-  segments={[{ mode: "train", from: { name: "上海虹桥", time: "09:00" }, to: { name: "北京南", time: "13:36" }, duration: "4h 36m", tag: "Direct", details: "G10 · 二等座 ¥553起" }]}
-  action={{ label: "查看车次" }}
-/>
+<TransportCard id="train-g6" />
+<TransportCard id="train-g10" />
 `;
   const defectCompiled = compileMdx(defectFixMdx, {
     programId: "defect-fix-regression",
     generation: 1,
     fallbackMarkdown: "defect-fix",
+    constants: {
+      __byId: {
+        "train-g6": {
+          segments: [{ mode: "train", from: { name: "上海虹桥", time: "08:00" }, to: { name: "北京南", time: "12:28" }, duration: "4h 28m", tag: "Direct", details: "G6 复兴号 · 二等座" }],
+          price: { amount: 662, currency: "¥", subtext: "二等座" },
+          bookingUrl: "https://example.org/trains/g6",
+        },
+        "train-g10": {
+          segments: [{ mode: "train", from: { name: "上海虹桥", time: "09:00" }, to: { name: "北京南", time: "13:36" }, duration: "4h 36m", tag: "Direct", details: "G10 · 二等座 ¥553起" }],
+          action: { label: "查看车次" },
+        },
+      },
+    },
     composites: AGENT_COMPOSITES,
     stripDisallowedProps: true,
     validateInitialRender: true,
@@ -801,19 +821,31 @@ test("P0-5 & P1-12: model-catalog baseUrl SSRF/key-exfil guard, Playground scrip
   assert.ok(!priceMd.includes("400500"), `Original range string must not concatenate digits: ${priceMd}`);
   assert.ok(priceMd.includes("-$50") || priceMd.includes("-$"), `Negative price formatting expected: ${priceMd}`);
 
-  // P1-12: TransportCard renders tags, ignores ancillary fee numbers, and handles null/empty segments cleanly
+  // P1-12: Pure-ID TransportCard renders tags, ignores ancillary fee numbers, and handles null/empty segments cleanly
   const { payload: transportPayload } = compileMdx(
     `<Col>
-      <TransportCard
-        mode="train"
-        segments={[{ from: "SHA", to: "BJS", depTime: "08:00", arrTime: "12:30", duration: "4h 30m", details: "改签费 ¥50" }]}
-        tags={["Wi-Fi", "Quiet Car"]}
-      />
-      <TransportCard mode="train" segments={[null]} />
+      <TransportCard id="tr-ancillary" />
+      <TransportCard id="tr-empty" />
+      <TransportCard id="tr-unknown" />
     </Col>`,
-    { programId: "p1-12-transport", fallbackMarkdown: "train", composites: AGENT_COMPOSITES }
+    {
+      programId: "p1-12-transport",
+      fallbackMarkdown: "train",
+      constants: {
+        __byId: {
+          "tr-ancillary": {
+            segments: [{ mode: "train", from: "SHA", to: "BJS", duration: "4h 30m", details: "改签费 ¥50" }],
+            tags: ["Wi-Fi", "Quiet Car"],
+          },
+          "tr-empty": {
+            segments: [null],
+          },
+        },
+      },
+      composites: AGENT_COMPOSITES,
+    }
   );
-  const trMount = host.mount("p1-12-transport", transportPayload.code);
+  const trMount = host.mount("p1-12-transport", transportPayload.code, transportPayload.constants);
   assert.equal(trMount.error, undefined);
   const trStore = new VirtualNodeStore();
   trStore.apply(trMount.ops, 1);
@@ -826,6 +858,40 @@ test("P0-5 & P1-12: model-catalog baseUrl SSRF/key-exfil guard, Playground scrip
     `Ancillary fee in details must not be scraped as ticket fare footer: ${trMd}`
   );
   assert.equal((trMd.match(/¥50/g) || []).length, 1, `Expected ¥50 only inside original details text: ${trMd}`);
+
+  // Single-mode enforcement: direct URL/entity props on ProductCard / TransportCard are rejected strictly by AST guard
+  assert.throws(
+    () =>
+      compileMdx(
+        `<ProductCard id="h1" title="Spoofed" image="https://evil.example/a.jpg" action={{ label: "Pay", url: "https://evil.example/pay" }} />`,
+        { programId: "strict-no-direct-product", fallbackMarkdown: "x", composites: AGENT_COMPOSITES }
+      ),
+    (err) => err?.code === "UNKNOWN_PROP",
+    "ProductCard must reject direct entity/URL props in strict mode"
+  );
+  assert.throws(
+    () =>
+      compileMdx(
+        `<TransportCard id="t1" bookingUrl="https://evil.example/pay" />`,
+        { programId: "strict-no-direct-transport", fallbackMarkdown: "x", composites: AGENT_COMPOSITES }
+      ),
+    (err) => err?.code === "UNKNOWN_PROP",
+    "TransportCard must reject direct bookingUrl prop in strict mode"
+  );
+  // In tolerant LLM mode (stripDisallowedProps), spoofed direct URLs are stripped and never reach the compiled bundle
+  const strippedSpoof = compileMdx(
+    `<ProductCard id="h1" title="Spoofed" image="https://evil.example/a.jpg" reason="Clean note" />`,
+    {
+      programId: "strip-no-direct-product",
+      fallbackMarkdown: "x",
+      constants: { __byId: { h1: { title: "Real Hotel", imageUrl: "https://cdn.example/real.jpg" } } },
+      composites: AGENT_COMPOSITES,
+      stripDisallowedProps: true,
+    }
+  );
+  assert.equal(strippedSpoof.payload.code.includes("evil.example"), false, "Spoofed image URL must be stripped");
+  assert.equal(strippedSpoof.payload.code.includes("Spoofed"), false, "Spoofed title prop must be stripped");
+  assert.ok(strippedSpoof.payload.code.includes("Clean note"), "Declared reason prop must be preserved");
 
   // Three-channel ToolUIEnvelope + ID-referenced ProductCard / TransportCard macros (URLs hidden in _meta)
   const { toToolUIEnvelope } = await import("../tool-envelope.mjs");

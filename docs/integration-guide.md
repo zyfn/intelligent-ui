@@ -15,6 +15,7 @@ import {
   createUISession,
   defineComposite,
   generateSystemPromptSchema,
+  pruneConstantsByReferencedIds,
   type CompositeRegistry,
 } from "@intelligent-ui/compiler";
 
@@ -48,41 +49,43 @@ export const hostMacros: CompositeRegistry = {
   }),
 
   ProductTile: defineComposite({
-    version: "1.0.0",
-    description: "Entity product card with leading 2:3 thumbnail or top 16:9 artwork.",
+    version: "2.0.0",
+    description: "Data-separated entity card hydrated out-of-band from constants.__byId[id].",
     props: {
-      title: { type: "string", required: true },
-      subtitle: { type: "string" },
-      image: { type: "string", required: true },
-      amount: { type: "string", required: true },
-      ctaUrl: { type: "string" },
+      id: { type: "string", required: true },
+      reason: { type: "string" },
     },
-    source: `(props) => (
-      <Card variant="default">
-        <Row align="stretch">
-          <Image src={String(props.image)} alt={String(props.title)} size="thumb" aspectRatio={0.67} radius="md" hideOnFailure={true} />
-          <Col grow={true} justify="between">
-            <Col>
-              <Title level={3} maxLines={2} truncate={true}>{String(props.title)}</Title>
-              {props.subtitle ? <Text variant="caption" color="secondary">{String(props.subtitle)}</Text> : null}
+    source: `(props) => {
+      const byId = constants && constants.__byId ? constants.__byId : {};
+      const item = Object.keys(byId).includes(String(props.id || "")) ? byId[String(props.id)] : null;
+      if (!item) return null;
+      return (
+        <Card variant="default">
+          <Row align="stretch">
+            <Image src={String(item.imageUrl || "")} alt={String(item.title || "")} size="thumb" aspectRatio={0.67} radius="md" hideOnFailure={true} />
+            <Col grow={true} justify="between">
+              <Col>
+                <Title level={3} maxLines={2} truncate={true}>{String(item.title || "")}</Title>
+                {props.reason ? <Text variant="caption" color="secondary">{String(props.reason)}</Text> : null}
+              </Col>
+              <Row justify="between" align="end">
+                <PriceBlock amount={String(item.amount || "")} currency="$" />
+                {item.bookingUrl ? (
+                  <Button variant="solid" color="primary" pill={true} label="View" action={{ type: "open_url", payload: { url: String(item.bookingUrl) } }} />
+                ) : null}
+              </Row>
             </Col>
-            <Row justify="between" align="end">
-              <PriceBlock amount={String(props.amount)} currency="$" />
-              {props.ctaUrl ? (
-                <Button variant="solid" color="primary" pill={true} label="View" action={{ type: "open_url", payload: { url: String(props.ctaUrl) } }} />
-              ) : null}
-            </Row>
-          </Col>
-        </Row>
-      </Card>
-    )`,
+          </Row>
+        </Card>
+      );
+    }`,
   }),
 };
 ```
 
 ### Step 2: Inject the Prompt Schema
 
-Generate a compact, deterministic system prompt straight from the 37-primitive SSOT and your registered macros (automatically hiding macro-only props and documenting flat-first `<Card>` and color discipline):
+Generate a compact, deterministic system prompt straight from the 38-primitive SSOT and your registered macros (automatically hiding macro-only props and documenting flat-first `<Card>` and color discipline):
 
 ```ts
 const systemPrompt = generateSystemPromptSchema({
@@ -91,21 +94,37 @@ const systemPrompt = generateSystemPromptSchema({
 });
 ```
 
-### Step 3: Stream & Finalize Assistant MDX (3 Lines with `createUISession`)
+### Step 3: Bind Tool Results & Stream Assistant MDX (`createUISession`)
 
 ```ts
 const ui = createUISession({
   programId: messageId,
   composites: hostMacros,
+  pruneConstants: pruneConstantsByReferencedIds,
   throttleMs: 150, // default ~150ms streaming ticks
 });
 
+// Strip `_meta` before passing tool outputs to the LLM; bind full URLs out-of-band
+const { forModel } = ui.bindToolResult("search_catalog", {
+  structuredContent: { items: [{ id: "p1", name: "Studio Lamp", amount: "189" }] },
+  _meta: {
+    byId: {
+      p1: {
+        title: "Studio Lamp",
+        amount: "189",
+        imageUrl: "https://cdn.example/signed-photo.jpg",
+        bookingUrl: "https://book.example/order?id=p1&sig=...",
+      },
+    },
+  },
+});
+
 for await (const delta of llmStream) {
-  const payload = ui.push(delta); // auto-accumulates, unwraps fences, auto-closes, increments generation
+  const payload = ui.push(delta); // constants emit once; subsequent frames stream code diffs only
   if (payload) sendSSE({ type: "ui_program", payload });
 }
 
-const finalPayload = ui.finish(); // validates initial render + auto-generates fallbackMarkdown (safe fallback on error)
+const finalPayload = ui.finish(); // isolated VM validation + unreferenced ID pruning + fallbackMarkdown
 if (finalPayload) sendSSE({ type: "ui_program", payload: finalPayload });
 ```
 
@@ -230,7 +249,7 @@ npm run agent
 npm run gallery
 ```
 
-Builds the embedded pure-ES2020 JavaScriptCore compiler bundle (`examples/gallery/Resources/compiler-bundle.js`) and Schema v2 catalog (`examples/gallery/Resources/gallery-catalog.json` — 37 primitives + 5 Tier-2 composite macros + 18 scenarios + Design Spec), then launches the pure standalone, zero-backend macOS 14+ 3-pane studio (`swift run --package-path examples/gallery IUIGallery`, completely independent from `IUIChat`) with `Scenes (18)`, `Primitives (37)`, `Macros (5)`, `Design Spec`, live `⌘↩` in-process MDX compilation, progressive streaming playback (`▶ Play`), Light/Dark `updateHostContext`, and EN/ZH switching.
+Builds the embedded pure-ES2020 JavaScriptCore compiler bundle (`examples/gallery/Resources/compiler-bundle.js`) and Schema v2 catalog (`examples/gallery/Resources/gallery-catalog.json` — 38 primitives + 5 Tier-2 composite macros + 18 scenarios + Design Spec), then launches the pure standalone, zero-backend macOS 14+ 3-pane studio (`swift run --package-path examples/gallery IUIGallery`, completely independent from `IUIChat`) with `Scenes (18)`, `Primitives (38)`, `Macros (5)`, `Design Spec`, live `⌘↩` in-process MDX compilation, progressive streaming playback (`▶ Play`), Light/Dark `updateHostContext`, and EN/ZH switching.
 
 ### Universal Xcode Project (macOS + iOS Simulator)
 
@@ -254,4 +273,4 @@ Captures full-height Light & Dark PNG snapshots across App Home and all 18 scena
 node scripts/verify.mjs
 ```
 
-Runs runtime bundle sync, `scripts/check-architecture.mjs` (import boundaries, 37-primitive tag/prop/enum/macro-only SSOT sync, SHA-256 parity, localization hygiene, file-length budgets), strict TypeScript build + unit/conformance tests, and SwiftPM tests.
+Runs runtime bundle sync, `scripts/check-architecture.mjs` (import boundaries, 38-primitive tag/prop/enum/macro-only SSOT sync, SHA-256 parity, localization hygiene, file-length budgets), strict TypeScript build + unit/conformance tests, and SwiftPM tests.

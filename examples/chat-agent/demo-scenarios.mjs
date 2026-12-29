@@ -125,32 +125,46 @@ Adjust travelers, stay length, or nightly lodging rate below. All totals, breakd
         ok: true,
       },
     ],
+    toolEnvelope: {
+      structuredContent: {
+        ok: true,
+        items: [{ id: "f1", route: "SFO -> NRT -> KIX", price: 890 }],
+      },
+      _meta: {
+        byId: {
+          f1: {
+            segments: [
+              {
+                mode: "flight",
+                from: { name: "San Francisco (SFO)", time: "12:15", date: "Oct 12" },
+                to: { name: "Tokyo Narita (NRT)", time: "15:25", date: "Oct 13", dayOffset: 1 },
+                duration: "11h 10m",
+                tag: "outbound",
+                details: "NH 7 · Boeing 777 · Economy",
+              },
+              {
+                mode: "flight",
+                from: { name: "Tokyo Narita (NRT)", time: "17:40", date: "Oct 13" },
+                to: { name: "Osaka Kansai (KIX)", time: "19:10", date: "Oct 13" },
+                duration: "1h 30m",
+                tag: "transfer",
+                details: "NH 2179 · Baggage checked through",
+              },
+            ],
+            price: { amount: 890, currency: "$", subtext: "Estimated round-trip fare" },
+            action: {
+              label: "Estimate trip budget",
+              message: "Build an interactive weekend trip budget estimator with sliders",
+            },
+          },
+        },
+      },
+    },
     mdx: `## San Francisco to Kyoto · 2-Leg Itinerary
 
 A daytime Pacific crossing into Tokyo Narita followed by an evening domestic hop into Kansai, leaving your first Kyoto morning unhurried.
 
-<TransportCard
-  segments={[
-    {
-      mode: "flight",
-      from: { name: "San Francisco (SFO)", time: "12:15", date: "Oct 12" },
-      to: { name: "Tokyo Narita (NRT)", time: "15:25", date: "Oct 13", dayOffset: 1 },
-      duration: "11h 10m",
-      tag: "outbound",
-      details: "NH 7 · Boeing 777 · Economy",
-    },
-    {
-      mode: "flight",
-      from: { name: "Tokyo Narita (NRT)", time: "17:40", date: "Oct 13" },
-      to: { name: "Osaka Kansai (KIX)", time: "19:10", date: "Oct 13" },
-      duration: "1h 30m",
-      tag: "transfer",
-      details: "NH 2179 · Baggage checked through",
-    },
-  ]}
-  price={{ amount: 890, currency: "$", subtext: "Estimated round-trip fare" }}
-  action={{ label: "Estimate trip budget", message: "Build an interactive weekend trip budget estimator with sliders" }}
-/>
+<TransportCard id="f1" />
 
 <Timeline
   title="Day 1 · Higashiyama Walking Loop"
@@ -223,45 +237,67 @@ A daytime Pacific crossing into Tokyo Narita followed by an evening domestic hop
         ok: true,
       },
     ],
+    toolEnvelope: {
+      structuredContent: {
+        ok: true,
+        items: [
+          { id: "prod-lamp", name: "Linen Architectural Desk Lamp", price: 189 },
+          { id: "prod-scale", name: "Precision Espresso Scale", price: 145 },
+          { id: "prod-chair", name: "White Oak Lounge Chair", price: 640 },
+          { id: "prod-camera", name: "Compact Rangefinder", price: 1290 },
+        ],
+      },
+      _meta: {
+        byId: {
+          "prod-lamp": {
+            title: "Linen Architectural Desk Lamp",
+            subtitle: "Warm 2700K diffuser · Brushed aluminum & raw linen",
+            description: "Stepless rotary dimming with weighted stone base designed for glare-free evening reading.",
+            image: { src: "https://gallery.intelligent-ui.local/media/lamp-top", alt: "Linen Architectural Desk Lamp" },
+            tags: ["2700K Warm", "Stepless Dimmer", "3-Yr Warranty"],
+            price: { amount: 189, currency: "$", original: 239, promotion: "Studio launch savings", subtext: "Free shipping" },
+            action: { label: "Estimate studio budget", message: "Build an interactive weekend trip budget estimator with sliders" },
+          },
+          "prod-scale": {
+            title: "Precision Espresso Scale",
+            subtitle: "0.1g resolution · USB-C",
+            image: { src: "https://gallery.intelligent-ui.local/media/espresso-top", alt: "Precision Espresso Scale", position: "leading" },
+            tags: ["Auto-Timer", "Matte Black"],
+            price: { amount: 145, currency: "$", subtext: "In stock" },
+          },
+          "prod-chair": {
+            title: "White Oak Lounge Chair",
+            subtitle: "Solid kiln-dried oak · Wool weave",
+            image: { src: "https://gallery.intelligent-ui.local/media/chair-portrait", alt: "White Oak Lounge Chair", position: "leading" },
+            tags: ["Hand-finished", "Ships in 5d"],
+            price: { amount: 640, currency: "$", original: 720 },
+          },
+          "prod-camera": {
+            title: "Compact Rangefinder",
+            subtitle: "35mm f/2 fixed prime · Magnesium body",
+            image: { src: "https://gallery.intelligent-ui.local/media/camera-portrait", alt: "Compact Rangefinder", position: "leading" },
+            tags: ["Leaf Shutter", "Weather-sealed"],
+            price: { amount: 1290, currency: "$", subtext: "2 left" },
+          },
+        },
+      },
+    },
     mdx: `## Curated Minimalist Studio Objects
 
-One flagship hero piece paired with compact side-thumbnail alternatives in a horizontal carousel — demonstrating both 16:9 top and 2:3 leading \`ProductCard\` layouts.
+One flagship hero piece paired with compact side-thumbnail alternatives in a horizontal carousel — demonstrating both 16:9 top and 2:3 leading \`ProductCard\` layouts hydrated out-of-band by short ID.
 
 <ProductCard
-  title="Linen Architectural Desk Lamp"
-  subtitle="Warm 2700K diffuser · Brushed aluminum & raw linen"
-  description="Stepless rotary dimming with weighted stone base designed for glare-free evening reading."
+  id="prod-lamp"
   badge="Editor's Pick"
-  image={{ src: "https://gallery.intelligent-ui.local/media/lamp-top", alt: "Linen Architectural Desk Lamp" }}
-  tags={["2700K Warm", "Stepless Dimmer", "3-Yr Warranty"]}
-  price={{ amount: 189, currency: "$", original: 239, promotion: "Studio launch savings", subtext: "Free shipping" }}
-  action={{ label: "Estimate studio budget", message: "Build an interactive weekend trip budget estimator with sliders" }}
+  reason="Stepless rotary dimming with weighted stone base designed for glare-free evening reading."
 />
 
 ### Compact Alternatives
 
 <Carousel>
-  <ProductCard
-    title="Precision Espresso Scale"
-    subtitle="0.1g resolution · USB-C"
-    image={{ src: "https://gallery.intelligent-ui.local/media/espresso-top", alt: "Precision Espresso Scale", position: "leading" }}
-    tags={["Auto-Timer", "Matte Black"]}
-    price={{ amount: 145, currency: "$", subtext: "In stock" }}
-  />
-  <ProductCard
-    title="White Oak Lounge Chair"
-    subtitle="Solid kiln-dried oak · Wool weave"
-    image={{ src: "https://gallery.intelligent-ui.local/media/chair-portrait", alt: "White Oak Lounge Chair", position: "leading" }}
-    tags={["Hand-finished", "Ships in 5d"]}
-    price={{ amount: 640, currency: "$", original: 720 }}
-  />
-  <ProductCard
-    title="Compact Rangefinder"
-    subtitle="35mm f/2 fixed prime · Magnesium body"
-    image={{ src: "https://gallery.intelligent-ui.local/media/camera-portrait", alt: "Compact Rangefinder", position: "leading" }}
-    tags={["Leaf Shutter", "Weather-sealed"]}
-    price={{ amount: 1290, currency: "$", subtext: "2 left" }}
-  />
+  <ProductCard id="prod-scale" imagePosition="leading" />
+  <ProductCard id="prod-chair" imagePosition="leading" />
+  <ProductCard id="prod-camera" imagePosition="leading" />
 </Carousel>
 
 | Object | Primary Material | Weight | Price |

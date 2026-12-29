@@ -453,6 +453,9 @@ export function createAgentServer(options = {}) {
             sendEvent({ type: "tool_end", ...record });
           }
         }
+        if (scenario.toolEnvelope) {
+          uiSession.bindToolResult("demo_tool", scenario.toolEnvelope);
+        }
         if (!abortController.signal.aborted) {
           sendEvent({ type: "status", text: scenario.status });
           const chunks = chunkMdxForStreaming(scenario.mdx);

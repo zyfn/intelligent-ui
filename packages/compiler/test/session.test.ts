@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createUISession, defineComposite, pruneConstantsByReferencedIds } from "@intelligent-ui/compiler";
+import {
+  compileMdx,
+  CompilerError,
+  createUISession,
+  defineComposite,
+  pruneConstantsByReferencedIds,
+} from "@intelligent-ui/compiler";
 import { VirtualNodeStore } from "@intelligent-ui/protocol";
 import { createSandboxHost } from "@intelligent-ui/sandbox-runtime";
 
@@ -198,4 +204,59 @@ test("createUISession handles 3-line streaming throttling, auto-close, increment
   const finalById = (finalSep.constants as Record<string, Record<string, unknown>>).__byId!;
   assert.ok("h1" in finalById);
   assert.equal("h2" in finalById, false, "Unreferenced entity h2 must be pruned from persisted payload");
+});
+
+test("composite macros with declared props deterministically enforce prop allowlists", () => {
+  const composites = {
+    EntityCard: defineComposite({
+      description: "Pure ID entity card",
+      props: {
+        id: { type: "string", required: true },
+        reason: { type: "string" },
+      },
+      source: `(props) => {
+        const byId = constants && constants.__byId ? constants.__byId : {};
+        const item = Object.keys(byId).includes(String(props.id || "")) ? byId[String(props.id)] : null;
+        if (!item) return null;
+        return <Card><Title level={3}>{String(item.title || "")}</Title>{props.reason ? <Text>{String(props.reason)}</Text> : null}</Card>;
+      }`,
+    }),
+  };
+
+  // Strict mode rejects undeclared URL / entity props with UNKNOWN_PROP
+  assert.throws(
+    () =>
+      compileMdx('<EntityCard id="h1" title="Spoofed" imageUrl="https://evil.example/a.jpg" />', {
+        programId: "composite-strict-allowlist",
+        fallbackMarkdown: "x",
+        composites,
+      }),
+    (err: unknown) => err instanceof CompilerError && err.code === "UNKNOWN_PROP"
+  );
+
+  // `key` is always allowed alongside declared props
+  const withKey = compileMdx(
+    '<Col>{["h1"].map((id) => <EntityCard key={id} id={id} reason="Quiet stay" />)}</Col>',
+    {
+      programId: "composite-key-allowed",
+      fallbackMarkdown: "x",
+      constants: { __byId: { h1: { title: "Lake Villa" } } },
+      composites,
+    }
+  );
+  assert.ok(withKey.payload.code.includes("Quiet stay"));
+
+  // Tolerant LLM mode strips undeclared props before emission
+  const stripped = compileMdx(
+    '<EntityCard id="h1" imageUrl="https://evil.example/a.jpg" reason="Verified stay" />',
+    {
+      programId: "composite-strip-undeclared",
+      fallbackMarkdown: "x",
+      constants: { __byId: { h1: { title: "Lake Villa" } } },
+      composites,
+      stripDisallowedProps: true,
+    }
+  );
+  assert.equal(stripped.payload.code.includes("evil.example"), false);
+  assert.ok(stripped.payload.code.includes("Verified stay"));
 });

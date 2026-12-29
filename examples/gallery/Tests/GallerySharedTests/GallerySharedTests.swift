@@ -97,14 +97,21 @@ func galleryLiveCompilerCompilesCanonicalMacros() async throws {
 
     for macro in catalog.macros {
         let firstPreset = try #require(macro.presets.first)
+        if macro.jsxName == "ProductCard" || macro.jsxName == "TransportCard" {
+            #expect(firstPreset.payload.constants != nil, "Data-separated macro \(macro.jsxName) preset must carry out-of-band constants")
+        }
         let compiled = await GalleryLiveCompiler.shared.compile(
             mdx: firstPreset.mdx,
             programId: "test-macro-\(macro.tag)",
-            generation: 1
+            generation: 1,
+            constants: firstPreset.payload.constants
         )
         switch compiled {
         case let .success(ok):
             #expect(!ok.payload.code.isEmpty, "Expected compiled JS code for macro \(macro.jsxName)")
+            if macro.jsxName == "ProductCard" || macro.jsxName == "TransportCard" {
+                #expect(ok.payload.constants == firstPreset.payload.constants, "Live compiler must preserve constants for \(macro.jsxName)")
+            }
         case let .failure(err):
             Issue.record("Failed to live-compile macro \(macro.jsxName): \(err.formattedDiagnostic)")
         }

@@ -42,11 +42,16 @@ function compile(mdx, rawOptions) {
     ? Math.max(1, Math.floor(opts.generation))
     : 1;
 
+  const constants = opts.constants && typeof opts.constants === "object" && !Array.isArray(opts.constants)
+    ? opts.constants
+    : undefined;
+
   try {
     const result = compileMdx(String(mdx ?? ""), {
       programId,
       generation,
       fallbackMarkdown: String(mdx ?? ""),
+      ...(constants ? { constants } : {}),
       composites: DEMO_COMPOSITES,
       streaming,
       validateInitialRender: !streaming,
@@ -151,11 +156,22 @@ async function main() {
     throw new Error(`Smoke streaming compile failed: ${JSON.stringify(streamRes)}`);
   }
 
-  // 4. Canonical Tier-2 Macro compilation smoke tests (ProductCard, Progress, FollowUpBar)
+  // 4. Canonical Tier-2 Macro compilation smoke tests (data-separated ProductCard, Progress, FollowUpBar)
   const macroSmokeRes = JSON.parse(
     api.compile(
-      '<Col><ProductCard title="Studio Lamp" price={{ amount: 189, currency: "$" }} tags={["Dimmable"]} /><Progress value={75} label="Build" /><FollowUpBar items={["Next step"]} /></Col>',
-      { programId: "smoke-canonical-macros" }
+      '<Col><ProductCard id="lamp" reason="Warm studio light" /><Progress value={75} label="Build" /><FollowUpBar items={["Next step"]} /></Col>',
+      {
+        programId: "smoke-canonical-macros",
+        constants: {
+          __byId: {
+            lamp: {
+              title: "Studio Lamp",
+              price: { amount: 189, currency: "$" },
+              tags: ["Dimmable"],
+            },
+          },
+        },
+      }
     )
   );
   if (!macroSmokeRes.ok || typeof macroSmokeRes.payload?.code !== "string" || macroSmokeRes.payload.code.length === 0) {

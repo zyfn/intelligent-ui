@@ -598,9 +598,28 @@ export function validateAst(program: AstNode, options: GuardOptions = {}): AstGu
         usedComposites.add(rawTag);
         const propSpecs = options.compositeProps?.[rawTag];
         if (propSpecs) {
+          const allowedCompositeProps = new Set(Object.keys(propSpecs));
+          allowedCompositeProps.add("key");
           const present = new Set<string>();
+          const keptAttrs: AstNode[] = [];
           for (const attr of openingAttrs) {
-            present.add(String((attr.name as AstNode).name));
+            const propName = String((attr.name as AstNode).name);
+            if (!allowedCompositeProps.has(propName)) {
+              if (options.stripDisallowedProps === true && !propName.startsWith("on")) {
+                if (attr.value) visit(attr.value as AstNode, nextInsideSvg);
+                continue;
+              }
+              throw makeError(
+                "UNKNOWN_PROP",
+                `Prop "${propName}" is not allowed on composite "<${rawTag}>".`,
+                attr
+              );
+            }
+            present.add(propName);
+            keptAttrs.push(attr);
+          }
+          if (keptAttrs.length !== openingAttrs.length) {
+            opening.attributes = keptAttrs;
           }
           for (const [propKey, propSpec] of Object.entries(propSpecs)) {
             if (propSpec.required === true && !present.has(propKey)) {
@@ -613,7 +632,7 @@ export function validateAst(program: AstNode, options: GuardOptions = {}): AstGu
         if (!spec) {
           throw makeError(
             "UNKNOWN_PRIMITIVE",
-            `Unknown or disallowed JSX tag "<${rawTag}>". Only the 31 Core + 6 Extended primitives are allowed.`,
+            `Unknown or disallowed JSX tag "<${rawTag}>". Only the 32 Core + 6 Extended primitives are allowed.`,
             opening
           );
         }

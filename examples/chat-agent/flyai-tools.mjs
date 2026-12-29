@@ -61,7 +61,7 @@ export const FLYAI_OPERATIONS = {
 };
 
 const USAGE_BOUNDARY =
-  "Preserve returned HTTPS imageUrl and bookingUrl values verbatim when rendering ProductCard or TransportCard; never fabricate URLs or claim a booking is completed.";
+  'Reference returned items by their short id in <ProductCard id="..." reason="..." /> or <TransportCard id="..." />; verified photos and booking URLs hydrate out-of-band from tool metadata. Never fabricate IDs or URLs, and never claim a booking is completed.';
 
 export const FLYAI_TOOL_DEFINITIONS = [
   {

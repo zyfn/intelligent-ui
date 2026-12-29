@@ -807,43 +807,54 @@ const infoOpen = signal(false);
     sectionId: "macros",
     titleZh: "Tier-2 宏：顶部封面商品卡与等高轮播",
     titleEn: "Tier-2 Macro: Top-Media Product Carousel",
-    subtitleZh: "ProductCard（顶部 16:9 封面 + 标题右侧软胶囊 + Price）独立卡与等高 Carousel",
-    subtitleEn: "ProductCard (clean 16:9 top media, title-aligned badge, Price) standalone & equal-height Carousel",
+    subtitleZh: "ProductCard（短 id 数据分离 + 顶部 16:9 封面 + 标题右侧软胶囊 + Price）独立卡与等高 Carousel",
+    subtitleEn: "Data-separated ProductCard (short id + 16:9 top media, title-aligned badge, Price) standalone & equal-height Carousel",
+    constants: {
+      __byId: {
+        "solis-lamp": {
+          title: "Solis Architectural Desk Lamp",
+          badge: "Editor's Pick",
+          subtitle: "2700K Warm Optics · 4.9",
+          description: "Glare-free machined anodized aluminum arm with solid brass counterweight and stepless dimmer.",
+          image: { src: MEDIA.lamp, alt: "Solis Architectural Desk Lamp", position: "top" },
+          tags: ["CRI 97+", "USB-C Dimmer", "5-Yr Warranty"],
+          price: { amount: "340", currency: "$", original: "420", promotion: "Launch offer -$80", subtext: "Free studio delivery" },
+          action: { label: "View Lamp", url: "https://example.org/products/solis-lamp" },
+        },
+        "linea-espresso": {
+          title: "Linea Compact Espresso",
+          badge: "Barista Pick",
+          subtitle: "Dual-Boiler PID · 4.8",
+          description: "Thermal precision with quiet rotary pump built for daily espresso workflows.",
+          image: { src: MEDIA.espresso, alt: "Linea Compact Espresso", position: "top" },
+          tags: ["PID 93°C", "9-Bar"],
+          price: { amount: "1,290", currency: "$", unit: " incl. kit", subtext: "2-year bench warranty" },
+          action: { label: "Inspect" },
+        },
+        "aether-headphones": {
+          title: "Aether Reference Headphones",
+          badge: "Reference",
+          subtitle: "Open-Back Planar · 4.9",
+          description: "Tuned for neutral studio mixing with breathable velour earpads.",
+          image: { src: MEDIA.headphones, alt: "Aether Reference Headphones", position: "top" },
+          tags: ["32Ω", "Planar", "Balanced"],
+          price: { amount: "680", currency: "$", original: "760", promotion: "Save $80", subtext: "Balanced cable included" },
+          action: { label: "Inspect" },
+        },
+      },
+    },
     mdx: `
 <Col>
   <Title level={2}>Featured Studio Release</Title>
   <ProductCard
-    title="Solis Architectural Desk Lamp"
+    id="solis-lamp"
     badge="Editor's Pick"
-    subtitle="2700K Warm Optics · 4.9"
-    description="Glare-free machined anodized aluminum arm with solid brass counterweight and stepless dimmer."
-    image={{ src: "${MEDIA.lamp}", alt: "Solis Architectural Desk Lamp", position: "top" }}
-    tags={["CRI 97+", "USB-C Dimmer", "5-Yr Warranty"]}
-    price={{ amount: "340", currency: "$", original: "420", promotion: "Launch offer -$80", subtext: "Free studio delivery" }}
-    action={{ label: "View Lamp", url: "https://example.org/products/solis-lamp" }}
+    reason="Glare-free machined anodized aluminum arm with solid brass counterweight and stepless dimmer."
   />
   <Title level={3}>Compare Studio Essentials</Title>
   <Carousel snap="mandatory" snapAlign="start">
-    <ProductCard
-      title="Linea Compact Espresso"
-      badge="Barista Pick"
-      subtitle="Dual-Boiler PID · 4.8"
-      description="Thermal precision with quiet rotary pump built for daily espresso workflows."
-      image={{ src: "${MEDIA.espresso}", alt: "Linea Compact Espresso", position: "top" }}
-      tags={["PID 93°C", "9-Bar"]}
-      price={{ amount: "1,290", currency: "$", unit: " incl. kit", subtext: "2-year bench warranty" }}
-      action={{ label: "Inspect" }}
-    />
-    <ProductCard
-      title="Aether Reference Headphones"
-      badge="Reference"
-      subtitle="Open-Back Planar · 4.9"
-      description="Tuned for neutral studio mixing with breathable velour earpads."
-      image={{ src: "${MEDIA.headphones}", alt: "Aether Reference Headphones", position: "top" }}
-      tags={["32Ω", "Planar", "Balanced"]}
-      price={{ amount: "680", currency: "$", original: "760", promotion: "Save $80", subtext: "Balanced cable included" }}
-      action={{ label: "Inspect" }}
-    />
+    <ProductCard id="linea-espresso" badge="Barista Pick" />
+    <ProductCard id="aether-headphones" badge="Reference" />
   </Carousel>
 </Col>
 `.trim(),
@@ -855,31 +866,37 @@ const infoOpen = signal(false);
     sectionId: "macros",
     titleZh: "Tier-2 宏：左侧竖图商品卡与外币排版",
     titleEn: "Tier-2 Macro: Leading-Media & FX Pricing",
-    subtitleZh: "使用宏专属正交属性 image.size=\"thumb\" (2:3) + col.grow + NBSP 外币价格防折行",
-    subtitleEn: "Macro-only orthogonal image.size=\"thumb\" (2:3) + col.grow + non-breaking foreign currency prices",
+    subtitleZh: "短 id 数据分离 + 宏专属正交属性 image.size=\"thumb\" (2:3) + col.grow + NBSP 外币价格防折行",
+    subtitleEn: "Data-separated short id + macro-only orthogonal image.size=\"thumb\" (2:3) + col.grow + non-breaking FX prices",
+    constants: {
+      __byId: {
+        "nord-chair": {
+          title: "NORD Oak Lounge Chair",
+          badge: "Kyoto Craft",
+          subtitle: "Smoked Oak & Linen · 4.9",
+          description: "Hand-bent smoked oak frame upholstered in natural woven linen.",
+          image: { src: MEDIA.chair, alt: "NORD Oak Lounge Chair", position: "leading" },
+          tags: ["Solid Oak", "Made to Order"],
+          price: { amount: "128,000", currency: "JPY", unit: "/piece", original: "145,000", subtext: "Tax-free export eligible" },
+          action: { label: "Details" },
+        },
+        "m-range-camera": {
+          title: "M-Range 35mm Classic Camera",
+          badge: "Limited",
+          subtitle: "Brass Rangefinder · 4.8",
+          description: "Mechanical brass top-plate body with sapphire-coated viewfinder.",
+          image: { src: MEDIA.camera, alt: "M-Range 35mm Classic Camera", position: "leading" },
+          tags: ["35mm f/2", "Brass Body"],
+          price: { amount: "2,490", currency: "EUR", promotion: "2 units remaining", subtext: "Insured courier included" },
+          action: { label: "Details" },
+        },
+      },
+    },
     mdx: `
 <Col>
   <Title level={2}>Crafted Editions · Multi-Currency</Title>
-  <ProductCard
-    title="NORD Oak Lounge Chair"
-    badge="Kyoto Craft"
-    subtitle="Smoked Oak & Linen · 4.9"
-    description="Hand-bent smoked oak frame upholstered in natural woven linen."
-    image={{ src: "${MEDIA.chair}", alt: "NORD Oak Lounge Chair", position: "leading" }}
-    tags={["Solid Oak", "Made to Order"]}
-    price={{ amount: "128,000", currency: "JPY", unit: "/piece", original: "145,000", subtext: "Tax-free export eligible" }}
-    action={{ label: "Details" }}
-  />
-  <ProductCard
-    title="M-Range 35mm Classic Camera"
-    badge="Limited"
-    subtitle="Brass Rangefinder · 4.8"
-    description="Mechanical brass top-plate body with sapphire-coated viewfinder."
-    image={{ src: "${MEDIA.camera}", alt: "M-Range 35mm Classic Camera", position: "leading" }}
-    tags={["35mm f/2", "Brass Body"]}
-    price={{ amount: "2,490", currency: "EUR", promotion: "2 units remaining", subtext: "Insured courier included" }}
-    action={{ label: "Details" }}
-  />
+  <ProductCard id="nord-chair" badge="Kyoto Craft" imagePosition="leading" />
+  <ProductCard id="m-range-camera" badge="Limited" imagePosition="leading" />
 </Col>
 `.trim(),
   },
@@ -890,33 +907,38 @@ const infoOpen = signal(false);
     sectionId: "macros",
     titleZh: "Tier-2 宏：多程联运票务卡",
     titleEn: "Tier-2 Macro: Multi-Leg Transit Card",
-    subtitleZh: "TransportCard（起终点虚线轨、大号等宽时刻、隔日 +1d 与底栏定价）",
-    subtitleEn: "TransportCard (dashed route track, large tabular times, overnight +1d & dashed pricing footer)",
+    subtitleZh: "TransportCard（短 id 数据分离 + 起终点虚线轨、大号等宽时刻、隔日 +1d 与底栏定价）",
+    subtitleEn: "Data-separated TransportCard (short id + dashed route track, large tabular times, overnight +1d & dashed pricing footer)",
+    constants: {
+      __byId: {
+        "flight-zrh-hnd": {
+          segments: [
+            {
+              mode: "flight",
+              from: { name: "Zurich (ZRH T1)", time: "13:15", date: "Oct 18" },
+              to: { name: "Helsinki (HEL T2)", time: "16:40" },
+              duration: "2h 25m",
+              tag: "Leg 1",
+              details: "Alpine Air · AL 412 · Economy Flex",
+            },
+            {
+              mode: "flight",
+              from: { name: "Helsinki (HEL T2)", time: "18:15", date: "1h 35m transfer" },
+              to: { name: "Tokyo Haneda (HND T3)", time: "11:20", date: "Oct 19", dayOffset: 1 },
+              duration: "11h 05m",
+              tag: "Leg 2",
+              details: "Nordic Pacific · NP 073 · Economy Flex",
+            },
+          ],
+          price: { amount: "940", currency: "EUR", unit: "/adult", original: "1,120", subtext: "1×23kg checked bag included" },
+          action: { label: "Select Fare" },
+        },
+      },
+    },
     mdx: `
 <Col>
   <Title level={2}>Connecting Flight Itinerary</Title>
-  <TransportCard
-    segments={[
-      {
-        mode: "flight",
-        from: { name: "Zurich (ZRH T1)", time: "13:15", date: "Oct 18" },
-        to: { name: "Helsinki (HEL T2)", time: "16:40" },
-        duration: "2h 25m",
-        tag: "Leg 1",
-        details: "Alpine Air · AL 412 · Economy Flex"
-      },
-      {
-        mode: "flight",
-        from: { name: "Helsinki (HEL T2)", time: "18:15", date: "1h 35m transfer" },
-        to: { name: "Tokyo Haneda (HND T3)", time: "11:20", date: "Oct 19", dayOffset: 1 },
-        duration: "11h 05m",
-        tag: "Leg 2",
-        details: "Nordic Pacific · NP 073 · Economy Flex"
-      }
-    ]}
-    price={{ amount: "940", currency: "EUR", unit: "/adult", original: "1,120", subtext: "1×23kg checked bag included" }}
-    action={{ label: "Select Fare" }}
-  />
+  <TransportCard id="flight-zrh-hnd" />
 </Col>
 `.trim(),
   },
@@ -1373,6 +1395,7 @@ function main() {
       const { payload } = compileMdx(mdx, {
         programId: `macro-${spec.tag.toLowerCase()}-${preset.id}`,
         fallbackMarkdown: `${spec.jsxName} (${preset.labelEn})`,
+        ...(preset.constants ? { constants: preset.constants } : {}),
         composites: DEMO_COMPOSITES,
         validateInitialRender: true,
         autoGenerateFallbackMarkdown: true,
@@ -1427,6 +1450,7 @@ function main() {
     const compileOpts = {
       programId: spec.id,
       fallbackMarkdown: spec.fallbackMarkdown ?? `${spec.titleEn}: ${spec.subtitleEn}`,
+      ...(spec.constants ? { constants: spec.constants } : {}),
       composites: DEMO_COMPOSITES,
       validateInitialRender: true,
       autoGenerateFallbackMarkdown: !spec.fallbackMarkdown,

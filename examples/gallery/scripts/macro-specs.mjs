@@ -22,23 +22,12 @@ export const MACRO_SPECS = [
     titleZh: "商品与实体卡片",
     titleEn: "Entity Product Card",
     signature:
-      '<ProductCard title="..." subtitle="..." description="..." badge="..." image={{ src, alt, position: "top|leading" }} tags={[...]} price={{ amount, currency, unit, original, promotion, subtext }} action={{ label, url, message }} />',
+      '<ProductCard id="lamp" reason="..." badge="..." imagePosition="top|leading" />',
     summaryZh:
-      "基于 Tier-1 原语组合的通用实体卡片，支持顶部 16:9（8pt 边距）封面或左侧 2:3（8pt 边距）竖图布局，说明文字下方展示最多 3 枚胶囊标签并内置 <Price> 分级等宽价格与主操作按钮。",
+      "基于数据分离架构的实体卡片宏：模型仅传短 id 与可选推荐理由/角标/版式，真实标题、16:9 或 2:3 封面图、最多 3 枚胶囊标签、<Price> 分级等宽价格与跳转链接全部由服务端经 constants.__byId 旁路注入。",
     summaryEn:
-      "Reusable entity card for products, hotels, or venues. Supports 8pt-inset 16:9 top artwork or 8pt-inset 2:3 leading thumbnails, renders captions above up to 3 pill tags, and composes <Price> with a primary pill CTA.",
-    allowedProps: [
-      "title",
-      "subtitle",
-      "description",
-      "badge",
-      "image",
-      "imagePosition",
-      "tags",
-      "highlights",
-      "price",
-      "action",
-    ],
+      "Data-separated entity card macro: models pass only a short id plus optional reason, badge, and imagePosition, while verified media, up to 3 pill tags, <Price> readouts, and actions hydrate out-of-band from constants.__byId.",
+    allowedProps: ["id", "reason", "badge", "imagePosition"],
     enumProps: {
       imagePosition: ["top", "leading"],
     },
@@ -47,63 +36,89 @@ export const MACRO_SPECS = [
         id: "top-media",
         labelZh: "顶部 16:9 封面",
         labelEn: "Top 16:9 Media",
+        constants: {
+          __byId: {
+            lamp: {
+              title: "Linen Studio Desk Lamp",
+              subtitle: "Warm 2700K LED · Brushed Brass Stem",
+              description: "Diffused linen shade with stepless rotary dimmer crafted for glare-free evening reading.",
+              badge: "Editor's Pick",
+              image: { src: MEDIA.lamp, alt: "Linen Studio Desk Lamp", position: "top" },
+              tags: ["Dimmable", "USB-C Base", "In Stock"],
+              price: { amount: 189, currency: "$", original: 239, promotion: "Studio rate · Save 21%", subtext: "Free 2-day shipping" },
+              action: { label: "Inspect Specs", message: "Show full dimensions and lighting specs for Linen Studio Desk Lamp" },
+            },
+          },
+        },
         mdx: `<ProductCard
-  title="Linen Studio Desk Lamp"
-  subtitle="Warm 2700K LED · Brushed Brass Stem"
-  description="Diffused linen shade with stepless rotary dimmer crafted for glare-free evening reading."
+  id="lamp"
   badge="Editor's Pick"
-  image={{ src: "${MEDIA.lamp}", alt: "Linen Studio Desk Lamp", position: "top" }}
-  tags={["Dimmable", "USB-C Base", "In Stock"]}
-  price={{ amount: 189, currency: "$", original: 239, promotion: "Studio rate · Save 21%", subtext: "Free 2-day shipping" }}
-  action={{ label: "Inspect Specs", message: "Show full dimensions and lighting specs for Linen Studio Desk Lamp" }}
+  reason="Diffused linen shade with stepless rotary dimmer crafted for glare-free evening reading."
 />`,
       },
       {
         id: "leading-media",
         labelZh: "左侧 2:3 竖图",
         labelEn: "Leading 2:3 Thumb",
+        constants: {
+          __byId: {
+            chair: {
+              title: "Bentwood Lounge Chair",
+              subtitle: "White Oak · Natural Boucle Cushion",
+              description: "Compact ergonomic frame tuned for small reading corners and minimalist studios.",
+              badge: "Fast Ship",
+              image: { src: MEDIA.chair, alt: "Bentwood Lounge Chair", position: "leading" },
+              tags: ["FSC Oak", "5-Yr Warranty"],
+              price: { amount: 420, currency: "$", original: 495, subtext: "Ships assembled" },
+              action: { label: "View Details", message: "Compare finish options for Bentwood Lounge Chair" },
+            },
+          },
+        },
         mdx: `<ProductCard
-  title="Bentwood Lounge Chair"
-  subtitle="White Oak · Natural Boucle Cushion"
-  description="Compact ergonomic frame tuned for small reading corners and minimalist studios."
+  id="chair"
   badge="Fast Ship"
-  image={{ src: "${MEDIA.chair}", alt: "Bentwood Lounge Chair", position: "leading" }}
-  tags={["FSC Oak", "5-Yr Warranty"]}
-  price={{ amount: 420, currency: "$", original: 495, subtext: "Ships assembled" }}
-  action={{ label: "View Details", message: "Compare finish options for Bentwood Lounge Chair" }}
+  imagePosition="leading"
+  reason="Compact ergonomic frame tuned for small reading corners and minimalist studios."
 />`,
       },
       {
         id: "equal-height-carousel",
         labelZh: "等高轮播对比",
         labelEn: "Equal-Height Carousel",
+        constants: {
+          __byId: {
+            lamp: {
+              title: "Linen Desk Lamp",
+              subtitle: "Warm 2700K · Brass",
+              badge: "Popular",
+              image: { src: MEDIA.lamp, alt: "Linen Desk Lamp" },
+              tags: ["Dimmable", "2700K"],
+              price: { amount: 189, currency: "$", original: 239 },
+              action: { label: "Select", message: "Compare Linen Desk Lamp" },
+            },
+            espresso: {
+              title: "Compact Espresso Machine",
+              subtitle: "9-Bar PID · Matte Steel",
+              badge: "9-Bar",
+              image: { src: MEDIA.espresso, alt: "Compact Espresso Machine" },
+              tags: ["PID Control", "Dual Steam"],
+              price: { amount: 649, currency: "$", subtext: "2-year warranty" },
+              action: { label: "Select", message: "Compare Compact Espresso Machine" },
+            },
+            headphones: {
+              title: "Acoustic Studio Headphones",
+              subtitle: "Open-Back · Planar Driver",
+              image: { src: MEDIA.headphones, alt: "Acoustic Studio Headphones" },
+              tags: ["Open-Back", "280g"],
+              price: { amount: 329, currency: "$", original: 379 },
+              action: { label: "Select", message: "Compare Acoustic Studio Headphones" },
+            },
+          },
+        },
         mdx: `<Carousel>
-  <ProductCard
-    title="Linen Desk Lamp"
-    subtitle="Warm 2700K · Brass"
-    badge="Popular"
-    image={{ src: "${MEDIA.lamp}", alt: "Linen Desk Lamp" }}
-    tags={["Dimmable", "2700K"]}
-    price={{ amount: 189, currency: "$", original: 239 }}
-    action={{ label: "Select", message: "Compare Linen Desk Lamp" }}
-  />
-  <ProductCard
-    title="Compact Espresso Machine"
-    subtitle="9-Bar PID · Matte Steel"
-    badge="9-Bar"
-    image={{ src: "${MEDIA.espresso}", alt: "Compact Espresso Machine" }}
-    tags={["PID Control", "Dual Steam"]}
-    price={{ amount: 649, currency: "$", subtext: "2-year warranty" }}
-    action={{ label: "Select", message: "Compare Compact Espresso Machine" }}
-  />
-  <ProductCard
-    title="Acoustic Studio Headphones"
-    subtitle="Open-Back · Planar Driver"
-    image={{ src: "${MEDIA.headphones}", alt: "Acoustic Studio Headphones" }}
-    tags={["Open-Back", "280g"]}
-    price={{ amount: 329, currency: "$", original: 379 }}
-    action={{ label: "Select", message: "Compare Acoustic Studio Headphones" }}
-  />
+  <ProductCard id="lamp" badge="Popular" />
+  <ProductCard id="espresso" badge="9-Bar" />
+  <ProductCard id="headphones" />
 </Carousel>`,
       },
     ],
@@ -115,62 +130,69 @@ export const MACRO_SPECS = [
     jsxName: "TransportCard",
     titleZh: "交通行程票据卡",
     titleEn: "Transit Itinerary Card",
-    signature:
-      '<TransportCard segments={[{ mode: "flight|train|bus|taxi|ferry", from: { name, time, date }, to: { name, time, date, dayOffset }, duration, tag, details }]} tags={[...]} price={{ amount, currency, unit, subtext }} action={{ label, url, message }} />',
+    signature: '<TransportCard id="f1" />',
     summaryZh:
-      "支持多程联运的航班、高铁、巴士与渡轮票据卡：站点名分列主题色虚线轨两侧、大号等宽时刻配居中耗时与标签胶囊、跨日 +Nd 警示角标及半圆切口虚线票根 <Price> 底栏。",
+      "基于数据分离架构的多程交通票据卡：模型仅传工具返回的短 id，航段/车次、站点虚线轨、大号等宽时刻、跨日 +Nd 标记、票价与预订链接全部由服务端经 constants.__byId 旁路注入。",
     summaryEn:
-      "Multi-leg flight, high-speed rail, bus, taxi, or ferry ticket card with station names flanking a dashed themed-icon route track, large tabular times with centered duration & tag pill, warning-tinted overnight +Nd offsets, and a notched perforated <Price> ticket stub footer.",
-    allowedProps: ["segments", "tags", "highlights", "price", "action"],
-    enumProps: {
-      "segments[].mode": ["flight", "train", "bus", "taxi", "ferry"],
-    },
+      "Data-separated multi-leg flight, rail, bus, taxi, or ferry ticket card: models pass only the tool-returned short id, while route segments, tabular times, overnight +Nd offsets, fares, and booking links hydrate out-of-band from constants.__byId.",
+    allowedProps: ["id"],
+    enumProps: {},
     presets: [
       {
         id: "two-leg-flight",
         labelZh: "两段中转航班",
         labelEn: "2-Leg Flight Transfer",
-        mdx: `<TransportCard
-  segments={[
-    {
-      mode: "flight",
-      from: { name: "San Francisco (SFO)", time: "12:15", date: "Oct 12" },
-      to: { name: "Tokyo Haneda (HND)", time: "15:25", date: "Oct 13", dayOffset: 1 },
-      duration: "11h 10m",
-      tag: "Outbound",
-      details: "NH 7 · Boeing 787-9 · Economy Flex"
-    },
-    {
-      mode: "flight",
-      from: { name: "Tokyo Haneda (HND)", time: "17:40", date: "Oct 13" },
-      to: { name: "Osaka Itami (ITM)", time: "18:50", date: "Oct 13" },
-      duration: "1h 10m",
-      tag: "Transfer",
-      details: "NH 35 · 2h 15m layover · Through-checked bags"
-    }
-  ]}
-  tags={["2 Checked Bags", "Free Changes", "Wi-Fi"]}
-  price={{ amount: 890, currency: "$", original: 1040, subtext: "Taxes & carrier fees included" }}
-  action={{ label: "Check Seats", message: "Inspect seat map and fare rules for NH 7 + NH 35" }}
-/>`,
+        constants: {
+          __byId: {
+            "flight-sfo-itm": {
+              segments: [
+                {
+                  mode: "flight",
+                  from: { name: "San Francisco (SFO)", time: "12:15", date: "Oct 12" },
+                  to: { name: "Tokyo Haneda (HND)", time: "15:25", date: "Oct 13", dayOffset: 1 },
+                  duration: "11h 10m",
+                  tag: "Outbound",
+                  details: "NH 7 · Boeing 787-9 · Economy Flex",
+                },
+                {
+                  mode: "flight",
+                  from: { name: "Tokyo Haneda (HND)", time: "17:40", date: "Oct 13" },
+                  to: { name: "Osaka Itami (ITM)", time: "18:50", date: "Oct 13" },
+                  duration: "1h 10m",
+                  tag: "Transfer",
+                  details: "NH 35 · 2h 15m layover · Through-checked bags",
+                },
+              ],
+              tags: ["2 Checked Bags", "Free Changes", "Wi-Fi"],
+              price: { amount: 890, currency: "$", original: 1040, subtext: "Taxes & carrier fees included" },
+              action: { label: "Check Seats", message: "Inspect seat map and fare rules for NH 7 + NH 35" },
+            },
+          },
+        },
+        mdx: `<TransportCard id="flight-sfo-itm" />`,
       },
       {
         id: "direct-rail",
         labelZh: "直达高速铁路",
         labelEn: "Direct High-Speed Rail",
-        mdx: `<TransportCard
-  segments={[
-    {
-      mode: "train",
-      from: { name: "上海虹桥", time: "06:08" },
-      to: { name: "南京南", time: "07:38" },
-      duration: "1小时30分",
-      details: "G1450 · 二等座"
-    }
-  ]}
-  price={{ amount: 141, currency: "¥", subtext: "二等座" }}
-  action={{ label: "查看详情", message: "查看 G1450 车次详情与余票" }}
-/>`,
+        constants: {
+          __byId: {
+            "train-g1450": {
+              segments: [
+                {
+                  mode: "train",
+                  from: { name: "上海虹桥", time: "06:08" },
+                  to: { name: "南京南", time: "07:38" },
+                  duration: "1小时30分",
+                  details: "G1450 · 二等座",
+                },
+              ],
+              price: { amount: 141, currency: "¥", subtext: "二等座" },
+              action: { label: "查看详情", message: "查看 G1450 车次详情与余票" },
+            },
+          },
+        },
+        mdx: `<TransportCard id="train-g1450" />`,
       },
     ],
   },

@@ -33,6 +33,7 @@ public final class GallerySceneEngine: ObservableObject {
 
     private var controller: ProgramSessionController?
     private var mountedContextKey: String?
+    private var mountedConstants: [String: PropValue]?
     private var lastHostContext: HostContext?
     private var activeTask: Task<Void, Never>?
     private var streamingTask: Task<Void, Never>?
@@ -63,6 +64,7 @@ public final class GallerySceneEngine: ObservableObject {
         }
 
         generationCounter = max(generationCounter + 1, payload.generation + 1)
+        mountedConstants = payload.constants
         applyPayload(
             payload,
             contextKey: contextKey,
@@ -92,6 +94,7 @@ public final class GallerySceneEngine: ObservableObject {
         stopStreaming()
         generationCounter += 1
         let gen = generationCounter
+        let constants = mountedConstants
         activeTask?.cancel()
         activeTask = Task { @MainActor [weak self] in
             guard let self else { return }
@@ -99,7 +102,8 @@ public final class GallerySceneEngine: ObservableObject {
                 mdx: mdx,
                 programId: contextKey,
                 generation: gen,
-                streaming: false
+                streaming: false,
+                constants: constants
             )
             guard !Task.isCancelled else { return }
             switch result {
@@ -143,10 +147,12 @@ public final class GallerySceneEngine: ObservableObject {
         teardownController()
         store = VirtualNodeStore()
 
+        let constants = mountedConstants
         streamingTask = Task { @MainActor [weak self] in
             guard let self else { return }
             var cursor = chunkSize
             var streamGen = 1
+            var hasSentConstants = false
 
             while !Task.isCancelled {
                 let end = min(cursor, characters.count)
@@ -156,11 +162,13 @@ public final class GallerySceneEngine: ObservableObject {
                     mdx: partial,
                     programId: streamContext,
                     generation: streamGen,
-                    streaming: !isFinal
+                    streaming: !isFinal,
+                    constants: (!hasSentConstants || isFinal) ? constants : nil
                 )
                 guard !Task.isCancelled else { return }
 
                 if case let .success(compiled) = result {
+                    hasSentConstants = true
                     self.lastCompileMs = compiled.elapsedMs
                     self.activePayload = compiled.payload
                     self.fallbackMarkdown = compiled.payload.fallbackMarkdown

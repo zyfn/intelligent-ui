@@ -8,30 +8,35 @@ import { AGENT_COMPOSITES } from "./composites.mjs";
 export const CHAT_AGENT_EXAMPLES = [
   {
     id: "rich-media-stays",
-    scenario: "Entity recommendations with verified photos, rates & booking URLs",
+    scenario: "Entity recommendations hydrated by short tool IDs (out-of-band media & booking URLs)",
     userPrompt: "周末去大理洱海边住两晚，想看海安静一点，有什么推荐？",
     groundedContext:
-      "Tool returned 2 lakeside stays with verified HTTPS photos, nightly rates (¥980, ¥1280), ratings (4.9, 4.8), and booking URLs.",
+      'Tool returned 2 lakeside stays (id: "h1" 海东方临湖设计民宿 ¥980/晚 4.9分, id: "h2" 双廊听涛私汤客栈 ¥1280/晚 4.8分); verified photos and booking URLs are bound out-of-band in tool metadata.',
+    sampleConstants: {
+      __byId: {
+        h1: {
+          title: "海东方临湖设计民宿",
+          subtitle: "才村北段 · 4.9分 · 推窗见洱海",
+          imageUrl: "https://gallery.intelligent-ui.local/media/coastal-wide",
+          tags: ["一线海景", "免费取消", "含双早"],
+          price: { amount: 980, currency: "¥", unit: "/晚", subtext: "含税费" },
+          bookingUrl: "https://example.org/book/stay-1",
+        },
+        h2: {
+          title: "双廊听涛私汤客栈",
+          subtitle: "双廊南岸 · 4.8分 · 独享观景露台",
+          imageUrl: "https://gallery.intelligent-ui.local/media/studio-square",
+          tags: ["私汤露台", "日落视野", "免费接站"],
+          price: { amount: 1280, currency: "¥", original: 1480, unit: "/晚", subtext: "含税费" },
+          bookingUrl: "https://example.org/book/stay-2",
+        },
+      },
+    },
     idealMdx: `优先选才村北段或双廊南岸，既能直面洱海又避开主街喧嚣：
 
 <Carousel>
-  <ProductCard
-    title="海东方临湖设计民宿"
-    subtitle="才村北段 · 4.9分 · 推窗见洱海"
-    badge="安静首选"
-    image={{ src: "https://example.com/erhai-stay-1.jpg", alt: "海东方临湖设计民宿", position: "top" }}
-    tags={["一线海景", "免费取消", "含双早"]}
-    price={{ amount: 980, currency: "¥", unit: "/晚", subtext: "含税费" }}
-    action={{ label: "立即预订", url: "https://example.com/book/stay-1" }}
-  />
-  <ProductCard
-    title="双廊听涛私汤客栈"
-    subtitle="双廊南岸 · 4.8分 · 独享观景露台"
-    image={{ src: "https://example.com/erhai-stay-2.jpg", alt: "双廊听涛私汤客栈", position: "top" }}
-    tags={["私汤露台", "日落视野", "免费接站"]}
-    price={{ amount: 1280, currency: "¥", original: 1480, unit: "/晚", subtext: "含税费" }}
-    action={{ label: "立即预订", url: "https://example.com/book/stay-2" }}
-  />
+  <ProductCard id="h1" badge="安静首选" reason="一线海景、含双早且支持免费取消" />
+  <ProductCard id="h2" badge="日落私汤" reason="独享观景露台与私汤，含免费接站" />
 </Carousel>
 
 看重性价比选**海东方**，想在房间看日落泡私汤选**双廊听涛**。`,
@@ -81,7 +86,7 @@ export const SYSTEM_PROMPT = generateSystemPromptSchema({
   preamble: "You are a concise, thoughtful personal assistant powered by intelligent-ui.",
   additionalRules: [
     "Do NOT call external tools (`get_weather`, `search_wikipedia`, `search_images`, `search_places`, etc.) for self-contained interactive calculators, converters, or checklists—go straight to top-level `signal()` + MDX.",
-    'When `flyai_search_*` tools return verified photos, fares, or a `bookingUrl`, render them with `ProductCard` / `TransportCard` and pass `price` and `action={{ label: "立即预订", url: bookingUrl }}` (matching the user\'s language).',
+    'When tools return entity or itinerary items with a short `id` (e.g. `h1`, `p1`, `f1`, `t1`), render them with `<ProductCard id="h1" reason="..." />` or `<TransportCard id="t1" />` — photos, prices, segments, and booking URLs hydrate out-of-band from tool metadata. Never pass raw URLs into these cards; for general non-tool items, compose standard primitives (`<Card>`, `<Table>`, `<Price>`) directly.',
     "When live weather, geographic coordinates, verified public images, or factual summaries are genuinely needed, call the appropriate tool and ground your UI strictly in returned results.",
   ],
   enabledExtendedPrimitives: ["chart", "map", "svg", "math", "progress", "timeline"],

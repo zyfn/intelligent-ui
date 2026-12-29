@@ -46,6 +46,13 @@ public struct LiveCompileError: Error, Sendable, Equatable, Codable {
 public actor GalleryLiveCompiler {
     public static let shared = GalleryLiveCompiler()
 
+    private struct CompileOptions: Encodable {
+        let programId: String
+        let generation: Int
+        let streaming: Bool
+        let constants: [String: PropValue]?
+    }
+
     private struct CompileEnvelope: Decodable {
         let ok: Bool
         let payload: UIProgramPayload?
@@ -63,7 +70,8 @@ public actor GalleryLiveCompiler {
         mdx: String,
         programId: String = "gallery-live",
         generation: Int = 1,
-        streaming: Bool = false
+        streaming: Bool = false,
+        constants: [String: PropValue]? = nil
     ) -> Result<LiveCompileSuccess, LiveCompileError> {
         let started = ContinuousClock.now
         guard let ctx = ensureContext() else {
@@ -90,12 +98,24 @@ public actor GalleryLiveCompiler {
             ))
         }
 
-        let options: [String: Any] = [
-            "programId": programId,
-            "generation": generation,
-            "streaming": streaming,
-        ]
-        guard let resultVal = compileFn.call(withArguments: [mdx, options]),
+        let encodedOptions: String
+        do {
+            let optData = try JSONEncoder().encode(
+                CompileOptions(
+                    programId: programId,
+                    generation: generation,
+                    streaming: streaming,
+                    constants: constants
+                )
+            )
+            encodedOptions = String(data: optData, encoding: .utf8) ?? "{}"
+        } catch {
+            return .failure(LiveCompileError(
+                code: "COMPILER_OPTIONS_ERROR",
+                message: "Failed to encode compiler options: \(error.localizedDescription)"
+            ))
+        }
+        guard let resultVal = compileFn.call(withArguments: [mdx, encodedOptions]),
               let jsonString = resultVal.toString(),
               !jsonString.isEmpty else {
             return .failure(LiveCompileError(
