@@ -15,5 +15,6 @@ func readingUnitsAndTimes() {
     #expect(ReadingTypography.display("`9 GB`") == "`9 GB`")
     #expect(ReadingTypography.display("https://example.org/¥1280") == "https://example.org/¥1280")
     #expect(ReadingTypography.display("[9 GB](#9)") == "[9 GB](#9)")
+    #expect(ReadingTypography.display("浦东机场 T2") == "浦东机\u{2060}场\u{00A0}T2")
     #expect(ReadingTypography.groupedAmount("012345") == "012345")
 }

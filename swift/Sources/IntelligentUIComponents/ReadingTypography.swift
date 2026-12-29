@@ -9,6 +9,12 @@ enum ReadingTypography {
             + IntelligentUIStrings.quantityWords + "))"
     )
 
+    // Keep the end of a long name together with a short alphanumeric
+    // designator. The copy/export value stays unchanged.
+    private static let identifier = try? NSRegularExpression(
+        pattern: #"(?<=\p{Han}{2})(\p{Han})(\p{Han})\h+([A-Z]\d{1,2}[A-Z]?)(?![A-Za-z0-9])"#
+    )
+
     static func display(_ source: String) -> String {
         guard !source.contains("`"), !source.contains("://"), !source.contains("](") else { return source }
         guard source.utf8.contains(where: { $0 >= 48 && $0 <= 57 }) || source.contains(" · ") else { return source }
@@ -26,6 +32,10 @@ enum ReadingTypography {
                     .replacingOccurrences(of: "/", with: "\u{2060}/\u{2060}")
                     .replacingOccurrences(of: "→", with: "\u{2060}→\u{2060}")
                 if replacement != segment { out.replaceSubrange(range, with: replacement) }
+            }
+            if let identifier, out.contains(" ") {
+                out = identifier.stringByReplacingMatches(in: out, range: NSRange(out.startIndex..., in: out),
+                    withTemplate: "$1\u{2060}$2\u{00A0}$3")
             }
             return out
         }

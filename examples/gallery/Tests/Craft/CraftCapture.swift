@@ -101,7 +101,7 @@ extension IUIGallerySnapshotTests {
             XCTAssertEqual(target.contentOffset.x, x, accuracy: 1)
         }
         func save(_ key: String, store: VirtualNodeStore, fallback: String, width: Int = 320, dark: Bool = false, end: Bool = false,
-                  type: DynamicTypeSize? = nil) async throws {
+                  type: DynamicTypeSize? = nil, requireFit: Bool = false) async throws {
             let fileName = key + ".png"
             let showFallback = store.surfaceState.shouldFallbackToMarkdown(hasValidTree: store.hasValidTree)
             var height: CGFloat?
@@ -111,6 +111,17 @@ extension IUIGallerySnapshotTests {
                     let prepare: (@MainActor (UIView) throws -> Void)?
                     if end {
                         prepare = { root in try scrollToTrailingEdge(root) }
+                    } else if requireFit {
+                        prepare = { root in
+                            @MainActor func verify(_ view: UIView) {
+                                if let scroll = view as? UIScrollView {
+                                    XCTAssertLessThanOrEqual(scroll.contentSize.width, scroll.bounds.width + 1,
+                                        "All seven compact readings must fit without horizontal scrolling")
+                                }
+                                for child in view.subviews { verify(child) }
+                            }
+                            verify(root)
+                        }
                     } else { prepare = nil }
                     height = try await captureCapabilityScene(store: store, fallback: fallback, dark: dark,
                         window: window, loader: loader, outputURL: directory.appendingPathComponent(fileName),
@@ -137,10 +148,18 @@ extension IUIGallerySnapshotTests {
             let widths = ["stay","product","train","ledger","chart","math","tool","reader","itinerary","lake","garden","lamp","red-eye","columns","weather","week","loss","notations"].contains(id)
                 ? [280,320,350] : [320]
             for width in widths {
-                try await save("\(id)-\(width)-light", store: store, fallback: sample.payload.fallbackMarkdown, width: width)
+                try await save("\(id)-\(width)-light", store: store, fallback: sample.payload.fallbackMarkdown, width: width, requireFit: id == "week")
             }
             if ["ledger","columns","week"].contains(id) {
-                try await save("\(id)-end", store: store, fallback: sample.payload.fallbackMarkdown, width: 280, end: true)
+                // At standard size the entire week must fit. Use larger text
+                // to exercise its overflow and the same trailing-edge assertion.
+                let enlarged: DynamicTypeSize? = id == "week" ? .accessibility2 : nil
+                if id == "week" {
+                    try await save("week-enlarged", store: store, fallback: sample.payload.fallbackMarkdown,
+                                   width: 280, type: enlarged)
+                }
+                try await save("\(id)-end", store: store, fallback: sample.payload.fallbackMarkdown,
+                               width: 280, end: true, type: enlarged)
             }
             if ["math","reader","tool","garden","red-eye","ledger","product","weather"].contains(id) {
                 try await save("\(id)-large", store: store, fallback: sample.payload.fallbackMarkdown, type: .xxxLarge)

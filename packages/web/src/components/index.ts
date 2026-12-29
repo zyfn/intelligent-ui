@@ -135,10 +135,18 @@ export function renderStoreToVNode<TNode>(
                 isTrack,
                 tokens.spacing
               ));
+    const readings = scrollable && el.children.every((id) => {
+      const item = store.getNode(id);
+      return item?.kind === "element" && item.type === "col" && item.children.length && item.children.every((cid) => {
+        const child = store.getNode(cid);
+        return child?.kind === "element" && (child.type === "icon"
+          || (child.type === "text" && ["caption", "micro"].includes(str(child.props.variant))));
+      });
+    });
     const items = el.children.map((cid) => {
       const rendered = renderNode(cid, true, false);
       if (!scrollable) return rendered;
-      return h("div", { key: `sr-${cid}`, style: { flex: "1 0 auto", minWidth: "44px", scrollSnapAlign: "start" } }, rendered);
+      return h("div", { key: `sr-${cid}`, style: { flex: "1 0 auto", minWidth: readings ? "32px" : "44px", scrollSnapAlign: "start" } }, rendered);
     });
     return h(
       "div",

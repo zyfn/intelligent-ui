@@ -218,6 +218,8 @@ func forecastFitsViewport() {
         #expect(seat * 5 + 16 <= width)
         #expect(seat >= 44)
     }
+    let readings = RowPrimitiveView.stripWidth(viewport: 248, count: 7, spacing: 4, minimum: 32)
+    #expect(readings * 7 + 24 == 248)
     let long = RowPrimitiveView.stripWidth(viewport: 248, count: 7, spacing: 4)
     #expect(long * 7 + 24 > 248)
     #expect(LoadingPrimitiveView.resolvedLineCount(.greatestFiniteMagnitude) == 6)

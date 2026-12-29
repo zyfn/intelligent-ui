@@ -34,6 +34,8 @@ struct RowPrimitiveView: View {
 
     @Environment(\.iuiInsideRow) private var insideRow
     @State private var viewport: CGFloat = 0
+    @State private var advance = false
+    @Environment(\.layoutDirection) private var direction
 
     var body: some View {
         let childElements = element.children.compactMap { store.element(for: $0) }
@@ -57,7 +59,19 @@ struct RowPrimitiveView: View {
         Group {
             if scrollable {
                 let spacing = explicitGap ?? CGFloat(config.tokens.spacing.controlToControl)
-                let tileWidth = Self.stripWidth(viewport: viewport, count: element.children.count, spacing: spacing)
+                // Only passive, compact readings may share a denser strip.
+                // Interactive targets retain their full accessible width.
+                let readOnly = !childElements.isEmpty && childElements.count == element.children.count &&
+                    childElements.allSatisfy { item in
+                        item.type == "col" && !item.children.isEmpty && item.children.allSatisfy { id in
+                            guard let child = store.element(for: id) else { return false }
+                            return child.type == "icon" || (child.type == "text" &&
+                                ["micro", "caption"].contains(child.props["variant"]?.stringValue))
+                        }
+                    }
+                let rtl = direction == .rightToLeft
+                let tileWidth = Self.stripWidth(viewport: viewport, count: element.children.count, spacing: spacing,
+                                                minimum: readOnly ? 32 : 44)
                 ScrollView(.horizontal, showsIndicators: true) {
                     HStack(alignment: align, spacing: spacing) {
                         ForEach(element.children, id: \.self) { childId in
@@ -66,10 +80,26 @@ struct RowPrimitiveView: View {
                         }
                     }
                     .scrollTargetLayout()
+                    .onGeometryChange(for: Bool.self) { [viewport] geo in
+                        let rect = geo.frame(in: .scrollView(axis: .horizontal))
+                        return rtl ? rect.minX < -1 : rect.maxX > viewport + 1
+                    } action: { advance = $0 }
                     .fixedSize(horizontal: false, vertical: isStretch)
                     .padding(.vertical, CGFloat(config.tokens.spacing.unit))
                 }
                 .scrollTargetBehavior(.viewAligned)
+                .overlay(alignment: .trailing) {
+                    if advance {
+                        Image(systemName: "chevron.forward")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(config.tokens.semanticForegroundColor(for: "secondary"))
+                            .frame(width: 16, height: 32)
+                            .background(.regularMaterial, in: Capsule())
+                            .offset(x: rtl ? -5 : 5)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                }
                 .environment(\.iuiInsideScrollableRow, true)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width.rounded(.down) } action: { width in
                     if width > 0, width.isFinite, viewport != width { viewport = width }
@@ -141,11 +171,11 @@ struct RowPrimitiveView: View {
 
     // Fit whole columns whenever their contents allow. A longer strip
     // snaps by child, but a short strip still fills the available line.
-    nonisolated static func stripWidth(viewport: CGFloat, count: Int, spacing: CGFloat) -> CGFloat {
+    nonisolated static func stripWidth(viewport: CGFloat, count: Int, spacing: CGFloat, minimum: CGFloat = 44) -> CGFloat {
         guard count > 0, viewport.isFinite, viewport > 0 else { return 0 }
         let gap = max(0, spacing)
-        let seats = min(CGFloat(count), max(1, floor((viewport + gap) / (44 + gap))))
-        return max(44, floor((viewport - (seats - 1) * gap) / seats))
+        let seats = min(CGFloat(count), max(1, floor((viewport + gap) / (minimum + gap))))
+        return max(minimum, floor((viewport - (seats - 1) * gap) / seats))
     }
 
     private func resolveVerticalAlignment(explicit: String?, children: [VirtualElementNode]) -> VerticalAlignment {
@@ -240,7 +270,7 @@ struct ColPrimitiveView: View {
             .padding(.horizontal, side)
             .padding(.vertical, top)
             .frame(
-                minWidth: insideScrollableRow ? 44 : ((insideRow && grow) ? 0 : nil),
+                minWidth: insideScrollableRow ? 32 : ((insideRow && grow) ? 0 : nil),
                 maxWidth: expandsHorizontally ? .infinity : nil,
                 maxHeight: stretchesVertically ? .infinity : nil,
                 alignment: Alignment(horizontal: align, vertical: .top)
