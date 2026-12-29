@@ -45,6 +45,8 @@
 		B10000050000000000000044 /* ChatAPIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000040000000000000044 /* ChatAPIClient.swift */; };
 		B10000050000000000000045 /* ChatMessageSurfaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000040000000000000045 /* ChatMessageSurfaceView.swift */; };
 		B10000050000000000000046 /* ChatViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000040000000000000046 /* ChatViewModel.swift */; };
+		B10000050000000000000024 /* Photography in Resources */ = {isa = PBXBuildFile; fileRef = B10000040000000000000012 /* Photography */; };
+		B10000050000000000000025 /* Photography in Resources */ = {isa = PBXBuildFile; fileRef = B10000040000000000000012 /* Photography */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -83,6 +85,7 @@
 		B10000040000000000000044 /* ChatAPIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../chat-agent/apple/Sources/IUIChatShared/ChatAPIClient.swift"; sourceTree = SOURCE_ROOT; };
 		B10000040000000000000045 /* ChatMessageSurfaceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../chat-agent/apple/Sources/IUIChatShared/ChatMessageSurfaceView.swift"; sourceTree = SOURCE_ROOT; };
 		B10000040000000000000046 /* ChatViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../chat-agent/apple/Sources/IUIChatShared/ChatViewModel.swift"; sourceTree = SOURCE_ROOT; };
+		B10000040000000000000012 /* Photography */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Photography; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -177,6 +180,7 @@
 			children = (
 				B10000040000000000000010 /* gallery-catalog.json */,
 				B10000040000000000000011 /* compiler-bundle.js */,
+				B10000040000000000000012 /* Photography */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
@@ -336,6 +340,7 @@
 			files = (
 				B10000050000000000000020 /* gallery-catalog.json in Resources */,
 				B10000050000000000000021 /* compiler-bundle.js in Resources */,
+				B10000050000000000000024 /* Photography in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -345,6 +350,7 @@
 			files = (
 				B10000050000000000000022 /* gallery-catalog.json in Resources */,
 				B10000050000000000000023 /* compiler-bundle.js in Resources */,
+				B10000050000000000000025 /* Photography in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

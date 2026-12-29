@@ -108,7 +108,7 @@ extension IUIGallerySnapshotTests {
             let id = sample.id
             let session = makeSession(id)
             var store = await session.load(payload: sample.payload, hostContext: light)
-            let widths = ["stay","product","train","ledger","chart","math","tool","reader","itinerary"].contains(id)
+            let widths = ["stay","product","train","ledger","chart","math","tool","reader","itinerary","lake","garden","lamp"].contains(id)
                 ? [280,320,350] : [320]
             for width in widths {
                 try await save("\(id)-\(width)-light", store: store, fallback: sample.payload.fallbackMarkdown, width: width)

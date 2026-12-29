@@ -35,7 +35,7 @@ public final class GalleryDemoImageLoader: IntelligentUIImageLoader, @unchecked 
         if slug.isEmpty || slug == "missing" || slug == "broken" || slug == "404" || slug == "error" {
             throw URLError(.fileDoesNotExist)
         }
-        return cachedPNGData(for: slug)
+        return try artworkData(for: slug)
     }
 
     public func swiftUIImage(for url: URL) -> SwiftUI.Image? {
@@ -44,7 +44,7 @@ public final class GalleryDemoImageLoader: IntelligentUIImageLoader, @unchecked 
         guard !slug.isEmpty, slug != "missing", slug != "broken", slug != "404", slug != "error" else {
             return nil
         }
-        let data = cachedPNGData(for: slug)
+        guard let data = try? artworkData(for: slug) else { return nil }
         #if canImport(UIKit)
         return UIImage(data: data).map { SwiftUI.Image(uiImage: $0) }
         #elseif canImport(AppKit)
@@ -54,12 +54,21 @@ public final class GalleryDemoImageLoader: IntelligentUIImageLoader, @unchecked 
         #endif
     }
 
-    private func cachedPNGData(for slug: String) -> Data {
+    private func artworkData(for slug: String) throws -> Data {
         let key = slug as NSString
         if let cached = cache.object(forKey: key) {
             return cached as Data
         }
-        let data = renderArtworkPNG(for: slug)
+        let data: Data
+        if ["brass-lamp", "lakeside", "courtyard"].contains(slug) {
+            let bundle = GalleryResourceBundle.bundle
+            guard let file = bundle.url(forResource: slug, withExtension: "jpg", subdirectory: "Photography") else {
+                throw URLError(.fileDoesNotExist)
+            }
+            data = try Data(contentsOf: file, options: .mappedIfSafe)
+        } else {
+            data = renderArtworkPNG(for: slug)
+        }
         cache.setObject(data as NSData, forKey: key, cost: data.count)
         return data
     }

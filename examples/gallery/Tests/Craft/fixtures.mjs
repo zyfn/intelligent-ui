@@ -145,3 +145,18 @@ export const probes = [
   ["mixed", "先看两组数字。\n\n| 分组 | 参加 |\n| --- | ---: |\n| 甲 | 12 |\n| 乙 | 14 |\n\n<MessageBreak />\n\n<Title>变化</Title>"],
   ["declaration","export const n = signal(2);\n\n<Title>两人出行</Title>\n\n<Text>{n.value + ' 张票'}</Text>"],
 ].map(([id,mdx])=>({id,mdx,stream:true}));
+
+// Supplementary same-input visual controls. These never enter the original
+// 14-stream or chat benchmark denominator.
+export const photographic = [
+  {id:"lake",label:"临湖 · 单房型",mdx:'<ProductCard id="a" />',componentResults:{a:resolved(
+    stay.state, {...stay.meta,image:{src:local("lakeside"),alt:"湖景客房示意"},price:{amount:"1,280",currency:"CNY",unit:"/晚",original:1599,subtext:"双早 · 已含税费"}}
+  )}},
+  {id:"garden",label:"内院 · 紧凑房型",mdx:'<ProductCard id="b" />',componentResults:{b:resolved(
+    {title:"西湖畔 · 竹影庭院大床房（带独立露台与早餐）"},
+    {...stay.meta,image:{src:local("courtyard"),alt:"庭院客房示意"},renderAs:"leading",subtitle:"距湖滨步行 12 分钟",price:{amount:980,currency:"CNY",unit:"/晚",original:1280}}
+  )}},
+  {id:"lamp",label:"黄铜阅读灯",mdx:'<ProductCard id="c" />',componentResults:{c:resolved(
+    {title:"Solis 黄铜阅读灯"}, {image:{src:local("brass-lamp"),alt:"床头黄铜阅读灯"},subtitle:"2700 K 暖光 · 旋钮调光",badge:"有货",price:{amount:489,currency:"CNY",original:549},action:{label:"查看规格",message:"查看规格"}}
+  )}},
+];

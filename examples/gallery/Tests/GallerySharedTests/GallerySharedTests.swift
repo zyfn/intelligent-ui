@@ -123,6 +123,11 @@ func galleryDemoImageLoaderOfflineArtworks() async throws {
     }
 
     let missingURL = try #require(URL(string: "https://gallery.intelligent-ui.local/media/missing"))
+    for name in ["brass-lamp", "lakeside", "courtyard"] {
+        let url = try #require(URL(string: "https://gallery.intelligent-ui.local/media/\(name)"))
+        let data = try await GalleryDemoImageLoader.shared.loadImageData(from: url)
+        #expect(data.prefix(3) == Data([0xFF,0xD8,0xFF]))
+    }
     await #expect(throws: Error.self) {
         _ = try await GalleryDemoImageLoader.shared.loadImageData(from: missingURL)
     }

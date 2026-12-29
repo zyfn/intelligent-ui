@@ -35,7 +35,8 @@ let package = Package(
             sources: ["Sources/GalleryShared"],
             resources: [
                 .copy("Resources/gallery-catalog.json"),
-                .copy("Resources/compiler-bundle.js")
+                .copy("Resources/compiler-bundle.js"),
+                .copy("Resources/Photography")
             ]
         ),
         .executableTarget(
