@@ -245,9 +245,15 @@ public struct VirtualNodeStore: Sendable, Equatable {
                 } else {
                     if parentId == id || isAncestor(id, of: parentId) { continue }
                     guard case var .element(parent)? = nodes[parentId] else { continue }
-                    detachFromParent(node)
-                    node.parentId = parentId
-                    nodes[id] = node
+                    if node.parentId == parentId {
+                        // parent is a value snapshot. Detaching through nodes
+                        // here would reinsert the old child on write-back.
+                        parent.children.removeAll { $0 == id }
+                    } else {
+                        detachFromParent(node)
+                        node.parentId = parentId
+                        nodes[id] = node
+                    }
                     let clamped = max(0, min(index, parent.children.count))
                     parent.children.insert(id, at: clamped)
                     nodes[parentId] = .element(parent)

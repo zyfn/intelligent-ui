@@ -22,6 +22,21 @@ import {
 } from "@intelligent-ui/protocol";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
+
+test("Moving children never duplicates a node or changes the source of an invalid move", () => {
+  const path = resolve(__dirname, "../../../spec/fixtures/04-streaming-recovery/reorder.json");
+  const store = new VirtualNodeStore();
+  for (const [generation, frame] of JSON.parse(readFileSync(path, "utf8")).entries()) {
+    assert.ok(store.apply(frame.ops, generation));
+    assert.deepEqual(store.rootIds, frame.roots);
+    for (const [id, children] of [[1, frame.first], [5, frame.second]] as const) {
+      const parent = store.getNode(id);
+      assert.ok(parent?.kind === "element");
+      assert.deepEqual(parent.children, children);
+      for (const child of parent.children) assert.equal(store.getNode(child)?.parentId, id);
+    }
+  }
+});
 const REPO_ROOT = resolve(__dirname, "../../..");
 
 test("33 primitives match spec/schema/primitives.schema.json 1:1", () => {

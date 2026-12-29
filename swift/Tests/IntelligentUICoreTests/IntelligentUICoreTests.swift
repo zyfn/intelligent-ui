@@ -10,6 +10,31 @@ private func repoRootURL(filePath: String = #filePath) -> URL {
         .deletingLastPathComponent() // repo root
 }
 
+@Test("Moving children never duplicates a node or changes the source of an invalid move")
+func movePreservesUniqueChildren() throws {
+    struct Frame: Decodable {
+        let ops: [PatchOp]
+        let roots: [Int]
+        let first: [Int]
+        let second: [Int]
+    }
+    let url = repoRootURL().appendingPathComponent("spec/fixtures/04-streaming-recovery/reorder.json")
+    let frames = try JSONDecoder().decode([Frame].self, from: Data(contentsOf: url))
+    var store = VirtualNodeStore()
+    for (i, frame) in frames.enumerated() {
+        let applied = store.apply(frame.ops, generation: i)
+        #expect(applied)
+        #expect(store.rootIds == frame.roots)
+        for (id, expected) in [(1, frame.first), (5, frame.second)] {
+            let parent = try #require(store.element(for: id))
+            #expect(parent.children == expected)
+            for child in parent.children {
+                #expect(store.node(for: child)?.parentId == id)
+            }
+        }
+    }
+}
+
 @Test("Registry exposes exact 28 Core + 5 Extended = 33 pure native primitives")
 func registryCountsAndCapabilities() {
     #expect(PrimitiveTag.allCases.count == 33)
