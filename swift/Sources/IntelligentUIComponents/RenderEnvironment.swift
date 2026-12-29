@@ -45,6 +45,9 @@ public struct IntelligentUIRenderConfig: Sendable {
     public let tokens: ThemeTokens
     public let strings: IntelligentUIStrings
     public let imageLoader: any IntelligentUIImageLoader
+    // Value-type loaders have no stable object identity. Their cache scope
+    // follows this configuration across theme and dynamic type resolution.
+    let imageLoaderScope: UUID?
     public let mediaUrlPolicy: any MediaUrlPolicy
     public let baseURL: URL?
     public let enabledExtendedPrimitives: Set<PrimitiveTag>
@@ -75,6 +78,7 @@ public struct IntelligentUIRenderConfig: Sendable {
         }
         self.strings = strings
         self.imageLoader = imageLoader
+        self.imageLoaderScope = type(of: imageLoader) is AnyClass ? nil : UUID()
         self.mediaUrlPolicy = mediaUrlPolicy
         self.baseURL = baseURL
         self.enabledExtendedPrimitives = enabledExtendedPrimitives
@@ -91,6 +95,7 @@ public struct IntelligentUIRenderConfig: Sendable {
             resolvedTokens: resolvedTokens,
             strings: strings,
             imageLoader: imageLoader,
+            imageLoaderScope: imageLoaderScope,
             mediaUrlPolicy: mediaUrlPolicy,
             baseURL: baseURL,
             enabledExtendedPrimitives: enabledExtendedPrimitives,
@@ -106,6 +111,7 @@ public struct IntelligentUIRenderConfig: Sendable {
         resolvedTokens: ThemeTokens,
         strings: IntelligentUIStrings,
         imageLoader: any IntelligentUIImageLoader,
+        imageLoaderScope: UUID?,
         mediaUrlPolicy: any MediaUrlPolicy,
         baseURL: URL?,
         enabledExtendedPrimitives: Set<PrimitiveTag>,
@@ -118,6 +124,7 @@ public struct IntelligentUIRenderConfig: Sendable {
         self.tokens = resolvedTokens
         self.strings = strings
         self.imageLoader = imageLoader
+        self.imageLoaderScope = imageLoaderScope
         self.mediaUrlPolicy = mediaUrlPolicy
         self.baseURL = baseURL
         self.enabledExtendedPrimitives = enabledExtendedPrimitives

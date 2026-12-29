@@ -755,12 +755,17 @@ private struct MapBottomPlaceCarousel: View {
         let thumbSide = min(68, max(48, cardWidth * 0.20))
         return HStack(spacing: 10) {
             if let imgURL = place.imageURL {
+                let request = IUIImageCache.shared.request(
+                    for: imgURL, loader: config.imageLoader, scope: config.imageLoaderScope,
+                    size: CGSize(width: thumbSide, height: thumbSide)
+                )
                 MapCachedThumbnailView(
-                    url: imgURL,
+                    request: request,
                     side: thumbSide,
                     placeholderFill: config.tokens.cardSoftSurface.swiftUIColor,
                     imageLoader: config.imageLoader
                 )
+                .id(request)
             }
 
             VStack(alignment: .leading, spacing: 4) {

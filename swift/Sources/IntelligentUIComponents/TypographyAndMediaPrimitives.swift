@@ -301,53 +301,8 @@ struct MarkdownPrimitiveView: View {
     }
 }
 
-#if canImport(UIKit)
-typealias IUIPlatformImage = UIImage
-#elseif canImport(AppKit)
-typealias IUIPlatformImage = NSImage
-#endif
-
-@MainActor
-public enum IUIImageLoadCoordinator {
-    public internal(set) static var inFlightCount: Int = 0
-}
-
-final class IUIImageCache: @unchecked Sendable {
-    static let shared = IUIImageCache()
-    private let cache: NSCache<NSURL, IUIPlatformImage> = {
-        let c = NSCache<NSURL, IUIPlatformImage>()
-        c.countLimit = 96
-        c.totalCostLimit = 48 * 1024 * 1024
-        return c
-    }()
-
-    func image(for url: URL) -> IUIPlatformImage? {
-        cache.object(forKey: url as NSURL)
-    }
-
-    func store(_ image: IUIPlatformImage, for url: URL, byteCount: Int) {
-        cache.setObject(image, forKey: url as NSURL, cost: byteCount)
-    }
-
-    static func decode(from data: Data) -> IUIPlatformImage? {
-        #if canImport(UIKit)
-        UIImage(data: data)
-        #elseif canImport(AppKit)
-        NSImage(data: data)
-        #endif
-    }
-
-    static func swiftUIImage(_ image: IUIPlatformImage) -> SwiftUI.Image {
-        #if canImport(UIKit)
-        SwiftUI.Image(uiImage: image)
-        #elseif canImport(AppKit)
-        SwiftUI.Image(nsImage: image)
-        #endif
-    }
-}
-
 private struct CachedRemoteImageView: View {
-    let url: URL
+    let request: IUIImageCache.Request
     let alt: String
     let validRatio: CGFloat?
     let useContain: Bool
@@ -368,7 +323,7 @@ private struct CachedRemoteImageView: View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
 
         Group {
-            if let image = loaded ?? IUIImageCache.shared.image(for: url) {
+            if let image = loaded ?? IUIImageCache.shared.image(for: request) {
                 if let onPreview {
                     loadedImageView(image: image, shape: shape)
                         .onTapGesture { onPreview() }
@@ -406,29 +361,18 @@ private struct CachedRemoteImageView: View {
                 shimmerView(shape: shape)
             }
         }
-        .task(id: url) {
-            if let cached = IUIImageCache.shared.image(for: url) {
+        .task(id: request) {
+            if let cached = IUIImageCache.shared.image(for: request) {
                 loaded = cached
-                failed = false
                 return
             }
             failed = false
             IUIImageLoadCoordinator.inFlightCount += 1
-            defer { IUIImageLoadCoordinator.inFlightCount = max(0, IUIImageLoadCoordinator.inFlightCount - 1) }
+            defer { IUIImageLoadCoordinator.inFlightCount -= 1 }
             do {
-                let data = try await imageLoader.loadImageData(from: url)
-                if let decoded = IUIImageCache.decode(from: data) {
-                    IUIImageCache.shared.store(decoded, for: url, byteCount: data.count)
-                    if reduceMotion {
-                        loaded = decoded
-                    } else {
-                        withAnimation(.easeOut(duration: 0.22)) {
-                            loaded = decoded
-                        }
-                    }
-                } else {
-                    failed = true
-                }
+                let bitmap = try await IUIImageCache.shared.load(request, from: imageLoader)
+                try Task.checkCancellation()
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) { loaded = bitmap }
             } catch {
                 if !Task.isCancelled { failed = true }
             }
@@ -562,8 +506,9 @@ struct ImagePrimitiveView: View {
         let resolvedURL = Self.resolveURL(src, baseURL: config.baseURL)
 
         if let url = resolvedURL, config.mediaUrlPolicy.isAllowed(url: url) {
+            let request = IUIImageCache.shared.request(for: url, loader: config.imageLoader, scope: config.imageLoaderScope, size: constrainedSize)
             CachedRemoteImageView(
-                url: url,
+                request: request,
                 alt: alt,
                 validRatio: validRatio,
                 useContain: useContain,
@@ -584,6 +529,7 @@ struct ImagePrimitiveView: View {
                     }
                 }
             )
+            .id(request)
         } else if !hideOnFailure {
             placeholderView(
                 label: fallbackText.isEmpty ? config.strings.imageUnavailable : fallbackText,

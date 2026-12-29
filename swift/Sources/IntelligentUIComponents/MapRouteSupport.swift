@@ -396,7 +396,7 @@ final class MapRouteResolver: ObservableObject {
 
 /// Cached thumbnail view for `MapBottomPlaceCarousel` sharing `IUIImageCache` and `IntelligentUIImageLoader`.
 struct MapCachedThumbnailView: View {
-    let url: URL
+    let request: IUIImageCache.Request
     let side: CGFloat
     let placeholderFill: Color
     let imageLoader: any IntelligentUIImageLoader
@@ -406,7 +406,7 @@ struct MapCachedThumbnailView: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
         Group {
-            if let img = loaded ?? IUIImageCache.shared.image(for: url) {
+            if let img = loaded ?? IUIImageCache.shared.image(for: request) {
                 IUIImageCache.swiftUIImage(img)
                     .resizable()
                     .scaledToFill()
@@ -421,19 +421,13 @@ struct MapCachedThumbnailView: View {
         }
         .frame(width: side, height: side)
         .clipShape(shape)
-        .task(id: url) {
-            if let hit = IUIImageCache.shared.image(for: url) {
-                loaded = hit
-                return
-            }
+        .task(id: request) {
             IUIImageLoadCoordinator.inFlightCount += 1
             defer { IUIImageLoadCoordinator.inFlightCount = max(0, IUIImageLoadCoordinator.inFlightCount - 1) }
             do {
-                let data = try await imageLoader.loadImageData(from: url)
-                if let decoded = IUIImageCache.decode(from: data) {
-                    IUIImageCache.shared.store(decoded, for: url, byteCount: data.count)
-                    loaded = decoded
-                }
+                let image = try await IUIImageCache.shared.load(request, from: imageLoader)
+                try Task.checkCancellation()
+                loaded = image
             } catch {
                 // Keep quiet mappin placeholder on failure
             }
