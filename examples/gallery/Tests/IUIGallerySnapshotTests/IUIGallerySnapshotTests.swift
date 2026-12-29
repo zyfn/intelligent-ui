@@ -16,15 +16,16 @@ final class IUIGallerySnapshotTests: XCTestCase {
         }
         let cases: [Case]
         let allowPartial: Bool?
+        let lightOnly: Bool?
     }
 
     private struct CapabilityCapture: Encodable {
         struct Entry: Encodable {
             let id: String
             let lightHeightPt: Double
-            let darkHeightPt: Double
+            let darkHeightPt: Double?
             let nodeCount: Int
-            let darkNodeCount: Int
+            let darkNodeCount: Int?
         }
         let width: Int
         let entries: [Entry]
@@ -65,7 +66,7 @@ final class IUIGallerySnapshotTests: XCTestCase {
             do {
                 var heights: [CGFloat] = []
                 var counts: [Int] = []
-                for dark in [false, true] {
+                for dark in (input.lightOnly == true ? [false] : [false, true]) {
                     let controller = ProgramSessionController(
                         contextId: "eval::\(item.id)::\(dark ? "dark" : "light")",
                         sandbox: .shared,
@@ -83,7 +84,9 @@ final class IUIGallerySnapshotTests: XCTestCase {
                     heights.append(height)
                     counts.append(store.nodeCount)
                 }
-                entries.append(.init(id: item.id, lightHeightPt: Double(heights[0]), darkHeightPt: Double(heights[1]), nodeCount: counts[0], darkNodeCount: counts[1]))
+                entries.append(.init(id: item.id, lightHeightPt: Double(heights[0]),
+                    darkHeightPt: heights.dropFirst().first.map { Double($0) },
+                    nodeCount: counts[0], darkNodeCount: counts.dropFirst().first))
             } catch {
                 guard input.allowPartial == true else { throw error }
                 failures[item.id] = error.localizedDescription

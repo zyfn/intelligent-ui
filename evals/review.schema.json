@@ -53,7 +53,7 @@
             "$ref": "#/$defs/hash"
           },
           "scores": {
-            "description": "Hierarchy, typography, composition, surfaces, task presentation. Null until both themes have been inspected.",
+            "description": "Hierarchy, typography, composition, surfaces, task presentation. Null until all appearances requested for this run have been inspected.",
             "type": [
               "array",
               "null"

@@ -5,7 +5,7 @@ import { hasText, observe, sha } from "../core.mjs";
 
 // Keep generated input on the compiler + bundled Web sandbox path. Never import
 // answer files as modules or accept precompiled payloads from the author.
-export async function replayDraft(c) {
+export async function replayDraft(c, { lightOnly = true } = {}) {
   const result = {...c, caseHash:sha(JSON.stringify(c)), mdxBytes:Buffer.byteLength(c.mdx),
     errors:[], observations:[]};
   let phase = "submission";
@@ -37,7 +37,7 @@ export async function replayDraft(c) {
     };
     apply(await host.mount(c.id,payload.code));
     const themes = {};
-    for (const theme of ["dark","light"]) {
+    for (const theme of lightOnly ? ["light"] : ["dark","light"]) {
       apply(await host.updateHostContext(c.id,{theme,breakpoint:"compact",locale:"zh-CN"}));
       const seen = observe(tree,c.expect);
       if (seen.errors.length) throw new Error(theme + ": " + seen.errors.join(", "));

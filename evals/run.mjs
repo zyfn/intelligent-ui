@@ -13,7 +13,7 @@ const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8"
 const { values: opts } = parseArgs({ options: {
   group: { type: "string" }, suite: { type: "string" }, case: { type: "string", multiple: true },
   pilot: { type: "boolean" }, pairs: { type: "boolean" }, list: { type: "boolean" }, out: { type: "string" },
-  ios: { type: "string" }, drafts: { type:"string" },
+  ios: { type: "string" }, drafts: { type:"string" }, "both-themes": {type:"boolean"},
 } });
 if (opts.drafts && (opts.group || opts.suite || opts.case || opts.pilot || opts.pairs)) {
   throw new Error("Select briefs when preparing the task pack. Submit every planned draft.");
@@ -27,6 +27,7 @@ if (!opts.pairs && !opts.drafts) {
   }
 }
 const pack = opts.drafts ? loadPack(resolve(opts.drafts), {seal:false}) : null;
+const lightOnly = Boolean(pack && !opts["both-themes"]);
 const selected = pack ? pack.cases : selectCases(validateCases(all), opts);
 if (opts.list) {
   for (const c of selected) console.log([c.id, c.suite, c.title, c.variant, c.tier].join("\t"));
@@ -45,10 +46,12 @@ mkdirSync(dirname(dir), { recursive: true });
 mkdirSync(dir); // Never combine new data with an existing run’s captures or scores.
 console.log("Run directory " + dir);
 const save = (file, value) => writeFileSync(join(dir, file), JSON.stringify(value, null, 2) + "\n");
-const docs = ["rubric.md", ...readdirSync(join(root, "evals/prompts")).sort().map(f => "prompts/" + f)];
-if (pack) docs.push("generative/review.md");
+const docs = pack
+  ? ["rubric.md","generative/review.md","prompts/diagnose.md"]
+  : ["rubric.md", ...readdirSync(join(root, "evals/prompts")).sort().map(f => "prompts/" + f)];
 const instructions = Object.fromEntries(docs.map(file => [file, readFileSync(join(root, "evals", file), "utf8")]));
 if (pack) {
+  instructions.appearance = lightOnly ? "仅评浅色生成效果，不要求深色证据。" : "本轮额外核对浅色与深色。";
   const sealed = loadPack(resolve(opts.drafts));
   if (JSON.stringify(sealed.cases) !== JSON.stringify(selected)) throw new Error("Submission changed during replay");
   save("authoring.json", { ...pack.meta, files:pack.files });
@@ -57,12 +60,12 @@ const run = {
   version: 1, runId: name, revision, generatedAt, node: process.version,
   dirty: Boolean(git("status", "--porcelain")), suiteHash: sha(JSON.stringify(selected)),
   rubricHash: sha(JSON.stringify(instructions)), device: null, cases: [],
-  ...(pack ? {generation:pack.meta} : {}),
+  ...(pack ? {generation:pack.meta,lightOnly} : {}),
 };
 save("instructions.json", instructions);
-const input = { cases: [], ...(pack ? {allowPartial:true} : {}) };
+const input = { cases: [], ...(pack ? {allowPartial:true,lightOnly} : {}) };
 for (const item of selected) {
-  const { result, payload } = pack ? await replayDraft(item) : replay(item);
+  const { result, payload } = pack ? await replayDraft(item, {lightOnly}) : replay(item);
   if (item.controlFor && pack) {
     const original = run.cases.find(c => c.id === item.controlFor);
     if (original.mdx.trim() === item.mdx.trim()) result.observations.push("与首稿完全相同");
@@ -101,8 +104,10 @@ if (opts.ios && input.cases.length) {
       continue;
     }
     const entry = entries.find(item => item.id === c.id);
-    if (!entry || !entry.nodeCount || !entry.lightHeightPt || !entry.darkHeightPt) throw new Error("Missing capture " + c.id);
-    c.capture = { ...entry, evidenceHash: evidence(dir, c.id) };
+    if (!entry || !entry.nodeCount || !entry.lightHeightPt || (!lightOnly && !entry.darkHeightPt)) {
+      throw new Error("Missing capture " + c.id);
+    }
+    c.capture = { ...entry, evidenceHash: evidence(dir, c.id, lightOnly) };
   }
   save("run.json", run);
 }

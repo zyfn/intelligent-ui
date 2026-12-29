@@ -67,6 +67,7 @@ const isIssue=c=>c.errors.length||(c.grade&&!(c.grade.accepted??c.grade.visualPa
 const flag=c=>c.errors.length?'结构失败':c.grade?isIssue(c)?'需要复核':'视觉达标':c.capture?'待评审':'未截图';
 if(meta.stages){
  document.querySelector('h1').textContent='Intelligent UI · 生成式探索';
+ $('version').textContent+=meta.lightOnly?' · 浅色':' · 浅色与深色';
  const stage=document.createElement('select');stage.setAttribute('aria-label','探索阶段');
  stage.append(new Option('全部阶段',''));
  for(const [key,v] of Object.entries(meta.stages))stage.append(new Option(key+' · 综合达标 '+v.accepted+'/'+v.total,key));
@@ -113,9 +114,9 @@ function select(i,scroll=true){
  const base=c.controlFor?cases.find(t=>t.id===c.controlFor):c;
  const alternate=cases.find(t=>t.controlFor===base?.id);
  const paired=base&&alternate&&images[base.id]&&images[alternate.id];
- $('mode').hidden=!paired;
+ $('mode').hidden=!paired||meta.lightOnly;
  const secondary=Number($('mode').value==='dark');
- const slots=paired&&$('mode').value!=='themes'?[[base,secondary],[alternate,secondary]]:[[c,0],[c,1]];
+ const slots=paired&&$('mode').value!=='themes'?[[base,secondary],[alternate,secondary]]:meta.lightOnly?[[c,0]]:[[c,0],[c,1]];
  if(!images[c.id])$('images').append(el('pre',c.errors.join('\n')||c.captureError||c.mdx));
  else slots.forEach(([item,j])=>{
    const fig=el('figure',''),img=el('img','');img.src='data:image/png;base64,'+images[item.id][j];img.alt=item.id+(j?' 深色':' 浅色');img.tabIndex=0;

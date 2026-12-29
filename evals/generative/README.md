@@ -41,7 +41,9 @@ npm run eval:ui -- --drafts .eval-runs/explore/round-01 --ios "$IUI_SIM" --out .
 
 ### 4　评审并报告
 
-现在打开本轮任务包的 review-only.json，再读 [review.md](review.md)、[视觉标准](../rubric.md) 和 [归因流程](../prompts/diagnose.md)。逐稿检查原生浅深截图，先记录视觉证据，后核对源码和对照。填写运行目录的 review.json，保留自动生成的编号与哈希。填 reviewer、model 和各稿五项分、note、severity、owner、capability、fulfillment、difference。缺证不要猜分。语义或素材使用错误可用 owner=generation。运行命令如下。
+**默认只拍浅色，每稿一张。** 先看原始需求是否得到合适的表达，再看同题两种解法和新约束下的重组。报告将首稿与另一稿并排，追问单独呈现。需要排查配色时，回放命令加 `--both-themes` 并另选一个新目录。固定回归继续使用浅深两种外观。
+
+现在打开本轮任务包的 review-only.json，再读 [review.md](review.md)、[视觉标准](../rubric.md) 和 [归因流程](../prompts/diagnose.md)。逐稿检查指定外观的原生截图，先记录视觉证据，后核对源码和对照。填写运行目录的 review.json，保留自动生成的编号与哈希。填 reviewer、model 和各稿五项分、note、severity、owner、capability、fulfillment、difference。缺证不要猜分。语义或素材使用错误可用 owner=generation。运行命令如下。
 
 ```sh
 npm run eval:report -- --run .eval-runs/explore/run-01

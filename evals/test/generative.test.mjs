@@ -1,14 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { generateSystemPromptSchema } from "@intelligent-ui/compiler";
 import { prepare, loadPack, validateBriefs } from "../generative/pack.mjs";
 import { replayDraft } from "../generative/replay.mjs";
-import { grade, summarize } from "../report.mjs";
+import { evidence, grade, summarize } from "../report.mjs";
 
 const here = fileURLToPath(new URL("..", import.meta.url));
 const briefs = JSON.parse(readFileSync(join(here,"generative/briefs.json"),"utf8"));
@@ -75,11 +75,36 @@ test("Failure and missing answer stay in denominator, unfulfilled but renderable
   assert.match(run.cases[0].errors[0],/compile/);
   assert.match(run.cases[2].errors[0],/Missing/);
   assert.equal(read("input.json").cases[0].id,"G09-02");
+  assert.equal(read("input.json").lightOnly,true);
+  assert.deepEqual(Object.keys(run.cases[1].themeTags),["light"]);
   assert.equal(read("scores.json").summary.total,3);
   assert.equal(read("scores.json").stages["首稿"].structuralPass,0);
   assert.equal(read("scores.json").summary.reviewed,0);
   assert.ok(run.cases[1].observations.length);
   assert.throws(()=>execFileSync(process.execPath,[...args,"--case","G09-02"],{stdio:"pipe"}));
+  const both = out + "-both";
+  const other = spawnSync(process.execPath,[args[0],"--drafts",pack,"--out",both,"--both-themes"]);
+  assert.equal(other.status,1); // same incomplete submission
+  const second = JSON.parse(readFileSync(join(both,"run.json"),"utf8"));
+  assert.equal(second.lightOnly,false);
+  assert.deepEqual(Object.keys(second.cases[1].themeTags),["dark","light"]);
+  assert.notEqual(second.rubricHash,run.rubricHash);
+  assert.equal(second.suiteHash,run.suiteHash);
+});
+
+test("Light-only review accepts only the requested evidence, paired mode still requires both", t => {
+  const {pack} = workspace(t);
+  const root = join(pack,"screenshots");
+  const png = readFileSync(join(here,"baselines/ios-26.5/compare-editorial.png"));
+  const fixture = Buffer.from(png);
+  fixture.writeUInt32BE(786,16); // Test the header check without shipping more simulator images.
+  mkdirSync(root,{recursive:true});
+  writeFileSync(join(root,"G01-01-light.png"),fixture);
+  const single=evidence(pack,"G01-01",true);
+  assert.throws(()=>evidence(pack,"G01-01"),/ENOENT/);
+  writeFileSync(join(root,"G01-01-dark.png"),fixture);
+  assert.notEqual(evidence(pack,"G01-01"),single);
+  assert.equal(evidence(pack,"G01-01",true),single);
 });
 
 test("Reject fences, hidden tags, undeclared images and macro-only knobs. Allow ordinary Markdown", async t => {

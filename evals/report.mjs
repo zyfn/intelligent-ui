@@ -6,14 +6,14 @@ import { hasText, idPattern, sha } from "./core.mjs";
 import { dashboard } from "./dashboard.mjs";
 
 const read = (dir, name) => JSON.parse(readFileSync(join(dir, name), "utf8"));
-const themes = ["light", "dark"];
+const themes = lightOnly => lightOnly ? ["light"] : ["light", "dark"];
 const owners = ["design", "primitive", "composition", "macro", "host", "fixture", "generation", "unknown"];
 const abilities = ["A", "B", "C", "D", "E", "unknown"];
 const file = (dir, id, theme) => join(dir, "screenshots", id + "-" + theme + ".png");
 
-export function evidence(dir, id) {
+export function evidence(dir, id, lightOnly = false) {
   if (!idPattern.test(id)) throw new Error("Invalid case id");
-  return sha(themes.map(theme => {
+  return sha(themes(lightOnly).map(theme => {
     const png = readFileSync(file(dir, id, theme));
     if (png.length < 1000 || png.subarray(0,8).toString("hex") !== "89504e470d0a1a0a" ||
         png.readUInt32BE(16) !== 786 || !png.readUInt32BE(20)) throw new Error("Invalid PNG for " + id);
@@ -87,9 +87,10 @@ export function makeReport(dir) {
   const reviews = read(dir, "review.json");
   const rows = grade(run, reviews);
   const shots = {};
+  const lightOnly = Boolean(run.generation && run.lightOnly);
   for (const c of rows.filter(r => r.capture)) {
-    if (evidence(dir,c.id) !== c.capture.evidenceHash) throw new Error("Recapture or recover the original evidence for " + c.id);
-    shots[c.id] = themes.map(t => readFileSync(file(dir, c.id, t)).toString("base64"));
+    if (evidence(dir,c.id,lightOnly) !== c.capture.evidenceHash) throw new Error("Recapture or recover the original evidence for " + c.id);
+    shots[c.id] = themes(lightOnly).map(t => readFileSync(file(dir, c.id, t)).toString("base64"));
   }
   const groups = [...new Set(rows.map(c => c.group))];
   const { cases, ...meta } = run;
