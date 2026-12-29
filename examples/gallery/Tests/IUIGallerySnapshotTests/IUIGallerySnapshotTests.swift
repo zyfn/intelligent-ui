@@ -7,13 +7,29 @@ import UIKit
 import XCTest
 @testable import IUIGalleryiOS
 
+private struct EvaluationImageLoader: IntelligentUIImageLoader {
+    let media: [String: Data]
+
+    func loadImageData(from url: URL) async throws -> Data {
+        if let bytes = media[url.absoluteString] { return bytes }
+        return try await GalleryDemoImageLoader.shared.loadImageData(from: url)
+    }
+}
+
 @MainActor
 final class IUIGallerySnapshotTests: XCTestCase {
     private struct CapabilityInput: Decodable {
+        struct Step: Decodable {
+            let tag: String
+            let event: String
+            let args: [PropValue]
+        }
         struct Case: Decodable {
             let id: String
             let payload: UIProgramPayload
+            let steps: [Step]?
         }
+        let media: [String: Data]?
         let cases: [Case]
         let allowPartial: Bool?
         let lightOnly: Bool?
@@ -26,6 +42,8 @@ final class IUIGallerySnapshotTests: XCTestCase {
             let darkHeightPt: Double?
             let nodeCount: Int
             let darkNodeCount: Int?
+            let steps: [String: Int]
+            let interactionErrors: [String: String]
         }
         let width: Int
         let entries: [Entry]
@@ -41,6 +59,7 @@ final class IUIGallerySnapshotTests: XCTestCase {
         }
         let outDir = URL(fileURLWithPath: directory, isDirectory: true)
         let input = try JSONDecoder().decode(CapabilityInput.self, from: Data(contentsOf: outDir.appendingPathComponent("input.json")))
+        let loader = EvaluationImageLoader(media: input.media ?? [:])
         guard !input.cases.isEmpty else {
             throw NSError(domain: "CapabilityCapture", code: 5, userInfo: [NSLocalizedDescriptionKey: "No evaluation cases provided"])
         }
@@ -66,7 +85,10 @@ final class IUIGallerySnapshotTests: XCTestCase {
             do {
                 var heights: [CGFloat] = []
                 var counts: [Int] = []
+                var completed: [String: Int] = [:]
+                var interactionErrors: [String: String] = [:]
                 for dark in (input.lightOnly == true ? [false] : [false, true]) {
+                    let theme = dark ? "dark" : "light"
                     let controller = ProgramSessionController(
                         contextId: "eval::\(item.id)::\(dark ? "dark" : "light")",
                         sandbox: .shared,
@@ -74,19 +96,48 @@ final class IUIGallerySnapshotTests: XCTestCase {
                     )
                     let store = await controller.load(payload: item.payload, hostContext: HostContext(theme: dark ? .dark : .light, breakpoint: .compact, locale: "zh-CN"))
                     let fallback = await controller.fallbackMarkdown
-                    await controller.unmount()
                     guard store.hasValidTree, store.nodeCount > 0,
                           !store.surfaceState.shouldFallbackToMarkdown(hasValidTree: store.hasValidTree) else {
+                        await controller.unmount()
                         throw NSError(domain: "CapabilityCapture", code: 2, userInfo: [NSLocalizedDescriptionKey: "Empty tree or fallback for \(item.id), dark=\(dark)"])
                     }
-                    let height = try await captureCapabilityScene(store: store, fallback: fallback, dark: dark, window: window,
-                        outputURL: screenshots.appendingPathComponent("\(item.id)-\(dark ? "dark" : "light").png"))
-                    heights.append(height)
+                    do {
+                        let height = try await captureCapabilityScene(store: store, fallback: fallback, dark: dark,
+                            window: window, loader: loader, outputURL: screenshots.appendingPathComponent("\(item.id)-\(theme).png"))
+                        heights.append(height)
+                    } catch {
+                        await controller.unmount()
+                        throw error
+                    }
                     counts.append(store.nodeCount)
+                    // Resolve the live callback every time. Never assume a Web handle is valid in JSC.
+                    // Keep the first screenshot even if a later state cannot be captured.
+                    if let steps = item.steps, !steps.isEmpty {
+                        var current = store
+                        completed[theme] = 0
+                        do {
+                            for (index, step) in steps.enumerated() {
+                                let handle = try callback(for: step, in: current)
+                                current = await controller.dispatchCallback(callbackId: handle, args: step.args)
+                                guard current.hasValidTree, current.surfaceState.lastError == nil,
+                                      current.surfaceState.nodeErrors.isEmpty, current.surfaceState.anomalies.isEmpty else {
+                                    throw NSError(domain: "CapabilityCapture", code: 7, userInfo: [NSLocalizedDescriptionKey: "Invalid state after step \(index + 1)"])
+                                }
+                                let filename = "\(item.id)-\(theme)-step\(index + 1).png"
+                                _ = try await captureCapabilityScene(store: current, fallback: fallback, dark: dark,
+                                    window: window, loader: loader, outputURL: screenshots.appendingPathComponent(filename))
+                                completed[theme] = index + 1
+                            }
+                        } catch {
+                            interactionErrors[theme] = error.localizedDescription
+                        }
+                    }
+                    await controller.unmount()
                 }
                 entries.append(.init(id: item.id, lightHeightPt: Double(heights[0]),
                     darkHeightPt: heights.dropFirst().first.map { Double($0) },
-                    nodeCount: counts[0], darkNodeCount: counts.dropFirst().first))
+                    nodeCount: counts[0], darkNodeCount: counts.dropFirst().first,
+                    steps: completed, interactionErrors: interactionErrors))
             } catch {
                 guard input.allowPartial == true else { throw error }
                 failures[item.id] = error.localizedDescription
@@ -97,12 +148,30 @@ final class IUIGallerySnapshotTests: XCTestCase {
         try encoder.encode(CapabilityCapture(width: 393, entries: entries, failures: failures)).write(to: captureURL, options: .atomic)
     }
 
-    private func captureCapabilityScene(store: VirtualNodeStore, fallback: String, dark: Bool, window: UIWindow, outputURL: URL) async throws -> CGFloat {
+    private func callback(for step: CapabilityInput.Step, in store: VirtualNodeStore) throws -> Int {
+        var matches: [Int] = []
+        func visit(_ id: Int) {
+            guard let node = store.element(for: id) else { return }
+            if node.type == step.tag, node.props["disabled"]?.boolValue != true,
+               node.props["loading"]?.boolValue != true, let handle = node.props[step.event]?.callbackId {
+                matches.append(handle)
+            }
+            node.children.forEach(visit)
+        }
+        store.rootIds.forEach(visit)
+        guard matches.count == 1, let handle = matches.first else {
+            throw NSError(domain: "CapabilityCapture", code: 6, userInfo: [NSLocalizedDescriptionKey: "Missing or ambiguous \(step.tag).\(step.event)"])
+        }
+        return handle
+    }
+
+    private func captureCapabilityScene(store: VirtualNodeStore, fallback: String, dark: Bool, window: UIWindow,
+                                        loader: EvaluationImageLoader, outputURL: URL) async throws -> CGFloat {
         let width: CGFloat = 393
         let maxHeight: CGFloat = 6800
         let maxTileHeight: CGFloat = 2400
         let bg = dark ? UIColor(red: 0.067, green: 0.067, blue: 0.075, alpha: 1) : UIColor.white
-        let config = IntelligentUIRenderConfig(theme: .standard, strings: .chinese, imageLoader: GalleryDemoImageLoader.shared,
+        let config = IntelligentUIRenderConfig(theme: .standard, strings: .chinese, imageLoader: loader,
             mediaUrlPolicy: DefaultMediaUrlPolicy(allowExternalMedia: true), enabledExtendedPrimitives: PrimitiveRegistry.extendedTags)
         let root = IntelligentUISurfaceView(store: store, fallbackMarkdown: fallback, config: config)
             .padding(.horizontal, 16).padding(.vertical, 16)

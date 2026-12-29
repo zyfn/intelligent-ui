@@ -7,6 +7,7 @@ Use the layer that owns the claim. A model choosing the wrong hotel, a macro pai
 | Does the SDK preserve meaning and behavior? | `npm run eval:golden` | Fixed MDX, emitted trees, actions, state and Web renderer output. Includes calibration tests for the grader. |
 | Do TypeScript and Swift agree? | `node scripts/verify.mjs` | Architecture checks, shared fixtures, TypeScript, offline evaluation tests and SwiftPM tests. |
 | Does the native UI look right? | `npm run gallery:export` | Simulator screenshots, scene manifest and a page for human review. |
+| What can the public library express from an open brief? | [Generative design evaluation](../evals/README.md) · `npm run eval` | The executing agent writes three responses per task, reviews native output and checks changed states against explicit criteria. |
 | Does IUIChat generate an appropriate reply? | `npm run eval:quick` or `npm run eval:full` | Separate HTTP sessions, model output, tools, repair, mounted content and task checks. |
 
 Run `npm install` first. The offline command builds the packages and needs no model, credentials or external tools. Its integration test starts an ephemeral local IUIChat server and a scripted upstream. Run `npm run test:agent` separately for the reference host's storage, tool and HTTP contracts.
@@ -30,7 +31,7 @@ npm run gallery:export -- --output-dir .eval-runs/native-review
 npm run gallery:export -- --html-only --output-dir .eval-runs/native-review
 ```
 
-Open `gallery.html` inside the output directory. Keep its sibling `screenshots/` directory. The home screen and 18 scenes produce 38 PNGs. Each scene has a review question. The native test expects valid trees in both themes except for scene 18, which must display fallback Markdown. Missing images fail export unless `--allow-missing` is set. Use the same catalog revision when rebuilding HTML.
+Open `gallery.html` inside the output directory. Keep its sibling `screenshots/` directory. The home screen, 12 featured scenes and 18 technical scenes produce 62 PNGs. The native test expects valid trees in both themes except for technical scene 18, which must display fallback Markdown. Missing images fail export unless `--allow-missing` is set. Use the same catalog revision when rebuilding HTML.
 
 Review the original-size images in both themes. Check the first thing a reader sees, text and number alignment, image crops, labels, contrast and action ownership. Mark each relevant item **pass**, **needs fix** or **unreviewed**. Record the scene, theme, visible symptom and user impact. A missing screenshot stays unreviewed. A blank screen, misleading amount or wrong action target blocks acceptance even if other checks pass. Verify interaction and scrolling in the host separately. A successful export only confirms the capture and structural checks.
 

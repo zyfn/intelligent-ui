@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { crc32, deflateSync } from "node:zlib";
 import { generateSystemPromptSchema } from "@intelligent-ui/compiler";
 import { prepare, loadPack } from "../runner/pack.mjs";
 import { validateBriefs } from "../runner/briefs.mjs";
@@ -26,22 +27,23 @@ function workspace(t) {
 test("Author materials use current public contract with no answer key, follow-up or Gallery example", t => {
   const {pack} = workspace(t);
   validateBriefs(briefs);
-  assert.equal(briefs.length,16);
-  assert.equal(briefs.filter(b=>b.group==="commerce").length,8);
-  assert.ok(briefs.every(b=>b.followUpCheck?.trim()));
+  assert.equal(briefs.length,32);
+  assert.equal(briefs.filter(b=>b.group==="commerce").length,16);
+  assert.ok(briefs.every(b=>b.followUpChecks.length >= 2));
   prepare(pack,briefs);
   const author = readFileSync(join(pack,"author.md"),"utf8");
   const q = readFileSync(join(pack,"questions.json"),"utf8");
   assert.ok(author.endsWith(generateSystemPromptSchema({examples:false,components:{}})));
   assert.doesNotMatch(author,/## Examples|<ProductCard/);
   for (const b of briefs) {
-    for (const withheld of [b.followUp,b.followUpCheck,...b.checks]) assert.ok(!(author+q).includes(withheld));
+    for (const withheld of [b.followUp,b.design.first,b.design.trap,b.design.change,...b.followUpChecks,...b.checks,
+      ...Object.values(b.probe ?? {})]) assert.ok(!(author+q).includes(withheld),b.id+" "+withheld);
   }
   const {cases} = loadPack(pack,{seal:false});
-  assert.equal(cases.length,48);
+  assert.equal(cases.length,96);
   assert.equal(cases[0].taskHash,cases[1].taskHash);
   assert.notEqual(cases[0].taskHash,cases[2].taskHash);
-  assert.equal(cases[2].check,briefs[0].followUpCheck);
+  assert.deepEqual(cases[2].criteria,briefs[0].followUpChecks);
   assert.throws(()=>prepare(pack,briefs));
   assert.throws(()=>validateBriefs([{...briefs[0],id:"../G01"}]));
   assert.throws(()=>validateBriefs([briefs[0],briefs[0]]));
@@ -93,12 +95,28 @@ test("Failure and missing answer stay in denominator, unfulfilled but renderable
   assert.equal(second.suiteHash,run.suiteHash);
 });
 
-test("Light-only review accepts only the requested evidence, paired mode still requires both", t => {
+function pngFixture() {
+  const chunk = (type,data) => {
+    const buf = Buffer.alloc(data.length+12);
+    buf.writeUInt32BE(data.length);
+    buf.write(type,4);
+    data.copy(buf,8);
+    buf.writeUInt32BE(crc32(buf.subarray(4,-4)),buf.length-4);
+    return buf;
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(786);
+  header.writeUInt32BE(600,4);
+  header[8]=8;
+  header[9]=2;
+  return Buffer.concat([Buffer.from("89504e470d0a1a0a","hex"),chunk("IHDR",header),
+    chunk("IDAT",deflateSync(Buffer.alloc((786*3+1)*600))),chunk("IEND",Buffer.alloc(0))]);
+}
+
+test("Hash all requested appearances and interaction frames, reject an altered or truncated PNG", t => {
   const {pack} = workspace(t);
   const root = join(pack,"screenshots");
-  const png = readFileSync(join(here,"baselines/ios-26.5/compare-editorial.png"));
-  const fixture = Buffer.from(png);
-  fixture.writeUInt32BE(786,16); // Test the header check without shipping more simulator images.
+  const fixture = pngFixture();
   mkdirSync(root,{recursive:true});
   writeFileSync(join(root,"G01-01-light.png"),fixture);
   const single=evidence(pack,"G01-01",true);
@@ -106,6 +124,14 @@ test("Light-only review accepts only the requested evidence, paired mode still r
   writeFileSync(join(root,"G01-01-dark.png"),fixture);
   assert.notEqual(evidence(pack,"G01-01"),single);
   assert.equal(evidence(pack,"G01-01",true),single);
+  const extra=join(root,"G01-01-light-step1.png");
+  writeFileSync(extra,fixture);
+  assert.notEqual(evidence(pack,"G01-01",true,{light:1}),single);
+  for (const broken of [fixture.subarray(0,-5),Buffer.from(fixture)]) {
+    if (broken.length===fixture.length) broken[500] ^= 1;
+    writeFileSync(extra,broken);
+    assert.throws(()=>evidence(pack,"G01-01",true,{light:1}),/Invalid PNG/);
+  }
 });
 
 test("Reject fences, hidden tags, undeclared images and macro-only knobs. Allow ordinary Markdown", async t => {

@@ -21,7 +21,10 @@ test("Only the generative workflow is exposed by the SDK eval CLI", () => {
   const help = npm("eval");
   for (const command of ["list","prepare","run","report"]) assert.ok(help.includes("npm run eval -- " + command));
   assert.doesNotMatch(help,/--pilot|--pairs|fixed run/);
-  assert.equal(cli("list").trim().split("\n").length,16);
+  assert.equal(cli("list").trim().split("\n").length,32);
+  assert.equal(cli("list","--focus","state").trim().split("\n").length,4);
+  assert.equal(cli("list","--focus","state","--group","commerce").trim().split("\n").length,2);
+  assert.throws(()=>cli("list","--focus","invented"),/Empty selection/);
   assert.equal(cli("list","--brief","G09"),npm("eval:explore","--list","--brief","G09"));
   assert.throws(() => cli("run"), /需要生成式题包/);
   assert.throws(() => cli("run","--pilot"), /Unknown option/);
@@ -47,6 +50,8 @@ test("Both CLI entry points replay the same sealed input", t => {
   assert.ok(existsSync(join(current,"index.html")));
   npm("eval:report","--run",legacy);
   assert.throws(() => cli("report",current,"--gate"),{status:1});
+  writeFileSync(join(current,"instructions.json"),"{}");
+  assert.throws(() => cli("report",current),/Changed instructions/);
   assert.throws(() => cli("run",pack,"--out",legacy),/EEXIST/);
 });
 

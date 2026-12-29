@@ -1,63 +1,36 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Intelligent UI visual assessment",
+  "title": "Intelligent UI · generative assessment v2",
+  "description": "Use report for cross-file and semantic checks. It also supports archived v1 results.",
   "type": "object",
-  "required": [
-    "version",
-    "runId",
-    "suiteHash",
-    "rubricHash",
-    "reviewer",
-    "model",
-    "reviews"
-  ],
+  "required": ["version","runId","suiteHash","rubricHash","runHash","reviewer","model","reviews"],
   "properties": {
     "version": {
-      "const": 1
+      "const": 2
     },
     "runId": {
       "type": "string",
-      "minLength": 1
+      "pattern": "\\S"
     },
-    "suiteHash": {
-      "$ref": "#/$defs/hash"
-    },
-    "rubricHash": {
-      "$ref": "#/$defs/hash"
-    },
-    "reviewer": {
-      "type": "string"
-    },
-    "model": {
-      "type": "string"
-    },
+    "suiteHash": {"$ref":"#/$defs/hash"},
+    "rubricHash": {"$ref":"#/$defs/hash"},
+    "runHash": {"$ref":"#/$defs/hash"},
+    "reviewer": {"type":"string"},
+    "model": {"type":"string"},
     "reviews": {
       "type": "array",
       "items": {
         "type": "object",
-        "required": [
-          "id",
-          "evidenceHash",
-          "scores",
-          "note",
-          "severity",
-          "owner",
-          "capability"
-        ],
+        "required": ["id","evidenceHash","scores","visual","checks","behavior","note","severity","owner","capability","difference","preference"],
         "properties": {
           "id": {
             "type": "string",
-            "pattern": "^[DCELPXG][0-9]{2}-[0-9]{2}$"
+            "pattern": "^G[0-9]{2}-0[123]$"
           },
-          "evidenceHash": {
-            "$ref": "#/$defs/hash"
-          },
+          "evidenceHash": {"$ref":"#/$defs/hash"},
           "scores": {
             "description": "Hierarchy, typography, composition, surfaces, task presentation. Null until all appearances requested for this run have been inspected.",
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": ["array","null"],
             "minItems": 5,
             "maxItems": 5,
             "items": {
@@ -66,75 +39,205 @@
               "maximum": 5
             }
           },
-          "note": {
-            "type": "string"
+          "visual": {
+            "type": "object",
+            "required": ["视觉层级","排版细节","空间构图","色彩与表面","任务呈现"],
+            "properties": {
+              "视觉层级": {"type":"string"},
+              "排版细节": {"type":"string"},
+              "空间构图": {"type":"string"},
+              "色彩与表面": {"type":"string"},
+              "任务呈现": {"type":"string"}
+            },
+            "additionalProperties": false
           },
-          "severity": {
-            "enum": [
-              null,
-              "P0",
-              "P1",
-              "P2",
-              "P3"
+          "checks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["criterion","status","evidence"],
+              "properties": {
+                "criterion": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "status": {
+                  "enum": [null,"pass","fail","unknown"]
+                },
+                "evidence": {"type":"string"}
+              },
+              "additionalProperties": false
+            },
+            "minItems": 1
+          },
+          "behavior": {
+            "anyOf": [
+              {"type":"null"},
+              {
+                "type": "object",
+                "required": ["method","status","evidence"],
+                "properties": {
+                  "method": {
+                    "enum": [null,"native","sandbox","manual","none"]
+                  },
+                  "status": {
+                    "enum": [null,"pass","fail","unknown"]
+                  },
+                  "evidence": {"type":"string"}
+                },
+                "additionalProperties": false
+              }
             ]
+          },
+          "note": {"type":"string"},
+          "severity": {
+            "enum": [null,"P0","P1","P2","P3"]
           },
           "owner": {
-            "enum": [
-              null,
-              "design",
-              "primitive",
-              "composition",
-              "macro",
-              "host",
-              "fixture",
-              "generation",
-              "unknown"
-            ]
+            "enum": [null,"design","primitive","composition","macro","host","fixture","generation","unknown"]
           },
-          "fulfillment": { "enum": [null, "pass", "fail", "unknown"] },
-          "difference": { "enum": [null, "structural", "cosmetic", "adapted", "missed", "unknown"] },
           "capability": {
-            "enum": [
-              null,
-              "A",
-              "B",
-              "C",
-              "D",
-              "E",
-              "unknown"
-            ]
+            "enum": [null,"A","B","C","D","E","unknown"]
+          },
+          "difference": {
+            "enum": [null,"structural","cosmetic","constrained","adapted","missed","unknown"]
+          },
+          "preference": {
+            "enum": [null,"first","alternate","tie","unknown"]
           }
         },
+        "additionalProperties": false,
         "allOf": [
           {
             "if": {
               "properties": {
-                "scores": {
-                  "type": "array"
-                }
+                "scores": {"type":"array"}
               }
             },
             "then": {
               "properties": {
                 "note": {
-                  "minLength": 1
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "capability": {"type":"string"},
+                "visual": {
+                  "type": "object",
+                  "required": ["视觉层级","排版细节","空间构图","色彩与表面","任务呈现"],
+                  "properties": {
+                    "视觉层级": {
+                      "type": "string",
+                      "pattern": "\\S"
+                    },
+                    "排版细节": {
+                      "type": "string",
+                      "pattern": "\\S"
+                    },
+                    "空间构图": {
+                      "type": "string",
+                      "pattern": "\\S"
+                    },
+                    "色彩与表面": {
+                      "type": "string",
+                      "pattern": "\\S"
+                    },
+                    "任务呈现": {
+                      "type": "string",
+                      "pattern": "\\S"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "checks": {
+                  "items": {
+                    "properties": {
+                      "status": {"type":"string"},
+                      "evidence": {
+                        "type": "string",
+                        "pattern": "\\S"
+                      }
+                    }
+                  }
+                },
+                "behavior": {
+                  "properties": {
+                    "method": {"type":"string"},
+                    "status": {"type":"string"},
+                    "evidence": {
+                      "type": "string",
+                      "pattern": "\\S"
+                    }
+                  }
                 }
-              }
+              },
+              "allOf": [
+                {
+                  "if": {
+                    "properties": {
+                      "id": {
+                        "pattern": "-01$"
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "difference": {
+                        "enum": [null]
+                      },
+                      "preference": {
+                        "enum": [null]
+                      }
+                    }
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "id": {
+                        "pattern": "-02$"
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "difference": {
+                        "enum": ["structural","cosmetic","constrained","unknown"]
+                      },
+                      "preference": {"type":"string"}
+                    }
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "id": {
+                        "pattern": "-03$"
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "difference": {
+                        "enum": ["adapted","missed","unknown"]
+                      },
+                      "preference": {
+                        "enum": [null]
+                      }
+                    }
+                  }
+                }
+              ]
             }
           },
           {
             "if": {
               "properties": {
-                "severity": {
-                  "type": "string"
-                }
+                "severity": {"type":"string"}
               }
             },
             "then": {
               "properties": {
-                "owner": {
-                  "type": "string"
-                }
+                "owner": {"type":"string"}
               }
             }
           }
@@ -142,6 +245,7 @@
       }
     }
   },
+  "additionalProperties": false,
   "$defs": {
     "hash": {
       "type": "string",

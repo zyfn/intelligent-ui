@@ -3,12 +3,13 @@ import { parseUIProgramPayload, VirtualNodeStore } from "@intelligent-ui/protoco
 import { EmbeddedWebSandboxHost, renderStoreToVNode } from "@intelligent-ui/web";
 import { hasText, sha } from "./shared.mjs";
 import { observe } from "../../examples/shared/observe-tree.mjs";
+import { imageViolations, probeInteraction } from "./interaction.mjs";
 
 // Keep generated input on the compiler + bundled Web sandbox path. Never import
 // answer files as modules or accept precompiled payloads from the author.
 export async function replayDraft(c, { lightOnly = true } = {}) {
   const result = {...c, caseHash:sha(JSON.stringify(c)), mdxBytes:Buffer.byteLength(c.mdx),
-    errors:[], observations:[]};
+    errors:[], observations:[], violations:[]};
   let phase = "submission";
   let host;
   try {
@@ -42,10 +43,7 @@ export async function replayDraft(c, { lightOnly = true } = {}) {
       apply(await host.updateHostContext(c.id,{theme,breakpoint:"compact",locale:"zh-CN"}));
       const seen = observe(tree,c.expect);
       if (seen.errors.length) throw new Error(theme + ": " + seen.errors.join(", "));
-      if (seen.images.some(url => !c.assets.some(a => a.src === url))) {
-        throw new Error("Image outside this task's asset list");
-      }
-      if (!seen.images.length && c.group === "editorial") result.observations.push(theme+" 未发现图像，须核对履约");
+      for (const issue of imageViolations(c,seen.images)) result.violations.push(theme + " " + issue);
       if (!seen.images.length && !hasText(seen.markdown) && !Object.keys(seen.counts)
         .some(tag => ["map","chart","math","svg","input","textarea","date-picker","slider"].includes(tag))) {
         throw new Error("No visible content");
@@ -56,6 +54,17 @@ export async function replayDraft(c, { lightOnly = true } = {}) {
       if (theme === "light") Object.assign(result,seen);
     }
     result.themeTags = themes;
+    phase = "interaction";
+    result.interaction = await probeInteraction(c,tree,async (id,args) => {
+      const step = await host.dispatchCallback(c.id,id,args,true);
+      apply(step);
+      return step;
+    });
+    if (c.probe && result.interaction?.status === "noCallback") result.violations.push("要求交互，初始树没有可用的本地回调");
+    result.observations.push(...result.violations);
+    if (result.interaction && result.interaction.status !== "replayed") {
+      result.observations.push("需核对交互 · " + result.interaction.status);
+    }
     return { result, payload };
   } catch (err) {
     result.errors.push(phase + ": " + err.message);

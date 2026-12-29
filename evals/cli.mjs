@@ -2,7 +2,7 @@
 import { execFileSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { selectBriefs } from "./runner/briefs.mjs";
+import { focusNames, selectBriefs } from "./runner/briefs.mjs";
 import { root } from "./runner/shared.mjs";
 
 const help = `Intelligent UI · 生成式评测
@@ -12,7 +12,7 @@ const help = `Intelligent UI · 生成式评测
   npm run eval -- run <题包> [--ios <UDID>]      封存原稿、回放并采图
   npm run eval -- report <运行目录>              填写评语后更新报告
 
-prepare 默认选两题，可指定 --group commerce、--group editorial、--brief G03 或 --all。
+prepare 默认选两题，可指定 --group commerce、--group editorial、--focus state、--brief G03 或 --all。
 --brief 可重复，--briefs <JSON> 加载自定义题库。执行 Agent 按题包指令创作并评审。
 run 默认只查结构。--ios 只拍浅色，--both-themes 加拍深色。--out 可指定新运行目录。
 report --gate 要求选集中的每份稿件都通过评审。
@@ -29,11 +29,11 @@ function build() {
 
 async function prepare(args, list) {
   const { values } = parseArgs({ args, options: {
-    brief: { type: "string", multiple: true }, briefs: string, group: string, all: flag,
+    brief: { type: "string", multiple: true }, briefs: string, group: string, focus: string, all: flag,
     ...(list ? {} : { out: string, list: flag }),
   } });
   const briefs = selectBriefs({ ...values, list: list || values.list });
-  for (const b of briefs) console.log(b.id, b.group, b.title);
+  for (const b of briefs) console.log(b.id, b.group, b.title, ...(list || values.list ? [b.design.focus, focusNames[b.design.focus]] : []));
   if (list || values.list) return;
 
   build();

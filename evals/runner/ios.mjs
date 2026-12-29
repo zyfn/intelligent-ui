@@ -33,6 +33,10 @@ export function captureIOS(dir, run, udid, save) {
     if (!entry || !entry.nodeCount || !entry.lightHeightPt || (!lightOnly && !entry.darkHeightPt)) {
       throw new Error("Missing capture " + c.id);
     }
-    c.capture = { ...entry, evidenceHash: evidence(dir, c.id, lightOnly) };
+    c.capture = { ...entry, evidenceHash: evidence(dir, c.id, lightOnly, entry.steps) };
+    if (Object.keys(entry.interactionErrors ?? {}).length) {
+      c.observations.push("iOS 状态采图未完成 " + JSON.stringify(entry.interactionErrors));
+      process.exitCode = 1;
+    }
   }
 }

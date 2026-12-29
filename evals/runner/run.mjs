@@ -2,6 +2,8 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { makeReport } from "../report/index.mjs";
+import { blankReview } from "../report/assessment.mjs";
+import { offlineMedia } from "./briefs.mjs";
 import { captureIOS } from "./ios.mjs";
 import { replayDraft } from "./replay.mjs";
 import { root, sha } from "./shared.mjs";
@@ -31,13 +33,13 @@ export async function runEvaluation({ pack, outputRoot, out, ios, bothThemes }) 
   pack.seal();
   save("authoring.json", { ...pack.meta, files: pack.files });
   const run = {
-    version: 1, runId, revision, generatedAt, node: process.version, dirty,
+    version: 2, runId, revision, generatedAt, node: process.version, dirty,
     suiteHash: sha(JSON.stringify(selected)), rubricHash: sha(JSON.stringify(instructions)),
     device: null, cases: [], generation: pack.meta, lightOnly,
   };
   save("instructions.json", instructions);
 
-  const input = { cases: [], allowPartial: true, lightOnly };
+  const input = { cases: [], allowPartial: true, lightOnly, media:offlineMedia(selected) };
   for (const item of selected) {
     const { result, payload } = await replayDraft(item, { lightOnly });
     if (item.controlFor) {
@@ -46,7 +48,10 @@ export async function runEvaluation({ pack, outputRoot, out, ios, bothThemes }) 
     }
     run.cases.push(result);
     if (result.errors.length) console.error(item.id, result.errors);
-    if (payload && !result.errors.length) input.cases.push({ id: item.id, payload });
+    if (payload && !result.errors.length) {
+      const steps = result.interaction?.steps.map(({tag,event,args}) => ({tag,event,args}));
+      input.cases.push({ id:item.id, payload, steps });
+    }
   }
   save("input.json", input);
   save("run.json", run);
@@ -57,13 +62,7 @@ export async function runEvaluation({ pack, outputRoot, out, ios, bothThemes }) 
     save("run.json", run);
   }
   // Only scores from the executing agent, tied to real captures, count.
-  save("review.json", {
-    version: 1, runId, suiteHash: run.suiteHash, rubricHash: run.rubricHash,
-    reviewer: "", model: "", reviews: run.cases.filter(c => c.capture).map(c => ({
-      id: c.id, evidenceHash: c.capture.evidenceHash, scores: null, note: "", severity: null, owner: null, capability: null,
-      fulfillment: null, difference: null,
-    })),
-  });
+  save("review.json", blankReview(run));
   makeReport(dir);
   if (run.cases.some(c => c.capture)) {
     console.log("填写 review.json 后运行 npm run eval -- report " + JSON.stringify(dir));

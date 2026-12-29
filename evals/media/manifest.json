@@ -1,0 +1,90 @@
+[
+  {
+    "slug": "ink-bowl",
+    "accession": "1948.206",
+    "title": "Tea Bowl",
+    "description": "深蓝黑色茶碗，口沿外撇，下部收窄，褐色圈足可见。",
+    "ratio": "900:627",
+    "source": "https://www.clevelandart.org/art/1948.206",
+    "original": "https://openaccess-cdn.clevelandart.org/1948.206/1948.206_web.jpg",
+    "license": "CC0",
+    "sha256": "94c05bfeceb115370d316c3fdf55b5e6f99ac3de546080913d06c9cfa03105fc"
+  },
+  {
+    "slug": "chestnut-bowl",
+    "accession": "1954.783",
+    "title": "Teabowl",
+    "description": "褐色茶碗，碗口内收，可见深褐色内壁与下方圈足。",
+    "ratio": "900:617",
+    "source": "https://www.clevelandart.org/art/1954.783",
+    "original": "https://openaccess-cdn.clevelandart.org/1954.783/1954.783_web.jpg",
+    "license": "CC0",
+    "sha256": "aedfc991d51392fcaf0161937f60da481129f632b6296758c41a10d88cad25c6"
+  },
+  {
+    "slug": "clay-bowl",
+    "accession": "1976.25",
+    "title": "Tea Bowl",
+    "description": "赭色直筒茶碗，壁近似竖直，底缘与口沿清晰。",
+    "ratio": "900:768",
+    "source": "https://www.clevelandart.org/art/1976.25",
+    "original": "https://openaccess-cdn.clevelandart.org/1976.25/1976.25_web.jpg",
+    "license": "CC0",
+    "sha256": "6e426d26ec3723447cc8592aabce8ff92337a8a6525393be70e22c91ae1db799"
+  },
+  {
+    "slug": "jade-bowl",
+    "accession": "2025.179",
+    "title": "Celadon Bowl",
+    "description": "浅青釉圆碗，釉面有细纹，靠近底部逐渐收窄，有小圈足。",
+    "ratio": "900:656",
+    "source": "https://www.clevelandart.org/art/2025.179",
+    "original": "https://openaccess-cdn.clevelandart.org/2025.179/2025.179_web.jpg",
+    "license": "CC0",
+    "sha256": "fc58c76578bb28ac74a10fbb4be4d9d1a45ce44218387d84dedc266ccae89226"
+  },
+  {
+    "slug": "rain-bridge",
+    "accession": "1985.318",
+    "title": "Sudden Shower over Shin-Ōhashi Bridge and Atake",
+    "description": "竖幅版画，斜雨穿过江面，行人在横跨下半幅的桥上，左下与右上有题签。",
+    "ratio": "598:900",
+    "source": "https://www.clevelandart.org/art/1985.318",
+    "original": "https://openaccess-cdn.clevelandart.org/1985.318/1985.318_web.jpg",
+    "license": "CC0",
+    "sha256": "37b5e84a1dd553299f8220d6011cd41fd30d1ea13ed3b934622e245694ca1734"
+  },
+  {
+    "slug": "snow-valley",
+    "accession": "1930.180",
+    "title": "Mountain and River on the Kiso Road",
+    "description": "横向三联画，深蓝河水穿过大片白色山谷，三张纸的接缝可见。",
+    "ratio": "900:449",
+    "source": "https://www.clevelandart.org/art/1930.180",
+    "original": "https://openaccess-cdn.clevelandart.org/1930.180/1930.180_web.jpg",
+    "license": "CC0",
+    "sha256": "c45625d634a1d79e83f7c468c102d7d060a06626ffe2ce837474df86055b7ece"
+  },
+  {
+    "slug": "moon-bay",
+    "accession": "1924.967",
+    "title": "Eight Views of Kanazawa at Night",
+    "description": "横向三联画，月亮在上方接近中央，画面中部水面有暗色岛屿，右上角红色题签。",
+    "ratio": "900:445",
+    "source": "https://www.clevelandart.org/art/1924.967",
+    "original": "https://openaccess-cdn.clevelandart.org/1924.967/1924.967_web.jpg",
+    "license": "CC0",
+    "sha256": "6ae4ad0e2793a882a02c4aab16238b9a1b56373a066b14c06b086929f156cf98"
+  },
+  {
+    "slug": "snow-river",
+    "accession": "1916.1125",
+    "title": "The Fuji River in the Snow",
+    "description": "窄长纵向版画，上方为白色山峰，中段有树木，下方蓝色河水和一条小船。",
+    "ratio": "320:900",
+    "source": "https://www.clevelandart.org/art/1916.1125",
+    "original": "https://openaccess-cdn.clevelandart.org/1916.1125/1916.1125_web.jpg",
+    "license": "CC0",
+    "sha256": "7f44474c24cb78e9fee22efee5ae315872bf1095610ddd543e7da40e95f3a55d"
+  }
+]

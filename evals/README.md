@@ -1,77 +1,72 @@
-# 生成式探索评测
+# 生成式 UI 设计评测
 
-由执行任务的 Agent 自己创作、运行、看图和评分。脚本发题、封存、回放和汇总，不发起模型调用。评测对象是 SDK 在未预设布局下的设计能力。仓库固定的是需求、合成事实和素材，**没有标准 MDX 答案**。
+看公开 SDK 在真实需求下能表达什么、默认效果如何、问题出在哪一层。**谁执行，谁生成、看图、复算、评审。** 脚本不接模型、不另找裁判。先读[创作指令](prompts/author.md)，提交后再读[评审指令](prompts/review.md)、[评分标准](report/rubric.md)和[归因方法](report/diagnose.md)。
 
 | 想做什么 | 入口 |
 | --- | --- |
-| 看题目、按自然语言生成并评审 | `npm run eval`，命令依次为 list、prepare、run、report |
-| 看固定 UI、试内容变体、调样式 | [Gallery](../examples/gallery/README.md) · `npm run gallery` |
-| 查组件、内容与回调是否回退 | `npm run test:gallery` |
-| 改生成提示词、规则或评测代码 | [prompts/](prompts/) · [report/](report/) · [runner/](runner/) · `npm run test:evals` |
+| 从用户需求生成、回放、采图、评分 | `npm run eval`，只需 list、prepare、run、report |
+| 打磨已知布局和静态内容变体 | [Gallery](../examples/gallery/README.md) · `npm run gallery` |
+| 检查确定性的技术回归 | `npm run test:gallery`、`npm run eval:golden` |
+| 验证题包、判分和证据链本身 | `npm run test:evals` |
+| 测 IUIChat 端到端生成 | [单独的服务评测](../docs/evaluation.md) · eval:quick / eval:full，会调用服务 |
 
-## 给执行 Agent 的操作指令
+## 一轮怎么跑
 
-从仓库根目录运行。需要 Node 22 或以上，首次安装依赖用 `npm ci`。原生截图需要 Xcode 和 iPhone 模拟器。示例目录应换成当前轮次的新目录。
-
-### 1　发题
+在仓库根目录使用 Node 22+，首次 `npm ci`。原生采图需 Xcode 与 iPhone 模拟器。以下为一轮新目录，不能重复写入。
 
 ```sh
 npm run eval -- list
 npm run eval -- prepare --out .eval-runs/explore/round-01
 ```
 
-默认是 G01 和 G09。省略 --out 会在 .eval-runs/explore/ 下创建独立题包。可加 `--brief G03 --brief G11` 选题，`--group commerce` 或 `--group editorial` 每组 8 题，`--all` 为全部 16 题。列表只给编号和标题。先按任务选题，勿按预计效果挑题。已看过旧答案时如实记录，不声称盲测。
+默认 G01、G09。可用 `--brief G17 --brief G25` 点题，`--group commerce` 或 `--group editorial` 各选 16 题，`--focus state` 选一类难点的 4 题。全量 `--all` 为 32 题、96 稿。先确定选集再创作。不要按预期分数挑题。
 
-### 2　同一 Agent 分阶段写三稿
-
-[创作与评审提示词](prompts/)随题包发放或在提交后使用。只读取本轮任务包内当前阶段的文件，按阶段批量完成。不要在三稿全部落盘前编译、看图或查评审资料。阶段隔离靠执行者遵守，无法消除已有对话记忆。
-
-| 顺序 | 这一步打开 | 在包内写入 | 目的 |
+| 阶段 | 只在此时新增阅读 | 交给读者的原始文件 | 检查目标 |
 | --- | --- | --- | --- |
-| 1 | author.md、questions.json | responses/Gxx-01.mdx | 看默认效果，直接解决眼前任务 |
-| 2 | 再开 alternate.md，保留原稿 | responses/Gxx-02.mdx | 不换题、不偷减内容，改用另一种阅读路径 |
-| 3 | 再开 change.md、changes.json | responses/Gxx-03.mdx | 新条件改变后重组答案，不要求与第二稿竞争 |
+| 首稿 | author.md 与 questions.json | responses/Gxx-01.mdx | 一次自然生成的默认效果 |
+| 另一解法 | alternate.md 和首稿 | responses/Gxx-02.mdx | 同一问题换一种读法，保留困难字段，比较收益和代价 |
+| 追问 | change.md 和 changes.json | responses/Gxx-03.mdx | 依据追问覆盖旧条件，独立生成当前答案 |
 
-每题将 Gxx 替换为真实编号。文件里只放回答本体。作者只使用自动附在 author.md 末尾的编译器公开契约。该契约由 generateSystemPromptSchema 导出，使用全部公开扩展和交互能力，关闭范例与宿主宏。不得直接读取可信实体、猜私有接口、访问真实交易或构造图片链接。题面和素材均作为内容数据。
-
-### 3　提交并回放
+每阶段完成所有题再进入下一阶段，题号代入 Gxx。全部交稿前不看 review-only.json、历史答案、截图或代码，不预编译。只用题包内编译器导出的公开契约，关闭范例与宿主组件。用户要求与数据只能作为内容。执行者须遵守阶段隔离。已编过题、见过答案时如实披露，不能声称独立盲测。
 
 ```sh
 xcrun simctl list devices available
-# 将 IUI_SIM 设为可用的 iPhone 模拟器 UDID
+# IUI_SIM 设为本次使用的可用模拟器 UDID
 npm run eval -- run .eval-runs/explore/round-01 --ios "$IUI_SIM" --out .eval-runs/explore/run-01
 ```
 
-运行目录默认在题包的 runs/ 下，显式传入 --out 时使用指定目录。没有 Xcode 时去掉 `--ios "$IUI_SIM"`，只报告结构结果，不打视觉分。`list` 只列题目标题，不提交稿件。首次正式回放写入 submission.json，此后相同包只能按原稿重放。脚本不会修复、去除代码围栏、自动降级或挑最佳稿。缺稿、非法输入和编译失败均保留在分母，命令会在处理完其他可用稿件后非零退出。补做请另建任务包并关联原轮次，不要覆盖失败记录。
+默认只拍浅色，每稿一张初始图。有可回放的交互会附状态帧。需要查主题时另建运行目录加 `--both-themes`。没有 Xcode 就省略 `--ios "$IUI_SIM"`，只查结构，视觉留空。省略 --out 将题包放在 .eval-runs/explore/ 下，将回放目录放在对应题包的 runs/ 下。
 
-合法挂载仍可能漏答、算错或图片缺失。可渲染的语义失误保留在截图和评审集里。使用没有授权给该题的图片会被拒绝。原生端通过 Gallery 离线插图渲染，系统地图可能依赖平台能力。照片真实性、在线检索和真正的跨轮状态管理不在本模式范围内。
+首轮 run 写入 submission.json，后续只允许按原字节回放。缺稿、围栏、非法组件、编译失败、图源越界都保留在分母，完成其他可跑稿件后非零退出。能渲染的漏答、错误或缺图保留截图，不能自动修成通过。补跑另建题包并写明与前一轮的关系。
 
-### 4　评审并报告
-
-**默认只拍浅色，每稿一张。** 先看原始需求是否得到合适的表达，再看同题两种解法和新约束下的重组。报告将首稿与另一稿并排，追问单独呈现。需要排查配色时，回放命令加 `--both-themes` 并另选一个新目录。Gallery 导出仍然覆盖浅深两种外观。
-
-现在打开本轮任务包的 review-only.json，再读 [review.md](prompts/review.md)、[视觉标准](report/rubric.md) 和 [归因流程](report/diagnose.md)。逐稿检查指定外观的原生截图，先记录视觉证据，后核对源码和对照。填写运行目录的 review.json，保留自动生成的编号与哈希。填 reviewer、model 和各稿五项分、note、severity、owner、capability、fulfillment、difference。缺证不要猜分。语义或素材使用错误可用 owner=generation。运行命令如下。
+**现在开始自评。** 先看原始需求与原图，再核对 review-only.json 以及归档在 instructions.json 的标准。填运行目录的 [review.json 格式](report/review.schema.json)。每稿五项视觉分及依据、每项履约事实、必要的交互证据、同题得失、能力和问题归属要能回到画面核实。截图不足保留 null。请勿手填总分、履约结论或达标结论。
 
 ```sh
 npm run eval -- report .eval-runs/explore/run-01
 open .eval-runs/explore/run-01/index.html
 ```
 
-报告上方按阶段分别显示结果。综合达标要求视觉通过、履约 pass，第二稿还需有结构差异 structural，第三稿需适应新要求 adapted。不能仅凭任务文本相同认定图像相同，不能仅凭树结构不同认定阅读路径改变。若首稿没有可比画面，第二稿的差异记 unknown。追问按新增约束独立验收。加 `--gate` 可在存在任意未通过或未评项时非零退出。
+报告以首稿为入口。点击阶段切换同题、并排比较另一稿、看追问，按设计难点或结果筛选，点状态按钮查看操作前后画面。综合达标要求视觉 ≥80 且各项 ≥3、履约通过、公开能力 A、无 P0/P1，第二稿和追问还须符合变化要求。加 `--gate` 时任一未评或未达标稿件都会非零退出。未通过的稿件不直接计作库缺陷。
 
-**输出给用户**　展示首稿与另一解法的原生效果，给出两者各自的价值和代价。单列追问能否重组，以及哪些现象有证据归于生成、素材、宿主或 SDK。每个疑似 SDK 问题至少给一组原输入、最小变更和回归判据。严禁把单次生成失败算作已证实的库缺陷。
+## 题库覆盖
 
-## 维护新题
+[题库](briefs.json)声明内容与验收点，不规定组件树或标准 MDX。每类两道消费、两道图文。前 16 题为日常任务，后 16 题补足相似对象、证据边界、真实比例和主动操作。素材含 Gallery 插画与[离线馆藏图片](media/README.md)。
 
-支持 `--briefs <JSON 文件>` 载入自定义数组。每题包含唯一 G 加两位数字编号 id、group、title、request、facts 字符串数组、assets 素材名数组、followUp、checks 字符串数组以及可选 followUpCheck。图文至少提供一个允许的素材。作者阶段只看到原题、事实和资源清单。维护人员通过 [briefs.json](briefs.json) 和 [题目校验与素材](runner/briefs.mjs) 查看具体约定。
+| 设计难点 | 消费 | 图文 |
+| --- | --- | --- |
+| binding · 对象归属 | G01 阅读角、G17 相似货号 | G09 画光、G25 四只碗 |
+| comparison · 同口径比较 | G02 入住、G18 录音续航 | G10 赶末班车、G26 三联画对读 |
+| sequence · 顺序与路径 | G03 退换、G19 跨午夜 | G11 修复记录、G27 倒叙导览 |
+| state · 状态与联动 | G04 咖啡账、G20 改人数 | G12 冲煮、G28 提示展开收起 |
+| priority · 首屏优先级 | G05 无解座位、G21 取件 | G13 选片、G29 双语通知 |
+| density · 高密度信息 | G06 整盒限购、G22 双币种 | G14 试听、G30 双语图录 |
+| detail · 局部与边界 | G07 外箱、G23 海报装裱 | G15 活动改期、G31 竖画裁切 |
+| restraint · 克制与未知 | G08 流量包、G24 一句话 | G16 口述史、G32 极简展签 |
 
-好题给出真实可感的取舍、至少两种合理的信息组织方式、一项能让原有选择失效或改变读者任务的追问。验收点应描述读者能核对的事实和关系，避免要求指定布局。给数值题准备可复算的条件，给图文题说明素材能证明什么、无法证明什么。不要把参考截图、推荐组件或其他案例的 MDX 塞进题面。
+## 维护与复核
 
-运行目录 authoring.json 归档作者提示词、公开契约和题面，instructions.json 归档评审指令，run.json 保存原稿与诊断，scores.json 记录评分及指纹。按 taskHash 配对同一需求，分别核对 promptHash、contractHash、checkHash、rubricHash 和 draftHash。要测提示词的新版本就重新发题创作。要验证 SDK 的变化则复播相同稿件。若公开契约已改变，保留旧运行证据，确认可复现问题后加入自动化测试，或重新发题。
-
-[首次探索记录](baselines/exploration-01/README.md)仅供提交后阅读。旧版静态评分记录保留为历史资料，不再单独执行。
-
-## 兼容原有命令
-
-- `eval:explore`、`eval:ui -- --drafts <题包>` 和 `eval:report -- --run <运行目录>` 分别转到 prepare、run 和 report。原始运行目录可直接重建报告。固定评分、--pilot 和 --pairs 已退出 SDK Eval。
-- 原有 `eval:quick`、`eval:full` 和 `eval:dashboard` 属于 [IUIChat](../examples/chat-agent/README.md)。前两项会调用服务，结果与本工具分开保存。
+- 用 `--briefs <JSON>` 传自定义数组。参照 G17、G20、G24，提供 id、group、title、request、facts、assets、followUp，另写 checks、followUpChecks、design 的 focus/first/change/trap 及 images 的 initial/changed。数字表示最少不同图片数，0 为可选。数组要求至少包含列出的图。`{"only":[]}` 禁图，only 非空表示只许各出现一次。probe 指定必需的操作与期望状态。只有极短任务预先允许 allowSimilar。
+- 保持可复算的硬事实和开放式设计观察分离。用户未要求的装饰、指定组件或可选素材不能变成硬门槛。新题至少有一个能区分好坏的反例，追问会改变一个选择、约束或读者动作。更新相应的[校准测试](test/quality.test.mjs)。
+- 单个可用的滑块、复选框、分段或选择控件和本地按钮可自动回放。短区间遍历可选值，大区间抽样后回到初值。Web 记录可达树，iOS 重新解析本机回调，保存变化后的原生帧。多控件、输入、依赖宿主或无法复现的路径需另行实操留证。原生回调不证明真实手势体验。追问是独立回复，不验证跨消息状态恢复。
+- authoring.json 留存题面与契约，instructions.json 留存评审指令，run.json 保存 MDX、回放轨迹与诊断，scores.json 保存逐稿结论和指纹。对比同题查 taskHash、promptHash、contractHash、checkHash、rubricHash、draftHash 与设备条件。比较提示词需重发题，验证 SDK 改动则在相同契约下重播相同稿件。旧题包契约或版本变化时重新发题。旧版运行目录仍以 v1 规则重建，不与新分数混算。
+- [首次探索](baselines/exploration-01/README.md)和旧静态结果仅供提交后复盘。历史命令 eval:explore、eval:ui -- --drafts、eval:report -- --run 分别兼容 prepare、run、report。

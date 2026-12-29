@@ -33,5 +33,5 @@ test("Static viewer treats MDX and comments as data, never executable markup", (
   assert.equal(JSON.parse(scripts[0][1]).cases[0].mdx,sample);
   assert.doesNotThrow(()=>new Function(scripts[1][1]));
   const schema = JSON.parse(readFileSync(new URL("../report/review.schema.json",import.meta.url)));
-  assert.equal(schema.properties.version.const,run.version);
+  assert.equal(schema.properties.version.const,2);
 });
