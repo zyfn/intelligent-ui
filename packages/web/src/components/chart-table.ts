@@ -38,76 +38,112 @@ function safeCssColor(raw: PropValue | undefined, fallback: string): string {
   return s;
 }
 
+function tabularValue(raw: string) {
+  // Keep measures intact, while letting natural prose and identifiers flow.
+  return (
+    raw.length <= 28 &&
+    /^(?:(?:[+\-−]?\p{Sc}?\s*\d[\d,.]*)(?:%|‰|°[CF]|\/[\p{L}]{1,6}|\s?(?:kg|mL|km|m²))?|\d{1,2}:\d{2}(?:\s*[–→—-]\s*\d{1,2}:\d{2})?|\d{4}-\d{2}-\d{2})$/u.test(
+      raw.trim(),
+    )
+  );
+}
+
 export function renderTableElement<TNode>(
   el: VirtualElementNode,
   key: string,
   h: VNodeCreateElement<TNode>,
   tokens: WebThemeTokens,
 ): TNode {
-  const cols = Array.isArray(el.props.columns) ? (el.props.columns as Record<string, PropValue>[]) : [];
-  const rows = Array.isArray(el.props.rows) ? (el.props.rows as Record<string, PropValue>[]) : [];
+  const records = (value: PropValue | undefined) =>
+    Array.isArray(value)
+      ? value.filter((v): v is Record<string, PropValue> => v !== null && typeof v === "object" && !Array.isArray(v))
+      : [];
+  const cols = records(el.props.columns);
+  const rows = records(el.props.rows);
+  const vertical = bool(el.props.stickyHeader) && rows.length > 6;
+  const gridLine = "0.5px solid " + tokens.tableGridColor;
+  const first = str(cols[0]?.key);
+  const canPin =
+    cols.length >= 3 &&
+    first !== "" &&
+    [str(cols[0]?.label, first), ...rows.map((r) => str(r[first]))].every(
+      (cell) => !tabularValue(cell) || cell.length <= 10,
+    );
+  function cell(col: Record<string, PropValue>, index: number, row?: Record<string, PropValue>) {
+    const header = !row;
+    const pinned = index === 0 && canPin;
+    const label = header ? str(col.label, str(col.key)) : str(row[str(col.key)]);
+    const atomic = tabularValue(label);
+    const words = label.replace(/<br\s*\/?>/gi, "\n");
+    const isHeading = header || (index === 0 && cols.length > 1);
+    const style: Record<string, unknown> = {
+      textAlign: safeTextAlign(col.align),
+      padding: cols.length > 4 ? "9px 8px" : "10px 11px",
+      verticalAlign: "top",
+      fontVariantNumeric: "tabular-nums",
+      color: header ? tokens.textSecondary : tokens.textPrimary,
+      fontWeight: header ? 600 : isHeading ? 500 : 400,
+      lineHeight: 1.45,
+      borderBottom: header || bool(el.props.dividers, true) ? gridLine : "none",
+      whiteSpace: atomic ? "nowrap" : "pre-line",
+      overflowWrap: atomic ? "normal" : "anywhere",
+      maxWidth: pinned ? "6.5em" : "17em",
+      minWidth: atomic ? "max-content" : Array.from(label).length >= 5 ? (pinned ? "4em" : "5em") : "2em",
+      background: header ? tokens.tableHeaderSurface : tokens.cardSurface,
+    };
+    if (pinned || (header && vertical)) {
+      style.position = "sticky";
+      style.zIndex = header ? (pinned ? 3 : 2) : 1;
+      if (pinned) {
+        style.insetInlineStart = 0;
+        style.borderInlineEnd = gridLine;
+      }
+      if (header && vertical) style.top = 0;
+    }
+    return h(
+      isHeading ? "th" : "td",
+      { key: "c-" + index, scope: header ? "col" : isHeading ? "row" : undefined, style },
+      words,
+    );
+  }
   return h(
     "div",
     {
       key,
       "data-iui": "table",
+      tabIndex: 0,
       style: {
         overflowX: "auto",
-        borderRadius: `${tokens.radiusTable}px`,
+        overflowY: vertical ? "auto" : "hidden",
+        maxHeight: vertical ? "320px" : undefined,
+        boxSizing: "border-box",
+        minWidth: 0,
+        borderRadius: tokens.radiusTable + "px",
         background: tokens.cardSurface,
-        border: `0.5px solid ${tokens.tableGridColor}`,
+        border: gridLine,
         width: "100%",
       },
     },
     h(
       "table",
-      { style: { width: "100%", borderCollapse: "collapse", fontSize: `${tokens.captionSize + 1}px` } },
-      h(
-        "thead",
-        null,
-        h(
-          "tr",
-          { style: { background: tokens.tableHeaderSurface } },
-          ...cols.map((c, i) =>
-            h(
-              "th",
-              {
-                key: `h-${i}`,
-                style: {
-                  textAlign: safeTextAlign(c.align),
-                  padding: "10px 14px",
-                  color: tokens.textSecondary,
-                  fontWeight: 600,
-                },
-              },
-              str(c.label, str(c.key)),
-            ),
-          ),
-        ),
-      ),
+      { style: { width: "100%", borderCollapse: "separate", borderSpacing: 0, fontSize: tokens.captionSize + "px" } },
+      h("thead", null, h("tr", null, ...cols.map((c, i) => cell(c, i)))),
       h(
         "tbody",
         null,
-        ...rows.map((r, ri) =>
-          h(
-            "tr",
-            { key: `r-${ri}`, style: { borderTop: `0.5px solid ${tokens.tableGridColor}` } },
-            ...cols.map((c, ci) =>
+        ...(rows.length
+          ? rows.map((r, i) => h("tr", { key: "r-" + i }, ...cols.map((c, j) => cell(c, j, r))))
+          : [
               h(
-                "td",
-                {
-                  key: `d-${ri}-${ci}`,
-                  style: {
-                    textAlign: safeTextAlign(c.align),
-                    padding: "10px 14px",
-                    fontVariantNumeric: "tabular-nums",
-                  },
-                },
-                str(r[str(c.key)]),
+                "tr",
+                { key: "empty" },
+                h(
+                  "td",
+                  { colSpan: Math.max(1, cols.length), style: { padding: "12px", color: tokens.textSecondary } },
+                  str(el.props.emptyLabel, "—"),
+                ),
               ),
-            ),
-          ),
-        ),
+            ]),
       ),
     ),
   );

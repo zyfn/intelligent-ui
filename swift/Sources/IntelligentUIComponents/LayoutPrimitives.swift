@@ -317,12 +317,22 @@ struct CardPrimitiveView: View {
 
     /// Collapses a `<Card>` whose sole child is another non-clear `<Card>`.
     static func isRedundantWrapperCard(element: VirtualElementNode, store: VirtualNodeStore) -> Bool {
-        guard element.children.count == 1,
-              let soleChild = store.element(for: element.children[0]),
-              soleChild.type == "card" else {
-            return false
+        func ownsSurface(_ id: Int) -> Bool {
+            guard let child = store.element(for: id) else { return false }
+            switch child.type {
+            case "card": return child.props["variant"]?.stringValue != "clear"
+            case "table", "chart", "map", "carousel": return true
+            default: return false
+            }
         }
-        return (soleChild.props["variant"]?.stringValue ?? "default") != "clear"
+        return !element.children.isEmpty && element.children.allSatisfy { id in
+            if ownsSurface(id) { return true }
+            guard let wrapper = store.element(for: id),
+                  ["row", "col", "grid"].contains(wrapper.type),
+                  (wrapper.props["surface"]?.stringValue ?? "clear") == "clear",
+                  !wrapper.children.isEmpty else { return false }
+            return wrapper.children.allSatisfy(ownsSurface)
+        }
     }
 }
 

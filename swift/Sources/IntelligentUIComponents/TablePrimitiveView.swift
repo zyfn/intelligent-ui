@@ -12,6 +12,10 @@ struct TablePrimitiveView: View {
     let config: IntelligentUIRenderConfig
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.iuiCardDepth) private var cardDepth
+    @Environment(\.layoutDirection) private var direction
+    @Namespace private var viewport
+    @State private var moreColumns = true
     @State private var isExpanded = false
     @State private var measuredContainerWidth: CGFloat = 0
 
@@ -40,6 +44,7 @@ struct TablePrimitiveView: View {
     }
 
     var body: some View {
+        let rtl = direction == .rightToLeft
         let columns = parseColumns()
         let rawRows = element.props["rows"]?.arrayValue ?? []
         let rowItems = parseRows(rawRows, columns: columns)
@@ -54,47 +59,61 @@ struct TablePrimitiveView: View {
             captionSize: CGFloat(config.tokens.captionSize)
         )
 
-        let radius = CGFloat(config.tokens.radiusTable)
+        let radius: CGFloat = cardDepth == 0 ? CGFloat(config.tokens.radiusTable) : 0
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
 
         VStack(alignment: .leading, spacing: 0) {
             if plan.needsHorizontalScroll {
-                ZStack(alignment: .topTrailing) {
-                    ScrollView(.horizontal, showsIndicators: true) {
-                        scrollableTableContent(
-                            columns: columns,
-                            rows: rowItems,
-                            dividers: dividers,
-                            stickyHeader: stickyHeader,
-                            emptyLabel: emptyLabel,
-                            fixedWidths: plan.scrollWidths,
-                            colSpacing: plan.colSpacing,
-                            hPad: plan.horizontalPadding
-                        )
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                    LinearGradient(
-                        colors: [.clear, config.tokens.cardSurface.swiftUIColor.opacity(0.92)],
-                        startPoint: .leading,
-                        endPoint: .trailing
+                ScrollView(.horizontal, showsIndicators: true) {
+                    scrollableTableContent(
+                        columns: columns,
+                        rows: rowItems,
+                        dividers: dividers,
+                        stickyHeader: stickyHeader,
+                        emptyLabel: emptyLabel,
+                        fixedWidths: plan.scrollWidths,
+                        colSpacing: plan.colSpacing,
+                        hPad: plan.horizontalPadding
                     )
-                    .frame(width: 16)
-                    .allowsHitTesting(false)
+                    .onGeometryChange(for: Bool.self) { [viewport] geometry in
+                        let frame = geometry.frame(in: .named(viewport))
+                        let width = geometry.bounds(of: .named(viewport))?.width ?? effectiveWidth
+                        return rtl ? frame.minX < -1 : frame.maxX > width + 1
+                    } action: { moreColumns = $0 }
                 }
+                .coordinateSpace(name: viewport)
+                .overlay(alignment: .trailing) {
+                    if moreColumns {
+                        LinearGradient(colors: [.clear, config.tokens.cardSurface.swiftUIColor],
+                                       startPoint: .leading, endPoint: .trailing)
+                            .frame(width: 18)
+                            .allowsHitTesting(false)
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
                 Rectangle()
                     .fill(config.tokens.tableGridColor.swiftUIColor)
                     .frame(height: 0.5)
-                HStack(spacing: 5) {
-                    Image(systemName: "arrow.left.and.right")
-                        .font(.system(size: 10, weight: .medium))
-                    SwiftUI.Text(config.strings.tableScrollHint(columns: columns.count))
-                        .font(.system(size: 11, weight: .regular))
-                    Spacer(minLength: 0)
+                Button {
+                    isExpanded = true
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "arrow.left.and.right")
+                        SwiftUI.Text(config.strings.tableScrollHint(columns: columns.count))
+                            .multilineTextAlignment(.leading)
+                        Spacer(minLength: 0)
+                        Image(systemName: "arrow.up.left.and.arrow.down.right")
+                    }
+                    .font(.system(size: max(11.5, CGFloat(config.tokens.microSize)), weight: .medium))
+                    .foregroundStyle(config.tokens.semanticForegroundColor(for: "secondary"))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 4)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
                 }
-                .foregroundStyle(config.tokens.semanticForegroundColor(for: "tertiary"))
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
+                .accessibilityLabel(config.strings.tableExpand)
+                .accessibilityHint(config.strings.tableScrollHint(columns: columns.count))
+                .buttonStyle(.plain)
                 .background(config.tokens.tableHeaderSurface.swiftUIColor.opacity(0.7))
             } else {
                 proportionalTableContent(
@@ -116,7 +135,7 @@ struct TablePrimitiveView: View {
         .clipShape(shape)
         .overlay {
             shape
-                .strokeBorder(config.tokens.cardBorder.swiftUIColor, lineWidth: 0.5)
+                .strokeBorder(config.tokens.cardBorder.swiftUIColor, lineWidth: cardDepth == 0 ? 0.5 : 0)
                 .allowsHitTesting(false)
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
@@ -169,6 +188,8 @@ struct TablePrimitiveView: View {
                         .foregroundStyle(config.tokens.semanticForegroundColor(for: "secondary"))
                         .frame(width: 30, height: 30)
                         .background(config.tokens.cardSoftSurface.swiftUIColor, in: Circle())
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(config.strings.tableClose)
@@ -193,6 +214,7 @@ struct TablePrimitiveView: View {
                 )
                 .padding(.vertical, 8)
             }
+            .coordinateSpace(name: viewport)
         }
         .background(config.tokens.cardSurface.swiftUIColor.ignoresSafeArea())
         #if os(iOS)
@@ -247,6 +269,7 @@ struct TablePrimitiveView: View {
                             .font(.system(size: headerSize, weight: .semibold))
                             .foregroundStyle(config.tokens.semanticForegroundColor(for: "secondary"))
                             .multilineTextAlignment(col.textAlign)
+                            .accessibilityAddTraits(.isHeader)
                             .lineLimit(Self.displayUnits(plainHeader) <= 8 ? 1 : nil)
                             .lineSpacing(2)
                             .padding(.vertical, rowVPad)
@@ -283,6 +306,7 @@ struct TablePrimitiveView: View {
                                 .monospacedDigit()
                                 .multilineTextAlignment(col.textAlign)
                                 .lineLimit(atomic ? 1 : nil)
+                                .minimumScaleFactor(atomic ? 0.88 : 1)
                                 .lineSpacing(2.5)
                                 .padding(.vertical, rowVPad)
                                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: Alignment(horizontal: col.align.horizontal, vertical: .top))
@@ -328,21 +352,31 @@ struct TablePrimitiveView: View {
         let headerSize = CGFloat(config.tokens.captionSize - 0.5)
         let bodySize = CGFloat(config.tokens.captionSize)
 
+        let pin = Self.shouldPinFirstColumn(
+            columnCount: columns.count,
+            width: columns.first.flatMap { fixedWidths[$0.id] } ?? 0,
+            inset: hPad + colSpacing / 2,
+            container: measuredContainerWidth
+        )
         let headerView = VStack(alignment: .leading, spacing: 0) {
             if !columns.isEmpty {
                 HStack(alignment: .top, spacing: colSpacing) {
-                    ForEach(Array(columns.enumerated()), id: \.element.id) { _, col in
+                    ForEach(Array(columns.enumerated()), id: \.element.id) { index, col in
                         let plainHeader = Self.plainDisplayText(col.label)
                         formattedCellText(col.label, size: headerSize)
                             .font(.system(size: headerSize, weight: .semibold))
                             .foregroundStyle(config.tokens.semanticForegroundColor(for: "secondary"))
                             .multilineTextAlignment(col.textAlign)
+                            .accessibilityAddTraits(.isHeader)
                             .lineLimit(Self.displayUnits(plainHeader) <= 8 ? 1 : nil)
                             .lineSpacing(2)
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.vertical, 8.5)
                             .frame(width: fixedWidths[col.id], alignment: col.align)
                             .frame(maxHeight: .infinity, alignment: Alignment(horizontal: col.align.horizontal, vertical: .top))
+                            .modifier(RowHeading(enabled: pin && index == 0, viewport: viewport,
+                                inset: hPad, gap: colSpacing, surface: config.tokens.tableHeaderSurface.swiftUIColor,
+                                separator: config.tokens.tableGridColor.swiftUIColor))
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true)
@@ -367,7 +401,7 @@ struct TablePrimitiveView: View {
             } else {
                 ForEach(rows) { row in
                     HStack(alignment: .top, spacing: colSpacing) {
-                        ForEach(Array(columns.enumerated()), id: \.element.id) { _, col in
+                        ForEach(Array(columns.enumerated()), id: \.element.id) { index, col in
                             let rawCell = row.values[col.key]?.displayString ?? ""
                             let atomic = Self.isAtomicCell(Self.plainDisplayText(rawCell))
                             formattedCellText(rawCell, size: bodySize)
@@ -376,11 +410,15 @@ struct TablePrimitiveView: View {
                                 .monospacedDigit()
                                 .multilineTextAlignment(col.textAlign)
                                 .lineLimit(atomic ? 1 : nil)
+                                .minimumScaleFactor(atomic ? 0.88 : 1)
                                 .lineSpacing(2.5)
                                 .fixedSize(horizontal: false, vertical: true)
                                 .padding(.vertical, 8.5)
                                 .frame(width: fixedWidths[col.id], alignment: col.align)
                                 .frame(maxHeight: .infinity, alignment: Alignment(horizontal: col.align.horizontal, vertical: .top))
+                                .modifier(RowHeading(enabled: pin && index == 0, viewport: viewport,
+                                    inset: hPad, gap: colSpacing, surface: config.tokens.cardSurface.swiftUIColor,
+                                    separator: config.tokens.tableGridColor.swiftUIColor))
                         }
                     }
                     .fixedSize(horizontal: false, vertical: true)
@@ -410,12 +448,17 @@ struct TablePrimitiveView: View {
         }
     }
 
+    static func shouldPinFirstColumn(columnCount: Int, width: CGFloat, inset: CGFloat, container: CGFloat) -> Bool {
+        // Never obscure the remaining data with a long title column.
+        columnCount >= 3 && width > 0 && width + inset <= container * 0.43
+    }
+
     private func parseRows(_ rawRows: [PropValue], columns: [TableCol]) -> [TableRowItem] {
         rawRows.enumerated().map { idx, rowVal in
             let obj = rowVal.objectValue ?? [:]
             let explicitId = obj["id"]?.displayString ?? obj["key"]?.displayString
             let fallbackKey = columns.first.flatMap { obj[$0.key]?.displayString } ?? ""
-            let rowId = (explicitId?.isEmpty == false ? explicitId! : "\(idx)-\(fallbackKey)")
+            let rowId = "\(idx)-\(explicitId ?? fallbackKey)"
             return TableRowItem(id: rowId, index: idx, values: obj)
         }
     }
@@ -470,19 +513,19 @@ struct TablePrimitiveView: View {
         #"^(?:\u7EA6\s*)?(?:[\u00A5$\u20AC\u00A3\uFFE5]|HK\$|NT\$|US\$|CNY|RMB|USD|EUR|GBP|JPY)\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:[\u2013\u2014~-]\s*(?:[\u00A5$\u20AC\u00A3\uFFE5])?\d[\d,]*(?:\.\d+)?))?(?:\u8D77|\u5143|\/[\u4EBA\u665A\u5929\u6B21\u6708\u5E74\u5EA7]|\/night|\/mo|\/seat)?$"#,
         #"^(?:\u7EA6\s*)?\d[\d,]*(?:\.\d+)?(?:\u5143|\u5757|\u4E07|\u4EBF|\u516C\u91CC|\u7C73|\u5206\u949F|\u5C0F\u65F6|\u5929|\u665A|\u5206|\u2605|\u2606|%|\u2030|km|m|kg|g|h|min)(?:\u8D77|\u5DE6\u53F3|\/[\u4EBA\u665A\u5929\u6B21])?$"#,
         // Times & durations (e.g. 06:08, 13:30-16:00, 1h 30m)
-        #"^\d{1,2}:\d{2}(?:\s*[\u2013\u2014~-]\s*\d{1,2}:\d{2})?(?:\s*\+\d+[d\u5929])?$"#,
+        #"^\d{1,2}:\d{2}(?:\s*[\u2192\u2013\u2014~-]\s*\d{1,2}:\d{2})?(?:\s*\+\d+[d\u5929])?$"#,
         #"^\d+\s*(?:\u5C0F\u65F6|h)\s*\d+\s*(?:\u5206|\u5206\u949F|m)$"#,
         // Dates (e.g. 2026-12-29, 12/29)
         #"^\d{4}[-/.]\d{1,2}[-/.]\d{1,2}$"#,
         #"^\d{1,2}[/-]\d{1,2}$"#,
         #"^\d{1,2}\u6708\d{1,2}\u65E5$"#,
         // Signed deltas, percentages, scores, transport codes (+12.6%, 98.4%, G1450, MU5101)
-        #"^[+-]?\d[\d,]*(?:\.\d+)?(?:\s*[\u2013\u2014~-]\s*[+-]?\d[\d,]*(?:\.\d+)?)?[%\u2030\u00B0\u2103\u2109]?$"#,
+        #"^[+\u2212-]?\d[\d,]*(?:\.\d+)?(?:\s*[\u2013\u2014~-]\s*[+\u2212-]?\d[\d,]*(?:\.\d+)?)?[%\u2030\u00B0\u2103\u2109]?$"#,
         #"^[A-Z]{1,3}\s?\d{1,5}(?:\/[A-Z]?\d{1,5})?$"#,
     ].compactMap { try? NSRegularExpression(pattern: $0, options: [.caseInsensitive]) }
 
     private static let atomicTokenRegex: NSRegularExpression? = try? NSRegularExpression(
-        pattern: #"(?:[\u00A5$\u20AC\u00A3\uFFE5]|HK\$|NT\$|CNY|USD|EUR|GBP|JPY)\s*\d[\d,]*(?:\.\d+)?(?:\u8D77|\u5143)?|\d{1,2}:\d{2}(?:\s*[\u2013\u2014~-]\s*\d{1,2}:\d{2})?|\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|[+-]?\d[\d,]*(?:\.\d+)?[%\u2030]|[A-Z]{1,3}\d{2,5}"#,
+        pattern: #"(?:[\u00A5$\u20AC\u00A3\uFFE5]|HK\$|NT\$|CNY|USD|EUR|GBP|JPY)\s*\d[\d,]*(?:\.\d+)?(?:\u8D77|\u5143)?|\d{1,2}:\d{2}(?:\s*[\u2192\u2013\u2014~-]\s*\d{1,2}:\d{2})?|\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|[+\u2212-]?\d[\d,]*(?:\.\d+)?[%\u2030]|[A-Z]{1,3}\d{2,5}"#,
         options: [.caseInsensitive]
     )
 
@@ -494,9 +537,18 @@ struct TablePrimitiveView: View {
         return atomicCellPatterns.contains { $0.firstMatch(in: trimmed, range: range) != nil }
     }
 
+    private static let advanceCache = SourceArtifacts<CGFloat>(count: 1_024, cost: 1_000_000, maxEntryBytes: 1_024)
+
     static func measureTextWidth(_ text: String, fontSize: CGFloat, bold: Bool, monospacedDigits: Bool) -> CGFloat {
         let clean = text.trimmingCharacters(in: .whitespaces)
         guard !clean.isEmpty else { return 0 }
+        let key = "\(fontSize)-\(bold)-\(monospacedDigits):" + clean
+        return advanceCache.value(for: key) {
+            glyphAdvance(clean, fontSize: fontSize, bold: bold, monospacedDigits: monospacedDigits)
+        }
+    }
+
+    private static func glyphAdvance(_ clean: String, fontSize: CGFloat, bold: Bool, monospacedDigits: Bool) -> CGFloat {
         #if canImport(UIKit)
         let font: UIFont = monospacedDigits
             ? .monospacedDigitSystemFont(ofSize: fontSize, weight: bold ? .semibold : .regular)
@@ -593,7 +645,7 @@ struct TablePrimitiveView: View {
                 }
             }
 
-            let atomicFloor: CGFloat = maxAtomicW > 0 ? min(148, maxAtomicW + 5) : 0
+            let atomicFloor: CGFloat = maxAtomicW > 0 ? min(280, maxAtomicW + 6) : 0
             let proseFloor: CGFloat = (!allAtomicOrEmpty && maxCellW > 64)
                 ? min(maxCellW + 6, colCount >= 4 ? 64 : 78)
                 : 0
@@ -607,14 +659,37 @@ struct TablePrimitiveView: View {
                 : max(0.35, CGFloat(pow(Double(max(12, surplusDemand + 16)), 0.58)))
             flexWeights.append(weight)
 
-            let preferredScroll = min(176, max(colMin, ceil(max(headerWidth + 6, min(maxCellW + 10, 168)))))
-            scrollWidths[col.id] = preferredScroll
+            // Scrolling rows use the full-size type even when a fitted
+            // version would have used the compact font.
+            let bodyRatio = max(1, captionSize / max(bodySize, 1))
+            let readingWidth = ceil(min(176, max(headerWidth + 6, min(maxCellW + 10, 168)) * bodyRatio))
+            let preferredScroll = max(ceil(colMin * bodyRatio), readingWidth)
+            if col.id == columns.first?.id, colCount >= 3, !allAtomicOrEmpty {
+                // Let a verbose row heading wrap before it consumes half
+                // the viewport. An atomic heading never loses its floor.
+                let budget = floor(containerWidth * 0.43 - hPad - colSpacing / 2)
+                scrollWidths[col.id] = max(ceil(colMin * bodyRatio), min(preferredScroll, budget))
+            } else {
+                scrollWidths[col.id] = preferredScroll
+            }
         }
 
         let totalMinWidth = minWidths.reduce(0, +)
             + CGFloat(max(0, colCount - 1)) * colSpacing
             + 2 * hPad
-        let needsScroll = colCount >= 7 || totalMinWidth > (containerWidth + 0.5)
+        let needsScroll = totalMinWidth > (containerWidth + 0.5)
+        if needsScroll, colCount >= 4, let first = columns.first, let anchor = scrollWidths[first.id],
+           shouldPinFirstColumn(columnCount: colCount, width: anchor,
+                                inset: hPad + colSpacing / 2, container: containerWidth) {
+            let full = max(1, captionSize / max(bodySize, 1))
+            let keys = columns.dropFirst().map(\.id)
+            let floors = minWidths.dropFirst().map { ceil($0 * full) }
+            let widths = Self.alignedEdges(
+                preferred: keys.enumerated().map { scrollWidths[$1] ?? floors[$0] }, floors: floors,
+                span: floor(containerWidth - anchor - hPad * 2), spacing: colSpacing
+            )
+            for (key, width) in zip(keys, widths) { scrollWidths[key] = width }
+        }
 
         return ColumnLayoutPlan(
             minWidths: minWidths,
@@ -695,6 +770,41 @@ private struct ProportionalTableRowLayout: Layout {
                 proposal: ProposedViewSize(width: w, height: bounds.height)
             )
             x += w + spacing
+        }
+    }
+}
+
+/// Move the cell inside its own row, without observing scroll offsets as
+/// state. The real cell participates in row sizing and remains the single
+/// accessibility element, even when its label wraps to several lines.
+private struct RowHeading: ViewModifier {
+    let enabled: Bool
+    let viewport: Namespace.ID
+    let inset: CGFloat
+    let gap: CGFloat
+    let surface: Color
+    let separator: Color
+    @Environment(\.layoutDirection) private var direction
+
+    func body(content: Content) -> some View {
+        if enabled {
+            let rtl = direction == .rightToLeft
+            content
+                .background {
+                    surface
+                        .overlay(alignment: .trailing) { separator.frame(width: 0.5) }
+                        .padding(.leading, -inset)
+                        .padding(.trailing, -gap / 2)
+                }
+                .visualEffect { effect, proxy in
+                    let frame = proxy.frame(in: .named(viewport))
+                    let width = proxy.bounds(of: .named(viewport))?.width ?? frame.maxX + inset
+                    let shift = rtl ? min(0, width - inset - frame.maxX) : max(0, inset - frame.minX)
+                    return effect.offset(x: shift)
+                }
+                .zIndex(1)
+        } else {
+            content
         }
     }
 }
