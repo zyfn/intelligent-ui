@@ -36,7 +36,9 @@ let package = Package(
             dependencies: ["IntelligentUICore"],
             path: "swift/Sources/IntelligentUIComponents",
             resources: [
-                .copy("Resources/WeatherIcons")
+                .copy("Resources/WeatherIcons"),
+                .process("Resources/lucide-icons.json"),
+                .process("Resources/Lucide-LICENSE.txt")
             ]
         ),
         .testTarget(

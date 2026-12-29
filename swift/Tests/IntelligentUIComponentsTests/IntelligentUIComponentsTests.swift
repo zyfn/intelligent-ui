@@ -114,7 +114,8 @@ func upgradedPrimitivesUnitCoverage() throws {
 @MainActor
 func orthogonalPrimitivesAndLiveSchemaPropsCoverage() {
     #expect(PrimitiveRegistry.buttonVariants == Set(["solid", "soft", "outline", "ghost"]))
-    #expect(IconPrimitiveView.sfSymbolName(for: "arrow-right") == "arrow.right")
+    #expect(PrimitiveRegistry.iconLibrary == "lucide")
+    #expect(LucideIconCatalog.shared.resolveCanonicalName(for: "arrow-right") == "arrow-right")
     #expect(IconPrimitiveView.pointSize(for: "xs") == 6)
     #expect(IconPrimitiveView.pointSize(for: "sm") == 12)
     #expect(IconPrimitiveView.pointSize(for: "md") == 18)
@@ -125,6 +126,20 @@ func orthogonalPrimitivesAndLiveSchemaPropsCoverage() {
     #expect(ImagePrimitiveView.resolvedSize(sizeToken: "thumb", aspectRatio: 0.67, isAccessibilitySize: true) == nil)
     #expect(ImagePrimitiveView.resolvedSize(sizeToken: "sm", aspectRatio: 1.0, isAccessibilitySize: false) == CGSize(width: 120, height: 120))
     #expect(ImagePrimitiveView.resolvedSize(sizeToken: "full", aspectRatio: 1.5, isAccessibilitySize: false) == nil)
+
+    // Loading macro-only skeleton sizing clamps safely to prevent CLS jumps
+    #expect(LoadingPrimitiveView.resolvedLineCount(nil) == 2)
+    #expect(LoadingPrimitiveView.resolvedLineCount(4) == 4)
+    #expect(LoadingPrimitiveView.resolvedLineCount(20) == 6)
+    #expect(LoadingPrimitiveView.resolvedLineCount(0) == 1)
+    #expect(LoadingPrimitiveView.resolvedAspectRatio(16.0 / 9.0) != nil)
+    #expect(LoadingPrimitiveView.resolvedAspectRatio(-1) == nil)
+    let skeletonNode = VirtualElementNode(
+        id: 77,
+        type: "loading",
+        props: ["variant": .string("skeleton"), "aspectRatio": .number(16.0 / 9.0), "lines": .number(3), "label": .string("Loading...")]
+    )
+    _ = LoadingPrimitiveView(element: skeletonNode, config: IntelligentUIRenderConfig()).body
 
     // Localization strings default to Chinese, ship built-in English preset, and support host overrides
     #expect(IntelligentUIStrings.default == .chinese)
@@ -811,14 +826,9 @@ func svgRgbaAndChartHorizontalStackedScatterCoverage() throws {
         .moveNode(id: 4, parentId: 1, index: 2),
     ], generation: 1)
 
-    // 4. All 8 canonical weather icons are in PrimitiveRegistry.iconAllowlist and map to native SF Symbols
-    let weatherSymbols: [String: String] = [
-        "sun": "sun.max", "cloud": "cloud", "cloud-sun": "cloud.sun", "cloud-rain": "cloud.rain",
-        "cloud-snow": "cloud.snow", "cloud-bolt": "cloud.bolt", "wind": "wind", "droplets": "drop",
-    ]
-    for (name, expectedSymbol) in weatherSymbols {
-        #expect(PrimitiveRegistry.iconAllowlist.contains(name))
-        #expect(IconPrimitiveView.sfSymbolName(for: name) == expectedSymbol)
+    // 4. All 8 canonical weather icons resolve via bundled 3D PNG override AND full Lucide catalog
+    for name in ["sun", "cloud", "cloud-sun", "cloud-rain", "cloud-snow", "cloud-bolt", "wind", "droplets"] {
+        #expect(LucideIconCatalog.shared.contains(name))
         #expect(IconPrimitiveView.bundledWeatherImage(for: name) != nil, "Missing bundled weather icon \(name).png")
     }
 

@@ -56,6 +56,7 @@ test("domain-agnostic 3-section prompt schema renders cleanly with priority-orde
   assert.ok(prompt.includes('inputType="text|number|email"'), "Input.inputType enum must be auto-emitted from SSOT");
   assert.ok(!prompt.includes("<Popover"), "Removed Popover primitives must not appear in prompt");
   assert.ok(!prompt.includes("<Collapsible>"), "Removed Collapsible primitive must not appear in prompt");
+  assert.ok(!prompt.includes("<Loading"), "Host-only Loading primitive and skeleton sizing props must stay hidden from LLM prompt");
   assert.ok(prompt.includes("Lucide kebab-case"), "Icon prompt should use concise Lucide naming without dumping 52 icon strings");
   assert.ok(!prompt.includes("arrow-right|arrow-left|arrow-up"), "Icon prompt must not bloat context with 52 hardcoded icon names");
   assert.ok(prompt.includes('YYYY-MM-DD'), "DatePicker must state YYYY-MM-DD format");

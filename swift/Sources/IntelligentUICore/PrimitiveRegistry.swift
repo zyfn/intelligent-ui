@@ -170,7 +170,7 @@ public enum PrimitiveRegistry {
         "date-picker": ["value", "defaultValue", "min", "max", "placeholder", "clearable", "disabled", "onChange"],
         "image": ["src", "alt", "aspectRatio", "fit", "size", "radius", "fallback", "hideOnFailure"],
         "icon": ["name", "color", "size"],
-        "loading": ["variant", "label"],
+        "loading": ["variant", "label", "aspectRatio", "lines"],
         "chart": ["data", "xAxis", "series", "showValues", "valuePrefix", "valueSuffix", "orientation", "stacked"],
         "map": ["markers", "routes", "center", "zoom", "crs", "onMarkerClick"],
         "svg": ["viewBox", "alt", "elements"],
@@ -236,6 +236,7 @@ public enum PrimitiveRegistry {
         "icon": ["size"],
         "image": ["size"],
         "button": ["iconEnd"],
+        "loading": ["aspectRatio", "lines"],
     ]
 
     /// Enum values open to host-audited macros but hidden from LLM output.
@@ -258,17 +259,32 @@ public enum PrimitiveRegistry {
     public static let iconSizes: Set<String> = Set(enumValuesByProp["icon.size"] ?? [])
     public static let imageSizes: Set<String> = Set(enumValuesByProp["image.size"] ?? [])
 
-    public static let iconAllowlist: Set<String> = [
-        "arrow-right", "arrow-left", "arrow-up", "arrow-down",
-        "bus", "calendar", "car", "check", "check-circle",
-        "chevron-down", "chevron-left", "chevron-right", "chevron-up",
-        "circle", "clock", "close", "cloud", "cloud-bolt", "cloud-rain",
-        "cloud-snow", "cloud-sun", "copy", "droplets", "external-link", "filter", "flame",
-        "globe", "heart", "info", "link", "list", "location", "mail",
-        "map-pin", "menu", "minus", "more", "phone", "plane", "plus", "refresh",
-        "search", "settings", "share", "ship", "sparkles", "star", "sun", "tag",
-        "train", "trash", "trending-up", "user", "warning", "wind",
-    ]
+    public static let iconLibrary: String = "lucide"
+
+    /// Validates standard Lucide kebab-case icon names (ignoring leading/trailing whitespace and `_`).
+    public static func isValidIconName(_ name: String) -> Bool {
+        let normalized = name
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+            .replacingOccurrences(of: "_", with: "-")
+        guard !normalized.isEmpty, normalized.first != "-", normalized.last != "-" else {
+            return false
+        }
+        var previousWasHyphen = false
+        for byte in normalized.utf8 {
+            let isLower = byte >= 97 && byte <= 122
+            let isDigit = byte >= 48 && byte <= 57
+            let isHyphen = byte == 45
+            if isLower || isDigit {
+                previousWasHyphen = false
+            } else if isHyphen && !previousWasHyphen {
+                previousWasHyphen = true
+            } else {
+                return false
+            }
+        }
+        return true
+    }
 
     public static let svgAllowedTags: Set<String> = [
         "path", "circle", "rect", "line", "polyline", "polygon", "g", "text",

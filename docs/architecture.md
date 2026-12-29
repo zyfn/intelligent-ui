@@ -81,6 +81,7 @@ At the same time, host engineers writing audited Tier-2 macros need a small set 
 | `<Icon>` | `size` (`xs\|sm\|md\|lg`) | Exact optical indicator sizing (`6pt`, `12pt`, `16pt`, `22pt`) |
 | `<Image>` | `size` (`thumb\|sm\|md\|lg\|full`) | Leading thumbnails (`104×156` portrait / `88×88` square) & constrained widths |
 | `<Button>` | `iconEnd` | Trailing directional icon for follow-up rows and guided CTAs |
+| `<Loading>` | `aspectRatio`, `lines` | CLS-safe skeleton media ratio & line count in macro `pending` states |
 
 - **Assistant MDX (`trustedMacro: false`)**: `generateSystemPromptSchema()` automatically hides `macroOnlyProps` and `macroOnlyEnumValues`, and `ast-guard.ts` rejects them with `MACRO_ONLY_PROP` (or strips them gracefully when `stripDisallowedProps: true`).
 - **Host macros (`defineComposite`, `trustedMacro: true`)**: validated with pinpoint `Macro "<Name>": ... (line X, col Y)` diagnostics, unlocking the macro-only surface while continuing to enforce the 33-primitive allowlist, enum values, and security boundaries.

@@ -126,7 +126,7 @@ export function createCanonicalMacros(defineComposite) {
         if (resolved.status === "pending") {
           return (
             <Card variant="default">
-              <Loading variant="skeleton" label={localeIsZh ? "正在加载商品信息..." : "Loading product..."} />
+              <Loading variant="skeleton" aspectRatio={16 / 9} lines={3} label={localeIsZh ? "正在加载商品信息..." : "Loading product..."} />
             </Card>
           );
         }
@@ -301,7 +301,7 @@ export function createCanonicalMacros(defineComposite) {
         if (resolved.status === "pending") {
           return (
             <Card variant="default">
-              <Loading variant="skeleton" label={localeIsZh ? "正在加载班次信息..." : "Loading itinerary..."} />
+              <Loading variant="skeleton" lines={4} label={localeIsZh ? "正在加载班次信息..." : "Loading itinerary..."} />
             </Card>
           );
         }
@@ -532,7 +532,7 @@ export function createCanonicalMacros(defineComposite) {
         if (resolved.status === "pending") {
           return (
             <Card variant="default">
-              <Loading variant="skeleton" label={localeIsZh ? "正在加载天气信息..." : "Loading weather..."} />
+              <Loading variant="skeleton" lines={4} label={localeIsZh ? "正在加载天气信息..." : "Loading weather..."} />
             </Card>
           );
         }

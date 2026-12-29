@@ -71,63 +71,14 @@ export const SVG_ALLOWED_TAGS: ReadonlySet<string> = new Set([
   "text",
 ]);
 
-export const ICON_ALLOWLIST: ReadonlySet<string> = new Set([
-  "arrow-right",
-  "arrow-left",
-  "arrow-up",
-  "arrow-down",
-  "bus",
-  "calendar",
-  "car",
-  "check",
-  "check-circle",
-  "chevron-down",
-  "chevron-left",
-  "chevron-right",
-  "chevron-up",
-  "circle",
-  "clock",
-  "close",
-  "cloud",
-  "cloud-bolt",
-  "cloud-rain",
-  "cloud-snow",
-  "cloud-sun",
-  "copy",
-  "droplets",
-  "external-link",
-  "filter",
-  "flame",
-  "globe",
-  "heart",
-  "info",
-  "link",
-  "list",
-  "location",
-  "mail",
-  "map-pin",
-  "menu",
-  "minus",
-  "more",
-  "phone",
-  "plane",
-  "plus",
-  "refresh",
-  "search",
-  "settings",
-  "share",
-  "ship",
-  "sparkles",
-  "star",
-  "sun",
-  "tag",
-  "train",
-  "trash",
-  "trending-up",
-  "user",
-  "warning",
-  "wind",
-]);
+export const ICON_LIBRARY = "lucide" as const;
+
+const ICON_NAME_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+/** Validates standard Lucide kebab-case icon names. */
+export function isValidIconName(name: string): boolean {
+  return ICON_NAME_RE.test(name.trim().toLowerCase().replace(/_/g, "-"));
+}
 
 export const PRIMITIVES: readonly PrimitiveSpec[] = [
   // Core: Layout (11)
@@ -472,7 +423,8 @@ export const PRIMITIVES: readonly PrimitiveSpec[] = [
     tier: "core",
     category: "media_overlay",
     copySemantics: "omit",
-    allowedProps: ["variant", "label", "key"],
+    allowedProps: ["variant", "label", "aspectRatio", "lines", "key"],
+    macroOnlyProps: ["aspectRatio", "lines"],
     enumProps: {
       variant: ["skeleton", "spinner"],
     },
