@@ -60,7 +60,7 @@ public final class GalleryDemoImageLoader: IntelligentUIImageLoader, @unchecked 
             return cached as Data
         }
         let data: Data
-        if ["brass-lamp", "lakeside", "courtyard"].contains(slug) {
+        if ["brass-lamp", "lakeside", "courtyard", "day-lamp", "espresso", "headset", "cape", "noodle"].contains(slug) {
             let bundle = GalleryResourceBundle.bundle
             guard let file = bundle.url(forResource: slug, withExtension: "jpg", subdirectory: "Photography") else {
                 throw URLError(.fileDoesNotExist)
