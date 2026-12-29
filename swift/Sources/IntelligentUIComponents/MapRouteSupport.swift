@@ -186,6 +186,10 @@ final class MapRouteResolver: ObservableObject {
         deadlineTask?.cancel()
     }
 
+    func isSchematic(_ route: MapRouteSpec, request: MapRouteRequest) -> Bool {
+        snapshot.request != request || snapshot.roadsByRouteId[route.id]?.isEmpty != false
+    }
+
     func polylines(for route: MapRouteSpec, request: MapRouteRequest) -> [[MapRouteCoord]] {
         if snapshot.request == request, let resolved = snapshot.roadsByRouteId[route.id], !resolved.isEmpty {
             return resolved
@@ -459,6 +463,7 @@ struct MapTeardropMarkerView: View {
     let selected: Bool
     var showLabel: Bool = true
     let labelHeight: CGFloat
+    let accent: Color
 
     @Environment(\.colorScheme) private var colorScheme
 
@@ -477,8 +482,9 @@ struct MapTeardropMarkerView: View {
 
     var body: some View {
         let width = Self.pinWidth(selected: selected)
-        let fill = selected ? Color.white : Color.black
-        let ink = selected ? Color.black : Color.white
+        let paper: Color = colorScheme == .dark ? .black : .white
+        let fill = selected ? accent : paper
+        let ink = selected ? paper : accent
         let labelInk = colorScheme == .dark ? Color.white : Color.black
         let labelHalo = colorScheme == .dark ? Color.black : Color.white
         let pin = MapTeardropPinShape()
@@ -597,7 +603,7 @@ enum MapCameraGeometry {
             let margin: CGFloat = 10
             let topPad = MapTeardropMarkerView.maximumPinHeight + margin
             let bottomPad = labelHeight + MapTeardropMarkerView.labelGap + margin + 8
-            let labelWidth = MapTeardropMarkerView.maximumLabelWidth + 2 * margin
+            let labelWidth = (labelHeight > 0 ? MapTeardropMarkerView.maximumLabelWidth : 56) + 2 * margin
             let innerW = max(viewport.width / 4, viewport.width - labelWidth)
             let innerH = max(viewport.height / 4, viewport.height - topPad - bottomPad)
             let scale = max(

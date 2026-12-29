@@ -13,14 +13,16 @@ struct MapPrimitiveView: View {
     @State private var selectedGroup: String? = nil
     @State private var inlineCamera: MapCameraPosition = .automatic
     @State private var fullscreenCamera: MapCameraPosition = .automatic
-    @State private var inlineViewport = MapViewportInsets()
+    @State private var inlineViewport = MapViewportInsets(bottom: 0)
+    @State private var inlineScale: Double = 0
+    @State private var fullscreenScale: Double = 0
     @State private var fullscreenViewport = MapViewportInsets()
     @State private var inlineUserMoved = false
     @State private var fullscreenUserMoved = false
     @State private var isExpanded = false
     @StateObject private var routeResolver = MapRouteResolver()
 
-    fileprivate struct MarkerPlace: Identifiable, Equatable {
+    struct MarkerPlace: Identifiable, Equatable {
         let index: Int
         let id: String
         let number: Int
@@ -90,58 +92,66 @@ struct MapPrimitiveView: View {
         let routeRequest = MapRouteRequest(routes: visibleRoutes, displayCRS: crs)
         let cornerRadius = max(CGFloat(config.tokens.radiusCard), 20)
         let cardShape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        let minMapHeight: CGFloat = groups.count > 1 ? 360 : 320
-        let hasMapContent = !allPlaces.isEmpty || explicitCenter != nil
+        let hasMapContent = !visiblePlaces.isEmpty || !visibleRoutes.isEmpty || explicitCenter != nil
 
         Group {
             if hasMapContent {
-                Color.clear
-                    .aspectRatio(1.1, contentMode: .fit)
-                    .frame(minHeight: minMapHeight, maxHeight: 360)
-                    .overlay {
-                        mapSurface(
+                VStack(spacing: 0) {
+                    Color.clear
+                        .frame(maxWidth: .infinity)
+                        .frame(height: visiblePlaces.isEmpty ? 256 : (groups.count > 1 ? 252 : 226))
+                        .overlay {
+                            mapSurface(
+                                places: visiblePlaces, groups: groups, activeGroup: activeGroup,
+                                routeRequest: routeRequest, explicitCenter: explicitCenter,
+                                fullscreen: false, outerRadius: cornerRadius
+                            )
+                        }
+                        .clipped()
+                    if !visiblePlaces.isEmpty {
+                        MapPlaceIndex(
                             places: visiblePlaces,
-                            groups: groups,
-                            activeGroup: activeGroup,
-                            routeRequest: routeRequest,
-                            explicitCenter: explicitCenter,
-                            fullscreen: false,
-                            outerRadius: cornerRadius
-                        )
+                            selected: min(selectedIndex, visiblePlaces.count - 1),
+                            showGroups: activeGroup == nil && groups.count > 1,
+                            config: config
+                        ) { place in
+                            activate(place, among: visiblePlaces)
+                        }
+                        .id(activeGroup)
                     }
-                    .clipShape(cardShape)
-                    .overlay {
-                        cardShape
-                            .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.75)
-                            .allowsHitTesting(false)
-                    }
-                    #if os(iOS)
-                    .fullScreenCover(isPresented: $isExpanded) {
-                        mapSurface(
-                            places: visiblePlaces,
-                            groups: groups,
-                            activeGroup: activeGroup,
-                            routeRequest: routeRequest,
-                            explicitCenter: explicitCenter,
-                            fullscreen: true,
-                            outerRadius: cornerRadius
-                        )
-                        .ignoresSafeArea(edges: .bottom)
-                    }
-                    #else
-                    .sheet(isPresented: $isExpanded) {
-                        mapSurface(
-                            places: visiblePlaces,
-                            groups: groups,
-                            activeGroup: activeGroup,
-                            routeRequest: routeRequest,
-                            explicitCenter: explicitCenter,
-                            fullscreen: true,
-                            outerRadius: cornerRadius
-                        )
-                        .frame(minWidth: 520, minHeight: 480)
-                    }
-                    #endif
+                }
+                .clipShape(cardShape)
+                .overlay {
+                    cardShape.strokeBorder(config.tokens.cardBorder.swiftUIColor, lineWidth: 0.5)
+                        .allowsHitTesting(false)
+                }
+                #if os(iOS)
+                .fullScreenCover(isPresented: $isExpanded) {
+                    mapSurface(
+                        places: visiblePlaces,
+                        groups: groups,
+                        activeGroup: activeGroup,
+                        routeRequest: routeRequest,
+                        explicitCenter: explicitCenter,
+                        fullscreen: true,
+                        outerRadius: cornerRadius
+                    )
+                    .ignoresSafeArea(edges: .bottom)
+                }
+                #else
+                .sheet(isPresented: $isExpanded) {
+                    mapSurface(
+                        places: visiblePlaces,
+                        groups: groups,
+                        activeGroup: activeGroup,
+                        routeRequest: routeRequest,
+                        explicitCenter: explicitCenter,
+                        fullscreen: true,
+                        outerRadius: cornerRadius
+                    )
+                    .frame(minWidth: 520, minHeight: 480)
+                }
+                #endif
             } else {
                 config.tokens.cardSoftSurface.swiftUIColor
                     .aspectRatio(1.1, contentMode: .fit)
@@ -168,6 +178,8 @@ struct MapPrimitiveView: View {
         }
         .onChange(of: routeRequest) { _, next in
             routeResolver.load(next)
+            if !inlineUserMoved { fitOverview(places: visiblePlaces, explicitCenter: explicitCenter, fullscreen: false) }
+            if !fullscreenUserMoved { fitOverview(places: visiblePlaces, explicitCenter: explicitCenter, fullscreen: true) }
         }
         .onDisappear {
             if !isExpanded { routeResolver.cancel() }
@@ -175,6 +187,9 @@ struct MapPrimitiveView: View {
     }
 
     private func mapAccessibilitySummary(places: [MarkerPlace]) -> String {
+        if places.isEmpty, element.props["routes"]?.arrayValue?.isEmpty == false {
+            return config.strings.mapSketch
+        }
         let titles = places.prefix(5).map(\.title).joined(separator: ", ")
         return titles.isEmpty ? config.strings.mapPlacesList : "\(config.strings.mapPlacesList): \(titles)"
     }
@@ -189,9 +204,12 @@ struct MapPrimitiveView: View {
         outerRadius: CGFloat
     ) -> some View {
         let safeIndex = min(max(0, selectedIndex), max(0, places.count - 1))
-        let routeColor = colorScheme == .dark ? Color.white : Color.black
+        let routeColor = config.tokens.chartPalette.first?.swiftUIColor ?? config.tokens.accentColor.swiftUIColor
         let surfaceColor = config.tokens.cardSurface.swiftUIColor
-        let onMarkerClick = element.props["onMarkerClick"]?.callbackId
+        let scale = fullscreen ? fullscreenScale : inlineScale
+        let groupsOfPins = MapPinGroup.cluster(places.map(\.coordinate), unitsPerPoint: scale)
+            .map { group in MapPinGroup(places: group.map { places[$0] }) }
+        let sketch = routeRequest.routes.contains { routeResolver.isSchematic($0, request: routeRequest) }
 
         return Map(
             position: cameraBinding(fullscreen: fullscreen),
@@ -199,45 +217,76 @@ struct MapPrimitiveView: View {
         ) {
             ForEach(routeRequest.routes) { route in
                 let paths = routeResolver.polylines(for: route, request: routeRequest)
+                let dash: [CGFloat] = routeResolver.isSchematic(route, request: routeRequest) ? [4.5, 6.5] : []
                 ForEach(paths.indices, id: \.self) { pathIdx in
-                    MapPolyline(coordinates: paths[pathIdx].map(\.location))
-                        .stroke(routeColor, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+                    let points = paths[pathIdx].map(\.location)
+                    MapPolyline(coordinates: points)
+                        .stroke(surfaceColor.opacity(0.9), style: StrokeStyle(lineWidth: 4.25, lineCap: .round, lineJoin: .round, dash: dash))
+                    MapPolyline(coordinates: points)
+                        .stroke(routeColor, style: StrokeStyle(lineWidth: 2.6, lineCap: .round, lineJoin: .round, dash: dash))
                 }
             }
-            ForEach(places) { place in
-                let isSelected = place.index == safeIndex
-                let showLabel = isSelected || Self.shouldShowPinLabel(place, among: places)
-                Annotation(
-                    coordinate: place.coordinate,
-                    anchor: MapTeardropMarkerView.anchor(selected: isSelected, labelHeight: showLabel ? labelHeight : 0)
-                ) {
-                    Button {
-                        selectPlace(place, among: places)
-                        if let onMarkerClick {
-                            config.onCallback(onMarkerClick, [.string(place.id)])
+            ForEach(groupsOfPins) { group in
+                if group.places.count == 1, let place = group.places.first {
+                    let isSelected = place.index == safeIndex
+                    let showLabel = fullscreen && isSelected
+                    Annotation(
+                        coordinate: place.coordinate,
+                        anchor: MapTeardropMarkerView.anchor(selected: isSelected, labelHeight: showLabel ? labelHeight : 0)
+                    ) {
+                        Button { activate(place, among: places) } label: {
+                            MapTeardropMarkerView(
+                                title: place.title, number: place.number, selected: isSelected,
+                                showLabel: showLabel, labelHeight: labelHeight,
+                                accent: routeColor
+                            )
                         }
-                    } label: {
-                        MapTeardropMarkerView(
-                            title: place.title,
-                            number: place.number,
-                            selected: isSelected,
-                            showLabel: showLabel,
-                            labelHeight: labelHeight
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .zIndex(isSelected ? 10 : 1)
-                } label: {
-                    EmptyView()
+                        .buttonStyle(.plain)
+                        .zIndex(isSelected ? 10 : 1)
+                    } label: { EmptyView() }
+                } else {
+                    Annotation(coordinate: group.anchor, anchor: .bottom) {
+                        Menu {
+                            ForEach(group.places, id: \.index) { place in
+                                Button("\(place.number). \(place.title)") { activate(place, among: places) }
+                            }
+                        } label: {
+                            let active = group.places.contains { $0.index == safeIndex }
+                            let title = group.places.count <= 3
+                                ? group.places.map { String($0.number) }.joined(separator: " · ")
+                                : "\(group.places[0].number) +\(group.places.count-1)"
+                            SwiftUI.Text(title)
+                                .font(.system(size: 13, weight: .semibold)).monospacedDigit()
+                                .foregroundStyle(active ? config.tokens.onAccentColor.swiftUIColor : config.tokens.accentColor.swiftUIColor)
+                                .padding(.horizontal, 10)
+                                .frame(height: 32)
+                                .background(active ? routeColor : surfaceColor, in: Capsule())
+                                .overlay(Capsule().stroke(active ? surfaceColor : routeColor, lineWidth: 1.5))
+                                .shadow(color: .black.opacity(0.16), radius: 3, y: 2)
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(group.places.map(\.title).joined(separator: ", "))
+                    } label: { EmptyView() }
                 }
             }
         }
         .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll, showsTraffic: false))
+        .onMapCameraChange(frequency: .onEnd) { update in
+            let viewport = fullscreen ? fullscreenViewport : inlineViewport
+            guard viewport.size.width > 0 else { return }
+            let next = update.rect.width / viewport.size.width
+            if next > 0, next.isFinite, abs(next - scale) > max(next * 0.01, 0.0001) {
+                if fullscreen { fullscreenScale = next } else { inlineScale = next }
+            }
+        }
         .safeAreaInset(edge: .top, spacing: 0) {
             topControls(
                 places: places,
                 groups: groups,
                 activeGroup: activeGroup,
+                sketch: sketch,
                 explicitCenter: explicitCenter,
                 safeIndex: safeIndex,
                 fullscreen: fullscreen,
@@ -248,7 +297,7 @@ struct MapPrimitiveView: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !places.isEmpty {
+            if fullscreen && !places.isEmpty {
                 MapBottomPlaceCarousel(
                     places: places,
                     selectedIndex: safeIndex,
@@ -256,12 +305,10 @@ struct MapPrimitiveView: View {
                     cardCornerRadius: max(14, outerRadius - 5),
                     config: config,
                     onSelect: { idx in
-                        if places.indices.contains(idx) {
-                            selectPlace(places[idx], among: places)
-                            if let onMarkerClick {
-                                config.onCallback(onMarkerClick, [.string(places[idx].id)])
-                            }
-                        }
+                        if places.indices.contains(idx) { selectPlace(places[idx], among: places) }
+                    },
+                    onActivate: { idx in
+                        if places.indices.contains(idx) { activate(places[idx], among: places) }
                     }
                 )
                 .id(activeGroup ?? "__all__")
@@ -280,6 +327,7 @@ struct MapPrimitiveView: View {
         places: [MarkerPlace],
         groups: [String],
         activeGroup: String?,
+        sketch: Bool,
         explicitCenter: CLLocationCoordinate2D?,
         safeIndex: Int,
         fullscreen: Bool,
@@ -294,6 +342,14 @@ struct MapPrimitiveView: View {
             if groups.count > 1 {
                 groupFilterPill(groups: groups, activeGroup: activeGroup, surfaceColor: surfaceColor)
             }
+            if sketch && !fullscreen {
+                SwiftUI.Text(config.strings.mapSketch)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(config.tokens.semanticForegroundColor(for: "secondary"))
+                    .lineLimit(1)
+                    .padding(.horizontal, 9).padding(.vertical, 6)
+                    .background(.regularMaterial, in: Capsule())
+            }
             Spacer(minLength: 8)
             HStack(spacing: 0) {
                 controlCircleButton(icon: "scope", label: config.strings.mapFitAll, surfaceColor: surfaceColor) {
@@ -307,7 +363,7 @@ struct MapPrimitiveView: View {
                 if fullscreen {
                     if places.count > 3 {
                         Menu {
-                            ForEach(places) { place in
+                            ForEach(places, id: \.index) { place in
                                 let itemLabel = "\(place.number). \(place.title)"
                                 Button {
                                     selectPlace(place, among: places)
@@ -416,22 +472,11 @@ struct MapPrimitiveView: View {
         return out
     }
 
-    /// Suppresses unselected pin titles when another marker is geographically crowded nearby
-    /// relative to the map's overall span, preventing overlapping text on dense city clusters.
-    private static func shouldShowPinLabel(_ place: MarkerPlace, among places: [MarkerPlace]) -> Bool {
-        guard places.count > 2 else { return true }
-        let lats = places.map(\.coordinate.latitude)
-        let lngs = places.map(\.coordinate.longitude)
-        let spanLat = max(0.005, (lats.max() ?? 0) - (lats.min() ?? 0))
-        let spanLng = max(0.005, (lngs.max() ?? 0) - (lngs.min() ?? 0))
-        let span = hypot(spanLat, spanLng)
-        for other in places where other.index != place.index {
-            let d = hypot(place.coordinate.latitude - other.coordinate.latitude, place.coordinate.longitude - other.coordinate.longitude)
-            if d / span < 0.24 {
-                return false
-            }
+    private func activate(_ place: MarkerPlace, among places: [MarkerPlace]) {
+        selectPlace(place, among: places)
+        if let handle = element.props["onMarkerClick"]?.callbackId {
+            config.onCallback(handle, [.string(place.id)])
         }
-        return true
     }
 
     private func controlCircleButton(
@@ -508,8 +553,15 @@ struct MapPrimitiveView: View {
         fullscreen: Bool
     ) {
         let viewport = (fullscreen ? fullscreenViewport : inlineViewport).available
+        let routes = parseRoutes(crs: element.props["crs"]?.stringValue ?? "gcj02", places: places)
+        let routePoints = routes.filter { selectedGroup == nil || $0.group == selectedGroup }
+            .flatMap { $0.direct.map(\.location) }
         let position: MapCameraPosition
-        if places.isEmpty {
+        if !routePoints.isEmpty && (places.isEmpty || explicitCenter == nil),
+           let rect = MapCameraGeometry.overviewRect(for: places.map(\.coordinate) + routePoints,
+                                                     viewport: viewport, labelHeight: 0) {
+            position = .rect(rect)
+        } else if places.isEmpty {
             guard let center = explicitCenter else { return }
             let meters = zoomToMeters(element.props["zoom"]?.numberValue) ?? 2_400
             position = .region(MKCoordinateRegion(
@@ -626,7 +678,7 @@ struct MapPrimitiveView: View {
         return stripped.isEmpty ? text : stripped
     }
 
-    private func parseRoutes(crs: String, places: [MarkerPlace]) -> [MapRouteSpec] {
+    func parseRoutes(crs: String, places: [MarkerPlace]) -> [MapRouteSpec] {
         guard let arr = element.props["routes"]?.arrayValue else { return [] }
         return arr.enumerated().compactMap { idx, item in
             guard let obj = item.objectValue else { return nil }
@@ -652,10 +704,12 @@ struct MapPrimitiveView: View {
                         }
                         return nil
                     }()
-                    if let (lat, lng) = pair {
-                        direct.append(MapRouteCoord(MapCoordinateTransform.toDisplay(lat: lat, lng: lng, sourceCRS: crs)))
-                        routing.append(MapRouteCoord(MapCoordinateTransform.toRoutingWgs84(lat: lat, lng: lng, sourceCRS: crs)))
+                    guard let (lat, lng) = pair, (-90...90).contains(lat), (-180...180).contains(lng) else {
+                        // Never join the two sides of a malformed gap.
+                        return nil
                     }
+                    direct.append(MapRouteCoord(MapCoordinateTransform.toDisplay(lat: lat, lng: lng, sourceCRS: crs)))
+                    routing.append(MapRouteCoord(MapCoordinateTransform.toRoutingWgs84(lat: lat, lng: lng, sourceCRS: crs)))
                 }
                 guard direct.count >= 2 else { return nil }
                 return MapRouteSpec(id: idx, group: group, mode: mode, direct: direct, routing: routing)
@@ -673,139 +727,5 @@ struct MapPrimitiveView: View {
             }
             return nil
         }
-    }
-}
-
-private struct MapBottomPlaceCarousel: View {
-    let places: [MapPrimitiveView.MarkerPlace]
-    let selectedIndex: Int
-    let surfaceColor: Color
-    let cardCornerRadius: CGFloat
-    let config: IntelligentUIRenderConfig
-    let onSelect: (Int) -> Void
-
-    @State private var scrolledIndex: Int?
-    @State private var cardHeights: [Int: CGFloat] = [:]
-
-    private let minimumCardContentHeight: CGFloat = 52
-
-    var body: some View {
-        let cardShape = RoundedRectangle(cornerRadius: cardCornerRadius, style: .continuous)
-        let minHeight = minimumCardContentHeight + 24
-
-        GeometryReader { geometry in
-            ScrollViewReader { proxy in
-                ScrollView(.horizontal) {
-                    HStack(alignment: .top, spacing: 12) {
-                        ForEach(places) { place in
-                            let cardWidth = places.count > 1
-                                ? max(200, geometry.size.width - 56)
-                                : max(1, geometry.size.width - 28)
-                            placeCardContent(place, cardWidth: cardWidth)
-                                .padding(12)
-                                .frame(width: cardWidth, alignment: .leading)
-                                .background(surfaceColor, in: cardShape)
-                                .overlay(cardShape.stroke(Color.primary.opacity(0.06), lineWidth: 0.75))
-                                .shadow(color: Color.black.opacity(0.12), radius: 10, y: 3)
-                                .contentShape(cardShape)
-                                .onTapGesture { onSelect(place.index) }
-                                .fixedSize(horizontal: false, vertical: true)
-                                .background(
-                                    GeometryReader { cardGeo in
-                                        Color.clear.preference(
-                                            key: MapPlaceCardHeightKey.self,
-                                            value: [place.index: cardGeo.size.height]
-                                        )
-                                    }
-                                )
-                                .id(place.index)
-                        }
-                    }
-                    .scrollTargetLayout()
-                }
-                .contentMargins(.horizontal, 14, for: .scrollContent)
-                .scrollIndicators(.hidden)
-                .scrollClipDisabled()
-                .scrollTargetBehavior(.viewAligned)
-                .scrollPosition(id: $scrolledIndex, anchor: .leading)
-                .onAppear {
-                    scrolledIndex = selectedIndex
-                    proxy.scrollTo(selectedIndex, anchor: .leading)
-                }
-                .onChange(of: selectedIndex) { _, next in
-                    if scrolledIndex != next {
-                        scrolledIndex = next
-                        withAnimation(.easeInOut(duration: 0.22)) {
-                            proxy.scrollTo(next, anchor: .leading)
-                        }
-                    }
-                }
-                .onChange(of: scrolledIndex) { _, next in
-                    if let next, next != selectedIndex {
-                        onSelect(next)
-                    }
-                }
-            }
-        }
-        .frame(height: min(200, max(minHeight, places.compactMap { cardHeights[$0.index] }.max() ?? minHeight)))
-        .onPreferenceChange(MapPlaceCardHeightKey.self) { cardHeights = $0 }
-    }
-
-    private func placeCardContent(_ place: MapPrimitiveView.MarkerPlace, cardWidth: CGFloat) -> some View {
-        let thumbSide = min(68, max(48, cardWidth * 0.20))
-        return HStack(spacing: 10) {
-            if let imgURL = place.imageURL {
-                let request = IUIImageCache.shared.request(
-                    for: imgURL, loader: config.imageLoader, scope: config.imageLoaderScope,
-                    size: CGSize(width: thumbSide, height: thumbSide)
-                )
-                MapCachedThumbnailView(
-                    request: request,
-                    side: thumbSide,
-                    placeholderFill: config.tokens.cardSoftSurface.swiftUIColor,
-                    imageLoader: config.imageLoader
-                )
-                .id(request)
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
-                SwiftUI.Text(verbatim: place.title)
-                    .font(config.tokens.fontForBody(size: config.tokens.bodySize, weight: .semibold))
-                    .foregroundStyle(config.tokens.semanticForegroundColor(for: "default"))
-                    .lineLimit(2)
-                if let subtitle = place.subtitle {
-                    SwiftUI.Text(verbatim: subtitle)
-                        .font(config.tokens.fontForBody(size: config.tokens.captionSize, weight: .regular))
-                        .foregroundStyle(config.tokens.semanticForegroundColor(for: "secondary"))
-                        .lineLimit(1)
-                }
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            if let rawURL = place.detailURL, ActionValidator.isAllowedActionURL(rawURL) {
-                Button {
-                    let action = ActionEnvelope(type: "open_url", payload: ["url": .string(rawURL)])
-                    if (try? ActionValidator.validate(action, isUserInteraction: true)) != nil {
-                        config.onAction(action)
-                    }
-                } label: {
-                    Image(systemName: "chevron.right")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 36, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .frame(maxWidth: .infinity, minHeight: minimumCardContentHeight)
-    }
-}
-
-private struct MapPlaceCardHeightKey: PreferenceKey {
-    static let defaultValue: [Int: CGFloat] = [:]
-    static func reduce(value: inout [Int: CGFloat], nextValue: () -> [Int: CGFloat]) {
-        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
     }
 }

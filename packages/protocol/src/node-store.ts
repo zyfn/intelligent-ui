@@ -445,7 +445,7 @@ export class VirtualNodeStore {
           .filter((m): m is Record<string, PropValue> => typeof m === "object" && m !== null && !Array.isArray(m))
           .map((m) => (typeof m.title === "string" ? `- ${m.title}` : ""))
           .filter(Boolean);
-        return titles.join("\n");
+        return titles.join("\n") || (Array.isArray(node.props.routes) && node.props.routes.length ? "Map" : "");
       }
       case "math_raw": {
         const val = typeof node.props.value === "string" ? node.props.value.trim() : "";

@@ -470,11 +470,12 @@ public struct VirtualNodeStore: Sendable, Equatable {
                 }
                 return "Chart"
             case .mapMarkers:
-                guard let markers = el.props["markers"]?.arrayValue else { return "" }
-                return markers.compactMap { m -> String? in
+                let markers = el.props["markers"]?.arrayValue ?? []
+                let titles = markers.compactMap { m -> String? in
                     guard let title = m.objectValue?["title"]?.stringValue, !title.isEmpty else { return nil }
                     return "- \(title)"
                 }.joined(separator: "\n")
+                return titles.isEmpty && el.props["routes"]?.arrayValue?.isEmpty == false ? "Map" : titles
             case .mathRaw:
                 let value = el.props["value"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 if value.isEmpty { return "" }

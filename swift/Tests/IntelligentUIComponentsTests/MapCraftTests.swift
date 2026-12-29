@@ -1,0 +1,42 @@
+import IntelligentUICore
+import MapKit
+import Testing
+@testable import IntelligentUIComponents
+
+@Test("Overlapping coordinates stay reachable and separate naturally as the camera zooms")
+func clusterByScreenDistance() {
+    let a = CLLocationCoordinate2D(latitude: 30.254, longitude: 120.147)
+    let b = CLLocationCoordinate2D(latitude: 30.2541, longitude: 120.1471)
+    let c = CLLocationCoordinate2D(latitude: 30.267, longitude: 120.14)
+    let all = [a,a,b,c]
+    #expect(MapPinGroup.cluster(all, unitsPerPoint: 12) == [[0,1,2],[3]])
+    #expect(MapPinGroup.cluster(all, unitsPerPoint: 1) == [[0,1],[2],[3]])
+    let dateLine = [CLLocationCoordinate2D(latitude:0,longitude:179.9999),
+                    CLLocationCoordinate2D(latitude:0,longitude:-179.9999)]
+    #expect(MapPinGroup.cluster(dateLine, unitsPerPoint: 10) == [[0,1]])
+    #expect(MapPinGroup.cluster([],unitsPerPoint:0).isEmpty)
+}
+
+@Test("Bare routes support real extents, malformed points never create an invented connection")
+@MainActor
+func standaloneRoutes() throws {
+    let a:PropValue = .array([.number(30),.number(120)])
+    let b:PropValue = .array([.number(30.01),.number(120.01)])
+    let invalid:PropValue = .array([.number(120),.number(30)])
+    let node = VirtualElementNode(id: 1, type: "map", props:[
+        "routes":.array([.object(["mode":.string("line"),"points":.array([a,b])]),
+                         .object(["mode":.string("line"),"points":.array([a,invalid,b])])])
+    ])
+    let map = MapPrimitiveView(element:node,config:.init())
+    let routes = map.parseRoutes(crs:"gcj02",places:[])
+    #expect(routes.count == 1)
+    let route = try #require(routes.first)
+    #expect(route.direct.count == 2)
+    let rect = try #require(MapCameraGeometry.overviewRect(for:route.direct.map(\.location),
+                    viewport:CGSize(width:280,height:160),labelHeight:0))
+    for point in route.direct { #expect(rect.contains(MKMapPoint(point.location))) }
+    let request = MapRouteRequest(routes:routes,displayCRS:"gcj02")
+    let resolver = MapRouteResolver()
+    resolver.load(request)
+    #expect(resolver.isSchematic(route,request:request))
+}

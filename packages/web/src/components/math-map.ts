@@ -321,6 +321,7 @@ interface MapMarkerSpec {
   readonly lng: number;
   readonly title: string;
   readonly subtitle: string;
+  readonly group: string;
 }
 
 interface MapRouteSpec {
@@ -335,36 +336,45 @@ export function renderMapElement<TNode>(
   h: VNodeCreateElement<TNode>,
   tokens: WebThemeTokens,
   onCallback?: (callbackId: number, args: readonly PropValue[]) => void,
-  emitInteractiveAttributes = false
+  emitInteractiveAttributes = false,
 ): TNode {
   const crs = str(el.props.crs, "gcj02");
   const markerClickCb = isCallbackHandle(el.props.onMarkerClick) ? el.props.onMarkerClick.$cb : undefined;
   const rawMarkers = Array.isArray(el.props.markers) ? (el.props.markers as Record<string, PropValue>[]) : [];
+  const validPoint = (lat: number, lng: number) => Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
   const markers: MapMarkerSpec[] = rawMarkers
+    .filter((m) => m && typeof m === "object")
     .map((m, idx) => ({
       id: str(m.id, `pin-${idx + 1}`),
       lat: num(m.lat, NaN),
       lng: num(m.lng, NaN),
       title: str(m.title, str(m.id, `Pin ${idx + 1}`)),
       subtitle: str(m.subtitle),
+      group: str(m.group),
     }))
-    .filter((m) => Number.isFinite(m.lat) && Number.isFinite(m.lng));
+    .filter((m) => validPoint(m.lat, m.lng));
 
   const rawRoutes = Array.isArray(el.props.routes) ? (el.props.routes as Record<string, PropValue>[]) : [];
   const routes: MapRouteSpec[] = rawRoutes
+    .filter((r) => r && typeof r === "object")
     .map((r, idx) => {
-      const rawPts = Array.isArray(r.points) ? r.points : [];
+      const rawPts = Array.isArray(r.points)
+        ? r.points
+        : markers.filter((m) => !r.group || m.group === r.group).map((m) => [m.lat, m.lng]);
       const pts: Array<[number, number]> = [];
       for (const p of rawPts) {
         if (Array.isArray(p) && p.length >= 2) {
           const la = num(p[0], NaN);
           const ln = num(p[1], NaN);
-          if (Number.isFinite(la) && Number.isFinite(ln)) pts.push([la, ln]);
+          if (validPoint(la, ln)) pts.push([la, ln]);
         }
       }
-      const mode = str(r.mode, "walking");
-      const color = str(r.color) || tokens.chartPalette[idx % tokens.chartPalette.length] || tokens.accentColor;
-      return { mode, color, points: pts };
+      const mode = str(r.mode, "line");
+      const raw = str(r.color).trim();
+      const color = /^#(?:[a-f0-9]{3,4}|[a-f0-9]{6}|[a-f0-9]{8})$/i.test(raw)
+        ? raw
+        : tokens.chartPalette[idx % tokens.chartPalette.length] || tokens.accentColor;
+      return { mode, color, points: pts.length === rawPts.length ? pts : [] };
     })
     .filter((r) => r.points.length >= 2);
 
@@ -380,11 +390,21 @@ export function renderMapElement<TNode>(
   let project = (_lat: number, _lng: number): [number, number] => [W / 2, H / 2];
   if (allPts.length > 0) {
     const lats = allPts.map((p) => p[0]);
-    const lngs = allPts.map((p) => p[1]);
-    const minLat = Math.min(...lats);
-    const maxLat = Math.max(...lats);
-    const minLng = Math.min(...lngs);
-    const maxLng = Math.max(...lngs);
+    const lngs = allPts.map((p) => p[1]).sort((a, b) => a - b);
+    const minLat = lats.reduce((a, b) => Math.min(a, b));
+    const maxLat = lats.reduce((a, b) => Math.max(a, b));
+    // Exclude the largest empty longitude arc, including one across ±180°.
+    let minLng = lngs[0]!,
+      maxLng = lngs[lngs.length - 1]!;
+    let gap = 360 - (maxLng - minLng);
+    for (let i = 1; i < lngs.length; i++) {
+      const delta = lngs[i]! - lngs[i - 1]!;
+      if (delta > gap) {
+        gap = delta;
+        minLng = lngs[i]!;
+        maxLng = lngs[i - 1]! + 360;
+      }
+    }
     const midLatRad = (((minLat + maxLat) / 2) * Math.PI) / 180;
     const cosLat = Math.max(0.25, Math.cos(midLatRad));
     const spanLng = Math.max(0.004, (maxLng - minLng) * cosLat);
@@ -393,17 +413,39 @@ export function renderMapElement<TNode>(
     const cx = ((minLng + maxLng) / 2) * cosLat;
     const cy = (minLat + maxLat) / 2;
     project = (lat: number, lng: number) => [
-      W / 2 + (lng * cosLat - cx) * scale,
+      W / 2 + ((lng < minLng ? lng + 360 : lng) * cosLat - cx) * scale,
       H / 2 - (lat - cy) * scale,
     ];
   }
 
   const gridLines: TNode[] = [];
   for (let gx = 45; gx < W; gx += 45) {
-    gridLines.push(h("line", { key: `gx-${gx}`, x1: gx, y1: 0, x2: gx, y2: H, stroke: tokens.separatorColor, strokeWidth: 0.75, opacity: 0.55 }));
+    gridLines.push(
+      h("line", {
+        key: `gx-${gx}`,
+        x1: gx,
+        y1: 0,
+        x2: gx,
+        y2: H,
+        stroke: tokens.separatorColor,
+        strokeWidth: 0.75,
+        opacity: 0.55,
+      }),
+    );
   }
   for (let gy = 40; gy < H; gy += 40) {
-    gridLines.push(h("line", { key: `gy-${gy}`, x1: 0, y1: gy, x2: W, y2: gy, stroke: tokens.separatorColor, strokeWidth: 0.75, opacity: 0.55 }));
+    gridLines.push(
+      h("line", {
+        key: `gy-${gy}`,
+        x1: 0,
+        y1: gy,
+        x2: W,
+        y2: gy,
+        stroke: tokens.separatorColor,
+        strokeWidth: 0.75,
+        opacity: 0.55,
+      }),
+    );
   }
 
   const routeNodes = routes.map((r, rIdx) => {
@@ -421,45 +463,53 @@ export function renderMapElement<TNode>(
       strokeWidth: 2.6,
       strokeLinecap: "round",
       strokeLinejoin: "round",
-      strokeDasharray: r.mode === "walking" ? "5 5" : undefined,
+      strokeDasharray: "5 5",
       opacity: 0.9,
     });
   });
 
-  const pinNodes = markers.map((m, idx) => {
+  // Group only the drawing. Keep every original marker in the ordered
+  // keyboard-accessible list, even if multiple rooms share one coordinate.
+  const pins: { x: number; y: number; indices: number[] }[] = [];
+  markers.forEach((m, i) => {
     const [x, y] = project(m.lat, m.lng);
-    const isPrimary = idx === 0;
-    const fill = isPrimary ? tokens.accentColor : tokens.cardSurface;
-    const stroke = tokens.accentColor;
-    const numColor = isPrimary ? tokens.onAccentColor : tokens.textPrimary;
+    const nearby = pins.find((other) => Math.hypot(other.x - x, other.y - y) < 36);
+    if (nearby) nearby.indices.push(i);
+    else pins.push({ x, y, indices: [i] });
+  });
+  const pinNodes = pins.map(({ x, y, indices }) => {
+    const order = indices.map((i) => i + 1);
+    const title = indices.map((i) => markers[i]!.title).join(" · ");
+    const active = indices[0] === 0;
+    const number = order.length > 3 ? order[0] + " +" + (order.length - 1) : order.join(" · ");
+    const width = Math.max(27, number.length * 6 + 12);
+    const fill = active ? tokens.accentColor : tokens.cardSurface;
     return h(
       "g",
-      { key: `pin-${m.id}-${idx}`, "data-marker-id": m.id },
-      h("circle", { cx: x.toFixed(1), cy: y.toFixed(1), r: 11, fill, stroke, strokeWidth: 2 }),
+      { key: "pin-" + indices[0], "data-stops": order.join(","), "aria-label": title },
+      h("title", {}, title),
+      h("rect", {
+        x: x - width / 2,
+        y: y - 13,
+        width,
+        height: 26,
+        rx: 13,
+        fill,
+        stroke: tokens.accentColor,
+        strokeWidth: 1.5,
+      }),
       h(
         "text",
         {
-          x: x.toFixed(1),
-          y: (y + 3.5).toFixed(1),
+          x,
+          y: y + 4,
           textAnchor: "middle",
-          fill: numColor,
-          fontSize: 10,
-          fontWeight: 700,
-        },
-        String(idx + 1)
-      ),
-      h(
-        "text",
-        {
-          x: x.toFixed(1),
-          y: (y + 23).toFixed(1),
-          textAnchor: "middle",
-          fill: tokens.textPrimary,
-          fontSize: 9.5,
+          fill: active ? tokens.onAccentColor : tokens.textPrimary,
+          fontSize: 12,
           fontWeight: 600,
         },
-        m.title.length > 16 ? `${m.title.slice(0, 15)}…` : m.title
-      )
+        number,
+      ),
     );
   });
 
@@ -468,12 +518,12 @@ export function renderMapElement<TNode>(
     {
       viewBox: `0 0 ${W} ${H}`,
       role: "img",
-      "aria-label": markers.length > 0 ? `Map showing ${markers.map((m) => m.title).join(", ")}` : "Map",
+      "aria-label": markers.length > 0 ? `Schematic map showing ${markers.map((m) => m.title).join(", ")}` : "Schematic map",
       style: { width: "100%", height: "200px", display: "block", background: tokens.cardSoftSurface },
     },
     ...gridLines,
     ...routeNodes,
-    ...pinNodes
+    ...pinNodes,
   );
 
   const poiStrip =
@@ -483,9 +533,9 @@ export function renderMapElement<TNode>(
           {
             style: {
               display: "flex",
-              flexDirection: "row",
-              overflowX: "auto",
-              gap: `${tokens.spacing.sm}px`,
+              flexDirection: "column",
+              overflowY: "auto",
+              maxHeight: "320px",
               padding: `${tokens.spacing.sm}px ${tokens.spacing.md}px`,
               borderTop: `0.5px solid ${tokens.cardBorder}`,
               background: tokens.cardSurface,
@@ -493,10 +543,10 @@ export function renderMapElement<TNode>(
           },
           ...markers.map((m, idx) =>
             h(
-              "button",
+              markerClickCb === undefined ? "div" : "button",
               {
                 key: `poi-${m.id}-${idx}`,
-                type: "button",
+                type: markerClickCb === undefined ? undefined : "button",
                 "data-iui": "map-poi",
                 "data-marker-id": m.id,
                 ...(emitInteractiveAttributes && markerClickCb !== undefined
@@ -509,11 +559,13 @@ export function renderMapElement<TNode>(
                   flex: "0 0 auto",
                   display: "inline-flex",
                   alignItems: "center",
-                  gap: "6px",
-                  padding: "6px 10px",
-                  borderRadius: `${tokens.radiusMedium}px`,
-                  border: `0.5px solid ${tokens.cardBorder}`,
-                  background: tokens.cardSoftSurface,
+                  gap: "10px",
+                  minHeight: "44px",
+                  fontFamily: "inherit",
+                  padding: "7px 0",
+                  border: "none",
+                  borderTop: idx ? "0.5px solid " + tokens.separatorColor : "none",
+                  background: tokens.cardSurface,
                   color: tokens.textPrimary,
                   cursor: markerClickCb !== undefined ? "pointer" : "default",
                   textAlign: "left",
@@ -523,8 +575,8 @@ export function renderMapElement<TNode>(
                 "span",
                 {
                   style: {
-                    width: "18px",
-                    height: "18px",
+                    width: "24px",
+                    height: "24px",
                     borderRadius: "999px",
                     background: tokens.accentColor,
                     color: tokens.onAccentColor,
@@ -536,18 +588,25 @@ export function renderMapElement<TNode>(
                     flexShrink: 0,
                   },
                 },
-                String(idx + 1)
+                String(idx + 1),
               ),
               h(
                 "span",
-                { style: { display: "flex", flexDirection: "column", lineHeight: 1.25 } },
-                h("span", { style: { fontSize: `${tokens.microSize + 1}px`, fontWeight: 600 } }, m.title),
+                { style: { display: "flex", flexDirection: "column", gap: "3px", lineHeight: 1.4 } },
+                h("span", { style: { fontSize: `${tokens.bodySize - 1}px`, fontWeight: 600 } }, m.title),
                 m.subtitle
                   ? h("span", { style: { fontSize: `${tokens.microSize}px`, color: tokens.textSecondary } }, m.subtitle)
-                  : null
-              )
-            )
-          )
+                  : null,
+              ),
+              m.group
+                ? h(
+                    "span",
+                    { style: { fontSize: tokens.microSize + "px", marginInlineStart: "auto", color: tokens.textSecondary } },
+                    m.group,
+                  )
+                : null,
+            ),
+          ),
         )
       : null;
 
@@ -569,6 +628,6 @@ export function renderMapElement<TNode>(
       },
     },
     mapSvg,
-    poiStrip
+    poiStrip,
   );
 }
