@@ -43,7 +43,9 @@ let package = Package(
         ),
         .testTarget(
             name: "IntelligentUITests",
-            dependencies: ["IntelligentUI"],
+            // These tests hold value snapshots from the re-exported modules.
+            // Rebuild them even when only a dependency changes its layout.
+            dependencies: ["IntelligentUI", "IntelligentUICore", "IntelligentUISandbox", "IntelligentUIComponents"],
             path: "swift/Tests/IntelligentUITests"
         ),
         .testTarget(
