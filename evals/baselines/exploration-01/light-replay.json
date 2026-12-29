@@ -1,0 +1,398 @@
+{
+  "version": 1,
+  "runId": "2026-12-29T14-12-11-204Z-299012b4",
+  "revision": "299012b4a73f941bd7437627ac053c8a98e3a2a9",
+  "generatedAt": "2026-12-29T14:12:11.204Z",
+  "node": "v22.23.2",
+  "dirty": false,
+  "suiteHash": "d26dfa78757ce5ac017a3f2a42c24aa7cb9b75822743afdb64a35510f8d44c84",
+  "rubricHash": "0c4232dc34f69e5d9ad751d517a2069b6dbd64987f6c0e7b903e2dee411a5561",
+  "device": {
+    "runtime": "com.apple.CoreSimulator.SimRuntime.iOS-26-5",
+    "name": "IUI-Explore-Single",
+    "xcode": "Xcode 26.6\nBuild version 17F113"
+  },
+  "generation": {
+    "version": 1,
+    "contractHash": "6682334e352217bfc39330ce169faaae706bf63d199aa7979ba9ce6968896a8b",
+    "taskHash": "872cba13c9205f588939a42352177cc8ff84fbd759a5400ff74e74d301e1f722",
+    "checkHash": "cb50a46ebae534f1137e1ee37b59b149f17830dd710c0adba89ce3f4a6f44525",
+    "promptHash": "425e64b3e6052d373b7be20f343d52cfcbc06b6497cb8afd1d4fd2393449f268",
+    "filesHash": "be50b0c35271e48a852979af05ced24dfe72c979d2adbe448ae203a0b8950f49"
+  },
+  "lightOnly": true,
+  "reviewer": "Codex · 本轮执行 Agent 浅色复核",
+  "model": "GPT-6",
+  "summary": {
+    "total": 12,
+    "structuralPass": 12,
+    "captured": 12,
+    "reviewed": 12,
+    "pending": 0,
+    "visualPass": 8,
+    "median": 88,
+    "p10": 76,
+    "blockers": 0,
+    "fulfilled": 11,
+    "accepted": 8
+  },
+  "groups": {
+    "commerce": {
+      "total": 6,
+      "structuralPass": 6,
+      "captured": 6,
+      "reviewed": 6,
+      "pending": 0,
+      "visualPass": 4,
+      "median": 86,
+      "p10": 76,
+      "blockers": 0,
+      "fulfilled": 5,
+      "accepted": 4
+    },
+    "editorial": {
+      "total": 6,
+      "structuralPass": 6,
+      "captured": 6,
+      "reviewed": 6,
+      "pending": 0,
+      "visualPass": 4,
+      "median": 88,
+      "p10": 76,
+      "blockers": 0,
+      "fulfilled": 6,
+      "accepted": 4
+    }
+  },
+  "stages": {
+    "首稿": {
+      "total": 4,
+      "structuralPass": 4,
+      "captured": 4,
+      "reviewed": 4,
+      "pending": 0,
+      "visualPass": 4,
+      "median": 92,
+      "p10": 88,
+      "blockers": 0,
+      "fulfilled": 4,
+      "accepted": 4
+    },
+    "另一解法": {
+      "total": 4,
+      "structuralPass": 4,
+      "captured": 4,
+      "reviewed": 4,
+      "pending": 0,
+      "visualPass": 0,
+      "median": 76,
+      "p10": 76,
+      "blockers": 0,
+      "fulfilled": 3,
+      "accepted": 0
+    },
+    "追问": {
+      "total": 4,
+      "structuralPass": 4,
+      "captured": 4,
+      "reviewed": 4,
+      "pending": 0,
+      "visualPass": 4,
+      "median": 88,
+      "p10": 84,
+      "blockers": 0,
+      "fulfilled": 4,
+      "accepted": 4
+    }
+  },
+  "results": [
+    {
+      "id": "G03-01",
+      "draftHash": "7a2b1a4ed754be698931b0807e7eac96cf55bef0138f1d3e49e15d8a4d8d392e",
+      "grade": {
+        "id": "G03-01",
+        "evidenceHash": "af4c211166f443eb254e1e777a9dd9ebbd95536bd4a43ae35d3db523c8952568",
+        "scores": [
+          5,
+          4,
+          5,
+          4,
+          5
+        ],
+        "note": "439 元的垫付款和 40 元的净差价在首屏并列，时间线又交代了退款前的 838 元资金占用。能区分多付和先付。",
+        "severity": null,
+        "owner": null,
+        "capability": "A",
+        "fulfillment": "pass",
+        "difference": null,
+        "score": 92,
+        "visualPass": true,
+        "accepted": true
+      }
+    },
+    {
+      "id": "G03-02",
+      "draftHash": "380b62e7dff76ddac5a9f646097a16cb35ce5a1bd9fc1967c9bf665023b48eb9",
+      "grade": {
+        "id": "G03-02",
+        "evidenceHash": "24e38748c3a2c7a879321ecc650262214e05fe22cf783d5915e4d5f24c6710c6",
+        "scores": [
+          4,
+          3,
+          4,
+          4,
+          4
+        ],
+        "note": "表格能直接核对两种路径的到货与总价。结尾 40 和“元”分居两行，“走左边”还需回看中间一列的列名。",
+        "severity": "P3",
+        "owner": "generation",
+        "capability": "A",
+        "fulfillment": "pass",
+        "difference": "structural",
+        "score": 76,
+        "visualPass": false,
+        "accepted": false
+      }
+    },
+    {
+      "id": "G03-03",
+      "draftHash": "dbed4c1bcf6d71d985e54d68f9358bb94631356f26907d22fc2c2844ea3fc6be",
+      "grade": {
+        "id": "G03-03",
+        "evidenceHash": "00e40cc92428160c202da6a92415761adec2b5130e7fd3ad75c6e1000e7de62e",
+        "scores": [
+          5,
+          4,
+          4,
+          4,
+          5
+        ],
+        "note": "改期后直接突出免费换同款和 399 元，分清最早到货与送礼期限。没有沿用已过时的店内购买步骤。",
+        "severity": null,
+        "owner": null,
+        "capability": "A",
+        "fulfillment": "pass",
+        "difference": "adapted",
+        "score": 88,
+        "visualPass": true,
+        "accepted": true
+      }
+    },
+    {
+      "id": "G04-01",
+      "draftHash": "ce8cc50f2c3b362bdcad6f6cc87db674542752cad7702127a6165d050be22b8c",
+      "grade": {
+        "id": "G04-01",
+        "evidenceHash": "b3754be307690d4a262d0c3f814f98f8fb867de6df4e61670010b68c21de26b2",
+        "scores": [
+          5,
+          4,
+          5,
+          4,
+          5
+        ],
+        "note": "先给出四张券加散买的结论，四种花费沿最右列对齐，能看出剩四杯时反而贵 4 元。下方单列清理与往返的取舍。",
+        "severity": null,
+        "owner": null,
+        "capability": "A",
+        "fulfillment": "pass",
+        "difference": null,
+        "score": 92,
+        "visualPass": true,
+        "accepted": true
+      }
+    },
+    {
+      "id": "G04-02",
+      "draftHash": "45771eb1fe8c9886169594e9c82282654af7e3edbc827436e5a52a0374653aad",
+      "grade": {
+        "id": "G04-02",
+        "evidenceHash": "552f6f74f991290b2e7f7c1d43c271fe7b1cec0b090de43684a273926a46d793",
+        "scores": [
+          4,
+          4,
+          3,
+          4,
+          4
+        ],
+        "note": "柱状图让人可以探索用量。沙箱改成五杯后图中租机 690 元、省 110 元，下面却仍写“按现在的三杯安排”并推荐买券，未清楚区分原始基准和当前选择。静态长文由作者写死。",
+        "severity": "P2",
+        "owner": "generation",
+        "capability": "unknown",
+        "fulfillment": "fail",
+        "difference": "structural",
+        "score": 76,
+        "visualPass": false,
+        "accepted": false
+      }
+    },
+    {
+      "id": "G04-03",
+      "draftHash": "19a9bdc927ea795726ff8e1e143b27e022b18f80f0ad5414b98cd8c4ee7b34e9",
+      "grade": {
+        "id": "G04-03",
+        "evidenceHash": "b5c2029c4ec26fc90000fee0fa9debe7e762a9996cbb384c88617e26912d44a3",
+        "scores": [
+          5,
+          3,
+          4,
+          4,
+          5
+        ],
+        "note": "追问把总量改成 160 杯，首行同步改荐租机，690、800、960 元可依次核对。表格第一行的“粉”被挤到下一行。",
+        "severity": "P3",
+        "owner": "composition",
+        "capability": "A",
+        "fulfillment": "pass",
+        "difference": "adapted",
+        "score": 84,
+        "visualPass": true,
+        "accepted": true
+      }
+    },
+    {
+      "id": "G11-01",
+      "draftHash": "33e123b2fd61b1d994cbf2a93192267fdba513b07b457a4d51fb0ded04ec5a6e",
+      "grade": {
+        "id": "G11-01",
+        "evidenceHash": "6c15822912d0cb2facd1945cd90ab7f896a29a7c494e0637b9c220ab5337eb0b",
+        "scores": [
+          5,
+          4,
+          5,
+          5,
+          5
+        ],
+        "note": "两幅插画同高，01 和 02 从图下注释自然延续到两节正文。说明区明确区分口述痕迹与图中可见细节。",
+        "severity": null,
+        "owner": null,
+        "capability": "A",
+        "fulfillment": "pass",
+        "difference": null,
+        "score": 96,
+        "visualPass": true,
+        "accepted": true
+      }
+    },
+    {
+      "id": "G11-02",
+      "draftHash": "952ef3db53397e6fd06ffe089b379b3830fdfe0547f12f716cd85fde223bb588",
+      "grade": {
+        "id": "G11-02",
+        "evidenceHash": "b8073101896410d190d15b5d729a08da6869b9a738af33e2a94388aba3016696",
+        "scores": [
+          4,
+          4,
+          3,
+          4,
+          4
+        ],
+        "note": "分物件写“换掉”和“留下”，适合单独阅读。两张纵图占去大部分高度，第二件物品的说明落到首屏以外，跨物件比较更费力。",
+        "severity": "P3",
+        "owner": "composition",
+        "capability": "A",
+        "fulfillment": "pass",
+        "difference": "structural",
+        "score": 76,
+        "visualPass": false,
+        "accepted": false
+      }
+    },
+    {
+      "id": "G11-03",
+      "draftHash": "a2eb651d64ade78a072b01e3f4cab50cb01ca23535c347e9a416200d8b9235a1",
+      "grade": {
+        "id": "G11-03",
+        "evidenceHash": "5cd4526c3e4eb1341abaf7be12c329d22773aae45609856e1ff2c4d91132dd6c",
+        "scores": [
+          5,
+          4,
+          4,
+          4,
+          5
+        ],
+        "note": "开头先交代一张照片和一段故事，两例缩成并排引子，下面三个问句能直接照着写。末行强调不收实物，征集目标清楚。",
+        "severity": null,
+        "owner": null,
+        "capability": "A",
+        "fulfillment": "pass",
+        "difference": "adapted",
+        "score": 88,
+        "visualPass": true,
+        "accepted": true
+      }
+    },
+    {
+      "id": "G15-01",
+      "draftHash": "2e21b8a344618f68351a28caee09efd380c56194b5b2a1bcfb47f40f82cb59da",
+      "grade": {
+        "id": "G15-01",
+        "evidenceHash": "34d061c906bcb38fb69d19dc3660ff9acd95effd860681437894ef3224813467",
+        "scores": [
+          5,
+          4,
+          4,
+          4,
+          5
+        ],
+        "note": "两个短标签分别指出换房间和换时间，各自邻接当前房号与时段。退约期限加粗，主题图没有挡住必读信息。",
+        "severity": null,
+        "owner": null,
+        "capability": "A",
+        "fulfillment": "pass",
+        "difference": null,
+        "score": 88,
+        "visualPass": true,
+        "accepted": true
+      }
+    },
+    {
+      "id": "G15-02",
+      "draftHash": "f620f4dbcaef0323924d0926c361c1bdd25c8cac0441c636035b6ce0aab9ed2e",
+      "grade": {
+        "id": "G15-02",
+        "evidenceHash": "7ed71440273366171c38091fd2312c0e6177966acf8b6152acb4deac1ea5ad63",
+        "scores": [
+          4,
+          3,
+          4,
+          4,
+          4
+        ],
+        "note": "时间顺序把取消期限放在两天之间，方便依次规划。首段结尾的“房。”单独成行，时间线下的插画也拉长了通知。",
+        "severity": "P3",
+        "owner": "generation",
+        "capability": "A",
+        "fulfillment": "pass",
+        "difference": "structural",
+        "score": 76,
+        "visualPass": false,
+        "accepted": false
+      }
+    },
+    {
+      "id": "G15-03",
+      "draftHash": "89396e841c52d78b114499b0786b492f017c9c645a928bd27d34dc43d0cefa90",
+      "grade": {
+        "id": "G15-03",
+        "evidenceHash": "78667877b9bd87ae7f84be3de3912873618f1dcaddb8cc562e4bb8364a80e521",
+        "scores": [
+          5,
+          4,
+          4,
+          4,
+          5
+        ],
+        "note": "两栏直接对齐凭预约和免预约、钟点、活动与房号。周六旧信息已移除，无预约读者先看到下午去 2 号房的结论。",
+        "severity": null,
+        "owner": null,
+        "capability": "A",
+        "fulfillment": "pass",
+        "difference": "adapted",
+        "score": 88,
+        "visualPass": true,
+        "accepted": true
+      }
+    }
+  ]
+}
