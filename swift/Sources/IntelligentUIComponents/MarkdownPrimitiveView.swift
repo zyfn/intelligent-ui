@@ -14,7 +14,10 @@ public struct MarkdownBlockContentView: View {
         self.config = config
     }
 
-    private enum BlockItem {
+    private static let blocksCache = SourceArtifacts<[BlockItem]>(count: 128, cost: 2_000_000)
+    private static let inlineCache = SourceArtifacts<AttributedString?>(count: 512, cost: 3_000_000)
+
+    private enum BlockItem: Sendable {
         case heading(level: Int, text: String)
         case paragraph(String)
         case bulletList([String])
@@ -29,7 +32,7 @@ public struct MarkdownBlockContentView: View {
     public var body: some View {
         let active = config.resolved(for: colorScheme, fontScale: Double(typeScale))
         let spacing = active.tokens.spacing
-        let blocks = parseBlocks(raw)
+        let blocks = Self.blocksCache.value(for: raw) { parseBlocks(raw) }
         if blocks.count == 1, case let .paragraph(single) = blocks[0] {
             inlineMarkdownText(single, size: CGFloat(active.tokens.bodySize), config: active)
                 .lineSpacing(CGFloat(spacing.bodyLineSpacing))
@@ -239,14 +242,15 @@ public struct MarkdownBlockContentView: View {
         tokens: ThemeTokens,
         isDark: Bool = false
     ) -> AttributedString? {
-        let sanitized = sanitizeMalformedHtmlInline(raw)
-        let withCitations = transformInlineCitations(normalizeCjkBoldMarkdown(sanitized))
-        guard let parsed = try? AttributedString(
-            markdown: withCitations,
-            options: AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        ) else {
-            return nil
+        let result = inlineCache.value(for: raw) {
+            let sanitized = sanitizeMalformedHtmlInline(raw)
+            let withCitations = transformInlineCitations(normalizeCjkBoldMarkdown(sanitized))
+            return try? AttributedString(
+                markdown: withCitations,
+                options: AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+            )
         }
+        guard let parsed = result else { return nil }
         let styled = styleLinksAndCitations(in: parsed, font: font, baseSize: baseSize, tokens: tokens, isDark: isDark)
         return applyRemainingBoldMarkers(in: styled, font: font)
     }
@@ -467,6 +471,7 @@ public struct MarkdownBlockContentView: View {
     }
 
     static func normalizeCjkBoldMarkdown(_ raw: String) -> String {
+        guard raw.contains("**") else { return raw }
         var out = raw
         // Protect bold-wrapped links (`**[label](url)**` and `[**label**](url)`) with private-use
         // markers before CommonMark parsing so CJK flanking rules can never invert bold spans

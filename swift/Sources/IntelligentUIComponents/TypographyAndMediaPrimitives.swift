@@ -297,7 +297,7 @@ struct MarkdownPrimitiveView: View {
 
     var body: some View {
         let raw = element.props["children"]?.stringValue ?? store.collectPlainText(nodeId: element.id)
-        MarkdownBlockContentView(raw: raw, config: config)
+        MarkdownBlockContentView(raw: raw, config: config).equatable()
     }
 }
 

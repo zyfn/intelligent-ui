@@ -146,7 +146,7 @@ struct PrimitiveNodeView: View {
             case .carousel: // tag:carousel
                 CarouselPrimitiveView(store: store, element: el, config: config)
             case .table: // tag:table
-                TablePrimitiveView(element: el, config: config)
+                TablePrimitiveView(element: el, config: config).equatable()
             case .divider: // tag:divider
                 DividerPrimitiveView(element: el, config: config)
             case .messageBreak: // tag:message-break
@@ -194,15 +194,15 @@ struct PrimitiveNodeView: View {
 
             // Extended (5)
             case .chart: // tag:chart
-                ChartPrimitiveView(element: el, config: config)
+                ChartPrimitiveView(element: el, config: config).equatable()
             case .map: // tag:map
                 MapPrimitiveView(element: el, config: config)
             case .svg: // tag:svg
                 SvgPrimitiveView(store: store, element: el, config: config)
             case .math: // tag:math
-                MathPrimitiveView(element: el, config: config)
+                MathPrimitiveView(element: el, config: config).equatable()
             case .timeline: // tag:timeline
-                TimelinePrimitiveView(element: el, config: config)
+                TimelinePrimitiveView(element: el, config: config).equatable()
             }
         } else {
             // Node-level isolation: unknown tags degrade safely to empty without crashing siblings.

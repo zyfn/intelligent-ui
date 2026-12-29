@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Lightweight native LaTeX math parser & SwiftUI typesetter supporting fractions (`\frac`),
 /// square roots (`\sqrt`), superscripts (`^`), subscripts (`_`), Greek letters, and operators.
-indirect enum MathNode: Equatable {
+indirect enum MathNode: Equatable, Sendable {
     case text(String)
     case sequence([MathNode])
     case fraction(numerator: MathNode, denominator: MathNode)
@@ -107,10 +107,14 @@ enum MathParser {
         "cdots": "⋯", "degree": "°", "circ": "∘", "angle": "∠", "perp": "⊥", "parallel": "∥",
     ]
 
+    private static let cache = SourceArtifacts<MathNode>(count: 128, cost: 1_000_000)
+
     static func parse(_ input: String) -> MathNode {
-        let chars = Array(input)
-        var idx = 0
-        return parseSequence(chars, &idx, stopAtBrace: false)
+        cache.value(for: input) {
+            let chars = Array(input)
+            var idx = 0
+            return parseSequence(chars, &idx, stopAtBrace: false)
+        }
     }
 
     private static func parseSequence(_ chars: [Character], _ idx: inout Int, stopAtBrace: Bool) -> MathNode {

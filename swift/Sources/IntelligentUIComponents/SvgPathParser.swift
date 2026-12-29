@@ -30,7 +30,14 @@ struct SvgAspectRatioBox: Layout {
 /// Zero-XSS pure-Swift SVG `<path d="...">` parser and attribute helper.
 /// Supports M/m, L/l, H/h, V/v, C/c, S/s, Q/q, T/t, A/a, and Z/z commands.
 enum SvgPathParser {
+    private static let paths = SourceArtifacts<Path>(count: 256, cost: 2_000_000)
+    private static let points = SourceArtifacts<[CGPoint]>(count: 128, cost: 1_000_000)
+
     static func parse(_ d: String) -> Path {
+        paths.value(for: d) { buildPath(d) }
+    }
+
+    private static func buildPath(_ d: String) -> Path {
         let tokens = tokenize(d)
         var path = Path()
         var idx = 0
@@ -197,6 +204,10 @@ enum SvgPathParser {
     }
 
     static func parsePoints(_ raw: String) -> [CGPoint] {
+        points.value(for: raw) { buildPoints(raw) }
+    }
+
+    private static func buildPoints(_ raw: String) -> [CGPoint] {
         let nums = raw
             .replacingOccurrences(of: ",", with: " ")
             .split(whereSeparator: { $0.isWhitespace })
