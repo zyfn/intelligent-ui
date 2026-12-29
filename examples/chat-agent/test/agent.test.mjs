@@ -3,13 +3,14 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { compileMdx } from "@intelligent-ui/compiler";
+import { compileMdx, DEFAULT_PROMPT_EXAMPLES, generateSystemPromptSchema } from "@intelligent-ui/compiler";
 import { VirtualNodeStore } from "@intelligent-ui/protocol";
 import { createSandboxHost } from "@intelligent-ui/sandbox-runtime";
 import { AGENT_COMPOSITES, AGENT_MACRO_NAMES } from "../composites.mjs";
 import { DEMO_SCENARIOS } from "../demo-scenarios.mjs";
 import { adaptFlyaiResult, createFlyaiExecutor, flyaiCommandArguments } from "../flyai-tools.mjs";
 import { formatFriendlyModelLabel, loadModelCatalog, resolveModelExecution } from "../model-catalog.mjs";
+import { CHAT_AGENT_EXAMPLES, SYSTEM_PROMPT } from "../prompt.mjs";
 import { createAgentServer, unwrapMdxFences } from "../server.mjs";
 import { SessionStore } from "../session-store.mjs";
 import {
@@ -59,6 +60,34 @@ test("all 5 agent composite macros and all 4 demo scenarios compile cleanly", ()
     assert.equal(payload.version, 1);
     assert.ok(typeof payload.code === "string" && payload.code.length > 0);
     assert.ok(payload.fallbackMarkdown.length > 20);
+  }
+
+  // Every built-in generic example AND chat-agent domain example must compile cleanly & render with zero anomalies
+  const fullPrompt = generateSystemPromptSchema({ registeredComposites: AGENT_COMPOSITES });
+  for (const ex of DEFAULT_PROMPT_EXAMPLES) {
+    assert.ok(fullPrompt.includes(ex.userPrompt), `Expected generic example ${ex.id} in default schema prompt`);
+    const compiledEx = compileMdx(ex.idealMdx, {
+      programId: `prompt-example-${ex.id}`,
+      generation: 1,
+      fallbackMarkdown: ex.idealMdx,
+      stripDisallowedProps: true,
+      validateInitialRender: true,
+      autoGenerateFallbackMarkdown: true,
+    });
+    assert.ok(compiledEx.payload.code.length > 0);
+  }
+  for (const ex of CHAT_AGENT_EXAMPLES) {
+    assert.ok(SYSTEM_PROMPT.includes(ex.userPrompt), `Expected agent example ${ex.id} in SYSTEM_PROMPT`);
+    const compiledEx = compileMdx(ex.idealMdx, {
+      programId: `agent-example-${ex.id}`,
+      generation: 1,
+      fallbackMarkdown: ex.idealMdx,
+      composites: AGENT_COMPOSITES,
+      stripDisallowedProps: true,
+      validateInitialRender: true,
+      autoGenerateFallbackMarkdown: true,
+    });
+    assert.ok(compiledEx.payload.code.length > 0);
   }
 });
 
@@ -295,7 +324,7 @@ test("regression guards: inline jsx unwrapping, WeatherCard single degree, Radio
   assert.equal(formatted.hourly[5].time, "15:00");
   assert.equal(formatted.hourly[5].rainProb, "55%");
 
-  // 3b. Same-day hourly WeatherCard renders scrollable hourly strip with borderless Card(variant="clear") and no redundant chart
+  // 3b. Same-day hourly WeatherCard renders elevated Card(variant="default") + scrollable hourly strip and no redundant chart
   const hourlyWeather = compileMdx(
     `<WeatherCard city="Tokyo" date="Today" condition="Clear" temp="10°C" hourly={[{ time: "09:00", condition: "Clear", temp: 6, rainProb: "5%" }, { time: "12:00", condition: "Partly Cloudy", temp: 10, rainProb: "15%" }, { time: "15:00", condition: "Light Rain", temp: 9, rainProb: "60%" }]} />`,
     {
@@ -310,11 +339,48 @@ test("regression guards: inline jsx unwrapping, WeatherCard single degree, Radio
   const { store: hourlyStore, ops: hourlyOps } = renderPayloadToStore(hourlyWeather.payload);
   const weatherCards = hourlyStore.findElementsByType("card");
   assert.equal(weatherCards.length, 1);
-  assert.equal(weatherCards[0].props.variant, "clear", "WeatherCard must use borderless Card(variant='clear') for Theme sectionGap separation without a visible box");
+  assert.equal(weatherCards[0].props.variant, "default", "WeatherCard must use elevated Card(variant='default') for crisp contrast inside tinted chat bubbles");
   assert.ok(hourlyStore.findElementsByType("row").some((r) => r.props.scrollable === true));
   assert.equal(hourlyStore.findElementsByType("chart").length, 0, "WeatherCard should not duplicate strip data in a bottom chart");
   const hourlyOpsJson = JSON.stringify(hourlyOps);
   assert.ok(hourlyOpsJson.includes("60%") && !hourlyOpsJson.includes("15%"), "Rain probability should show only when >= 20%");
+
+  // 3c. Single-day messy WeatherCard suppresses orphan 1-tile strip, rounds decimals, and deduplicates temperature/0%-rain text
+  const singleDayWeather = compileMdx(
+    `<WeatherCard
+      city="大理"
+      date="2026-12-29"
+      condition="气温 6.1–12.6°C，降水概率 0%"
+      temp="6.1–12.6°C"
+      tempRange="6.1–12.6°C"
+      daily={[{ day: "2026-12-29", condition: "多云", low: 6.1, high: 12.6, rainProb: "0%" }]}
+    />`,
+    {
+      programId: "single-day-weather-hygiene",
+      generation: 1,
+      fallbackMarkdown: "Dali weather",
+      composites: AGENT_COMPOSITES,
+      stripDisallowedProps: true,
+      validateInitialRender: true,
+    }
+  );
+  const { store: singleDayStore, ops: singleDayOps } = renderPayloadToStore(singleDayWeather.payload);
+  const singleDayJson = JSON.stringify(singleDayOps);
+  assert.equal(
+    singleDayStore.findElementsByType("row").some((r) => r.props.scrollable === true),
+    false,
+    "Single-day WeatherCard (daily.length === 1) must NOT render an orphan 1-tile scrollable strip"
+  );
+  assert.ok(singleDayJson.includes("6°–13°C"), `Expected rounded integer range 6°–13°C, got: ${singleDayJson}`);
+  assert.ok(!singleDayJson.includes("6.1") && !singleDayJson.includes("12.6"), "WeatherCard must round decimal temperatures to integers");
+  assert.ok(!singleDayJson.includes("降水概率 0%"), "WeatherCard must strip noisy 0% rain text");
+  assert.ok(singleDayJson.includes("多云"), "WeatherCard must fall back to daily[0].condition when condition only contained redundant temp/rain text");
+  assert.ok(singleDayJson.includes("12月29日"), "WeatherCard should format bare ISO dates cleanly for CJK headers");
+  assert.equal(
+    singleDayJson.split("6°–13°C").length - 1,
+    1,
+    "Temperature range must appear exactly once, never duplicated in subtitle"
+  );
 
   // 4. Visual craft polish: FollowUpBar hairline ghost rows, ProductCard max 3 tags, native Progress Extended primitive
   const polishMdx = `
@@ -394,16 +460,25 @@ test("regression guards: inline jsx unwrapping, WeatherCard single degree, Radio
     0,
     "WeatherCard should stay compact without duplicating the day strip as a bottom chart"
   );
-  // Only the 2 TransportCards emit bordered <Card variant="default">; WeatherCard renders flush with 0 outer <Card>
+  // WeatherCard + 2 TransportCards all emit elevated <Card variant="default"> (3 cards total)
   assert.equal(
     defectStore.findElementsByType("card").filter((c) => c.props.variant !== "clear").length,
-    2,
-    "WeatherCard must render flush without outer Card"
+    3,
+    "WeatherCard and TransportCards emit elevated default Cards"
   );
   assert.equal(
-    standaloneWeatherStore.findElementsByType("card").filter((c) => c.props.variant !== "clear").length,
-    0,
-    "Standalone WeatherCard emits 0 bordered Card wrappers (only borderless Card variant='clear')"
+    standaloneWeatherStore.findElementsByType("card").filter((c) => c.props.variant === "default").length,
+    1,
+    "Standalone WeatherCard emits 1 elevated default Card"
+  );
+  // TransportCard timing center column must NOT have grow=true so 28pt times never shrink in 3-col split
+  const centerSummaryCols = defectStore
+    .findElementsByType("col")
+    .filter((c) => c.props.align === "center" && c.props.gap === "xs");
+  assert.ok(centerSummaryCols.length >= 2, "TransportCard timing summary column should use gap='xs'");
+  assert.ok(
+    centerSummaryCols.every((c) => c.props.grow !== true),
+    "TransportCard timing center column must not set grow=true"
   );
   const defectMd = defectStore.exportMarkdown();
   assert.ok(defectMd.includes("¥662") || defectMd.includes("662"), "TransportCard explicit price must render");

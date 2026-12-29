@@ -27,7 +27,7 @@ struct TitlePrimitiveView: View {
             .lineSpacing(CGFloat(max(2, config.tokens.spacing.captionLineSpacing * 0.5)))
             .lineLimit(truncate ? (maxLines ?? 1) : maxLines)
             .multilineTextAlignment(textAlign)
-            .fixedSize(horizontal: false, vertical: !truncate && maxLines == nil)
+            .fixedSize(horizontal: false, vertical: true)
             .modifier(TabularNumsModifier(enabled: tabular))
             .frame(maxWidth: insideRow ? nil : .infinity, alignment: frameAlignment(textAlign))
             .accessibilityAddTraits(.isHeader)

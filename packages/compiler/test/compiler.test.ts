@@ -802,4 +802,34 @@ $$
     .some((t) => mcStore.collectPlainText(t.id).includes("**"));
   assert.equal(rawBoldTextLeak, false, "Expected zero raw '**' leaked inside <text> nodes");
   assert.ok(mcStore.exportMarkdown().includes("$100 实际扣 $105"));
+
+  // 6. Malformed/partial HTML tags in Markdown prose are sanitized while math `<` & inline code stay intact
+  const dirtyMarkdown = [
+    '先找到**[才村码头](https://example.com/pier)**</span>，身高 < 1.2m 免票。',
+    '',
+    '推荐<font color="red">早鸟票</font>或<a href="https://example.com/book">官网购票</a>，代码 `<span>ok</span>` <span class="truncated',
+  ].join("\n");
+  const dirtyCompiled = compileMdx(dirtyMarkdown, {
+    programId: "malformed-html-sanitized",
+    fallbackMarkdown: "fallback",
+    autoGenerateFallbackMarkdown: true,
+  });
+  const { store: dirtyStore } = renderPayloadToStore(call, dirtyCompiled.payload);
+  const dirtyRendered = dirtyStore.exportMarkdown();
+  const dirtyOutsideCode = dirtyRendered.replace(/`[^`]+`/g, "");
+  assert.ok(!dirtyOutsideCode.includes("</span>"), `Expected stray </span> stripped outside code: ${dirtyRendered}`);
+  assert.ok(!dirtyOutsideCode.includes("<font"), `Expected <font> stripped: ${dirtyRendered}`);
+  assert.ok(!dirtyOutsideCode.includes('<span class="truncated'), `Expected truncated <span stripped: ${dirtyRendered}`);
+  assert.ok(dirtyRendered.includes("身高 < 1.2m 免票"), `Expected math comparison preserved: ${dirtyRendered}`);
+  assert.ok(dirtyRendered.includes("[官网购票](https://example.com/book)"), `Expected anchor converted to Markdown link: ${dirtyRendered}`);
+  assert.ok(dirtyRendered.includes("`<span>ok</span>`"), `Expected inline code span preserved: ${dirtyRendered}`);
+
+  // 7. Official system prompt is domain-agnostic and excludes internal/self-defeating noise
+  const promptText = generateSystemPromptSchema();
+  assert.ok(promptText.includes("## Rules"));
+  assert.ok(promptText.includes("## Components"));
+  assert.ok(!promptText.includes("- <Markdown>:"), "Prompt should not list <Markdown> as a JSX tag");
+  assert.ok(!promptText.includes("- <Loading>:"), "Prompt should not list <Loading> for LLM output");
+  assert.ok(!promptText.includes("8192 bytes"), "Prompt should not leak engine byte/step limits");
+  assert.ok(!promptText.includes("<ProductCard>"), "Generic SDK prompt must not hardcode domain macros");
 });

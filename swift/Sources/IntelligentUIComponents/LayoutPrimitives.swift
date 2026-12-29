@@ -398,7 +398,7 @@ struct CardPrimitiveView: View {
                     )
                     .padding(.top, padding)
                     .padding(.horizontal, padding)
-                    .padding(.bottom, max(8, padding - 6))
+                    .padding(.bottom, CGFloat(config.tokens.spacing.sm))
                     if insideCarousel {
                         Spacer(minLength: 0)
                             .frame(maxWidth: .infinity)
@@ -414,13 +414,16 @@ struct CardPrimitiveView: View {
                 }
 
                 PrimitiveNodeView(store: store, nodeId: footerId, config: config)
-                    .padding(.top, notchRadius * 2)
-                    .padding(.bottom, max(10, padding - 4))
+                    .padding(.top, 14)
+                    .padding(.bottom, 12)
                     .padding(.horizontal, padding)
                     .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
                     .overlay(alignment: .top) {
                         DashedHorizontalLine()
-                            .stroke(config.tokens.separatorColor.swiftUIColor, style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                            .stroke(
+                                config.tokens.semanticForegroundColor(for: "tertiary").opacity(0.30),
+                                style: StrokeStyle(lineWidth: 1, dash: [3, 3])
+                            )
                             .frame(height: 1)
                             .padding(.horizontal, padding)
                             .offset(y: notchRadius - 0.5)
@@ -636,7 +639,7 @@ struct DividerPrimitiveView: View {
         let orientation = element.props["orientation"]?.stringValue ?? "horizontal"
         let variant = element.props["variant"]?.stringValue ?? "solid"
         let strokeColor = insideRow
-            ? config.tokens.semanticForegroundColor(for: "tertiary").opacity(0.65)
+            ? config.tokens.semanticForegroundColor(for: "tertiary").opacity(0.45)
             : config.tokens.separatorColor.swiftUIColor
 
         if orientation == "vertical" {

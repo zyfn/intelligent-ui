@@ -347,7 +347,7 @@ extension ThemeTokens {
         if let family = displayNumberFontFamily, !family.isEmpty, Self.isFontAvailable(family) {
             return .custom(family, fixedSize: CGFloat(size))
         }
-        return .system(size: CGFloat(size), weight: fallbackWeight, design: .rounded)
+        return .system(size: CGFloat(size), weight: fallbackWeight)
     }
 
     private static func isFontAvailable(_ postScriptName: String) -> Bool {

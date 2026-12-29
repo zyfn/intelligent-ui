@@ -202,3 +202,98 @@ export function dedupeAdjacentDisplayMathBlocks(blocks: readonly string[]): stri
   }
   return out;
 }
+
+const KNOWN_HTML_INLINE_OR_BLOCK_TAGS =
+  "a|abbr|article|aside|b|blockquote|br|center|cite|code|del|details|div|em|font|footer|h[1-6]|header|hr|i|img|li|main|mark|nav|ol|p|pre|s|section|small|span|strike|strong|sub|summary|sup|table|tbody|td|th|thead|tr|u|ul";
+
+const STRAY_OR_KNOWN_CLOSING_HTML_RE = new RegExp(
+  `</(?:${KNOWN_HTML_INLINE_OR_BLOCK_TAGS})\\s*>`,
+  "gi"
+);
+const KNOWN_OPENING_HTML_TAG_RE = new RegExp(
+  `<(?:${KNOWN_HTML_INLINE_OR_BLOCK_TAGS})(?:\\s+[^<>]*)?\\s*/?>`,
+  "gi"
+);
+const TRUNCATED_UNCLOSED_HTML_TAG_RE = new RegExp(
+  `</?(?:${KNOWN_HTML_INLINE_OR_BLOCK_TAGS})(?:\\s+[^<>\\n]*)?$`,
+  "gim"
+);
+
+/**
+ * Sanitizes raw, stray, or truncated HTML fragments inside Markdown prose (after Stage-1 JSX
+ * extraction, so disallowed full JSX-like attacks like `<div><Text>...` or `<script>` remain
+ * caught by the AST security guard). Preserves math comparisons (`< 1.2m`) and code spans.
+ */
+export function sanitizeMarkdownHtmlFragment(raw: string): string {
+  if (!raw || !raw.includes("<")) return raw;
+  let out = raw;
+  out = out.replace(/<!--[\s\S]*?(?:-->|$)/g, "");
+  out = out.replace(/<br\s*\/?>|<\/br\s*>/gi, "\n");
+  out = out.replace(/<hr\s*\/?>/gi, "\n---\n");
+  out = out.replace(
+    /<a\b[^>]*\bhref\s*=\s*(?:"(https?:\/\/[^"]+)"|'(https?:\/\/[^']+)')[^>]*>([\s\S]*?)<\/a\s*>/gi,
+    (_m, dq: string | undefined, sq: string | undefined, label: string) => {
+      const url = dq ?? sq ?? "";
+      const cleanLabel = label.replace(/<[^>]+>/g, "").trim();
+      return cleanLabel ? `[${cleanLabel}](${url})` : url;
+    }
+  );
+  out = out.replace(/<(?:b|strong)\b[^>]*>([\s\S]*?)<\/(?:b|strong)\s*>/gi, "**$1**");
+  out = out.replace(/<(?:i|em)\b[^>]*>([\s\S]*?)<\/(?:i|em)\s*>/gi, "*$1*");
+  out = out.replace(/<(?:s|del|strike)\b[^>]*>([\s\S]*?)<\/(?:s|del|strike)\s*>/gi, "~~$1~~");
+  out = out.replace(STRAY_OR_KNOWN_CLOSING_HTML_RE, "");
+  out = out.replace(KNOWN_OPENING_HTML_TAG_RE, "");
+  out = out.replace(TRUNCATED_UNCLOSED_HTML_TAG_RE, "");
+  return out;
+}
+
+/**
+ * Detects benign inline HTML formatting tags (`<font>`, `<span>`, `<a>`, `<b>`, `<strong>`,
+ * `<i>`, `<em>`, `<u>`, `<s>`, `<sup>`, `<sub>`, `<small>`, `<mark>`, `<center>`), stray
+ * closing HTML tags (`</span>`, `</font>`, `</p>`, `</div>`), HTML comments, or truncated
+ * unclosed HTML tags (`<span class="foo`) starting at `src[startIdx] === '<'` in Markdown prose.
+ * Deliberately leaves security-tested tags (`<div>`, `<script>`, `<style>`, `<iframe>`) untouched
+ * when complete so AST security guards continue to hard-reject them.
+ */
+const BENIGN_INLINE_HTML_TAG_NAMES =
+  "a|abbr|b|center|cite|del|em|font|i|mark|s|small|span|strike|strong|sub|sup|u";
+
+export function scanMalformedHtmlInMarkdown(
+  src: string,
+  startIdx: number
+): { readonly endIdx: number; readonly replacement: string } | null {
+  if (src[startIdx] !== "<") return null;
+  const slice = src.slice(startIdx);
+  // HTML comment (complete or truncated)
+  const commentMatch = /^<!--[\s\S]*?(?:-->|$)/.exec(slice);
+  if (commentMatch) return { endIdx: startIdx + commentMatch[0].length, replacement: "" };
+  // Paired benign `<a href="https://...">label</a>` -> `[label](url)`
+  const anchorMatch = /^<a\b[^>]*\bhref\s*=\s*(?:"(https?:\/\/[^"]+)"|'(https?:\/\/[^']+)')[^>]*>([\s\S]*?)<\/a\s*>/i.exec(slice);
+  if (anchorMatch) {
+    const url = anchorMatch[1] ?? anchorMatch[2] ?? "";
+    const label = (anchorMatch[3] ?? "").replace(/<[^>]+>/g, "").trim();
+    return { endIdx: startIdx + anchorMatch[0].length, replacement: label ? `[${label}](${url})` : url };
+  }
+  // Complete benign inline opening tags (`<font ...>`, `<span ...>`, `<b>`, etc.) -> Markdown or stripped
+  const benignOpenMatch = new RegExp(`^<(${BENIGN_INLINE_HTML_TAG_NAMES})(?:\\s+[^<>]*)?\\s*/?>`, "i").exec(slice);
+  if (benignOpenMatch) {
+    const tag = (benignOpenMatch[1] ?? "").toLowerCase();
+    const rep = tag === "b" || tag === "strong" ? "**" : tag === "i" || tag === "em" ? "*" : tag === "s" || tag === "del" || tag === "strike" ? "~~" : "";
+    return { endIdx: startIdx + benignOpenMatch[0].length, replacement: rep };
+  }
+  // Stray closing HTML tag (`</span>`, `</font>`, `</br>`, `</div>`, `</b>`, `</a>`, etc.)
+  const closeMatch = new RegExp(`^</(${KNOWN_HTML_INLINE_OR_BLOCK_TAGS})\\s*>`, "i").exec(slice);
+  if (closeMatch) {
+    const tag = (closeMatch[1] ?? "").toLowerCase();
+    const rep = tag === "br" ? "\n" : tag === "b" || tag === "strong" ? "**" : tag === "i" || tag === "em" ? "*" : tag === "s" || tag === "del" || tag === "strike" ? "~~" : "";
+    return { endIdx: startIdx + closeMatch[0].length, replacement: rep };
+  }
+  // Truncated/unclosed HTML opening tag (`<span class="x` or `<font color="red` with no closing `>` before EOL)
+  const lineEnd = slice.indexOf("\n");
+  const lineSlice = lineEnd === -1 ? slice : slice.slice(0, lineEnd);
+  if (!lineSlice.includes(">")) {
+    const truncMatch = new RegExp(`^</?(?:${KNOWN_HTML_INLINE_OR_BLOCK_TAGS})(?:\\s+[^<>\\n]*)?$`, "i").exec(lineSlice);
+    if (truncMatch) return { endIdx: startIdx + truncMatch[0].length, replacement: "" };
+  }
+  return null;
+}

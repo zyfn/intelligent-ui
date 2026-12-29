@@ -162,16 +162,14 @@ export const MACRO_SPECS = [
   segments={[
     {
       mode: "train",
-      from: { name: "Tokyo Station", time: "08:33", date: "Oct 14" },
-      to: { name: "Kyoto Station", time: "10:44", date: "Oct 14" },
-      duration: "2h 11m",
-      tag: "Direct",
-      details: "Nozomi 17 · Track 16 · Ordinary Reserved Car 7"
+      from: { name: "上海虹桥", time: "06:08" },
+      to: { name: "南京南", time: "07:38" },
+      duration: "1小时30分",
+      details: "G1450 · 二等座"
     }
   ]}
-  tags={["Mount Fuji Window", "Power Outlet", "QR Boarding"]}
-  price={{ amount: 14170, currency: "JPY", unit: "/seat", subtext: "Base fare + Shinkansen supplement" }}
-  action={{ label: "Book Rail", message: "Show earlier and later Nozomi departures to Kyoto" }}
+  price={{ amount: 141, currency: "¥", subtext: "二等座" }}
+  action={{ label: "查看详情", message: "查看 G1450 车次详情与余票" }}
 />`,
       },
     ],
@@ -243,9 +241,9 @@ export const MACRO_SPECS = [
     signature:
       '<WeatherCard city="..." date="..." condition="..." temp="19°C" tempRange="11° – 21°" humidity="58%" wind="9 km/h" hourly={[{ time, condition, temp, rainProb }]} daily={[{ day, condition, low, high, rainProb }]} />',
     summaryZh:
-      "平铺无边框天气实况与预报宏：左对齐大字温度与全彩天气图标、紧凑横向可滚当日逐小时或多日预报条带。",
+      "紧凑卡片式天气实况与预报宏：整数化大字温度与右侧全彩天气图标、自动去重状态副标题，仅在提供 ≥2 时段/天数时渲染横向可滚逐小时或多日预报条带。",
     summaryEn:
-      "Flush borderless weather view featuring a left-aligned hero temperature with custom weather artwork and a horizontally scrollable hourly or multi-day forecast strip.",
+      "Compact elevated weather card featuring a rounded integer hero temperature, deduplicated sky summary, right-aligned custom weather artwork, and a horizontally scrollable hourly or multi-day strip rendered only for >= 2 slots.",
     allowedProps: [
       "city",
       "date",

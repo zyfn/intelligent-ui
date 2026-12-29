@@ -130,7 +130,7 @@ struct ButtonPrimitiveView: View {
                     }
                     SwiftUI.Text(label)
                         .font(.system(
-                            size: CGFloat(max(13.5, config.tokens.captionSize + 0.5)),
+                            size: CGFloat(max(14, config.tokens.captionSize)),
                             weight: variant == "solid" ? .semibold : .medium
                         ))
                         .lineLimit(block ? 2 : 1)
@@ -140,9 +140,9 @@ struct ButtonPrimitiveView: View {
                     }
                 }
                 .fixedSize(horizontal: !block, vertical: false)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 7.5)
-                .frame(minWidth: block ? nil : 38, maxWidth: block ? .infinity : nil, minHeight: 34)
+                .padding(.horizontal, pill ? 16 : 14)
+                .padding(.vertical, pill ? 8.5 : 7.5)
+                .frame(minWidth: block ? nil : 38, maxWidth: block ? .infinity : nil, minHeight: pill ? 36 : 34)
                 .foregroundStyle(variant == "solid" ? solidForeground : nonSolidForeground)
                 .background(buttonBackground(variant: variant, colorName: colorName, solidFill: solidFill), in: shape)
                 .overlay {

@@ -4,6 +4,7 @@ import { VirtualNodeStore } from "@intelligent-ui/protocol";
 import { createSandboxHost } from "@intelligent-ui/sandbox-runtime";
 import {
   CompilerError,
+  DEFAULT_PROMPT_EXAMPLES,
   closeStreamingMdx,
   compileMdx,
   compileWithRepair,
@@ -11,7 +12,7 @@ import {
   generateSystemPromptSchema,
 } from "../dist-ts/index.js";
 
-test("semantic routing metadata & de-formified prompt guidance render cleanly in priority order", () => {
+test("domain-agnostic 3-section prompt schema renders cleanly with priority-ordered host components and optional examples", () => {
   const prompt = generateSystemPromptSchema({
     registeredComposites: {
       LowPriority: defineComposite({
@@ -36,18 +37,89 @@ test("semantic routing metadata & de-formified prompt guidance render cleanly in
     },
   });
 
-  assert.ok(prompt.includes("STRICTLY opt-in"), "Prompt should de-emphasize unsolicited form controls");
-  assert.ok(prompt.includes("Omit `<FollowUpBar>` by default"));
-  assert.ok(prompt.includes('"md" (balanced 148pt KPI grid: 2 cols on phone'));
+  // 100% domain-agnostic: zero hardcoded travel macros when unregistered
+  assert.ok(!prompt.includes("<ProductCard>"), "SDK prompt must not hardcode unregistered <ProductCard>");
+  assert.ok(!prompt.includes("<TransportCard>"), "SDK prompt must not hardcode unregistered <TransportCard>");
+  assert.ok(!prompt.includes("<WeatherCard>"), "SDK prompt must not hardcode unregistered <WeatherCard>");
+  assert.ok(!prompt.includes("<FollowUpBar>"), "SDK prompt must not hardcode unregistered <FollowUpBar>");
+  assert.ok(!prompt.includes("Component Selection & Visual Rhythm"), "SDK prompt must omit Design Principles prose block");
+
+  // Clean 4-part SSOT-driven structure: Rules -> Components -> Actions -> Examples
+  assert.ok(prompt.includes('columns="sm|md|lg" — Equal-width grid (sm=3 cols, md=2 cols, lg=1 col)'));
   assert.ok(prompt.includes("scatter"), "Prompt should document scatter chart series");
-  assert.ok(prompt.includes('orientation?: "vertical"|"horizontal"'));
-  assert.ok(prompt.includes("stacked?: boolean"));
+  assert.ok(prompt.includes('orientation="vertical|horizontal"'));
+  assert.ok(prompt.includes("stacked"));
+  assert.ok(prompt.includes("## Actions"), "Prompt should document unified Action envelope");
   assert.ok(prompt.includes("context?"), "Prompt should document continue_conversation context payload");
-  assert.ok(prompt.includes("When to use: Concrete hotel options with price"));
-  assert.ok(prompt.includes("Avoid when: Abstract prose advice"));
-  assert.ok(prompt.includes("Required fields: title, price"));
+  // SSOT enum sync checks: never drift from PRIMITIVES[].enumProps
+  assert.ok(prompt.includes("center-center"), "StackItem placement must use SSOT 'center-center' enum");
+  assert.ok(prompt.includes('align="start|center|end|stretch|baseline"'), "Row.align must include SSOT 'baseline'");
+  assert.ok(prompt.includes('surface="clear|subtle|elevated"'), "Row/Col surface enum must be auto-emitted from SSOT");
+  assert.ok(prompt.includes('fit="cover|contain"'), "Image.fit enum must be auto-emitted from SSOT");
+  assert.ok(prompt.includes('inputType="text|number|email"'), "Input.inputType enum must be auto-emitted from SSOT");
+  assert.ok(prompt.includes('side="top|right|bottom|left"'), "PopoverContent.side enum must be auto-emitted from SSOT");
+  assert.ok(prompt.includes("map-pin"), "Icon allowlist must be auto-emitted from SSOT");
+  assert.ok(prompt.includes('YYYY-MM-DD'), "DatePicker must state YYYY-MM-DD format");
+  assert.ok(prompt.includes("When: Concrete hotel options with price"));
+  assert.ok(prompt.includes("Avoid: Abstract prose advice"));
+  assert.ok(prompt.includes("Required: title, price"));
   assert.ok(prompt.includes("Fallback: Use a flat table"));
-  assert.ok(prompt.indexOf("<HighPriority> [P1]") < prompt.indexOf("<LowPriority> [P3]"));
+  assert.ok(prompt.indexOf("- <HighPriority>:") < prompt.indexOf("- <LowPriority>:"));
+  assert.ok(prompt.indexOf("## Rules") < prompt.indexOf("## Components"));
+  assert.ok(prompt.indexOf("### Host Components") < prompt.indexOf("### Data & Visualization"));
+  assert.ok(prompt.indexOf("### Data & Visualization") < prompt.indexOf("### Layout"));
+  assert.ok(prompt.indexOf("### Layout") < prompt.indexOf("### Content"));
+  assert.ok(prompt.indexOf("### Content") < prompt.indexOf("### Actions & Disclosure"));
+  assert.ok(prompt.indexOf("### Actions & Disclosure") < prompt.indexOf("### Interactive Controls & State"));
+  assert.ok(prompt.indexOf("### Interactive Controls & State") < prompt.indexOf("\n## Actions\n"));
+  assert.ok(prompt.indexOf("\n## Actions\n") < prompt.indexOf("\n## Examples\n"));
+
+  // Host customization hooks (`preamble` + `additionalRules`)
+  const customizedPrompt = generateSystemPromptSchema({
+    preamble: "You are a financial analyst assistant.",
+    additionalRules: ["Always cite filing quarter for revenue figures."],
+    examples: false,
+  });
+  assert.ok(customizedPrompt.startsWith("You are a financial analyst assistant.\n\n# intelligent-ui Restricted MDX"));
+  assert.ok(customizedPrompt.includes("- Always cite filing quarter for revenue figures."));
+
+  // Built-in examples are domain-agnostic pure-primitive cases and compile cleanly
+  assert.equal(DEFAULT_PROMPT_EXAMPLES.length, 2);
+  for (const ex of DEFAULT_PROMPT_EXAMPLES) {
+    assert.ok(prompt.includes(ex.userPrompt), `Expected universal example ${ex.id} in default prompt`);
+    const compiledEx = compileMdx(ex.idealMdx, {
+      programId: `default-example-${ex.id}`,
+      fallbackMarkdown: ex.idealMdx,
+      validateInitialRender: true,
+    });
+    assert.ok(compiledEx.payload.code.length > 0);
+  }
+
+  // Optional few-shot disable (`examples: false`) & read-only mode (`includeInteractiveForms: false`)
+  const noExamplesPrompt = generateSystemPromptSchema({ examples: false, includeInteractiveForms: false });
+  assert.ok(!noExamplesPrompt.includes("## Examples"), "examples: false must omit examples section");
+  assert.ok(!noExamplesPrompt.includes("### Host Components"), "No host components section when none registered");
+  assert.ok(!noExamplesPrompt.includes("### Interactive Controls & State"), "includeInteractiveForms: false hides controls & state");
+  assert.ok(!noExamplesPrompt.includes("- <Slider>"), "includeInteractiveForms: false hides form controls");
+  assert.ok(!noExamplesPrompt.includes("useAction()"), "includeInteractiveForms: false hides reactive onClick/useAction docs");
+
+  // Interactive example auto-filters when includeInteractiveForms is false
+  const readOnlyWithExamples = generateSystemPromptSchema({ includeInteractiveForms: false });
+  assert.ok(readOnlyWithExamples.includes("Plan A vs Plan B"));
+  assert.ok(!readOnlyWithExamples.includes("Annual Savings Estimator"));
+
+  const customExamplesPrompt = generateSystemPromptSchema({
+    examples: [
+      {
+        id: "custom-case",
+        scenario: "Custom host benchmark",
+        userPrompt: "Show my custom summary",
+        idealMdx: "Concise custom summary.",
+      },
+    ],
+  });
+  assert.ok(customExamplesPrompt.includes("Custom host benchmark"));
+  assert.ok(customExamplesPrompt.includes("Concise custom summary."));
 });
 
 test("quality guard flags NON_SIGNAL_VALUE_ACCESS and scrubs RESIDUAL_TOOL_MARKUP", () => {

@@ -9,6 +9,7 @@ struct ProgressPrimitiveView: View {
     let config: IntelligentUIRenderConfig
 
     @Environment(\.iuiCardDepth) private var cardDepth
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let tokens = config.tokens
@@ -82,6 +83,7 @@ struct TimelinePrimitiveView: View {
     let config: IntelligentUIRenderConfig
 
     @Environment(\.iuiCardDepth) private var cardDepth
+    @Environment(\.colorScheme) private var colorScheme
 
     struct TimelineItem: Identifiable {
         let id: Int
@@ -137,14 +139,14 @@ struct TimelinePrimitiveView: View {
 
     private func timelineRow(item: TimelineItem, isLast: Bool, tokens: ThemeTokens) -> some View {
         let hasTime = !item.timeLabel.isEmpty
-        return HStack(alignment: .top, spacing: CGFloat(tokens.spacing.md)) {
+        return HStack(alignment: .top, spacing: CGFloat(hasTime ? 10 : tokens.spacing.md)) {
             // Left vertical rail column stretched strictly to row content height
             VStack(spacing: 4) {
                 if hasTime {
                     Circle()
                         .strokeBorder(tokens.semanticForegroundColor(for: "default"), lineWidth: 1.5)
                         .frame(width: 8, height: 8)
-                        .padding(.top, 6)
+                        .padding(.top, 5)
                 } else {
                     SwiftUI.Text("\(item.id + 1)")
                         .font(tokens.fontForBody(size: tokens.microSize, weight: .semibold).monospacedDigit())
@@ -165,27 +167,24 @@ struct TimelinePrimitiveView: View {
                         .padding(.bottom, 2)
                 }
             }
-            .frame(width: 20)
+            .frame(width: hasTime ? 12 : 20)
             .accessibilityHidden(true)
 
-            // Right item content column
+            // Right item content column: time sits crisply above title so long CJK titles keep 100% width
             VStack(alignment: .leading, spacing: CGFloat(tokens.spacing.xs)) {
-                WrappingFlowLayout(
-                    horizontalSpacing: CGFloat(tokens.spacing.sm),
-                    verticalSpacing: 2,
-                    rowVerticalAlignment: .firstTextBaseline
-                ) {
-                    if !item.title.isEmpty {
-                        SwiftUI.Text(item.title)
-                            .font(tokens.fontForBody(size: tokens.bodySize, weight: .semibold))
-                            .foregroundStyle(tokens.semanticForegroundColor(for: "default"))
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                VStack(alignment: .leading, spacing: 2) {
                     if hasTime {
                         SwiftUI.Text(item.timeLabel)
-                            .font(tokens.fontForBody(size: tokens.captionSize, weight: .medium).monospacedDigit())
+                            .font(tokens.fontForBody(size: tokens.captionSize - 1, weight: .medium).monospacedDigit())
                             .foregroundStyle(tokens.semanticForegroundColor(for: "secondary"))
                             .lineLimit(1)
+                    }
+                    if !item.title.isEmpty {
+                        SwiftUI.Text(item.title)
+                            .font(tokens.fontForBody(size: tokens.bodySize - 0.5, weight: .semibold))
+                            .foregroundStyle(tokens.semanticForegroundColor(for: "default"))
+                            .lineSpacing(2)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
 
@@ -197,11 +196,17 @@ struct TimelinePrimitiveView: View {
                 }
 
                 if !item.description.isEmpty {
-                    SwiftUI.Text(item.description)
-                        .font(tokens.fontForBody(size: tokens.captionSize, weight: .regular))
-                        .foregroundStyle(tokens.semanticForegroundColor(for: "secondary"))
-                        .lineSpacing(CGFloat(tokens.spacing.captionLineSpacing))
-                        .fixedSize(horizontal: false, vertical: true)
+                    let descFont = tokens.fontForBody(size: tokens.captionSize, weight: .regular)
+                    MarkdownBlockContentView.styledInlineText(
+                        item.description,
+                        font: descFont,
+                        baseSize: CGFloat(tokens.captionSize),
+                        tokens: tokens,
+                        isDark: colorScheme == .dark
+                    )
+                    .foregroundStyle(tokens.semanticForegroundColor(for: "secondary"))
+                    .lineSpacing(CGFloat(tokens.spacing.captionLineSpacing))
+                    .fixedSize(horizontal: false, vertical: true)
                 }
 
                 if !item.tags.isEmpty {

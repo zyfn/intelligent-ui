@@ -108,7 +108,7 @@ func orthogonalPrimitivesAndLiveSchemaPropsCoverage() {
     #expect(IconPrimitiveView.sfSymbolName(for: "arrow-right") == "arrow.right")
     #expect(IconPrimitiveView.pointSize(for: "xs") == 6)
     #expect(IconPrimitiveView.pointSize(for: "sm") == 12)
-    #expect(IconPrimitiveView.pointSize(for: "md") == 16)
+    #expect(IconPrimitiveView.pointSize(for: "md") == 18)
     #expect(IconPrimitiveView.pointSize(for: "lg") == 22)
 
     #expect(ImagePrimitiveView.resolvedSize(sizeToken: "thumb", aspectRatio: 0.67, isAccessibilitySize: false) == CGSize(width: 104, height: 156))

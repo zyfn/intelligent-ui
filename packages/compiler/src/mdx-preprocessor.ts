@@ -32,6 +32,8 @@ import {
   extractReadableJsxText,
   isLikelyInlineLatex,
   renderInlinePartsAsJsxChildren,
+  sanitizeMarkdownHtmlFragment,
+  scanMalformedHtmlInMarkdown,
 } from "./mdx-inline-helpers.js";
 import { normalizeStructuralJsxShorthands } from "./mdx-shorthands.js";
 
@@ -218,6 +220,12 @@ function tokenizeMarkdownWithSentinels(
 
     // 5. Embedded JSX element (`<ProductCard ... />`, `<FollowUpBar ... />`, `<Badge>...</Badge>`, `<br/>`)
     if (ch === "<") {
+      const htmlScan = scanMalformedHtmlInMarkdown(src, i);
+      if (htmlScan) {
+        out += htmlScan.replacement;
+        i = htmlScan.endIdx;
+        continue;
+      }
       const hdr = scanJsxTagHeader(src, i);
       if (hdr && !hdr.isClosing) {
         if (hdr.rawName === "br" || hdr.rawName === "BR") {
@@ -358,8 +366,7 @@ function serializePhrasingToJsExpr(
           mdText += n.alt ? `[${n.alt}]` : "";
           break;
         case "html":
-          if (/^<br\s*\/?>$/i.test((n.value ?? "").trim())) mdText += "\n";
-          else mdText += n.value ?? "";
+          mdText += sanitizeMarkdownHtmlFragment(n.value ?? "");
           break;
         default:
           if (n.children) walk(n.children);
@@ -610,7 +617,10 @@ function compileMdastNodesToJsxBlocks(
         const raw = (node.value ?? "").trim();
         if (/^<hr\s*\/?>$/i.test(raw)) blocks.push("<Divider />");
         else if (raw.length > 0 && !/^<br\s*\/?>$/i.test(raw)) {
-          blocks.push(`<Markdown>{${JSON.stringify(raw)}}</Markdown>`);
+          const cleaned = sanitizeMarkdownHtmlFragment(raw).trim();
+          if (cleaned.length > 0) {
+            blocks.push(`<Markdown>{${JSON.stringify(cleaned)}}</Markdown>`);
+          }
         }
         break;
       }

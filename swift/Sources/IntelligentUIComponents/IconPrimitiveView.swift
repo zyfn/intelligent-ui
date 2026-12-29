@@ -31,6 +31,7 @@ struct IconPrimitiveView: View {
     let config: IntelligentUIRenderConfig
 
     @Environment(\.iuiInsideTextFlow) private var insideTextFlow
+    @Environment(\.colorScheme) private var colorScheme
 
     private static let weatherIconNames: Set<String> = [
         "sun", "cloud", "cloud-sun", "cloud-rain", "cloud-snow", "cloud-bolt", "wind", "droplets",
@@ -56,6 +57,7 @@ struct IconPrimitiveView: View {
                     .resizable()
                     .scaledToFit()
                     .frame(width: artSize, height: artSize)
+                    .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.28 : 0.10), radius: 2.5, x: 0, y: 1)
             } else if name == "circle" {
                 Circle()
                     .strokeBorder(color, lineWidth: sizeToken == "xs" ? 1.5 : 2)
@@ -81,7 +83,7 @@ struct IconPrimitiveView: View {
         switch sizeToken?.lowercased() {
         case "xs": return 14
         case "sm": return 20
-        case "lg": return 34
+        case "lg": return 42
         default: return 24
         }
     }
@@ -91,7 +93,7 @@ struct IconPrimitiveView: View {
         case "xs": return 6
         case "sm": return 12
         case "lg": return 22
-        default: return 16
+        default: return 18
         }
     }
 

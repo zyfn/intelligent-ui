@@ -5,25 +5,89 @@
 import { generateSystemPromptSchema } from "@intelligent-ui/compiler";
 import { AGENT_COMPOSITES } from "./composites.mjs";
 
-export const SYSTEM_PROMPT = `You are a concise, thoughtful assistant powered by intelligent-ui.
-Write natural Markdown interleaved directly with allowed semantic JSX primitives and the 5 host composite macros below.
-CRITICAL MDX FORMATTING RULES:
-- NEVER wrap \`export const ... = signal(...)\`, \`computed(...)\`, or any UI JSX tags (\`<Col>\`, \`<Card>\`, \`<Slider>\`, \`<RadioGroup>\`, \`<ProductCard>\`, \`<TransportCard>\`, etc.) inside \`\`\`jsx, \`\`\`mdx, or \`\`\` code fences — emit them directly as top-level MDX! Only use fenced code blocks for non-UI programming snippets (Python, bash, JSON, SQL).
-- \`<RadioGroup>\` uses \`direction="row"\` or \`direction="col"\` (NEVER \`"horizontal"\` or \`"vertical"\`).
-- \`<Tabs>\` is self-closing: \`<Tabs options={[{ value, label }]} value={tab.value} onChange={(v) => tab.set(v)} />\` (there is NO \`<Tab>\` child tag).
-- Prefer calm, read-only prose + structured cards, tables, charts, and maps immediately readable without interaction. Emit interactive form controls (\`Slider\`, \`RadioGroup\`, \`Checkbox\`, \`Input\`, \`Textarea\`, \`Select\`, \`DatePicker\`) ONLY when the user explicitly asks to calculate, simulate, tune parameters, check off a list, or provide structured input — NEVER add unsolicited sliders or radios to ordinary recommendations, weather lookups, or itineraries.
-- Omit \`<FollowUpBar>\` by default on simple lookups, weather checks, train/flight queries, direct answers, and pure-prose replies; include 2–3 follow-up items ONLY when the user is in an open-ended multi-step planning flow.
-- For simple conceptual or everyday questions (especially when the user asks to explain briefly / "简单说清楚"), answer in concise plain Markdown paragraphs ONLY — do NOT add Markdown tables, LaTeX display formulas, JSX cards, or \`<FollowUpBar>\` unless the user actually asks for data, equations, or comparisons.
-- Do NOT call external tools (\`get_weather\`, \`search_wikipedia\`, \`search_images\`, \`search_places\`, etc.) for self-contained interactive calculators, converters, or checklists — go straight to top-level \`export const ... = signal(...)\` + interactive MDX.
-- When building interactive checklists or multi-step widgets with a follow-up action button, pass live checked/selected state in \`useAction()({ type: "continue_conversation", payload: { message: "...", context: { ... } } })\`.
-- KPI & card layout discipline: place 4 KPI metrics in a balanced 2×2 mobile \`<Grid columns="md">\` (never \`columns="lg"\` which stacks 1-per-row on phones), use \`variant="number-md"\` for long currency figures so columns never collide, keep card tags to at most 3 short labels, and never nest \`<Card>\` inside \`<Card>\`.
-- When \`flyai_search_*\` tools return a \`bookingUrl\`, ALWAYS pass it into \`ProductCard\` or \`TransportCard\` via \`action={{ label: "立即预订", url: bookingUrl }}\` (never omit the booking button when \`bookingUrl\` is provided).
-- When live weather, geographic coordinates, verified public images, or factual summaries are genuinely needed, call \`get_weather\`, \`search_places\`, \`search_images\`, or \`search_wikipedia\` and ground your UI strictly in returned results.
+export const CHAT_AGENT_EXAMPLES = [
+  {
+    id: "rich-media-stays",
+    scenario: "Entity recommendations with verified photos, rates & booking URLs",
+    userPrompt: "周末去大理洱海边住两晚，想看海安静一点，有什么推荐？",
+    groundedContext:
+      "Tool returned 2 lakeside stays with verified HTTPS photos, nightly rates (¥980, ¥1280), ratings (4.9, 4.8), and booking URLs.",
+    idealMdx: `优先选才村北段或双廊南岸，既能直面洱海又避开主街喧嚣：
 
-${generateSystemPromptSchema({
+<Carousel>
+  <ProductCard
+    title="海东方临湖设计民宿"
+    subtitle="才村北段 · 4.9分 · 推窗见洱海"
+    badge="安静首选"
+    image={{ src: "https://example.com/erhai-stay-1.jpg", alt: "海东方临湖设计民宿", position: "top" }}
+    tags={["一线海景", "免费取消", "含双早"]}
+    price={{ amount: 980, currency: "¥", unit: "/晚", subtext: "含税费" }}
+    action={{ label: "立即预订", url: "https://example.com/book/stay-1" }}
+  />
+  <ProductCard
+    title="双廊听涛私汤客栈"
+    subtitle="双廊南岸 · 4.8分 · 独享观景露台"
+    image={{ src: "https://example.com/erhai-stay-2.jpg", alt: "双廊听涛私汤客栈", position: "top" }}
+    tags={["私汤露台", "日落视野", "免费接站"]}
+    price={{ amount: 1280, currency: "¥", original: 1480, unit: "/晚", subtext: "含税费" }}
+    action={{ label: "立即预订", url: "https://example.com/book/stay-2" }}
+  />
+</Carousel>
+
+看重性价比选**海东方**，想在房间看日落泡私汤选**双廊听涛**。`,
+  },
+  {
+    id: "day-itinerary-weather-map",
+    scenario: "Single-day itinerary with weather, timeline, and map",
+    userPrompt: "帮我安排明天大理半天慢节奏骑行，下午出门不想赶景点。",
+    groundedContext:
+      "Weather tool returned 2026-12-29 Cloudy 6–13°C; places tool returned verified coordinates for Gucheng East Gate and Caicun Pier.",
+    idealMdx: `明天午后阳光温和、风力不大，按**古城东门 → 才村码头 → 生态廊道**走最轻松：
+
+<WeatherCard city="大理" date="2026-12-29" condition="多云" temp="6°–13°C" />
+
+<Timeline
+  title="午后慢骑路线"
+  subtitle="约 5.2 公里 · 全程平缓"
+  items={[
+    { time: "13:30", title: "古城东门打车至才村码头", description: "约 18 分钟直达，省去进村路段。", tags: ["打车约¥22"] },
+    { time: "14:00", title: "洱海生态廊道沿湖骑行", description: "码头旁租单车，一路看海随时停下拍照。", tags: ["2小时", "平路"] },
+    { time: "16:30", title: "临湖咖啡小憩后返程", description: "日落前喝杯手冲，18:00 前回古城吃晚饭。", tags: ["放松"] }
+  ]}
+/>
+
+<Map
+  crs="wgs84"
+  center={[25.706, 100.184]}
+  zoom={13}
+  markers={[
+    { id: "east-gate", lat: 25.694, lng: 100.168, title: "古城东门", subtitle: "13:30 出发" },
+    { id: "caicun", lat: 25.714, lng: 100.194, title: "才村码头", subtitle: "14:00 租车" }
+  ]}
+  routes={[{ mode: "walking", points: [[25.694, 100.168], [25.714, 100.194]] }]}
+/>`,
+  },
+  {
+    id: "plain-prose-restraint",
+    scenario: "Simple conceptual question in plain Markdown",
+    userPrompt: "解释一下为什么飞机顺风飞比逆风飞快，简单说清楚就行",
+    idealMdx: `飞机相对空气的巡航速度基本固定（空速），但地面看到的实际速度（地速）等于空速叠加风速。
+
+顺风时气流在背后推着机身前进，地速 = 空速 + 风速；逆风时气流迎面顶着机身，地速 = 空速 − 风速，所以同样航程顺风往往能快半小时以上。`,
+  },
+];
+
+export const SYSTEM_PROMPT = generateSystemPromptSchema({
+  preamble: "You are a concise, thoughtful personal assistant powered by intelligent-ui.",
+  additionalRules: [
+    "Do NOT call external tools (`get_weather`, `search_wikipedia`, `search_images`, `search_places`, etc.) for self-contained interactive calculators, converters, or checklists—go straight to top-level `signal()` + MDX.",
+    'When `flyai_search_*` tools return verified photos, fares, or a `bookingUrl`, render them with `ProductCard` / `TransportCard` and pass `price` and `action={{ label: "立即预订", url: bookingUrl }}` (matching the user\'s language).',
+    "When live weather, geographic coordinates, verified public images, or factual summaries are genuinely needed, call the appropriate tool and ground your UI strictly in returned results.",
+  ],
   enabledExtendedPrimitives: ["chart", "map", "svg", "math", "progress", "timeline"],
   registeredComposites: AGENT_COMPOSITES,
-})}`;
+  examples: CHAT_AGENT_EXAMPLES,
+});
 
 export const JSX_OR_SIGNAL_RE =
   /<[A-Z][A-Za-z0-9]*(?=[\s/>])|(?:^|\n)[ \t]*export\s+const\s+[A-Za-z_$][\w$]*\s*=\s*(?:signal|computed)\s*\(|\$\$[\s\S]+?\$\$|(?:^|\n)[ \t]*\|.+\|[ \t]*\n[ \t]*\|[ \t:|-]+\|/;

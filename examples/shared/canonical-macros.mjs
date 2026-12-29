@@ -14,11 +14,8 @@ export function createCanonicalMacros(defineComposite) {
     Price: defineComposite({
       version: "1.1.0",
       priority: 2,
-      whenToUse: "Standalone formatted currency readouts with optional discount original price, unit, or tax subtext.",
-      whenNotToUse: "Inline prices inside prose sentences or numeric cells inside a <Table>.",
-      fallbackGuidance: "Render prices directly inside <Text tabularNums={true}> or table cells.",
       description:
-        "Tabular price readout: scaled bold currency/whole/fraction inline typography, compact unit suffix, strikethrough original price, warning-tinted promotion, and secondary subtext.",
+        "Standalone formatted currency readout with optional original price, unit, promotion, and subtext.",
       props: {
         amount: { type: "number | string", required: true },
         currency: { type: "string" },
@@ -28,7 +25,7 @@ export function createCanonicalMacros(defineComposite) {
         subtext: { type: "string" },
       },
       propsSummary:
-        'amount: number | string, currency?: "$" | "USD" | "EUR" | "GBP" | "JPY" | "CNY" | "¥", unit?: string, original?: number | string, promotion?: string, subtext?: string',
+        'amount: number | string, currency?: "$"|"USD"|"EUR"|"GBP"|"JPY"|"CNY"|"¥", unit?, original?: number | string, promotion?, subtext?',
       example: '<Price amount={189} currency="$" original={239} unit="/night" subtext="Taxes included" />',
       source: `(props) => {
         const normalizeCurrency = (raw) => {
@@ -64,8 +61,8 @@ export function createCanonicalMacros(defineComposite) {
           const amountStr = cleanedAmount;
           const displayPrice = (!explicitEmptyCurrency && hasCurrency && /^[0-9]/.test(amountStr)) ? (currency + amountStr) : amountStr;
           return (
-            <Col align="start">
-              <Row align="baseline" wrap="wrap">
+            <Col align="start" gap="none">
+              <Row align="baseline" gap="xs">
                 <Text variant="number-md" tabularNums={true}>
                   <Text variant="number-md" weight="bold">{displayPrice}</Text>
                   {unit ? <Text variant="micro" weight="normal" color="secondary">{unit}</Text> : null}
@@ -93,8 +90,8 @@ export function createCanonicalMacros(defineComposite) {
         const origText = showOriginal ? (currency + origWhole + origFrac) : "";
 
         return (
-          <Col align="start">
-            <Row align="baseline" wrap="wrap">
+          <Col align="start" gap="none">
+            <Row align="baseline" gap="xs">
               <Text variant="number-md" tabularNums={true}>
                 {currency ? <Text variant="micro" weight="bold">{currency}</Text> : null}
                 <Text variant="number-md" weight="bold">{whole}</Text>
@@ -115,12 +112,8 @@ export function createCanonicalMacros(defineComposite) {
     ProductCard: defineComposite({
       version: "1.1.0",
       priority: 1,
-      whenToUse: "Discrete commercial or entity options (hotels, stays, products, venues) with pricing, attributes, or photography.",
-      whenNotToUse: "Abstract concepts, pure prose recommendations without concrete items, or dense multi-column comparisons.",
-      requiredDecisionFields: ["title", "price or key attributes", "verified image when available"],
-      fallbackGuidance: "Use a flat <Table> or concise Markdown list when items lack distinct card metadata.",
       description:
-        "Entity product/hotel/venue card: 8pt-inset 16:9 top artwork or 8pt-inset 2:3 leading thumbnail, caption above neutral pill tags, and <Price> + pill CTA footer.",
+        "Entity card for hotels, venues, or products with photo, attributes, tags (max 3), price, and action.",
       props: {
         title: { type: "string", required: true },
         subtitle: { type: "string" },
@@ -136,16 +129,9 @@ export function createCanonicalMacros(defineComposite) {
         ctaUrl: { type: "string" },
       },
       propsSummary:
-        'title: string, subtitle?: string, description?: string, badge?: string, image?: string | { src: string, alt?: string, position?: "top" | "leading" }, tags?: string[] (max 3), price?: number | string | { amount, currency?, unit?, original?, promotion?, subtext? }, action?: { label: string, url?: string, message?: string }',
+        'title: string, subtitle?, description?, badge?, image?: string | { src, alt?, position?: "top"|"leading" }, tags?: string[], price?: number | string | { amount, currency?, unit?, original?, promotion?, subtext? }, action?: { label, url?, message? }',
       example:
         '<ProductCard title="Linen Desk Lamp" subtitle="Warm 2700K LED" badge="Editor\'s Pick" image={{ src: "https://...", position: "top" }} tags={["Dimmable", "USB-C"]} price={{ amount: 189, currency: "$" }} action={{ label: "Inspect", message: "Compare specs" }} />',
-      positiveExamples: [
-        "Recommend 3 boutique stays in Kyoto with photos and nightly rates",
-        "Compare 2 espresso machines with specs and pricing",
-      ],
-      negativeExamples: [
-        "Explain general tips for picking a hotel neighborhood (use Markdown prose)",
-      ],
       source: `(props) => {
         const rawImg = props.image !== undefined ? props.image : (props.imageUrl || null);
         const imgObj = typeof rawImg === "string"
@@ -195,25 +181,27 @@ export function createCanonicalMacros(defineComposite) {
         const hasFooter = Boolean(hasPrice || hasAction);
 
         const titleBlock = (!isLeading && badgeText) ? (
-          <Row justify="between" align="start">
+          <Row justify="between" align="start" gap="sm">
             <Col grow={true}>
-              <Title level={2} maxLines={2} truncate={true}>{String(props.title || "")}</Title>
+              <Title level={3} maxLines={2} truncate={true}>{String(props.title || "")}</Title>
             </Col>
             <Badge color="secondary" variant="soft" pill={true}>{badgeText}</Badge>
           </Row>
         ) : (
-          <Title level={isLeading ? 3 : 2} maxLines={2} truncate={true}>{String(props.title || "")}</Title>
+          <Title level={3} maxLines={2} truncate={true}>{String(props.title || "")}</Title>
         );
 
         const infoBlock = (
-          <Col>
-            {titleBlock}
-            {props.subtitle ? <Text variant="caption" color="secondary" maxLines={2} truncate={true}>{String(props.subtitle)}</Text> : null}
-            {props.description ? (
-              <Text variant="caption" color="secondary" maxLines={isLeading ? 2 : 3} truncate={true}>{String(props.description)}</Text>
-            ) : null}
+          <Col gap="sm">
+            <Col gap="xs">
+              {titleBlock}
+              {props.subtitle ? <Text variant="caption" color="secondary" maxLines={2} truncate={true}>{String(props.subtitle)}</Text> : null}
+              {props.description ? (
+                <Text variant="caption" color="secondary" maxLines={isLeading ? 2 : 3} truncate={true}>{String(props.description)}</Text>
+              ) : null}
+            </Col>
             {tags.length > 0 ? (
-              <Row wrap="wrap">
+              <Row wrap="wrap" gap="xs">
                 {tags.map((tag, idx) => (
                   <Badge key={String(idx)} color="secondary" variant="soft" pill={true}>{String(tag)}</Badge>
                 ))}
@@ -223,7 +211,7 @@ export function createCanonicalMacros(defineComposite) {
         );
 
         const footerRow = hasFooter ? (
-          <Row justify="between" align="center">
+          <Row justify="between" align="center" gap="sm">
             {hasPrice ? (
               <Price
                 amount={priceObj.amount}
@@ -294,16 +282,8 @@ export function createCanonicalMacros(defineComposite) {
     TransportCard: defineComposite({
       version: "1.1.0",
       priority: 1,
-      whenToUse: "Concrete flight, high-speed rail, bus, or ferry itineraries with origin, destination, and departure/arrival times.",
-      whenNotToUse: "High-level travel routing advice without concrete leg times or fare details.",
-      requiredDecisionFields: [
-        "segments (origin, destination, times, duration)",
-        "price (ALWAYS pass structured price={{ amount, currency, subtext }} whenever ticket fare is known — never put price only inside details)",
-        'action (ALWAYS include action={{ label: "立即预订" / "预订车次", url: bookingUrl }} when tool returns bookingUrl, or action={{ label: "查看详情", message: "..." }} for follow-up)',
-      ],
-      fallbackGuidance: "Use a compact <Table> or Markdown summary when exact transit schedules are unavailable.",
       description:
-        "Multi-leg flight, rail, bus, taxi, or ferry itinerary card: station names flanking a dashed colored-icon track, large tabular times, overnight +Nd warning label, dates, details, and perforated ticket-stub <Price> footer.",
+        "Flight, rail, bus, taxi, or ferry itinerary card with route segments, times, structured fare, and booking action.",
       props: {
         segments: { type: "array", required: true },
         tags: { type: "array" },
@@ -314,16 +294,9 @@ export function createCanonicalMacros(defineComposite) {
         ctaLabel: { type: "string" },
       },
       propsSummary:
-        'segments: [{ mode: "flight"|"train"|"bus"|"taxi"|"ferry", from: { name, time?, date? }, to: { name, time?, date?, dayOffset? }, duration?, tag?, details? }], price?: { amount, currency?, unit?, original?, subtext? }, bookingUrl?: string, action?: { label: string, url?: string, message?: string }',
+        'segments: [{ mode: "flight"|"train"|"bus"|"taxi"|"ferry", from: { name, time?, date? }, to: { name, time?, date?, dayOffset? }, duration?, tag?, details? }], price?: { amount, currency?, unit?, original?, subtext? }, bookingUrl?, action?: { label, url?, message? }',
       example:
-        '<TransportCard segments={[{ mode: "train", from: { name: "上海虹桥", time: "08:00" }, to: { name: "北京南", time: "12:28" }, duration: "4h 28m", tag: "Direct", details: "G6 复兴号 · 二等座" }]} price={{ amount: 662, currency: "¥", subtext: "二等座" }} action={{ label: "立即预订", url: "https://..." }} />',
-      positiveExamples: [
-        "Show morning flights from Shanghai to Chengdu with times and fares",
-        "Compare direct high-speed trains from Tokyo to Kyoto",
-      ],
-      negativeExamples: [
-        "Explain how airport transfers work in Tokyo (use Markdown prose)",
-      ],
+        '<TransportCard segments={[{ mode: "train", from: { name: "上海虹桥", time: "08:00" }, to: { name: "北京南", time: "12:28" }, duration: "4小时28分", details: "G6 复兴号 · 二等座" }]} price={{ amount: 662, currency: "¥", subtext: "二等座" }} action={{ label: "查看详情", url: "https://..." }} />',
       source: `(props) => {
         const segments = Array.isArray(props.segments) && props.segments.length > 0 ? props.segments : [];
         const iconForMode = (rawMode) => {
@@ -390,7 +363,7 @@ export function createCanonicalMacros(defineComposite) {
               const hasSummary = Boolean(seg.duration || routeTag);
               const dayLabel = dayOffset > 0 ? (isZh ? ("+" + String(dayOffset) + "天") : ("+" + String(dayOffset) + "d")) : "";
               const routeTrack = (
-                <Row grow={true} align="center">
+                <Row grow={true} gap="xs" align="center">
                   <Icon name="circle" size="xs" color="secondary" />
                   <Divider variant="dashed" />
                   <Icon name={iconForMode(seg.mode)} size="md" color={colorForMode(seg.mode)} />
@@ -399,58 +372,60 @@ export function createCanonicalMacros(defineComposite) {
                 </Row>
               );
               return (
-                <Col key={String(idx)}>
+                <Col key={String(idx)} gap="sm">
                   {idx > 0 ? <Divider /> : null}
-                  {hasTime ? (
-                    <Row align="center">
-                      <Col grow={true} align="start">
-                        <Text variant="caption" maxLines={2}>{String(from.name || "")}</Text>
-                      </Col>
-                      {routeTrack}
-                      <Col grow={true} align="end">
-                        <Text variant="caption" textAlign="end" maxLines={2}>{String(to.name || "")}</Text>
-                      </Col>
-                    </Row>
-                  ) : (
-                    <Row align="center">
-                      <Col grow={true} align="start">
-                        <Text variant="caption" weight="semibold" maxLines={2}>{String(from.name || "")}</Text>
-                      </Col>
-                      <Col grow={true} align="center">
-                        {seg.duration ? <Text variant="caption" color="tertiary" textAlign="center">{String(seg.duration)}</Text> : null}
+                  <Col gap={hasTime ? "xs" : "sm"}>
+                    {hasTime ? (
+                      <Row gap="sm" align="center">
+                        <Col grow={true} align="start">
+                          <Text variant="caption" maxLines={2}>{String(from.name || "")}</Text>
+                        </Col>
                         {routeTrack}
-                        {routeTag ? <Badge color="secondary" variant="soft" pill={true}>{routeTag}</Badge> : null}
-                      </Col>
-                      <Col grow={true} align="end">
-                        <Text variant="caption" weight="semibold" textAlign="end" maxLines={2}>{String(to.name || "")}</Text>
-                      </Col>
-                    </Row>
-                  )}
-                  {hasTime ? (
-                    <Row align={dayLabel ? "end" : "center"}>
-                      <Col grow={true} align="start">
-                        {from.time ? <Text variant="number-lg" tabularNums={true}>{String(from.time)}</Text> : null}
-                      </Col>
-                      {hasSummary ? (
-                        <Col grow={true} align="center">
+                        <Col grow={true} align="end">
+                          <Text variant="caption" textAlign="end" maxLines={2}>{String(to.name || "")}</Text>
+                        </Col>
+                      </Row>
+                    ) : (
+                      <Row gap="sm" align="center">
+                        <Col grow={true} align="start">
+                          <Text variant="caption" weight="semibold" maxLines={2}>{String(from.name || "")}</Text>
+                        </Col>
+                        <Col grow={true} align="center" gap="xs">
                           {seg.duration ? <Text variant="caption" color="tertiary" textAlign="center">{String(seg.duration)}</Text> : null}
+                          {routeTrack}
                           {routeTag ? <Badge color="secondary" variant="soft" pill={true}>{routeTag}</Badge> : null}
                         </Col>
-                      ) : null}
-                      <Col grow={true} align="end">
-                        {dayLabel ? (
-                          <Text variant="micro" color="warning" weight="semibold" textAlign="end">{dayLabel}</Text>
+                        <Col grow={true} align="end">
+                          <Text variant="caption" weight="semibold" textAlign="end" maxLines={2}>{String(to.name || "")}</Text>
+                        </Col>
+                      </Row>
+                    )}
+                    {hasTime ? (
+                      <Row gap="sm" align={dayLabel ? "end" : "center"}>
+                        <Col grow={true} align="start">
+                          {from.time ? <Text variant="number-lg" tabularNums={true}>{String(from.time)}</Text> : null}
+                        </Col>
+                        {hasSummary ? (
+                          <Col align="center" gap="xs">
+                            {seg.duration ? <Text variant="caption" color="tertiary" textAlign="center">{String(seg.duration)}</Text> : null}
+                            {routeTag ? <Badge color="secondary" variant="soft" pill={true}>{routeTag}</Badge> : null}
+                          </Col>
                         ) : null}
-                        {to.time ? <Text variant="number-lg" tabularNums={true} textAlign="end">{String(to.time)}</Text> : null}
-                      </Col>
-                    </Row>
-                  ) : null}
-                  {hasDate ? (
-                    <Row justify="between" align="baseline">
-                      {from.date ? <Text variant="caption" color="tertiary">{String(from.date)}</Text> : <Spacer />}
-                      {to.date ? <Text variant="caption" color="tertiary" textAlign="end">{String(to.date)}</Text> : null}
-                    </Row>
-                  ) : null}
+                        <Col grow={true} align="end" gap="none">
+                          {dayLabel ? (
+                            <Text variant="micro" color="warning" weight="semibold" textAlign="end">{dayLabel}</Text>
+                          ) : null}
+                          {to.time ? <Text variant="number-lg" tabularNums={true} textAlign="end">{String(to.time)}</Text> : null}
+                        </Col>
+                      </Row>
+                    ) : null}
+                    {hasDate ? (
+                      <Row justify="between" align="baseline">
+                        {from.date ? <Text variant="caption" color="tertiary">{String(from.date)}</Text> : <Spacer />}
+                        {to.date ? <Text variant="caption" color="tertiary" textAlign="end">{String(to.date)}</Text> : null}
+                      </Row>
+                    ) : null}
+                  </Col>
                   {seg.details ? <Text variant="caption" color="tertiary">{String(seg.details)}</Text> : null}
                 </Col>
               );
@@ -489,14 +464,10 @@ export function createCanonicalMacros(defineComposite) {
     }),
 
     WeatherCard: defineComposite({
-      version: "2.1.0",
+      version: "2.2.0",
       priority: 1,
-      whenToUse:
-        "Live current weather, same-day hourly forecasts (pass `hourly` array), or multi-day forecasts (pass `daily` array) grounded in weather data.",
-      whenNotToUse: "General seasonal climate summaries without concrete temperatures.",
-      fallbackGuidance: "Use concise Markdown prose if live forecast metrics are unavailable.",
       description:
-        "Flush borderless weather overview with left-aligned hero temp + custom icon and a scrollable hourly or multi-day forecast strip. Keep clothing/travel advice in surrounding Markdown prose.",
+        "Current weather with optional hourly (>= 2 slots) or daily (>= 2 days) forecast strip; pass short sky labels in condition.",
       props: {
         city: { type: "string", required: true },
         date: { type: "string" },
@@ -510,16 +481,54 @@ export function createCanonicalMacros(defineComposite) {
         daily: { type: "array" },
       },
       propsSummary:
-        "city: string, date?: string, condition: string, temp: number | string, tempRange?: string, humidity?: string, wind?: string, hourly?: [{ time: string, condition: string, temp: number | string, rainProb?: string }], daily?: [{ day: string, condition: string, low: number | string, high: number | string, rainProb?: string }]",
+        "city: string, date?, condition: string, temp: number | string, tempRange?, humidity?, wind?, hourly?: [{ time, condition, temp, rainProb? }], daily?: [{ day, condition, low, high, rainProb? }]",
       example:
-        '<WeatherCard city="Tokyo" date="Today" condition="Clear" temp="10°C" tempRange="2° – 12°" humidity="45%" wind="6 km/h" hourly={[{ time: "09:00", condition: "Clear", temp: 6, rainProb: "0%" }, { time: "12:00", condition: "Clear", temp: 10, rainProb: "0%" }, { time: "15:00", condition: "Partly Cloudy", temp: 12, rainProb: "10%" }, { time: "18:00", condition: "Light Rain", temp: 8, rainProb: "45%" }]} />',
+        '<WeatherCard city="Tokyo" date="Today" condition="Clear" temp="10°C" tempRange="2°–12°" humidity="45%" wind="6 km/h" hourly={[{ time: "09:00", condition: "Clear", temp: 6, rainProb: "0%" }, { time: "12:00", condition: "Clear", temp: 10, rainProb: "0%" }, { time: "15:00", condition: "Partly Cloudy", temp: 12, rainProb: "10%" }, { time: "18:00", condition: "Light Rain", temp: 8, rainProb: "45%" }]} />',
       source: `(props) => {
         const hourly = Array.isArray(props.hourly) ? props.hourly : [];
         const daily = Array.isArray(props.daily) ? props.daily : [];
-        const useHourly = hourly.length > 0 && daily.length <= 1;
-        const tempStr = props.temp !== undefined && props.temp !== null ? String(props.temp).trim() : "";
-        const shownTemp = tempStr ? (/[°℃℉]/.test(tempStr) ? tempStr : tempStr + "°") : "";
-        const weatherIcon = (raw) => {
+        const showHourly = hourly.length >= 2 && daily.length <= 1;
+        const showDaily = !showHourly && daily.length >= 2;
+        const isZh = /[\\u4e00-\\u9fff]/.test(String(props.city || "") + String(props.condition || "") + String(props.date || ""));
+
+        const formatTempValue = (raw, keepUnit) => {
+          if (raw === undefined || raw === null) return "";
+          if (typeof raw === "number") {
+            return Number.isFinite(raw) ? String(Math.round(raw)) + "°" : "";
+          }
+          const s = String(raw).trim();
+          if (!s) return "";
+          const rangeMatch = /^(-?\\d+(?:\\.\\d+)?)\\s*(?:°[CF]?|[℃℉])?\\s*[–—~～-]\\s*(-?\\d+(?:\\.\\d+)?)\\s*(°[CF]|[℃℉]|°)?$/i.exec(s);
+          if (rangeMatch) {
+            const a = Math.round(Number(rangeMatch[1]));
+            const b = Math.round(Number(rangeMatch[2]));
+            const rawUnit = rangeMatch[3] || "";
+            const normUnit = rawUnit === "℃" ? "°C" : (rawUnit === "℉" ? "°F" : rawUnit);
+            const suffix = keepUnit && normUnit && normUnit !== "°" ? normUnit : "°";
+            return String(a) + "°–" + String(b) + suffix;
+          }
+          const singleMatch = /^(-?\\d+(?:\\.\\d+)?)\\s*(°[CF]|[℃℉]|°)?$/i.exec(s);
+          if (singleMatch) {
+            const n = Math.round(Number(singleMatch[1]));
+            const rawUnit = singleMatch[2] || "";
+            const normUnit = rawUnit === "℃" ? "°C" : (rawUnit === "℉" ? "°F" : rawUnit);
+            const suffix = keepUnit && normUnit ? normUnit : "°";
+            return String(n) + suffix;
+          }
+          return /[°℃℉]/.test(s) ? s : s + "°";
+        };
+
+        const isTempRangeText = (s) => /-?\\d+°?\\s*[–—~～-]\\s*-?\\d+/.test(String(s || ""));
+        const singleDay = daily.length === 1 ? daily[0] : null;
+        let shownTemp = formatTempValue(props.temp, true);
+        if (!shownTemp && singleDay && singleDay.low !== undefined && singleDay.high !== undefined) {
+          const lo = formatTempValue(singleDay.low, false);
+          const hi = formatTempValue(singleDay.high, false);
+          if (lo && hi) shownTemp = lo + "–" + hi;
+        }
+        const shownRange = formatTempValue(props.tempRange, false);
+
+        const matchWeatherIcon = (raw) => {
           const s = String(raw || "").toLowerCase();
           if (/雷|storm|thunder/.test(s)) return "cloud-bolt";
           if (/雪|snow|sleet/.test(s)) return "cloud-snow";
@@ -527,13 +536,41 @@ export function createCanonicalMacros(defineComposite) {
           if (/晴到多云|晴间多云|局部多云|多云转晴|晴转多云|partly|mainly clear/.test(s)) return "cloud-sun";
           if (/晴|clear|sunny/.test(s)) return "sun";
           if (/风|wind/.test(s)) return "wind";
-          return "cloud";
+          if (/云|阴|雾|霾|cloud|overcast|fog|mist|haze/.test(s)) return "cloud";
+          return "";
         };
-        const formatTemp = (raw) => {
-          if (raw === undefined || raw === null) return "";
-          const s = String(raw).trim();
-          if (!s) return "";
-          return /[°℃℉]/.test(s) ? s : s + "°";
+        const weatherIcon = (primary, fallback) =>
+          matchWeatherIcon(primary) || matchWeatherIcon(fallback) || "cloud";
+
+        const cleanCondition = (raw, fallback) => {
+          let s = String(raw || "").trim();
+          s = s
+            .replace(/(?:气温|温度|最高|最低|temp(?:erature)?)\\s*[:：]?\\s*-?\\d+(?:\\.\\d+)?(?:\\s*(?:°[CF]?|[℃℉])?\\s*[–—~～-]\\s*-?\\d+(?:\\.\\d+)?)?\\s*(?:°[CF]?|[℃℉])?/gi, "")
+            .replace(/(?:降水概率|降雨概率|rain\\s*prob(?:ability)?|precip(?:itation)?)\\s*[:：]?\\s*0\\s*%/gi, "")
+            .replace(/(?:^|[，,、；;·\\s])-?\\d+(?:\\.\\d+)?\\s*(?:°[CF]?|[℃℉])?\\s*[–—~～-]\\s*-?\\d+(?:\\.\\d+)?\\s*(?:°[CF]?|[℃℉])?(?=$|[，,、；;·\\s])/gi, " ")
+            .replace(/[，,、；;·]+/g, " · ")
+            .replace(/^(?:\\s*·\\s*)+|(?:\\s*·\\s*)+$/g, "")
+            .replace(/\\s{2,}/g, " ")
+            .trim();
+          if (!s && fallback) {
+            return String(fallback).trim();
+          }
+          return s;
+        };
+
+        const fallbackCond = (singleDay && singleDay.condition)
+          || (daily.length > 0 && daily[0] && daily[0].condition)
+          || (hourly.length > 0 && hourly[0] && hourly[0].condition)
+          || "";
+        const displayCondition = cleanCondition(props.condition, fallbackCond);
+
+        const formatHeaderDate = (raw) => {
+          const s = String(raw || "").trim();
+          const iso = /^\\d{4}-0?(\\d{1,2})-0?(\\d{1,2})$/.exec(s);
+          if (iso) {
+            return isZh ? (iso[1] + "月" + iso[2] + "日") : (iso[1] + "/" + iso[2]);
+          }
+          return s;
         };
         const shortDay = (raw) => {
           const s = String(raw || "").trim();
@@ -558,57 +595,73 @@ export function createCanonicalMacros(defineComposite) {
           const n = parseNum(raw);
           return Number.isFinite(n) && n >= 20 ? String(Math.round(n)) + "%" : "";
         };
-        const summaryLine = [props.condition, props.tempRange, props.humidity, props.wind]
-          .map((x) => (x !== undefined && x !== null ? String(x).trim() : ""))
-          .filter(Boolean)
-          .join(" · ");
+
+        const includeRange = Boolean(
+          shownRange &&
+          !isTempRangeText(shownTemp) &&
+          !displayCondition.includes(shownRange.replace(/°/g, ""))
+        );
+        const summaryParts = [];
+        if (displayCondition) summaryParts.push(displayCondition);
+        if (includeRange) summaryParts.push(shownRange);
+        if (props.humidity && String(props.humidity).trim()) summaryParts.push(String(props.humidity).trim());
+        if (props.wind && String(props.wind).trim()) summaryParts.push(String(props.wind).trim());
+        const summaryLine = summaryParts.join(" · ");
+        const headerDate = formatHeaderDate(props.date);
+        const heroIcon = weatherIcon(displayCondition || props.condition, fallbackCond);
 
         return (
-          <Card variant="clear">
-            <Row align="baseline">
-              <Text variant="caption" weight="semibold">{String(props.city || "")}</Text>
-              {props.date ? <Text variant="micro" color="tertiary">{String(props.date)}</Text> : null}
-            </Row>
-            <Row align="center">
-              {shownTemp ? <Text variant="number-lg" tabularNums={true}>{shownTemp}</Text> : null}
-              <Icon name={weatherIcon(props.condition)} size="lg" color="default" />
-            </Row>
-            {summaryLine ? <Text variant="caption" color="secondary">{summaryLine}</Text> : null}
-            {useHourly ? (
-              <Row scrollable={true} align="stretch">
+          <Card variant="default">
+            <Col gap="xs">
+              <Row justify="between" align="center" gap="md">
+                <Col grow={true} gap="xs">
+                  <Row align="baseline" gap="xs">
+                    <Text variant="caption" weight="semibold">{String(props.city || "")}</Text>
+                    {headerDate ? <Text variant="micro" color="tertiary">{headerDate}</Text> : null}
+                  </Row>
+                  {shownTemp ? <Text variant="number-lg" tabularNums={true}>{shownTemp}</Text> : null}
+                </Col>
+                <Icon name={heroIcon} size="lg" color="default" />
+              </Row>
+              {summaryLine ? <Text variant="caption" color="secondary">{summaryLine}</Text> : null}
+            </Col>
+            {showHourly ? (
+              <Row scrollable={true} align="stretch" gap="xs">
                 {hourly.map((h, idx) => {
-                  const tVal = formatTemp(h.temp !== undefined ? h.temp : h.tempC);
+                  const tVal = formatTempValue(h.temp !== undefined ? h.temp : h.tempC, false);
                   const rain = formatRainProb(h.rainProb !== undefined ? h.rainProb : h.precip);
                   return (
                     <Col
                       key={String(idx)}
                       align="center"
+                      gap="xs"
                       surface={idx === 0 ? "subtle" : "clear"}
                       radius="lg"
                     >
                       <Text variant="micro" weight="medium" maxLines={1}>{shortHour(h.time)}</Text>
-                      <Icon name={weatherIcon(h.condition)} size="md" color="default" />
+                      <Icon name={weatherIcon(h.condition, heroIcon)} size="md" color="default" />
                       {tVal ? <Text variant="caption" weight="semibold" tabularNums={true}>{tVal}</Text> : null}
                       {rain ? <Text variant="micro" color="info" tabularNums={true}>{rain}</Text> : null}
                     </Col>
                   );
                 })}
               </Row>
-            ) : daily.length > 0 ? (
-              <Row scrollable={true} align="stretch">
+            ) : showDaily ? (
+              <Row scrollable={true} align="stretch" gap="xs">
                 {daily.map((d, idx) => {
-                  const hi = formatTemp(d.high);
-                  const lo = formatTemp(d.low);
+                  const hi = formatTempValue(d.high, false);
+                  const lo = formatTempValue(d.low, false);
                   const rain = formatRainProb(d.rainProb !== undefined ? d.rainProb : d.precip);
                   return (
                     <Col
                       key={String(idx)}
                       align="center"
+                      gap="xs"
                       surface={idx === 0 ? "subtle" : "clear"}
                       radius="lg"
                     >
                       <Text variant="micro" weight="medium" maxLines={1}>{shortDay(d.day)}</Text>
-                      <Icon name={weatherIcon(d.condition)} size="md" color="default" />
+                      <Icon name={weatherIcon(d.condition, heroIcon)} size="md" color="default" />
                       {hi ? <Text variant="caption" weight="semibold" tabularNums={true}>{hi}</Text> : null}
                       {lo ? <Text variant="micro" color="tertiary" tabularNums={true}>{lo}</Text> : null}
                       {rain ? <Text variant="micro" color="info" tabularNums={true}>{rain}</Text> : null}
@@ -626,14 +679,11 @@ export function createCanonicalMacros(defineComposite) {
     FollowUpBar: defineComposite({
       version: "1.0.0",
       priority: 3,
-      whenToUse: "ONLY in open-ended multi-step planning flows where 2–3 concrete follow-up actions meaningfully continue the workflow.",
-      whenNotToUse: "Simple lookups, weather checks, train/flight queries, direct answers, pure-prose explanations, or default replies.",
-      fallbackGuidance: "Omit entirely by default whenever the question is directly answered.",
-      description: "Hairline-separated flat follow-up suggestion rows appended at the end of a reply.",
+      description: "Optional follow-up prompt rows (omit on direct answers; use only in multi-step planning).",
       props: {
         items: { type: "array", required: true },
       },
-      propsSummary: "items: (string | { label: string, message?: string })[]",
+      propsSummary: "items: (string | { label, message? })[]",
       example: '<FollowUpBar items={["Compare under $200", "Show map & walking times"]} />',
       source: `(props) => {
         const rawItems = Array.isArray(props.items) ? props.items : [];

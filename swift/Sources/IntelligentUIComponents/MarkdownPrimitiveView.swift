@@ -232,6 +232,25 @@ public struct MarkdownBlockContentView: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
+    static func styledInlineAttributed(
+        _ raw: String,
+        font: Font,
+        baseSize: CGFloat,
+        tokens: ThemeTokens,
+        isDark: Bool = false
+    ) -> AttributedString? {
+        let sanitized = sanitizeMalformedHtmlInline(raw)
+        let withCitations = transformInlineCitations(normalizeCjkBoldMarkdown(sanitized))
+        guard let parsed = try? AttributedString(
+            markdown: withCitations,
+            options: AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        ) else {
+            return nil
+        }
+        let styled = styleLinksAndCitations(in: parsed, font: font, baseSize: baseSize, tokens: tokens, isDark: isDark)
+        return applyRemainingBoldMarkers(in: styled, font: font)
+    }
+
     static func styledInlineText(
         _ raw: String,
         font: Font,
@@ -239,19 +258,84 @@ public struct MarkdownBlockContentView: View {
         tokens: ThemeTokens,
         isDark: Bool = false
     ) -> SwiftUI.Text {
-        let withCitations = transformInlineCitations(normalizeCjkBoldMarkdown(raw))
-        if let parsed = try? AttributedString(
-            markdown: withCitations,
-            options: AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        ) {
-            let styled = styleLinksAndCitations(in: parsed, baseSize: baseSize, tokens: tokens, isDark: isDark)
-            if !String(styled.characters).contains("**") {
-                return SwiftUI.Text(styled).font(font)
-            }
-            let repaired = applyRemainingBoldMarkers(in: styled, font: font)
+        if let repaired = styledInlineAttributed(raw, font: font, baseSize: baseSize, tokens: tokens, isDark: isDark) {
             return SwiftUI.Text(repaired).font(font)
         }
-        return fallbackBoldRunsText(raw, font: font)
+        return fallbackBoldRunsText(sanitizeMalformedHtmlInline(raw), font: font)
+    }
+
+    private static let htmlTagPattern =
+        "a|abbr|article|aside|b|blockquote|br|center|cite|code|del|details|div|em|font|footer|h[1-6]|header|hr|i|img|li|main|mark|nav|ol|p|pre|s|section|small|span|strike|strong|sub|summary|sup|table|tbody|td|th|thead|tr|u|ul"
+
+    /// Strips stray, raw, or truncated HTML tags outside inline backtick code spans while preserving
+    /// numeric/math comparisons (`< 1.2m`, `x < 10`) and converting benign `<br>`, `<a>`, `<b>`, `<i>`, `<s>`.
+    static func sanitizeMalformedHtmlInline(_ raw: String) -> String {
+        guard raw.contains("<") else { return raw }
+        let chars = Array(raw)
+        var result = ""
+        var segment = ""
+        var i = 0
+        while i < chars.count {
+            if chars[i] == "`" {
+                if !segment.isEmpty {
+                    result += cleanHtmlSegment(segment)
+                    segment = ""
+                }
+                var ticks = 1
+                while i + ticks < chars.count && chars[i + ticks] == "`" { ticks += 1 }
+                let marker = String(repeating: "`", count: ticks)
+                let startContent = i + ticks
+                if let range = raw.range(of: marker, range: raw.index(raw.startIndex, offsetBy: startContent)..<raw.endIndex) {
+                    let closeIdx = raw.distance(from: raw.startIndex, to: range.upperBound)
+                    result += String(chars[i..<closeIdx])
+                    i = closeIdx
+                } else {
+                    result += String(chars[i...])
+                    break
+                }
+                continue
+            }
+            segment.append(chars[i])
+            i += 1
+        }
+        if !segment.isEmpty {
+            result += cleanHtmlSegment(segment)
+        }
+        return result
+    }
+
+    private static func cleanHtmlSegment(_ input: String) -> String {
+        guard input.contains("<") else { return input }
+        var out = input
+        out = out.replacingOccurrences(of: #"<!--[\s\S]*?(?:-->|$)"#, with: "", options: .regularExpression)
+        out = out.replacingOccurrences(of: #"<br\s*/?>|</br\s*>"#, with: "\n", options: [.regularExpression, .caseInsensitive])
+        out = out.replacingOccurrences(of: #"<hr\s*/?>"#, with: "\n---\n", options: [.regularExpression, .caseInsensitive])
+        if let anchorRe = try? NSRegularExpression(
+            pattern: #"<a\b[^>]*\bhref\s*=\s*(?:"(https?://[^"]+)"|'(https?://[^']+)')[^>]*>([\s\S]*?)</a>"#,
+            options: [.caseInsensitive]
+        ) {
+            let ns = out as NSString
+            let matches = anchorRe.matches(in: out, range: NSRange(location: 0, length: ns.length))
+            for m in matches.reversed() {
+                let url = m.range(at: 1).location != NSNotFound
+                    ? ns.substring(with: m.range(at: 1))
+                    : ns.substring(with: m.range(at: 2))
+                let inner = ns.substring(with: m.range(at: 3))
+                    .replacingOccurrences(of: #"<[^>]+>"#, with: "", options: .regularExpression)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                let replacement = inner.isEmpty ? url : "[\(inner)](\(url))"
+                if let swiftRange = Range(m.range, in: out) {
+                    out.replaceSubrange(swiftRange, with: replacement)
+                }
+            }
+        }
+        out = out.replacingOccurrences(of: #"<(?:b|strong)\b[^>]*>([\s\S]*?)</(?:b|strong)\s*>"#, with: "**$1**", options: [.regularExpression, .caseInsensitive])
+        out = out.replacingOccurrences(of: #"<(?:i|em)\b[^>]*>([\s\S]*?)</(?:i|em)\s*>"#, with: "*$1*", options: [.regularExpression, .caseInsensitive])
+        out = out.replacingOccurrences(of: #"<(?:s|del|strike)\b[^>]*>([\s\S]*?)</(?:s|del|strike)\s*>"#, with: "~~$1~~", options: [.regularExpression, .caseInsensitive])
+        out = out.replacingOccurrences(of: "</(?:\(htmlTagPattern))\\s*>", with: "", options: [.regularExpression, .caseInsensitive])
+        out = out.replacingOccurrences(of: "<(?:\(htmlTagPattern))(?:\\s+[^<>]*)?\\s*/?>", with: "", options: [.regularExpression, .caseInsensitive])
+        out = out.replacingOccurrences(of: "(?m)</?(?:\(htmlTagPattern))(?:\\s+[^<>\\n]*)?$", with: "", options: [.regularExpression, .caseInsensitive])
+        return out
     }
 
     /// Converts bare numbered references `[1]`, `[2]` (outside code spans and existing Markdown links)
@@ -323,6 +407,7 @@ public struct MarkdownBlockContentView: View {
 
     private static func styleLinksAndCitations(
         in input: AttributedString,
+        font: Font,
         baseSize: CGFloat,
         tokens: ThemeTokens,
         isDark: Bool
@@ -334,7 +419,11 @@ public struct MarkdownBlockContentView: View {
 
         for run in input.runs {
             guard let url = run.link else {
-                rebuilt.append(AttributedString(input[run.range]))
+                var chunk = AttributedString(input[run.range])
+                if run.inlinePresentationIntent?.contains(.stronglyEmphasized) == true, run.font == nil {
+                    chunk.font = tokens.fontForBody(size: Double(baseSize), weight: .bold)
+                }
+                rebuilt.append(chunk)
                 continue
             }
             let rawText = String(input[run.range].characters).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -358,9 +447,19 @@ public struct MarkdownBlockContentView: View {
                 badgeAttr.baselineOffset = 1.5
                 rebuilt.append(badgeAttr)
             } else {
-                var styled = AttributedString(input[run.range])
+                let rawRunText = String(input[run.range].characters)
+                let hasBoldMarker = rawRunText.hasPrefix("\u{E010}") && rawRunText.hasSuffix("\u{E011}")
+                let isStrong = hasBoldMarker || (run.inlinePresentationIntent?.contains(.stronglyEmphasized) == true)
+                let cleanLabel = hasBoldMarker ? String(rawRunText.dropFirst().dropLast()) : rawRunText
+                var styled = isStrong
+                    ? AttributedString(cleanLabel)
+                    : AttributedString(input[run.range])
+                styled.link = url
                 styled.foregroundColor = linkInk
                 styled.underlineStyle = .single
+                if isStrong {
+                    styled.font = font.bold()
+                }
                 rebuilt.append(styled)
             }
         }
@@ -368,40 +467,56 @@ public struct MarkdownBlockContentView: View {
     }
 
     static func normalizeCjkBoldMarkdown(_ raw: String) -> String {
-        // CommonMark flanking rules fail when `**` opens before full-width punctuation or closes
-        // after full-width punctuation/percent signs directly before non-whitespace text.
-        let ns = raw as NSString
-        guard let regex = try? NSRegularExpression(pattern: #"\*\*([^*\n]+?)\*\*"#) else {
-            return raw
-        }
-        let openPunct = CharacterSet(charactersIn: "\u{FF08}\u{3010}\u{201C}\u{300A}\u{300C}\u{300E}")
-        let closePunct = CharacterSet(charactersIn: "\u{FF09}\u{3011}\u{201D}\u{300B}\u{300D}\u{300F}%\u{2030}\u{2103}\u{00B0}")
-        let matches = regex.matches(in: raw, range: NSRange(location: 0, length: ns.length))
         var out = raw
-        for m in matches.reversed() {
-            let fullRange = m.range
-            let innerRange = m.range(at: 1)
-            let inner = ns.substring(with: innerRange)
-            guard let firstScalar = inner.unicodeScalars.first,
-                  let lastScalar = inner.unicodeScalars.last else { continue }
-            var needSpaceBefore = false
-            if openPunct.contains(firstScalar), fullRange.location > 0 {
-                let prev = ns.substring(with: NSRange(location: fullRange.location - 1, length: 1))
-                if let ps = prev.unicodeScalars.first, !CharacterSet.whitespacesAndNewlines.contains(ps) {
-                    needSpaceBefore = true
+        // Protect bold-wrapped links (`**[label](url)**` and `[**label**](url)`) with private-use
+        // markers before CommonMark parsing so CJK flanking rules can never invert bold spans
+        // across consecutive links and Foundation never drops `stronglyEmphasized` on link labels.
+        let boldLinkPatterns = [
+            #"\*\*\[([^\]\n]+)\]\(([^)\s\n]+)\)\*\*"#,
+            #"\[\*\*([^\]*\n]+)\*\*\]\(([^)\s\n]+)\)"#,
+        ]
+        for pattern in boldLinkPatterns {
+            if let re = try? NSRegularExpression(pattern: pattern) {
+                let ns = out as NSString
+                let matches = re.matches(in: out, range: NSRange(location: 0, length: ns.length))
+                for m in matches.reversed() {
+                    if let swiftRange = Range(m.range, in: out) {
+                        let label = ns.substring(with: m.range(at: 1)).replacingOccurrences(of: "**", with: "")
+                        let dest = ns.substring(with: m.range(at: 2))
+                        out.replaceSubrange(swiftRange, with: "[\u{E010}\(label)\u{E011}](\(dest))")
+                    }
                 }
             }
-            var needSpaceAfter = false
-            let afterIdx = fullRange.location + fullRange.length
-            if closePunct.contains(lastScalar), afterIdx < ns.length {
-                let next = ns.substring(with: NSRange(location: afterIdx, length: 1))
-                if let nsc = next.unicodeScalars.first, !CharacterSet.whitespacesAndNewlines.contains(nsc) {
-                    needSpaceAfter = true
+        }
+        if let regex = try? NSRegularExpression(pattern: #"\*\*([^*\n]+?)\*\*"#) {
+            let openPunct = CharacterSet(charactersIn: "\u{FF08}\u{3010}\u{201C}\u{300A}\u{300C}\u{300E}")
+            let closePunct = CharacterSet(charactersIn: "\u{FF09}\u{3011}\u{201D}\u{300B}\u{300D}\u{300F}%\u{2030}\u{2103}\u{00B0}")
+            let ns = out as NSString
+            let matches = regex.matches(in: out, range: NSRange(location: 0, length: ns.length))
+            for m in matches.reversed() {
+                let fullRange = m.range
+                let inner = ns.substring(with: m.range(at: 1))
+                guard let firstScalar = inner.unicodeScalars.first,
+                      let lastScalar = inner.unicodeScalars.last else { continue }
+                var needSpaceBefore = false
+                if openPunct.contains(firstScalar), fullRange.location > 0 {
+                    let prev = ns.substring(with: NSRange(location: fullRange.location - 1, length: 1))
+                    if let ps = prev.unicodeScalars.first, !CharacterSet.whitespacesAndNewlines.contains(ps), prev != "[" {
+                        needSpaceBefore = true
+                    }
                 }
-            }
-            if needSpaceBefore || needSpaceAfter, let swiftRange = Range(fullRange, in: out) {
-                let replacement = (needSpaceBefore ? " " : "") + "**\(inner)**" + (needSpaceAfter ? " " : "")
-                out.replaceSubrange(swiftRange, with: replacement)
+                var needSpaceAfter = false
+                let afterIdx = fullRange.location + fullRange.length
+                if closePunct.contains(lastScalar), afterIdx < ns.length {
+                    let next = ns.substring(with: NSRange(location: afterIdx, length: 1))
+                    if let nsc = next.unicodeScalars.first, !CharacterSet.whitespacesAndNewlines.contains(nsc), next != "]" {
+                        needSpaceAfter = true
+                    }
+                }
+                if needSpaceBefore || needSpaceAfter, let swiftRange = Range(fullRange, in: out) {
+                    let replacement = (needSpaceBefore ? " " : "") + "**\(inner)**" + (needSpaceAfter ? " " : "")
+                    out.replaceSubrange(swiftRange, with: replacement)
+                }
             }
         }
         return out.replacingOccurrences(
@@ -411,24 +526,69 @@ public struct MarkdownBlockContentView: View {
         )
     }
 
+    /// Cross-run bold repair for any `**` markers left literal by CommonMark flanking rules
+    /// (e.g. CJK adjacent to punctuation, quotes, currency symbols, or links spanning bold runs).
     private static func applyRemainingBoldMarkers(in input: AttributedString, font: Font) -> AttributedString {
+        let plainAll = String(input.characters)
+        guard plainAll.contains("**") else { return input }
+
+        var totalMarkers = 0
+        for run in input.runs {
+            if run.inlinePresentationIntent?.contains(.code) == true { continue }
+            let text = String(input[run.range].characters)
+            totalMarkers += max(0, text.components(separatedBy: "**").count - 1)
+        }
+        let maxToggles = (totalMarkers / 2) * 2
+        guard maxToggles >= 2 else { return input }
+
         var out = AttributedString()
+        var inBold = false
+        var consumedToggles = 0
+
         for run in input.runs {
             let chunk = AttributedString(input[run.range])
-            let plain = String(chunk.characters)
-            guard run.link == nil, plain.contains("**") else {
+            if run.inlinePresentationIntent?.contains(.code) == true {
                 out.append(chunk)
                 continue
             }
-            let parts = plain.components(separatedBy: "**")
-            guard parts.count >= 3 else {
-                out.append(chunk)
+            let text = String(chunk.characters)
+            if !text.contains("**") {
+                if inBold {
+                    var bolded = chunk
+                    bolded.font = (run.font ?? font).bold()
+                    out.append(bolded)
+                } else {
+                    out.append(chunk)
+                }
                 continue
             }
-            for (idx, piece) in parts.enumerated() where !piece.isEmpty {
-                var attr = AttributedString(piece)
-                attr.font = idx.isMultiple(of: 2) ? font : font.bold()
-                out.append(attr)
+            let parts = text.components(separatedBy: "**")
+            for (idx, piece) in parts.enumerated() {
+                if !piece.isEmpty {
+                    var attr = AttributedString(piece)
+                    attr.link = run.link
+                    attr.foregroundColor = run.foregroundColor
+                    attr.backgroundColor = run.backgroundColor
+                    attr.underlineStyle = run.underlineStyle
+                    attr.strikethroughStyle = run.strikethroughStyle
+                    attr.baselineOffset = run.baselineOffset
+                    attr.inlinePresentationIntent = run.inlinePresentationIntent
+                    let baseFont = run.font ?? font
+                    attr.font = inBold ? baseFont.bold() : baseFont
+                    out.append(attr)
+                }
+                if idx < parts.count - 1 {
+                    if consumedToggles < maxToggles {
+                        inBold.toggle()
+                        consumedToggles += 1
+                    } else {
+                        var literal = AttributedString("**")
+                        literal.link = run.link
+                        literal.foregroundColor = run.foregroundColor
+                        literal.font = run.font ?? font
+                        out.append(literal)
+                    }
+                }
             }
         }
         return out

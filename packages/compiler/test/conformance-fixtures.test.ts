@@ -260,7 +260,7 @@ test("Delta 2: two-level compiler visibility (LLM-strict rejects/strips macro-on
   assert.ok(!prompt.includes("visibleItems"));
   assert.ok(!prompt.includes("columnSizing"));
   assert.ok(prompt.includes("label: string (Metric label)"));
-  assert.ok(prompt.includes("Runtime limits:"));
+  assert.ok(prompt.includes("## Rules"));
 
   // 3. Invalid enum values on both LLM MDX and host macros fail with INVALID_PROP_VALUE + pinpoint (line, col)
   assert.throws(

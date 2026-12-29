@@ -1,5 +1,11 @@
+import CoreText
 import IntelligentUICore
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
 
 struct TablePrimitiveView: View {
     let element: VirtualElementNode
@@ -7,8 +13,9 @@ struct TablePrimitiveView: View {
 
     @Environment(\.colorScheme) private var colorScheme
     @State private var isExpanded = false
+    @State private var measuredContainerWidth: CGFloat = 0
 
-    private struct TableCol: Identifiable {
+    struct TableCol: Identifiable {
         let id: String
         let key: String
         let label: String
@@ -22,6 +29,16 @@ struct TablePrimitiveView: View {
         let values: [String: PropValue]
     }
 
+    struct ColumnLayoutPlan: Equatable {
+        let minWidths: [CGFloat]
+        let flexWeights: [CGFloat]
+        let scrollWidths: [String: CGFloat]
+        let needsHorizontalScroll: Bool
+        let colSpacing: CGFloat
+        let horizontalPadding: CGFloat
+        let compact: Bool
+    }
+
     var body: some View {
         let columns = parseColumns()
         let rawRows = element.props["rows"]?.arrayValue ?? []
@@ -29,23 +46,20 @@ struct TablePrimitiveView: View {
         let dividers = element.props["dividers"]?.boolValue ?? true
         let stickyHeader = element.props["stickyHeader"]?.boolValue ?? false
         let emptyLabel = element.props["emptyLabel"]?.stringValue ?? "No rows"
-        let fitsCompactFiveCol = columns.count == 5 && estimateCompactWidth(columns: columns, rows: rawRows) <= 340
-        let fitsSixColInBubble = columns.count == 6 && estimateCompactWidth(columns: columns, rows: rawRows) <= 340
-        let needsHorizontalScroll = columns.count >= 7
-            || (columns.count == 6 && !fitsSixColInBubble)
-            || (columns.count == 5 && !fitsCompactFiveCol)
-        let isDenseMultiCol = fitsCompactFiveCol || fitsSixColInBubble
-        let hPad: CGFloat = fitsSixColInBubble ? 6.5 : (isDenseMultiCol ? 8 : 11)
-        let colSpacing: CGFloat = fitsSixColInBubble ? 4.5 : (isDenseMultiCol ? 6 : (columns.count == 4 ? 8 : 10))
-        let weights = computeColumnWeights(columns: columns, rows: rawRows)
-        let scrollWidths = needsHorizontalScroll ? computeScrollableWidths(columns: columns, rows: rawRows) : [:]
+        let effectiveWidth = measuredContainerWidth > 80 ? measuredContainerWidth : 320
+        let plan = Self.computeLayoutPlan(
+            columns: columns,
+            rows: rawRows,
+            containerWidth: effectiveWidth,
+            captionSize: CGFloat(config.tokens.captionSize)
+        )
 
         let radius = CGFloat(config.tokens.radiusTable)
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
 
         VStack(alignment: .leading, spacing: 0) {
-            if needsHorizontalScroll {
-                ZStack(alignment: .trailing) {
+            if plan.needsHorizontalScroll {
+                ZStack(alignment: .topTrailing) {
                     ScrollView(.horizontal, showsIndicators: true) {
                         scrollableTableContent(
                             columns: columns,
@@ -53,11 +67,12 @@ struct TablePrimitiveView: View {
                             dividers: dividers,
                             stickyHeader: stickyHeader,
                             emptyLabel: emptyLabel,
-                            fixedWidths: scrollWidths,
-                            colSpacing: colSpacing,
-                            hPad: hPad
+                            fixedWidths: plan.scrollWidths,
+                            colSpacing: plan.colSpacing,
+                            hPad: plan.horizontalPadding
                         )
                     }
+                    .fixedSize(horizontal: false, vertical: true)
                     LinearGradient(
                         colors: [.clear, config.tokens.cardSurface.swiftUIColor.opacity(0.92)],
                         startPoint: .leading,
@@ -88,10 +103,11 @@ struct TablePrimitiveView: View {
                     dividers: dividers,
                     stickyHeader: stickyHeader,
                     emptyLabel: emptyLabel,
-                    weights: weights,
-                    colSpacing: colSpacing,
-                    hPad: hPad,
-                    compact: isDenseMultiCol
+                    minWidths: plan.minWidths,
+                    flexWeights: plan.flexWeights,
+                    colSpacing: plan.colSpacing,
+                    hPad: plan.horizontalPadding,
+                    compact: plan.compact
                 )
             }
         }
@@ -102,6 +118,11 @@ struct TablePrimitiveView: View {
             shape
                 .strokeBorder(config.tokens.cardBorder.swiftUIColor, lineWidth: 0.5)
                 .allowsHitTesting(false)
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+            if width.isFinite && width > 80 && abs(width - measuredContainerWidth) > 0.5 {
+                measuredContainerWidth = width
+            }
         }
         .contextMenu {
             if !columns.isEmpty && !rowItems.isEmpty {
@@ -183,17 +204,19 @@ struct TablePrimitiveView: View {
     }
 
     private func computeFullscreenWidths(columns: [TableCol], rows: [PropValue]) -> [String: CGFloat] {
+        let bodySize = CGFloat(config.tokens.captionSize)
+        let headerSize = CGFloat(config.tokens.captionSize - 0.5)
         var out: [String: CGFloat] = [:]
         for col in columns {
-            let hUnits = max(3, displayUnits(col.label))
-            var maxUnits = hUnits
+            let hWidth = Self.measureTextWidth(Self.plainDisplayText(col.label), fontSize: headerSize, bold: true, monospacedDigits: false) + 12
+            var maxW = max(72, hWidth)
             for row in rows {
-                if let text = row.objectValue?[col.key]?.displayString {
-                    maxUnits = max(maxUnits, displayUnits(text))
+                if let raw = row.objectValue?[col.key]?.displayString {
+                    let measured = Self.measureMultiLineMaxWidth(Self.plainDisplayText(raw), fontSize: bodySize, bold: false, monospacedDigits: true) + 14
+                    maxW = max(maxW, measured)
                 }
             }
-            let minHeader = max(72, CGFloat(min(hUnits, 14)) * 7.5 + 10)
-            out[col.id] = min(220, max(minHeader, CGFloat(min(maxUnits, 32)) * 7.2 + 12))
+            out[col.id] = min(240, maxW)
         }
         return out
     }
@@ -205,23 +228,26 @@ struct TablePrimitiveView: View {
         dividers: Bool,
         stickyHeader: Bool,
         emptyLabel: String,
-        weights: [CGFloat],
+        minWidths: [CGFloat],
+        flexWeights: [CGFloat],
         colSpacing: CGFloat,
         hPad: CGFloat,
         compact: Bool
     ) -> some View {
-        let headerSize = CGFloat(compact ? config.tokens.captionSize - 1.2 : config.tokens.captionSize - 0.3)
-        let bodySize = CGFloat(compact ? config.tokens.captionSize - 0.8 : config.tokens.captionSize + 0.3)
-        let rowVPad: CGFloat = compact ? 7.5 : 8
+        let headerSize = CGFloat(compact ? config.tokens.captionSize - 1.2 : config.tokens.captionSize - 0.5)
+        let bodySize = CGFloat(compact ? config.tokens.captionSize - 0.8 : config.tokens.captionSize)
+        let rowVPad: CGFloat = compact ? 7.5 : 8.5
 
         let headerView = VStack(spacing: 0) {
             if !columns.isEmpty {
-                ProportionalTableRowLayout(weights: weights, spacing: colSpacing) {
+                ProportionalTableRowLayout(minWidths: minWidths, flexWeights: flexWeights, spacing: colSpacing) {
                     ForEach(Array(columns.enumerated()), id: \.element.id) { _, col in
+                        let plainHeader = Self.plainDisplayText(col.label)
                         formattedCellText(col.label, size: headerSize)
                             .font(.system(size: headerSize, weight: .semibold))
                             .foregroundStyle(config.tokens.semanticForegroundColor(for: "secondary"))
                             .multilineTextAlignment(col.textAlign)
+                            .lineLimit(Self.displayUnits(plainHeader) <= 8 ? 1 : nil)
                             .lineSpacing(2)
                             .padding(.vertical, rowVPad)
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: Alignment(horizontal: col.align.horizontal, vertical: .top))
@@ -247,13 +273,16 @@ struct TablePrimitiveView: View {
                     .padding(.vertical, 12)
             } else {
                 ForEach(rows) { row in
-                    ProportionalTableRowLayout(weights: weights, spacing: colSpacing) {
+                    ProportionalTableRowLayout(minWidths: minWidths, flexWeights: flexWeights, spacing: colSpacing) {
                         ForEach(Array(columns.enumerated()), id: \.element.id) { _, col in
-                            formattedCellText(row.values[col.key]?.displayString ?? "", size: bodySize)
+                            let rawCell = row.values[col.key]?.displayString ?? ""
+                            let atomic = Self.isAtomicCell(Self.plainDisplayText(rawCell))
+                            formattedCellText(rawCell, size: bodySize)
                                 .font(.system(size: bodySize))
                                 .foregroundStyle(config.tokens.semanticForegroundColor(for: "default"))
                                 .monospacedDigit()
                                 .multilineTextAlignment(col.textAlign)
+                                .lineLimit(atomic ? 1 : nil)
                                 .lineSpacing(2.5)
                                 .padding(.vertical, rowVPad)
                                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: Alignment(horizontal: col.align.horizontal, vertical: .top))
@@ -303,13 +332,15 @@ struct TablePrimitiveView: View {
             if !columns.isEmpty {
                 HStack(alignment: .top, spacing: colSpacing) {
                     ForEach(Array(columns.enumerated()), id: \.element.id) { _, col in
+                        let plainHeader = Self.plainDisplayText(col.label)
                         formattedCellText(col.label, size: headerSize)
                             .font(.system(size: headerSize, weight: .semibold))
                             .foregroundStyle(config.tokens.semanticForegroundColor(for: "secondary"))
                             .multilineTextAlignment(col.textAlign)
+                            .lineLimit(Self.displayUnits(plainHeader) <= 8 ? 1 : nil)
                             .lineSpacing(2)
                             .fixedSize(horizontal: false, vertical: true)
-                            .padding(.vertical, 8)
+                            .padding(.vertical, 8.5)
                             .frame(width: fixedWidths[col.id], alignment: col.align)
                             .frame(maxHeight: .infinity, alignment: Alignment(horizontal: col.align.horizontal, vertical: .top))
                     }
@@ -337,14 +368,17 @@ struct TablePrimitiveView: View {
                 ForEach(rows) { row in
                     HStack(alignment: .top, spacing: colSpacing) {
                         ForEach(Array(columns.enumerated()), id: \.element.id) { _, col in
-                            formattedCellText(row.values[col.key]?.displayString ?? "", size: bodySize)
+                            let rawCell = row.values[col.key]?.displayString ?? ""
+                            let atomic = Self.isAtomicCell(Self.plainDisplayText(rawCell))
+                            formattedCellText(rawCell, size: bodySize)
                                 .font(.system(size: bodySize))
                                 .foregroundStyle(config.tokens.semanticForegroundColor(for: "default"))
                                 .monospacedDigit()
                                 .multilineTextAlignment(col.textAlign)
+                                .lineLimit(atomic ? 1 : nil)
                                 .lineSpacing(2.5)
                                 .fixedSize(horizontal: false, vertical: true)
-                                .padding(.vertical, 8)
+                                .padding(.vertical, 8.5)
                                 .frame(width: fixedWidths[col.id], alignment: col.align)
                                 .frame(maxHeight: .infinity, alignment: Alignment(horizontal: col.align.horizontal, vertical: .top))
                         }
@@ -386,16 +420,8 @@ struct TablePrimitiveView: View {
         }
     }
 
-    private func normalizeCellString(_ raw: String) -> String {
-        raw
-            .replacingOccurrences(of: #"<br\s*/?>"#, with: "\n", options: [.regularExpression, .caseInsensitive])
-            .replacingOccurrences(of: "&amp;", with: "&")
-            .replacingOccurrences(of: "&lt;", with: "<")
-            .replacingOccurrences(of: "&gt;", with: ">")
-    }
-
     private func formattedCellText(_ raw: String, size: CGFloat) -> SwiftUI.Text {
-        let cleaned = normalizeCellString(raw)
+        let cleaned = Self.normalizeCellString(raw)
         return MarkdownBlockContentView.styledInlineText(
             cleaned,
             font: .system(size: size),
@@ -419,70 +445,191 @@ struct TablePrimitiveView: View {
         }
     }
 
-    private func computeColumnWeights(columns: [TableCol], rows: [PropValue]) -> [CGFloat] {
-        guard !columns.isEmpty else { return [] }
-        return columns.map { col in
-            let hUnits = max(3, min(displayUnits(col.label), 14))
-            var bodyMax = hUnits
-            for row in rows {
-                if let text = row.objectValue?[col.key]?.displayString {
-                    bodyMax = max(bodyMax, min(displayUnits(text), 34))
-                }
-            }
-            let contentScore = pow(Double(max(4, bodyMax)), 0.52)
-            let headerFloor = Double(hUnits) * 0.42
-            return CGFloat(max(headerFloor, contentScore))
-        }
+    static func normalizeCellString(_ raw: String) -> String {
+        raw
+            .replacingOccurrences(of: #"<br\s*/?>"#, with: "\n", options: [.regularExpression, .caseInsensitive])
+            .replacingOccurrences(of: "&amp;", with: "&")
+            .replacingOccurrences(of: "&lt;", with: "<")
+            .replacingOccurrences(of: "&gt;", with: ">")
     }
 
-    private func estimateCompactWidth(columns: [TableCol], rows: [PropValue]) -> CGFloat {
-        var total: CGFloat = 13 + CGFloat(max(0, columns.count - 1)) * 4.5
-        for col in columns {
-            var maxUnits = max(2, displayUnits(col.label))
-            for row in rows {
-                if let text = row.objectValue?[col.key]?.displayString {
-                    maxUnits = max(maxUnits, displayUnits(text))
-                }
-            }
-            if maxUnits <= 4 {
-                total += 36
-            } else if maxUnits <= 9 {
-                total += 48
-            } else if maxUnits <= 16 {
-                total += 58
-            } else {
-                total += 82
-            }
-        }
-        return total
-    }
-
-    private func computeScrollableWidths(columns: [TableCol], rows: [PropValue]) -> [String: CGFloat] {
-        var out: [String: CGFloat] = [:]
-        for col in columns {
-            let hUnits = max(2, displayUnits(col.label))
-            var maxUnits = hUnits
-            for row in rows {
-                if let text = row.objectValue?[col.key]?.displayString {
-                    maxUnits = max(maxUnits, displayUnits(text))
-                }
-            }
-            let minHeader = max(44, CGFloat(min(hUnits, 10)) * 6.5 + 6)
-            if maxUnits <= 8 {
-                out[col.id] = max(minHeader, CGFloat(maxUnits) * 6.8 + 8)
-            } else {
-                out[col.id] = min(144, max(minHeader, CGFloat(min(maxUnits, 26)) * 5.5))
-            }
-        }
-        return out
-    }
-
-    private func displayUnits(_ text: String) -> Int {
-        let stripped = normalizeCellString(text)
+    /// Strips Markdown links (`[label](url)` -> `label`), emphasis markers, and malformed HTML so width
+    /// measurement reflects only the visible glyphs rendered on screen.
+    static func plainDisplayText(_ raw: String) -> String {
+        var text = MarkdownBlockContentView.sanitizeMalformedHtmlInline(normalizeCellString(raw))
+        text = text.replacingOccurrences(of: #"\[([^\]\n]+)\]\([^)\n]+\)"#, with: "$1", options: .regularExpression)
+        text = text
             .replacingOccurrences(of: "**", with: "")
+            .replacingOccurrences(of: "~~", with: "")
             .replacingOccurrences(of: "`", with: "")
+        return text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static let atomicCellPatterns: [NSRegularExpression] = [
+        // Currency & prices (e.g. ¥74.50, $1,280.00, CNY 662, 120/night)
+        #"^(?:\u7EA6\s*)?(?:[\u00A5$\u20AC\u00A3\uFFE5]|HK\$|NT\$|US\$|CNY|RMB|USD|EUR|GBP|JPY)\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:[\u2013\u2014~-]\s*(?:[\u00A5$\u20AC\u00A3\uFFE5])?\d[\d,]*(?:\.\d+)?))?(?:\u8D77|\u5143|\/[\u4EBA\u665A\u5929\u6B21\u6708\u5E74\u5EA7]|\/night|\/mo|\/seat)?$"#,
+        #"^(?:\u7EA6\s*)?\d[\d,]*(?:\.\d+)?(?:\u5143|\u5757|\u4E07|\u4EBF|\u516C\u91CC|\u7C73|\u5206\u949F|\u5C0F\u65F6|\u5929|\u665A|\u5206|\u2605|\u2606|%|\u2030|km|m|kg|g|h|min)(?:\u8D77|\u5DE6\u53F3|\/[\u4EBA\u665A\u5929\u6B21])?$"#,
+        // Times & durations (e.g. 06:08, 13:30-16:00, 1h 30m)
+        #"^\d{1,2}:\d{2}(?:\s*[\u2013\u2014~-]\s*\d{1,2}:\d{2})?(?:\s*\+\d+[d\u5929])?$"#,
+        #"^\d+\s*(?:\u5C0F\u65F6|h)\s*\d+\s*(?:\u5206|\u5206\u949F|m)$"#,
+        // Dates (e.g. 2026-12-29, 12/29)
+        #"^\d{4}[-/.]\d{1,2}[-/.]\d{1,2}$"#,
+        #"^\d{1,2}[/-]\d{1,2}$"#,
+        #"^\d{1,2}\u6708\d{1,2}\u65E5$"#,
+        // Signed deltas, percentages, scores, transport codes (+12.6%, 98.4%, G1450, MU5101)
+        #"^[+-]?\d[\d,]*(?:\.\d+)?(?:\s*[\u2013\u2014~-]\s*[+-]?\d[\d,]*(?:\.\d+)?)?[%\u2030\u00B0\u2103\u2109]?$"#,
+        #"^[A-Z]{1,3}\s?\d{1,5}(?:\/[A-Z]?\d{1,5})?$"#,
+    ].compactMap { try? NSRegularExpression(pattern: $0, options: [.caseInsensitive]) }
+
+    private static let atomicTokenRegex: NSRegularExpression? = try? NSRegularExpression(
+        pattern: #"(?:[\u00A5$\u20AC\u00A3\uFFE5]|HK\$|NT\$|CNY|USD|EUR|GBP|JPY)\s*\d[\d,]*(?:\.\d+)?(?:\u8D77|\u5143)?|\d{1,2}:\d{2}(?:\s*[\u2013\u2014~-]\s*\d{1,2}:\d{2})?|\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|[+-]?\d[\d,]*(?:\.\d+)?[%\u2030]|[A-Z]{1,3}\d{2,5}"#,
+        options: [.caseInsensitive]
+    )
+
+    static func isAtomicCell(_ plain: String) -> Bool {
+        let trimmed = plain.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !trimmed.contains("\n"), trimmed.count <= 18 else { return false }
+        if trimmed == "-" || trimmed == "--" || trimmed == "—" || trimmed == "N/A" { return true }
+        let range = NSRange(location: 0, length: (trimmed as NSString).length)
+        return atomicCellPatterns.contains { $0.firstMatch(in: trimmed, range: range) != nil }
+    }
+
+    static func measureTextWidth(_ text: String, fontSize: CGFloat, bold: Bool, monospacedDigits: Bool) -> CGFloat {
+        let clean = text.trimmingCharacters(in: .whitespaces)
+        guard !clean.isEmpty else { return 0 }
+        #if canImport(UIKit)
+        let font: UIFont = monospacedDigits
+            ? .monospacedDigitSystemFont(ofSize: fontSize, weight: bold ? .semibold : .regular)
+            : .systemFont(ofSize: fontSize, weight: bold ? .semibold : .regular)
+        #elseif canImport(AppKit)
+        let font: NSFont = monospacedDigits
+            ? .monospacedDigitSystemFont(ofSize: fontSize, weight: bold ? .semibold : .regular)
+            : .systemFont(ofSize: fontSize, weight: bold ? .semibold : .regular)
+        #endif
+        let attr = NSAttributedString(string: clean, attributes: [.font: font])
+        let line = CTLineCreateWithAttributedString(attr)
+        let width = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+        return width.isFinite ? ceil(width) : 0
+    }
+
+    private static func measureMultiLineMaxWidth(_ text: String, fontSize: CGFloat, bold: Bool, monospacedDigits: Bool) -> CGFloat {
+        var best: CGFloat = 0
+        for line in text.components(separatedBy: "\n") {
+            best = max(best, measureTextWidth(line, fontSize: fontSize, bold: bold, monospacedDigits: monospacedDigits))
+        }
+        return best
+    }
+
+    private static func maxAtomicTokenWidth(in text: String, fontSize: CGFloat) -> CGFloat {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return 0 }
+        if isAtomicCell(trimmed) {
+            return measureTextWidth(trimmed, fontSize: fontSize, bold: false, monospacedDigits: true)
+        }
+        guard let regex = atomicTokenRegex else { return 0 }
+        let ns = trimmed as NSString
+        let matches = regex.matches(in: trimmed, range: NSRange(location: 0, length: ns.length))
+        var widest: CGFloat = 0
+        for match in matches {
+            let token = ns.substring(with: match.range)
+            widest = max(widest, measureTextWidth(token, fontSize: fontSize, bold: false, monospacedDigits: true))
+        }
+        return widest
+    }
+
+    /// Computes exact per-column non-breakable minimums, flexible weights, and auto-scroll decision
+    /// from real glyph measurement against `containerWidth` (280–350pt phone bubbles through wide desktop).
+    static func computeLayoutPlan(
+        columns: [TableCol],
+        rows: [PropValue],
+        containerWidth: CGFloat,
+        captionSize: CGFloat
+    ) -> ColumnLayoutPlan {
+        guard !columns.isEmpty else {
+            return ColumnLayoutPlan(
+                minWidths: [],
+                flexWeights: [],
+                scrollWidths: [:],
+                needsHorizontalScroll: false,
+                colSpacing: 10,
+                horizontalPadding: 11,
+                compact: false
+            )
+        }
+        let colCount = columns.count
+        let compact = colCount >= 5
+        let hPad: CGFloat = colCount >= 5 ? 9 : 11
+        let colSpacing: CGFloat = colCount >= 5 ? 8 : (colCount == 4 ? 8 : 10)
+        let headerSize = compact ? captionSize - 1.2 : captionSize - 0.5
+        let bodySize = compact ? captionSize - 0.8 : captionSize
+
+        var minWidths: [CGFloat] = []
+        var flexWeights: [CGFloat] = []
+        var scrollWidths: [String: CGFloat] = [:]
+
+        for col in columns {
+            let plainHeader = plainDisplayText(col.label)
+            let headerWidth = measureTextWidth(plainHeader, fontSize: headerSize, bold: true, monospacedDigits: false)
+            let headerUnits = displayUnits(plainHeader)
+            // Keep short headers (<= 4 CJK chars / <= 8 ASCII units) strictly single-line; allow 2-line wrap on long headers.
+            let headerFloor: CGFloat = headerUnits <= 8
+                ? (headerWidth + 4)
+                : min(headerWidth + 4, max(54, ceil(headerWidth * 0.56) + 6))
+
+            var maxCellW: CGFloat = 0
+            var maxAtomicW: CGFloat = 0
+            var allAtomicOrEmpty = true
+
+            for row in rows {
+                guard let raw = row.objectValue?[col.key]?.displayString else { continue }
+                let plain = plainDisplayText(raw)
+                guard !plain.isEmpty else { continue }
+                let cellW = measureMultiLineMaxWidth(plain, fontSize: bodySize, bold: false, monospacedDigits: true)
+                maxCellW = max(maxCellW, cellW)
+                let atomicW = maxAtomicTokenWidth(in: plain, fontSize: bodySize)
+                maxAtomicW = max(maxAtomicW, atomicW)
+                if !isAtomicCell(plain) {
+                    allAtomicOrEmpty = false
+                }
+            }
+
+            let atomicFloor: CGFloat = maxAtomicW > 0 ? min(148, maxAtomicW + 5) : 0
+            let proseFloor: CGFloat = (!allAtomicOrEmpty && maxCellW > 64)
+                ? min(maxCellW + 6, colCount >= 4 ? 64 : 78)
+                : 0
+            let colMin = max(38, ceil(max(headerFloor, atomicFloor, proseFloor)))
+            minWidths.append(colMin)
+
+            // Give flexible prose columns priority for surplus width so atomic price/time columns stay crisp and tight.
+            let surplusDemand = max(0, maxCellW + 6 - colMin)
+            let weight: CGFloat = allAtomicOrEmpty
+                ? 0.08
+                : max(0.35, CGFloat(pow(Double(max(12, surplusDemand + 16)), 0.58)))
+            flexWeights.append(weight)
+
+            let preferredScroll = min(176, max(colMin, ceil(max(headerWidth + 6, min(maxCellW + 10, 168)))))
+            scrollWidths[col.id] = preferredScroll
+        }
+
+        let totalMinWidth = minWidths.reduce(0, +)
+            + CGFloat(max(0, colCount - 1)) * colSpacing
+            + 2 * hPad
+        let needsScroll = colCount >= 7 || totalMinWidth > (containerWidth + 0.5)
+
+        return ColumnLayoutPlan(
+            minWidths: minWidths,
+            flexWeights: flexWeights,
+            scrollWidths: scrollWidths,
+            needsHorizontalScroll: needsScroll,
+            colSpacing: colSpacing,
+            horizontalPadding: hPad,
+            compact: compact && !needsScroll
+        )
+    }
+
+    static func displayUnits(_ text: String) -> Int {
         var best = 0
-        for line in stripped.components(separatedBy: "\n") {
+        for line in text.components(separatedBy: "\n") {
             var units = 0
             for scalar in line.unicodeScalars {
                 units += scalar.value > 0x7F ? 2 : 1
@@ -493,49 +640,38 @@ struct TablePrimitiveView: View {
     }
 }
 
-/// Synchronous frame-0 proportional multi-column row layout guaranteeing zero horizontal overflow
-/// inside chat bubbles and nested cards without relying on async `GeometryReader` state updates.
+/// Synchronous proportional multi-column row layout enforcing hard per-column atomic minimums
+/// (`¥74.50`, `13:30–16:00`, `+12.6%`) before distributing surplus width to flexible prose columns.
 private struct ProportionalTableRowLayout: Layout {
-    let weights: [CGFloat]
+    let minWidths: [CGFloat]
+    let flexWeights: [CGFloat]
     let spacing: CGFloat
 
     private func columnWidths(for totalWidth: CGFloat, count: Int) -> [CGFloat] {
         guard count > 0 else { return [] }
         let totalGaps = CGFloat(max(0, count - 1)) * spacing
         let available = max(CGFloat(count * 24), totalWidth - totalGaps)
-        let activeWeights: [CGFloat] = (weights.count == count)
-            ? weights.map { max(0.1, $0) }
+        let floors: [CGFloat] = (minWidths.count == count)
+            ? minWidths
+            : Array(repeating: available / CGFloat(count), count: count)
+        let floorSum = floors.reduce(0, +)
+        if floorSum >= available {
+            let ratio = available / max(1, floorSum)
+            return floors.map { max(16, floor($0 * ratio)) }
+        }
+        let surplus = available - floorSum
+        let activeWeights: [CGFloat] = (flexWeights.count == count)
+            ? flexWeights.map { max(0.05, $0) }
             : Array(repeating: 1.0, count: count)
-        let minShare: CGFloat = available * (count >= 6 ? 0.105 : (count == 5 ? 0.13 : (count == 4 ? 0.16 : 0.20)))
-        let sumW = activeWeights.reduce(0, +)
-        var raw = activeWeights.map { available * ($0 / max(0.001, sumW)) }
-
-        var locked = Array(repeating: false, count: count)
-        var remaining = available
-        for idx in 0..<count {
-            let floorWidth: CGFloat = (idx == 0 && count <= 4 && available >= 220)
-                ? max(minShare, min(74, available * 0.32))
-                : minShare
-            if raw[idx] < floorWidth {
-                raw[idx] = floorWidth
-                locked[idx] = true
-                remaining -= floorWidth
-            }
+        let weightSum = activeWeights.reduce(0, +)
+        return (0..<count).map { idx in
+            floor(floors[idx] + surplus * (activeWeights[idx] / max(0.001, weightSum)))
         }
-        let unlockedWeightSum = (0..<count).reduce(CGFloat(0)) { acc, idx in
-            locked[idx] ? acc : acc + activeWeights[idx]
-        }
-        if unlockedWeightSum > 0 && remaining > 0 {
-            for idx in 0..<count where !locked[idx] {
-                raw[idx] = remaining * (activeWeights[idx] / unlockedWeightSum)
-            }
-        }
-        return raw.map { max(16, floor($0)) }
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         guard !subviews.isEmpty else { return .zero }
-        let width = proposal.width.flatMap { ($0.isFinite && $0 > 40) ? $0 : nil } ?? 305
+        let width = proposal.width.flatMap { ($0.isFinite && $0 > 40) ? $0 : nil } ?? 320
         let widths = columnWidths(for: width, count: subviews.count)
         var maxH: CGFloat = 0
         for (idx, sub) in subviews.enumerated() {
