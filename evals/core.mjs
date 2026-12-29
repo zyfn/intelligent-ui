@@ -8,7 +8,7 @@ import { AGENT_COMPOSITES } from "../examples/chat-agent/composites.mjs";
 export const sha = data => createHash("sha256").update(data).digest("hex");
 export const groups = { design: "01", primitives: "02", composition: "03", commerce: "04", editorial: "04", expressiveness: "05" };
 export const hasText = value => typeof value === "string" && value.trim().length > 0;
-export const idPattern = /^[DCELPX]\d{2}-\d{2}$/;
+export const idPattern = /^[DCELPXG]\d{2}-\d{2}$/;
 const known = new Set(PRIMITIVES.map(p => p.tag));
 
 export function validateCases(cases) {

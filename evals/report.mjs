@@ -7,7 +7,7 @@ import { dashboard } from "./dashboard.mjs";
 
 const read = (dir, name) => JSON.parse(readFileSync(join(dir, name), "utf8"));
 const themes = ["light", "dark"];
-const owners = ["design", "primitive", "composition", "macro", "host", "fixture", "unknown"];
+const owners = ["design", "primitive", "composition", "macro", "host", "fixture", "generation", "unknown"];
 const abilities = ["A", "B", "C", "D", "E", "unknown"];
 const file = (dir, id, theme) => join(dir, "screenshots", id + "-" + theme + ".png");
 
@@ -35,6 +35,14 @@ export function grade(run, review) {
         c.errors.length || seen.has(r.id)) throw new Error("Unmatched or duplicate evidence " + r.id);
     seen.add(r.id);
     if (r.scores === null) continue;
+    if (c.suite === "explore") {
+      const choices = [[null],["structural","cosmetic","unknown"],["adapted","missed","unknown"]];
+      if (!["pass","fail","unknown"].includes(r.fulfillment) || !choices[c.stage-1]?.includes(r.difference) ||
+          !abilities.includes(r.capability) || (r.fulfillment !== "pass" && !r.owner) ||
+          (r.difference === "structural" && byId.get(c.controlFor)?.mdx.trim() === c.mdx.trim())) {
+        throw new Error("Invalid generation assessment " + r.id);
+      }
+    }
     if (![review.reviewer, review.model, r.note].every(hasText) || !Array.isArray(r.scores) ||
         r.scores.length !== 5 || !r.scores.every(x => Number.isInteger(x) && x >= 0 && x <= 5) ||
         ![null,"P0","P1","P2","P3"].includes(r.severity) ||
@@ -44,7 +52,12 @@ export function grade(run, review) {
     }
     const score = r.scores.reduce((a,b) => a+b,0) * 4;
     const visualPass = score >= 80 && Math.min(...r.scores) >= 3 && !["P0","P1"].includes(r.severity);
-    scored.set(r.id, { ...r, score, visualPass });
+    const assessment = { ...r, score, visualPass };
+    if (c.suite === "explore") {
+      assessment.accepted = visualPass && r.fulfillment === "pass" &&
+        [null,"structural","adapted"].includes(r.difference);
+    }
+    scored.set(r.id, assessment);
   }
   return run.cases.map(c => ({ ...c, grade: scored.get(c.id) ?? null }));
 }
@@ -60,6 +73,10 @@ export function summarize(rows) {
     median: n ? (scores[Math.floor((n-1)/2)] + scores[Math.floor(n/2)]) / 2 : null,
     p10: n ? scores[Math.ceil(n/10)-1] : null,
     blockers: grades.filter(g => ["P0","P1"].includes(g.severity)).length,
+    ...(rows.some(c => c.suite === "explore") ? {
+      fulfilled: grades.filter(g => g.fulfillment === "pass").length,
+      accepted: grades.filter(g => g.accepted).length,
+    } : {}),
   };
 }
 
@@ -77,7 +94,10 @@ export function makeReport(dir) {
   const report = {
     ...meta, reviewer: reviews.reviewer, model: reviews.model, summary: summarize(rows),
     groups: Object.fromEntries(groups.map(g => [g, summarize(rows.filter(c => c.group === g))])),
-    results: rows.map(c => ({ id:c.id, caseHash:c.caseHash, errors:c.errors, grade:c.grade })),
+    ...(run.generation ? { stages:Object.fromEntries([...new Set(rows.map(c => c.variant))]
+      .map(variant => [variant, summarize(rows.filter(c => c.variant === variant))])) } : {}),
+    results: rows.map(c => ({ id:c.id, caseHash:c.caseHash, errors:c.errors, grade:c.grade,
+      ...(run.generation ? {taskHash:c.taskHash, draftHash:c.draftHash, stage:c.stage, observations:c.observations, captureError:c.captureError} : {}) })),
   };
   writeFileSync(join(dir, "scores.json"), JSON.stringify(report, null, 2) + "\n");
   writeFileSync(join(dir, "index.html"), dashboard(report, rows, shots));
@@ -89,5 +109,5 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const { values } = parseArgs({ options:{ run:{type:"string"}, gate:{type:"boolean"} } });
   if (!values.run) throw new Error("Supply --run <run directory>");
   const {summary:s} = makeReport(resolve(values.run));
-  if (values.gate && (s.structuralPass !== s.total || s.visualPass !== s.total)) process.exitCode = 1;
+  if (values.gate && (s.structuralPass !== s.total || (s.accepted ?? s.visualPass) !== s.total)) process.exitCode = 1;
 }

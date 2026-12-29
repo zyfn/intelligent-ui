@@ -54,7 +54,8 @@ const {meta,cases,images}=JSON.parse(document.getElementById('payload').textCont
 const $=id=>document.getElementById(id);
 const names={all:'全部',design:'设计系统',primitives:'基础组件',composition:'布局组合',commerce:'消费',editorial:'图文',expressiveness:'表达能力'};
 const labels=['视觉层级','排版细节','空间构图','色彩表面','任务呈现'];
-const owners={design:'设计系统',primitive:'单个组件',composition:'布局组合',macro:'示例宏',host:'宿主',fixture:'样例',unknown:'待定位'};
+const owners={design:'设计系统',primitive:'单个组件',composition:'布局组合',macro:'示例宏',host:'宿主',fixture:'样例',generation:'生成内容',unknown:'待定位'};
+const verdict={pass:'已满足',fail:'未满足',unknown:'待验证',structural:'结构改变',cosmetic:'仅外观改变',adapted:'已适应追问',missed:'未适应追问'};
 const el=(tag,text,cls='')=>{const n=document.createElement(tag);n.className=cls;n.textContent=text;return n};
 const s=meta.summary;
 $('version').textContent=meta.revision.slice(0,8)+(meta.dirty?' · 含工作区改动':'')+' · '+(meta.device?meta.device.name+' · 393 pt':'离线结构检查');
@@ -62,15 +63,27 @@ for(const [label,value] of [['结构通过',s.structuralPass+'/'+s.total],['已�
  const cell=el('div','');cell.append(el('b',value),el('small',label));$('stats').append(cell);
 }
 let group='all',visible=[],index=0;
-const flag=c=>c.errors.length?'结构失败':c.grade?c.grade.visualPass?'视觉达标':'需要复核':c.capture?'待评审':'未截图';
-const isIssue=c=>c.errors.length||(c.grade&&!c.grade.visualPass);
+const isIssue=c=>c.errors.length||(c.grade&&!(c.grade.accepted??c.grade.visualPass));
+const flag=c=>c.errors.length?'结构失败':c.grade?isIssue(c)?'需要复核':'视觉达标':c.capture?'待评审':'未截图';
+if(meta.stages){
+ document.querySelector('h1').textContent='Intelligent UI · 生成式探索';
+ const stage=document.createElement('select');stage.setAttribute('aria-label','探索阶段');
+ stage.append(new Option('全部阶段',''));
+ for(const [key,v] of Object.entries(meta.stages))stage.append(new Option(key+' · 综合达标 '+v.accepted+'/'+v.total,key));
+ stage.id='stage';stage.onchange=()=>filter();$('status').before(stage);
+ const info=el('div','');
+ for(const [key,v] of Object.entries(meta.stages)){
+   info.append(el('div',key+'　'+v.total+' 稿　结构通过 '+v.structuralPass+'　已评 '+v.reviewed+'　履约 '+v.fulfilled+'　视觉达标 '+v.visualPass+'　综合达标 '+v.accepted));
+ }
+ info.style.marginBottom='20px';$('groupInfo').after(info);
+}
 for(const key of ['all',...Object.keys(meta.groups)]){
  const b=el('button',names[key]);b.dataset.key=key;b.onclick=()=>{group=key;filter()};$('tabs').append(b);
 }
 function filter(preferred){
  for(const b of $('tabs').children)b.setAttribute('aria-pressed',String(b.dataset.key===group));
  const q=$('search').value.toLowerCase().trim(), status=$('status').value;
- visible=cases.filter(c=>(group==='all'||c.group===group)&&[c.id,c.title,c.target,c.grade?.note,...Object.keys(c.counts||{})].join(' ').toLowerCase().includes(q)&&
+ visible=cases.filter(c=>(!$('stage')?.value||c.variant===$('stage').value)&&(group==='all'||c.group===group)&&[c.id,c.title,c.target,c.grade?.note,...Object.keys(c.counts||{})].join(' ').toLowerCase().includes(q)&&
  (status==='all'||(status==='open'&&!c.grade)||(status==='pass'&&c.grade?.visualPass)||(status==='issue'&&isIssue(c))));
  if($('sort').value!=='id'){
    const sign=$('sort').value==='low'?1:-1;
@@ -93,6 +106,7 @@ function select(i,scroll=true){
  $('prev').disabled=i===0;$('next').disabled=i===visible.length-1;
  $('position').textContent=c.id+'　/　'+names[c.group]+'　·　'+(i+1)+' of '+visible.length;
  for(const key of ['title','target','check'])$(key).textContent=c[key];
+ if(c.facts)$('check').textContent=[c.check,...c.facts,...c.observations].join(' ');
  $('tech').textContent=(c.tier==='macro'?'共享宏':'普通 MDX')+' · '+c.mdxBytes+' B · '+(c.nodeCount??'—')+' 节点';
  $('source').textContent=c.mdx+'\n\n'+JSON.stringify({componentResults:c.componentResults,expected:c.expect,observed:c.counts,boundary:c.boundary,interaction:c.interaction,after:c.after,errors:c.errors,diagnostics:c.diagnostics},null,2);
  $('images').replaceChildren();
@@ -102,7 +116,7 @@ function select(i,scroll=true){
  $('mode').hidden=!paired;
  const secondary=Number($('mode').value==='dark');
  const slots=paired&&$('mode').value!=='themes'?[[base,secondary],[alternate,secondary]]:[[c,0],[c,1]];
- if(!images[c.id])$('images').append(el('pre',c.errors.join('\n')||c.mdx));
+ if(!images[c.id])$('images').append(el('pre',c.errors.join('\n')||c.captureError||c.mdx));
  else slots.forEach(([item,j])=>{
    const fig=el('figure',''),img=el('img','');img.src='data:image/png;base64,'+images[item.id][j];img.alt=item.id+(j?' 深色':' 浅色');img.tabIndex=0;
    img.onclick=()=>{$('large').src=img.src;$('zoom').showModal();$('zoom').scrollTop=0};
@@ -115,6 +129,7 @@ function select(i,scroll=true){
  const intro=el('div','');intro.append(el('div',(g?g.score+'  ':'')+flag(c),isIssue(c)?'issue':'ok'));
  if(g){
   intro.firstChild.className+=' value';
+  if(g.fulfillment)intro.append(el('div',['任务'+verdict[g.fulfillment],verdict[g.difference]].filter(Boolean).join(' · ')));
   intro.append(el('p',g.note,'note'),el('small',[g.severity,owners[g.owner],g.capability&&'能力 '+g.capability].filter(Boolean).join(' · ')));
   const bars=el('div','');g.scores.forEach((x,n)=>{const row=el('div','','bar'),bar=el('progress','');bar.max=5;bar.value=x;row.append(labels[n],bar,''+x);bars.append(row)});panel.append(intro,bars);
  }else{intro.append(el('p',c.errors.join(' · ')||'尚无视觉评分。','note'));panel.append(intro)}

@@ -5,23 +5,29 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { validateCases, selectCases, replay, sha } from "./core.mjs";
 import { makeReport, evidence } from "./report.mjs";
+import { loadPack } from "./generative/pack.mjs";
+import { replayDraft } from "./generative/replay.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
 const { values: opts } = parseArgs({ options: {
   group: { type: "string" }, suite: { type: "string" }, case: { type: "string", multiple: true },
   pilot: { type: "boolean" }, pairs: { type: "boolean" }, list: { type: "boolean" }, out: { type: "string" },
-  ios: { type: "string" },
+  ios: { type: "string" }, drafts: { type:"string" },
 } });
+if (opts.drafts && (opts.group || opts.suite || opts.case || opts.pilot || opts.pairs)) {
+  throw new Error("Select briefs when preparing the task pack. Submit every planned draft.");
+}
 if (opts.pairs && opts.pilot) throw new Error("Choose either --pairs or --pilot");
 const all = opts.pairs ? (await import("./suites/04.mjs")).controls() : [];
-if (!opts.pairs) {
+if (!opts.pairs && !opts.drafts) {
   for (const n of ["01","02","03","04","05"]) {
     const { cases } = await import("./suites/" + n + ".mjs");
     all.push(...cases);
   }
 }
-const selected = selectCases(validateCases(all), opts);
+const pack = opts.drafts ? loadPack(resolve(opts.drafts), {seal:false}) : null;
+const selected = pack ? pack.cases : selectCases(validateCases(all), opts);
 if (opts.list) {
   for (const c of selected) console.log([c.id, c.suite, c.title, c.variant, c.tier].join("\t"));
   console.log(selected.length + " cases");
@@ -40,16 +46,27 @@ mkdirSync(dir); // Never combine new data with an existing run’s captures or s
 console.log("Run directory " + dir);
 const save = (file, value) => writeFileSync(join(dir, file), JSON.stringify(value, null, 2) + "\n");
 const docs = ["rubric.md", ...readdirSync(join(root, "evals/prompts")).sort().map(f => "prompts/" + f)];
+if (pack) docs.push("generative/review.md");
 const instructions = Object.fromEntries(docs.map(file => [file, readFileSync(join(root, "evals", file), "utf8")]));
+if (pack) {
+  const sealed = loadPack(resolve(opts.drafts));
+  if (JSON.stringify(sealed.cases) !== JSON.stringify(selected)) throw new Error("Submission changed during replay");
+  save("authoring.json", { ...pack.meta, files:pack.files });
+}
 const run = {
   version: 1, runId: name, revision, generatedAt, node: process.version,
   dirty: Boolean(git("status", "--porcelain")), suiteHash: sha(JSON.stringify(selected)),
   rubricHash: sha(JSON.stringify(instructions)), device: null, cases: [],
+  ...(pack ? {generation:pack.meta} : {}),
 };
 save("instructions.json", instructions);
-const input = { cases: [] };
+const input = { cases: [], ...(pack ? {allowPartial:true} : {}) };
 for (const item of selected) {
-  const { result, payload } = replay(item);
+  const { result, payload } = pack ? await replayDraft(item) : replay(item);
+  if (item.controlFor && pack) {
+    const original = run.cases.find(c => c.id === item.controlFor);
+    if (original.mdx.trim() === item.mdx.trim()) result.observations.push("与首稿完全相同");
+  }
   run.cases.push(result);
   if (result.errors.length) console.error(item.id, result.errors);
   if (payload && !result.errors.length) input.cases.push({ id: item.id, payload });
@@ -74,9 +91,15 @@ if (opts.ios && input.cases.length) {
     "-derivedDataPath", join(root, ".derived-iui-evals"), "-parallel-testing-enabled", "NO",
     "-only-testing:IUIGallerySnapshotTests/IUIGallerySnapshotTests/testExportCapabilitySnapshots",
   ], { cwd: root, stdio: "inherit", env: { ...process.env, TEST_RUNNER_IUI_EVAL_RUN_DIR: dir } });
-  const { entries } = JSON.parse(readFileSync(join(dir, "capture.json"), "utf8"));
-  if (entries.length !== input.cases.length) throw new Error("Incomplete iOS capture manifest");
+  const { entries, failures = {} } = JSON.parse(readFileSync(join(dir, "capture.json"), "utf8"));
+  if (entries.length + Object.keys(failures).length !== input.cases.length) throw new Error("Incomplete iOS capture manifest");
   for (const c of run.cases.filter(c => !c.errors.length)) {
+    if (pack && failures[c.id]) {
+      c.captureError = failures[c.id];
+      console.error(c.id, "iOS capture failed", c.captureError);
+      process.exitCode = 1;
+      continue;
+    }
     const entry = entries.find(item => item.id === c.id);
     if (!entry || !entry.nodeCount || !entry.lightHeightPt || !entry.darkHeightPt) throw new Error("Missing capture " + c.id);
     c.capture = { ...entry, evidenceHash: evidence(dir, c.id) };
@@ -89,6 +112,7 @@ save("review.json", {
   version: 1, runId: run.runId, suiteHash: run.suiteHash, rubricHash: run.rubricHash,
   reviewer: "", model: "", reviews: run.cases.filter(c => c.capture).map(c => ({
     id:c.id, evidenceHash:c.capture.evidenceHash, scores:null, note:"", severity:null, owner:null, capability:null,
+    ...(pack ? {fulfillment:null, difference:null} : {}),
   })),
 });
 makeReport(dir);

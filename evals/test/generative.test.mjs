@@ -1,0 +1,116 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { generateSystemPromptSchema } from "@intelligent-ui/compiler";
+import { prepare, loadPack, validateBriefs } from "../generative/pack.mjs";
+import { replayDraft } from "../generative/replay.mjs";
+import { grade, summarize } from "../report.mjs";
+
+const here = fileURLToPath(new URL("..", import.meta.url));
+const briefs = JSON.parse(readFileSync(join(here,"generative/briefs.json"),"utf8"));
+function workspace(t) {
+  const root = mkdtempSync(join(tmpdir(), "iui-drafts-"));
+  t.after(() => rmSync(root,{recursive:true,force:true}));
+  const pack = join(root,"pack");
+  const out = join(root,"run");
+  const read = name => JSON.parse(readFileSync(join(out,name),"utf8"));
+  const draft = (id,mdx) => writeFileSync(join(pack,"responses",id+".mdx"),mdx);
+  return {pack,out,read,draft};
+}
+
+test("Author materials use current public contract with no answer key, follow-up or Gallery example", t => {
+  const {pack} = workspace(t);
+  validateBriefs(briefs);
+  assert.equal(briefs.length,16);
+  assert.equal(briefs.filter(b=>b.group==="commerce").length,8);
+  assert.ok(briefs.every(b=>b.followUpCheck?.trim()));
+  prepare(pack,briefs);
+  const author = readFileSync(join(pack,"author.md"),"utf8");
+  const q = readFileSync(join(pack,"questions.json"),"utf8");
+  assert.ok(author.endsWith(generateSystemPromptSchema({examples:false,registeredComposites:{}})));
+  assert.doesNotMatch(author,/## Examples|<ProductCard/);
+  for (const b of briefs) {
+    for (const withheld of [b.followUp,b.followUpCheck,...b.checks]) assert.ok(!(author+q).includes(withheld));
+  }
+  const {cases} = loadPack(pack,{seal:false});
+  assert.equal(cases.length,48);
+  assert.equal(cases[0].taskHash,cases[1].taskHash);
+  assert.notEqual(cases[0].taskHash,cases[2].taskHash);
+  assert.equal(cases[2].check,briefs[0].followUpCheck);
+  assert.throws(()=>prepare(pack,briefs));
+  assert.throws(()=>validateBriefs([{...briefs[0],id:"../G01"}]));
+  assert.throws(()=>validateBriefs([briefs[0],briefs[0]]));
+  assert.throws(()=>validateBriefs([{...briefs[0],assets:["imaginary"]}]));
+});
+
+test("Freeze source and fail closed on prompt drift, changed submissions and unknown IDs", t => {
+  const {pack,draft} = workspace(t);
+  prepare(pack,[briefs[0]]);
+  const mdx = "  ## 题目\n\n正文\n";
+  draft("G01-01",mdx);
+  draft("G01-04","typo");
+  assert.throws(()=>loadPack(pack),/Unknown draft/);
+  rmSync(join(pack,"responses/G01-04.mdx"));
+  assert.equal(loadPack(pack).cases[0].mdx,mdx);
+  assert.equal(loadPack(pack).cases[0].mdx,mdx);
+  draft("G01-01",mdx.trim());
+  assert.throws(()=>loadPack(pack),/changed after/);
+  writeFileSync(join(pack,"author.md"),"changed");
+  assert.throws(()=>loadPack(pack),/Changed task/);
+});
+
+test("Failure and missing answer stay in denominator, unfulfilled but renderable draft still emitted", t => {
+  const {pack,out,read,draft} = workspace(t);
+  execFileSync(process.execPath,[join(here,"generative/pack.mjs"),"--brief","G09","--out",pack]);
+  draft("G09-01","<NotAWidget />");
+  draft("G09-02","普通文本，缺少所有图像。");
+  const args = [join(here,"run.mjs"),"--drafts",pack,"--out",out];
+  const res = spawnSync(process.execPath,args);
+  assert.equal(res.status,1);
+  const run = read("run.json");
+  assert.match(run.cases[0].errors[0],/compile/);
+  assert.match(run.cases[2].errors[0],/Missing/);
+  assert.equal(read("input.json").cases[0].id,"G09-02");
+  assert.equal(read("scores.json").summary.total,3);
+  assert.equal(read("scores.json").stages["首稿"].structuralPass,0);
+  assert.equal(read("scores.json").summary.reviewed,0);
+  assert.ok(run.cases[1].observations.length);
+  assert.throws(()=>execFileSync(process.execPath,[...args,"--case","G09-02"],{stdio:"pipe"}));
+});
+
+test("Reject fences, hidden tags, undeclared images and macro-only knobs. Allow ordinary Markdown", async t => {
+  const {pack} = workspace(t);
+  prepare(pack,[briefs[0]]);
+  const c = loadPack(pack,{seal:false}).cases[0];
+  for (const mdx of ["```mdx\n<Text>OK</Text>\n```","<Markdown>OK</Markdown>",
+    '<Image src="https://gallery.intelligent-ui.local/media/not-in-brief" />',
+    '<Image src="https://gallery.intelligent-ui.local/media/lamp-top" size="thumb" />',
+    '<ProductCard id="x" />','<Spacer />']) {
+    const {result} = await replayDraft({...c,mdx});
+    assert.ok(result.errors.length,mdx);
+  }
+  assert.deepEqual((await replayDraft({...c,mdx:"**先看总价。**"})).result.errors,[]);
+});
+
+test("Task success is independent of visual passing. A duplicated second draft cannot count as original", t => {
+  const {pack,draft} = workspace(t);
+  prepare(pack,[briefs[0]]);
+  for(const id of ["G01-01","G01-02","G01-03"])draft(id,"相同内容");
+  const cases=loadPack(pack).cases.map(c=>({...c,errors:[],capture:{evidenceHash:"abc"}}));
+  const run={version:1,runId:"id",suiteHash:"hash",rubricHash:"rubric",cases};
+  const input={...run,reviewer:"agent",model:"unknown",reviews:cases.map((c,i)=>({
+    id:c.id,evidenceHash:"abc",scores:[5,5,5,5,5],note:"画面整齐，内容缺失。",owner:"generation",
+    severity:"P2",capability:"unknown",fulfillment:"fail",difference:[null,"cosmetic","missed"][i]
+  }))};
+  const s=summarize(grade(run,input));
+  assert.deepEqual([s.total,s.fulfilled,s.visualPass,s.accepted],[3,0,3,0]);
+  input.reviews[1].difference="structural";
+  assert.throws(()=>grade(run,input),/generation assessment/);
+  input.reviews[1].difference="cosmetic";
+  input.reviews[2].fulfillment=null;
+  assert.throws(()=>grade(run,input),/generation assessment/);
+});

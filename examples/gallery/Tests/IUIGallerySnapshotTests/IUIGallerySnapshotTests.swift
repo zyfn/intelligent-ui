@@ -15,6 +15,7 @@ final class IUIGallerySnapshotTests: XCTestCase {
             let payload: UIProgramPayload
         }
         let cases: [Case]
+        let allowPartial: Bool?
     }
 
     private struct CapabilityCapture: Encodable {
@@ -27,6 +28,7 @@ final class IUIGallerySnapshotTests: XCTestCase {
         }
         let width: Int
         let entries: [Entry]
+        let failures: [String: String]
     }
 
     func testExportCapabilitySnapshots() async throws {
@@ -53,37 +55,43 @@ final class IUIGallerySnapshotTests: XCTestCase {
         defer { window.rootViewController = nil; window.isHidden = true }
 
         var entries: [CapabilityCapture.Entry] = []
+        var failures: [String: String] = [:]
         var ids = Set<String>()
         for item in input.cases {
             guard !item.id.isEmpty, item.id.range(of: "^[A-Za-z0-9_-]+$", options: .regularExpression) != nil,
                   ids.insert(item.id).inserted else {
                 throw NSError(domain: "CapabilityCapture", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid or duplicate case ID: \(item.id)"])
             }
-            var heights: [CGFloat] = []
-            var counts: [Int] = []
-            for dark in [false, true] {
-                let controller = ProgramSessionController(
-                    contextId: "eval::\(item.id)::\(dark ? "dark" : "light")",
-                    sandbox: .shared,
-                    enabledExtended: PrimitiveRegistry.extendedTags
-                )
-                let store = await controller.load(payload: item.payload, hostContext: HostContext(theme: dark ? .dark : .light, breakpoint: .compact, locale: "zh-CN"))
-                let fallback = await controller.fallbackMarkdown
-                await controller.unmount()
-                guard store.hasValidTree, store.nodeCount > 0,
-                      !store.surfaceState.shouldFallbackToMarkdown(hasValidTree: store.hasValidTree) else {
-                    throw NSError(domain: "CapabilityCapture", code: 2, userInfo: [NSLocalizedDescriptionKey: "Empty tree or fallback for \(item.id), dark=\(dark)"])
+            do {
+                var heights: [CGFloat] = []
+                var counts: [Int] = []
+                for dark in [false, true] {
+                    let controller = ProgramSessionController(
+                        contextId: "eval::\(item.id)::\(dark ? "dark" : "light")",
+                        sandbox: .shared,
+                        enabledExtended: PrimitiveRegistry.extendedTags
+                    )
+                    let store = await controller.load(payload: item.payload, hostContext: HostContext(theme: dark ? .dark : .light, breakpoint: .compact, locale: "zh-CN"))
+                    let fallback = await controller.fallbackMarkdown
+                    await controller.unmount()
+                    guard store.hasValidTree, store.nodeCount > 0,
+                          !store.surfaceState.shouldFallbackToMarkdown(hasValidTree: store.hasValidTree) else {
+                        throw NSError(domain: "CapabilityCapture", code: 2, userInfo: [NSLocalizedDescriptionKey: "Empty tree or fallback for \(item.id), dark=\(dark)"])
+                    }
+                    let height = try await captureCapabilityScene(store: store, fallback: fallback, dark: dark, window: window,
+                        outputURL: screenshots.appendingPathComponent("\(item.id)-\(dark ? "dark" : "light").png"))
+                    heights.append(height)
+                    counts.append(store.nodeCount)
                 }
-                let height = try await captureCapabilityScene(store: store, fallback: fallback, dark: dark, window: window,
-                    outputURL: screenshots.appendingPathComponent("\(item.id)-\(dark ? "dark" : "light").png"))
-                heights.append(height)
-                counts.append(store.nodeCount)
+                entries.append(.init(id: item.id, lightHeightPt: Double(heights[0]), darkHeightPt: Double(heights[1]), nodeCount: counts[0], darkNodeCount: counts[1]))
+            } catch {
+                guard input.allowPartial == true else { throw error }
+                failures[item.id] = error.localizedDescription
             }
-            entries.append(.init(id: item.id, lightHeightPt: Double(heights[0]), darkHeightPt: Double(heights[1]), nodeCount: counts[0], darkNodeCount: counts[1]))
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try encoder.encode(CapabilityCapture(width: 393, entries: entries)).write(to: captureURL, options: .atomic)
+        try encoder.encode(CapabilityCapture(width: 393, entries: entries, failures: failures)).write(to: captureURL, options: .atomic)
     }
 
     private func captureCapabilityScene(store: VirtualNodeStore, fallback: String, dark: Bool, window: UIWindow, outputURL: URL) async throws -> CGFloat {

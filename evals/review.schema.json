@@ -47,7 +47,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "pattern": "^[DCELPX][0-9]{2}-[0-9]{2}$"
+            "pattern": "^[DCELPXG][0-9]{2}-[0-9]{2}$"
           },
           "evidenceHash": {
             "$ref": "#/$defs/hash"
@@ -87,9 +87,12 @@
               "macro",
               "host",
               "fixture",
+              "generation",
               "unknown"
             ]
           },
+          "fulfillment": { "enum": [null, "pass", "fail", "unknown"] },
+          "difference": { "enum": [null, "structural", "cosmetic", "adapted", "missed", "unknown"] },
           "capability": {
             "enum": [
               null,

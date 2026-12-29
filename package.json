@@ -27,6 +27,7 @@
     "eval:full": "node scripts/eval-natural.mjs --suite full",
     "eval:dashboard": "node scripts/eval-dashboard.mjs --open",
     "eval:ui": "npm run typecheck && node evals/run.mjs",
+    "eval:explore": "npm run typecheck && node evals/generative/pack.mjs",
     "eval:report": "node evals/report.mjs",
     "test:evals": "npm run typecheck && node --test evals/test/*.test.mjs",
     "check:architecture": "node scripts/check-architecture.mjs",
