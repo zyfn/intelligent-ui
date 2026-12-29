@@ -113,13 +113,6 @@ public struct VirtualNodeStore: Sendable, Equatable {
         return e
     }
 
-    public mutating func reset() {
-        nodes.removeAll()
-        rootIds.removeAll()
-        generation = -1
-        surfaceState = RenderSurfaceState()
-    }
-
     public mutating func recordError(_ error: SandboxError, fatal: Bool = false) {
         surfaceState.lastError = error
         if fatal || error.code == WidgetStateLimits.stepLimitErrorCode {

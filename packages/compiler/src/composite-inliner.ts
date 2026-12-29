@@ -45,7 +45,6 @@ export type CompositeRegistry = Readonly<Record<string, CompositeDefinition>>;
 export interface InlinedCompositesResult {
   readonly inlinedDeclarations: readonly { readonly name: string; readonly source: string }[];
   readonly requiredPrimitives: readonly string[];
-  readonly isInteractive: boolean;
 }
 
 export function extractCompositePropsMap(
@@ -76,7 +75,6 @@ export function resolveComposites(
   const visited = new Set<string>();
   const registryNames = new Set(Object.keys(registry));
   const compositeProps = extractCompositePropsMap(registry);
-  let isInteractive = false;
 
   const visitComposite = (name: string, stack: Set<string>): void => {
     if (stack.has(name)) {
@@ -112,7 +110,6 @@ export function resolveComposites(
       line1ColumnOffset: wrapperPrefix.length,
     });
     for (const p of report.requiredPrimitives) requiredPrimitives.add(p);
-    if (report.isInteractive) isInteractive = true;
 
     stack.add(name);
     for (const dep of report.usedComposites) {
@@ -133,6 +130,5 @@ export function resolveComposites(
   return {
     inlinedDeclarations,
     requiredPrimitives: [...requiredPrimitives].sort(),
-    isInteractive,
   };
 }

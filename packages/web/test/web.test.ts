@@ -16,7 +16,7 @@ import {
   withWebSpacing,
 } from "../dist-ts/index.js";
 
-test("@intelligent-ui/web renders all 37 primitives safely and handles static folding + interactive sandbox", async () => {
+test("@intelligent-ui/web renders all 37 primitives safely through unified sandbox and reactive callbacks", async () => {
   assert.equal(WEB_SUPPORTED_PRIMITIVES.length, 37);
   assert.deepEqual([...WEB_SUPPORTED_PRIMITIVES].sort(), PRIMITIVES.map((p) => p.tag).sort());
 

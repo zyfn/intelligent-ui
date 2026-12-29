@@ -3,7 +3,7 @@
  * for the IUIGallery workbench `Macros (5)` library.
  *
  * Each item mirrors the exact `GalleryComponentDoc` schema used by `components`
- * (`Primitives · 36`) so SwiftUI renders, documents, and live-compiles Tier-2 macros
+ * (`Primitives · 37`) so SwiftUI renders, documents, and live-compiles Tier-2 macros
  * as first-class inspectable components alongside Tier-1 primitives.
  */
 import { MEDIA } from "./gallery-macros.mjs";

@@ -357,10 +357,10 @@ public struct DesignSpecView: View {
                 }
             }
 
-            specCard(title: preferences.isEnglish ? "Zero-Release Server Macro Compilation" : "零发版服务端宏编译管道") {
+            specCard(title: preferences.isEnglish ? "Unified Single-Path Compilation Pipeline" : "统一单链路服务端编译管道") {
                 let tiers: [(String, String)] = [
-                    ("1. Server Static Fold (mode: static)", preferences.isEnglish ? "Stateless macros evaluate once on the server into pure 6-op PatchOp[] over the 36 native primitives — 0 ms client JS and instant visual updates with zero App Store release." : "无状态宏在服务端一次性求值为基于 36 个纯原生原语的 6-op PatchOp[]，客户端 0 ms JS、改版即刻生效且零发版。"),
-                    ("2. Interactive Inlining (mode: interactive)", preferences.isEnglish ? "Macros with reactive signals or callbacks inline cleanly into step-guarded ES2020 run in the singleton JSC sandbox, emitting the exact same 36 pure native primitives." : "含响应式信号或回调的交互宏自动内联为带步数预算的 ES2020 并在单例 JSC 沙箱运行，最终输出同样 100% 落在 36 个原生原语内。"),
+                    ("1. Server Macro Inlining (Zero App Releases)", preferences.isEnglish ? "Every Tier-2 macro lives on the server and inlines into one flat UIProgramPayload over the 37 pure native primitives — visual updates take effect immediately with zero client release." : "所有 Tier-2 宏留在服务端并内联为基于 37 个纯原生原语的扁平 UIProgramPayload，服务端改版即刻全端生效、零发版。"),
+                    ("2. Singleton Sandbox & Incremental Tree Diff", preferences.isEnglish ? "Every streaming frame runs in the pre-warmed singleton JSC sandbox (~1 ms) and emits minimal 6-op PatchOp[] diffs against the live virtual tree — zero flicker and preserved local signals." : "每一帧流式输出都在预热单例 JSC 沙箱中执行（约 1 ms），对当前虚拟树计算最小 6-op PatchOp[] 增量补丁，零闪屏且保留本地状态。"),
                 ]
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(tiers, id: \.0) { heading, desc in

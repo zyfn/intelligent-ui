@@ -20,7 +20,7 @@ function formatCompositeProps(def: CompositeDefinition): string | undefined {
 }
 
 /**
- * Generates deterministic LLM schema constraints directly from the 36-primitive SSOT
+ * Generates deterministic LLM schema constraints directly from the 37-primitive SSOT
  * and state limits plus any host-registered server-inlined composite macros.
  * Automatically hides macro-only micro-layout props from LLM output.
  */
@@ -65,7 +65,7 @@ export function generateSystemPromptSchema(options: PromptGeneratorOptions = {})
     "- Color discipline: reserve semantic colors (`success`/`warning`/`danger`/`info`/`discovery`) strictly for status semantics (deltas, alerts, errors, links); keep ordinary titles, prices, KPIs, and control readouts neutral (`default`/`secondary`/`tertiary`).",
     "- divider: orientation=\"horizontal|vertical\", variant=\"solid|dashed\"",
     "- badge: color=\"secondary|success|danger|warning|info|discovery\", variant=\"soft|solid\", pill={true}",
-    "- button: variant=\"solid|soft|outline|ghost\", color=\"primary|secondary|danger\", action={{ type: \"open_url\"|\"continue_conversation\", payload: { message?, url?, context? } }} (zero-sandbox static action) OR onClick={() => ...}",
+    "- button: variant=\"solid|soft|outline|ghost\", color=\"primary|secondary|danger\", action={{ type: \"open_url\"|\"continue_conversation\", payload: { message?, url?, context? } }} (declarative host action) OR onClick={() => ...}",
     "- table: columns=[{ key, label, align?: \"start\"|\"center\"|\"end\" }], rows=[{ [key]: string|number }]",
     "- radio-group / select: options=[{ value, label, disabled? }]",
     "- tabs (<Tabs />): options=[{ value, label, disabled? }], value={tab.value}, onChange={(v) => tab.set(v)} (self-closing tab bar; render active panel below via {tab.value === \"a\" ? ... : ...}; there is NO <Tab> child tag)",
@@ -75,7 +75,7 @@ export function generateSystemPromptSchema(options: PromptGeneratorOptions = {})
     "- timeline: title?=string, subtitle?=string, items=[{ time?, step?, title, subtitle?, description?, tags?: string[] }]",
     `- svg: child geometry tags strictly limited to ${[...SVG_ALLOWED_TAGS].join(", ")} (no <ellipse> or <defs>)`,
     "",
-    "## Core Primitives (30 — always available)",
+    "## Core Primitives (31 — always available)",
   ];
 
   const llmVisibleProps = (p: (typeof PRIMITIVES)[number]): string => {

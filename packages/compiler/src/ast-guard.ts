@@ -108,20 +108,6 @@ const FORBIDDEN_NODE_TYPES: ReadonlySet<string> = new Set([
   "YieldExpression",
 ]);
 
-const RUNTIME_INTERACTIVE_IDENTIFIERS: ReadonlySet<string> = new Set([
-  "signal",
-  "computed",
-  "batch",
-  "effect",
-  "useState",
-  "useAppData",
-  "useAction",
-  "theme",
-  "breakpoint",
-  "locale",
-  "constants",
-]);
-
 export interface CompositePropSpec {
   readonly type?: string;
   readonly required?: boolean;
@@ -133,7 +119,7 @@ export interface GuardOptions {
   readonly compositeProps?: Readonly<Record<string, Readonly<Record<string, CompositePropSpec>>>>;
   /**
    * When true, validates a host-registered composite macro body: permits `macroOnlyProps` and
-   * `macroOnlyEnumValues` while still enforcing the 36-primitive allowlist, enums, and security rules.
+   * `macroOnlyEnumValues` while still enforcing the 37-primitive allowlist, enums, and security rules.
    * Defaults to `false` (strict LLM-authored MDX).
    */
   readonly trustedMacro?: boolean;
@@ -161,7 +147,6 @@ export interface CompilerDiagnostic {
 export interface AstGuardReport {
   readonly requiredPrimitives: readonly string[];
   readonly usedComposites: readonly string[];
-  readonly isInteractive: boolean;
   readonly exportedSignalNames: readonly string[];
   readonly diagnostics?: readonly CompilerDiagnostic[];
 }
@@ -510,7 +495,6 @@ export function validateAst(program: AstNode, options: GuardOptions = {}): AstGu
   const usedComposites = new Set<string>();
   const exportedSignalNames: string[] = [];
   const diagnostics: CompilerDiagnostic[] = [];
-  let isInteractive = false;
   const isTrustedMacro = options.trustedMacro === true;
   const colOffset = options.line1ColumnOffset ?? 0;
 
@@ -571,7 +555,6 @@ export function validateAst(program: AstNode, options: GuardOptions = {}): AstGu
           const callee = init?.type === "CallExpression" ? (init.callee as AstNode) : null;
           if (callee && callee.type === "Identifier" && (callee.name === "signal" || callee.name === "computed")) {
             exportedSignalNames.push(String(id.name));
-            isInteractive = true;
           }
         }
       }
@@ -581,9 +564,6 @@ export function validateAst(program: AstNode, options: GuardOptions = {}): AstGu
       const name = String(node.name);
       if (FORBIDDEN_IDENTIFIERS.has(name)) {
         throw makeError("FORBIDDEN_IDENTIFIER", `Identifier "${name}" is forbidden in sandboxed MDX`, node);
-      }
-      if (RUNTIME_INTERACTIVE_IDENTIFIERS.has(name)) {
-        isInteractive = true;
       }
     }
 
@@ -743,9 +723,6 @@ export function validateAst(program: AstNode, options: GuardOptions = {}): AstGu
           }
           if (strippedEnumAttr) continue;
 
-          if (propName.startsWith("on")) {
-            isInteractive = true;
-          }
           keptAttrs.push(attr);
         }
         if (options.stripDisallowedProps === true && keptAttrs.length !== attrs.length) {
@@ -785,7 +762,6 @@ export function validateAst(program: AstNode, options: GuardOptions = {}): AstGu
   return {
     requiredPrimitives: [...requiredExtended].sort(),
     usedComposites: [...usedComposites].sort(),
-    isInteractive,
     exportedSignalNames,
     ...(diagnostics.length > 0 ? { diagnostics } : {}),
   };

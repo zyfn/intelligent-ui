@@ -26,7 +26,7 @@ public final class ActionEnvelope: Sendable, Equatable, Codable {
     }
 
     /// Parses a declarative `action` prop (`{ type, handler?, payload?, fallbackAction? }`)
-    /// from a `VirtualElementNode`'s `PropValue` so static zero-sandbox cards can dispatch
+    /// from a `VirtualElementNode`'s `PropValue` so declarative buttons and pressables can dispatch
     /// host actions (`open_url`, `continue_conversation`, etc.) directly on user gesture.
     public static func from(propValue: PropValue?, maxDepth: Int = ActionValidator.maxFallbackDepth) -> ActionEnvelope? {
         guard maxDepth >= 0,

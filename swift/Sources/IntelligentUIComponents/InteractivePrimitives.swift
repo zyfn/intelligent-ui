@@ -589,7 +589,7 @@ struct RadioGroupPrimitiveView: View {
     }
 }
 
-/// Native 0-JS expandable disclosure section supporting uncontrolled (`defaultOpen`) and controlled (`open` + `onOpenChange`) modes.
+/// Native expandable disclosure section supporting uncontrolled (`defaultOpen`) and controlled (`open` + `onOpenChange`) states.
 struct CollapsiblePrimitiveView: View {
     let store: VirtualNodeStore
     let element: VirtualElementNode

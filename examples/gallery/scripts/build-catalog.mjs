@@ -81,13 +81,13 @@ const SCENE_SPECS = [
     </Card>
     <Card variant="soft">
       <Text variant="micro" color="tertiary">Primitives</Text>
-      <Text variant="number-md" tabularNums={true}>36</Text>
+      <Text variant="number-md" tabularNums={true}>37</Text>
       <Badge color="secondary" pill={true}>Pure</Badge>
     </Card>
     <Card variant="soft">
-      <Text variant="micro" color="tertiary">Sandbox Ops</Text>
-      <Text variant="number-md" tabularNums={true}>0</Text>
-      <Badge color="secondary" pill={true}>Static</Badge>
+      <Text variant="micro" color="tertiary">Patch Ops</Text>
+      <Text variant="number-md" tabularNums={true}>6</Text>
+      <Badge color="secondary" pill={true}>Tree Diff</Badge>
     </Card>
   </Grid>
   <Divider variant="dashed" />
@@ -248,21 +248,21 @@ Pure semantic primitives keep assistant prose crisp while preserving **native te
 
 ### Key Architectural Guarantees
 
-- **Zero client business logic**: all 36 primitives remain domain-agnostic [1].
-- **Static folding**: stateless compositions compile to pure 6-op patches with zero JS runtime cost.
+- **Zero client business logic**: all 37 primitives remain domain-agnostic [1].
+- **Incremental tree diff**: every streaming frame diffs cleanly into minimal 6-op patches inside one singleton sandbox.
 - **Native accessibility**: headings, citations, tables, and lists preserve VoiceOver and Dynamic Type.
 
 Inline physics notation such as $E = mc^2$ renders seamlessly inside flowing narrative copy.
 
 1. Parse Restricted MDX with code-fence-aware streaming closure.
-2. Validate against the 36-primitive schema and two-level visibility guard.
-3. Emit deterministic \`static\` patches or step-guarded \`interactive\` code [2].
+2. Validate against the 37-primitive schema and two-level visibility guard.
+3. Emit a flat step-guarded payload that diffs into minimal 6-op \`PatchOp[]\` [2].
 
 | Layer | Responsibility | Runtime Overhead |
 | --- | --- | ---: |
-| Tier 1 Core | 30 semantic primitives | 0 ms (native) |
-| Tier 1 Extended | Chart, Map, Svg, Math, Progress, Timeline | 0 ms (native) |
-| Tier 2 Macros | Host-defined JSX compositions | Static fold / JSC |
+| Tier 1 Core | 31 semantic primitives | Native view |
+| Tier 1 Extended | Chart, Map, Svg, Math, Progress, Timeline | Native view |
+| Tier 2 Macros | Host-defined JSX compositions | Unified JSC diff |
 
 \`\`\`ts
 const { payload } = compileMdx(source, { programId: "brief-1", fallbackMarkdown: text });
@@ -503,11 +503,11 @@ const { payload } = compileMdx(source, { programId: "brief-1", fallbackMarkdown:
       { tag: "rect", x: 140, y: 18, width: 100, height: 80, rx: 12, fill: "#F3F4F6", stroke: "#0F172A", strokeWidth: 1.6 },
       { tag: "text", x: 190, y: 48, text: "Compiler", textAnchor: "middle", fontSize: 11, fontWeight: "700", fill: "#0F172A" },
       { tag: "text", x: 190, y: 66, text: "AST Guard", textAnchor: "middle", fontSize: 10, fill: "#64748B" },
-      { tag: "text", x: 190, y: 82, text: "Static Fold", textAnchor: "middle", fontSize: 10, fill: "#475569" },
+      { tag: "text", x: 190, y: 82, text: "Step Guard", textAnchor: "middle", fontSize: 10, fill: "#475569" },
       { tag: "line", x1: 240, y1: 58, x2: 266, y2: 58, stroke: "#64748B", strokeWidth: 1.5 },
       { tag: "polygon", points: "266,53 274,58 266,63", fill: "#64748B" },
       { tag: "rect", x: 274, y: 24, width: 78, height: 68, rx: 12, fill: "#F3F4F6", stroke: "#334155", strokeWidth: 1.4 },
-      { tag: "text", x: 313, y: 52, text: "36 Native", textAnchor: "middle", fontSize: 11, fontWeight: "600", fill: "#0F172A" },
+      { tag: "text", x: 313, y: 52, text: "37 Native", textAnchor: "middle", fontSize: 11, fontWeight: "600", fill: "#0F172A" },
       { tag: "text", x: 313, y: 70, text: "Primitives", textAnchor: "middle", fontSize: 10, fill: "#64748B" }
     ]}
   />
@@ -792,7 +792,7 @@ const infoOpen = signal(false);
       </Text>
     </Card>
   )}
-  <Collapsible title="Runtime Guardrails & Limits" subtitle="0-JS native disclosure section" defaultOpen={false}>
+  <Collapsible title="Runtime Guardrails & Limits" subtitle="Native disclosure section" defaultOpen={false}>
     <Text variant="caption" color="secondary">Max state: 8 KB · depth 8 · 128 keys · 50,000 steps per turn.</Text>
   </Collapsible>
 </Col>
@@ -933,8 +933,8 @@ const infoOpen = signal(false);
     title="Studio Design Review Schedule"
     subtitle="Coordinated cross-platform release verification"
     items={[
-      { time: "09:30", title: "Token & Contrast Audit", description: "Verify Light & Dark WCAG AA tokens across all 36 primitives.", tags: ["Done"] },
-      { time: "11:00", title: "Static Fold Benchmarks", description: "Measure zero-sandbox PatchOp[] delivery vs interactive JSC mount.", tags: ["Active"] },
+      { time: "09:30", title: "Token & Contrast Audit", description: "Verify Light & Dark WCAG AA tokens across all 37 primitives.", tags: ["Done"] },
+      { time: "11:00", title: "Tree Diff Benchmarks", description: "Measure singleton JSC incremental PatchOp[] latency across streaming ticks.", tags: ["Active"] },
       { time: "14:30", title: "Snapshot Sign-Off", description: "Review automated Light & Dark gallery export before release.", tags: ["Next"] }
     ]}
   />
@@ -957,11 +957,11 @@ const infoOpen = signal(false);
     value={100}
     max={100}
     label="Gallery Primitive Coverage"
-    subtext="All 30 Core + 6 Extended primitives verified across Light and Dark themes."
+    subtext="All 31 Core + 6 Extended primitives verified across Light and Dark themes."
   />
   <FollowUpBar
     items={[
-      "Compare static folding latency vs interactive sandbox mount",
+      "Explain how incremental Tree Diff preserves local signals across streaming frames",
       "Show how server-side macros update UI with zero client releases"
     ]}
   />
@@ -1266,7 +1266,7 @@ function main() {
   const canonicalTags = new Set(PRIMITIVES.map((p) => p.tag));
   const groupMap = Object.fromEntries(COMPONENT_GROUPS.map((g) => [g.id, g]));
 
-  // 1. Compile all 36 primitives (`components`) with 2–3 curated presets each
+  // 1. Compile all 37 primitives (`components`) with 2–3 curated presets each
   const seenCompTags = new Set();
   const components = [];
   let totalPresets = 0;

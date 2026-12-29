@@ -144,7 +144,7 @@ public final class ChatMessageRuntime: ObservableObject {
         }
     }
 
-    public var isInteractiveActive: Bool {
+    public var isMounted: Bool {
         controller != nil
     }
 
@@ -338,7 +338,7 @@ public final class ChatViewModel: ObservableObject {
 
         let settingsSnapshot = settings
         let chosenModel = selectedModelId
-        let fallbackRuntime = (explicitContext == nil) ? latestInteractiveRuntime() : nil
+        let fallbackRuntime = (explicitContext == nil) ? latestMountedRuntime() : nil
 
         activeStreamTask?.cancel()
         activeStreamTask = Task { @MainActor [weak self] in
@@ -460,8 +460,8 @@ public final class ChatViewModel: ObservableObject {
             }
 
             if resolvedContext.isEmpty,
-               let runtime = sourceMessageId.flatMap({ runtimes[$0] }) ?? latestInteractiveRuntime(),
-               runtime.isInteractiveActive {
+               let runtime = sourceMessageId.flatMap({ runtimes[$0] }) ?? latestMountedRuntime(),
+               runtime.isMounted {
                 let urlHandler = openURL ?? onOpenURL
                 Task { @MainActor [weak self] in
                     guard let self else { return }
@@ -491,10 +491,10 @@ public final class ChatViewModel: ObservableObject {
         }
     }
 
-    private func latestInteractiveRuntime() -> ChatMessageRuntime? {
+    private func latestMountedRuntime() -> ChatMessageRuntime? {
         guard let messages = activeSession?.messages else { return nil }
         for msg in messages.reversed() where !msg.isUser {
-            if let rt = runtimes[msg.id], rt.isInteractiveActive {
+            if let rt = runtimes[msg.id], rt.isMounted {
                 return rt
             }
         }

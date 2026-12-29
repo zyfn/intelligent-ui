@@ -54,7 +54,7 @@ export const COMPONENT_SPECS = [
   <Title level={3}>Build Pipeline Summary</Title>
   <Col surface="subtle" radius="md">
     <Text variant="caption" color="secondary">Compiler Guard</Text>
-    <Text weight="semibold">36 semantic primitives validated with static folding</Text>
+    <Text weight="semibold">37 semantic primitives validated with unified incremental Tree Diff</Text>
   </Col>
   <Col surface="subtle" radius="md">
     <Text variant="caption" color="secondary">Cross-Platform Runtime</Text>
@@ -115,7 +115,7 @@ export const COMPONENT_SPECS = [
         mdx: `<Col>
   <Title level={3}>Runtime Capabilities</Title>
   <Row wrap="wrap">
-    <Badge color="secondary" pill={true}>Static folding</Badge>
+    <Badge color="secondary" pill={true}>Incremental diff</Badge>
     <Badge color="secondary" pill={true}>Reactive signals</Badge>
     <Badge color="secondary" pill={true}>Server macros</Badge>
     <Badge color="secondary" pill={true}>Step budget</Badge>
@@ -143,13 +143,13 @@ export const COMPONENT_SPECS = [
         mdx: `<Grid columns="sm">
   <Card variant="soft">
     <Text variant="micro" color="tertiary">Primitives</Text>
-    <Text variant="number-lg" tabularNums={true}>36</Text>
+    <Text variant="number-lg" tabularNums={true}>37</Text>
     <Badge color="secondary" pill={true}>Core + Ext</Badge>
   </Card>
   <Card variant="soft">
-    <Text variant="micro" color="tertiary">Static Frame</Text>
-    <Text variant="number-lg" tabularNums={true}>0ms</Text>
-    <Badge color="secondary" pill={true}>Zero JS</Badge>
+    <Text variant="micro" color="tertiary">Patch Ops</Text>
+    <Text variant="number-lg" tabularNums={true}>6</Text>
+    <Badge color="secondary" pill={true}>Tree Diff</Badge>
   </Card>
   <Card variant="soft">
     <Text variant="micro" color="tertiary">Step Budget</Text>
@@ -397,18 +397,18 @@ export const COMPONENT_SPECS = [
         labelEn: "Vertical split row",
         mdx: `<Row align="stretch" justify="around">
   <Col align="center">
-    <Text variant="micro" color="tertiary">Static</Text>
-    <Text variant="number-md" tabularNums={true}>16</Text>
+    <Text variant="micro" color="tertiary">Core</Text>
+    <Text variant="number-md" tabularNums={true}>31</Text>
   </Col>
   <Divider orientation="vertical" />
   <Col align="center">
-    <Text variant="micro" color="tertiary">Interactive</Text>
-    <Text variant="number-md" tabularNums={true}>4</Text>
+    <Text variant="micro" color="tertiary">Extended</Text>
+    <Text variant="number-md" tabularNums={true}>6</Text>
   </Col>
   <Divider orientation="vertical" />
   <Col align="center">
     <Text variant="micro" color="tertiary">Primitives</Text>
-    <Text variant="number-md" tabularNums={true}>36</Text>
+    <Text variant="number-md" tabularNums={true}>37</Text>
   </Col>
 </Row>`,
       },
@@ -606,19 +606,19 @@ Assistant prose preserves **native text selection**, inline \`compileMdx()\` sni
 
 > Standard CommonMark blockquotes render natively with a refined leading hairline and secondary ink—no custom callout component needed.
 
-- All 36 semantic primitives remain domain-agnostic [1].
-- Stateless trees fold on the server into pure 6-op patches with zero sandbox cost [2].`,
+- All 37 semantic primitives remain domain-agnostic [1].
+- Every streaming frame diffs cleanly inside one singleton sandbox into minimal 6-op patches [2].`,
       },
       {
         id: "code-and-table",
         labelZh: "代码块与 GFM 表格",
         labelEn: "Code fence & GFM table",
-        mdx: `### Execution Modes
+        mdx: `### Pipeline Stages
 
-| Mode | Wire Output | Runtime Cost |
+| Stage | Wire Output | Runtime |
 | --- | --- | ---: |
-| Static fold | \`PatchOp[]\` | 0 ms |
-| Interactive | Step-guarded ES2020 | JSC sandbox |
+| Compile | Flat \`UIProgramPayload\` | Server |
+| Reconcile | Minimal 6-op \`PatchOp[]\` | Singleton JSC |
 
 \`\`\`ts
 const { payload } = compileMdx(source, { programId: "demo-1", fallbackMarkdown: text });
@@ -677,7 +677,7 @@ const { payload } = compileMdx(source, { programId: "demo-1", fallbackMarkdown: 
       { ver: "v1.4", date: "2026-09", notes: "updateHostContext RPC" },
       { ver: "v1.3", date: "2026-08", notes: "Dual-axis native charts" },
       { ver: "v1.2", date: "2026-07", notes: "Grouped MapKit routes" },
-      { ver: "v1.1", date: "2026-06", notes: "Zero-sandbox static folding" }
+      { ver: "v1.1", date: "2026-06", notes: "Incremental 6-op tree diff" }
     ]}
   />
   <Table
@@ -791,8 +791,8 @@ const { payload } = compileMdx(source, { programId: "demo-1", fallbackMarkdown: 
     titleZh: "按钮",
     titleEn: "Action button",
     signature: '<Button variant="solid|soft|outline|ghost" color="primary|secondary|danger" iconStart="..." pill={false} block={false} loading={false} disabled={false} />',
-    summaryZh: "支持零沙箱声明式 ActionEnvelope 与沙箱 onClick 回调两种模式，内置前置图标 iconStart；在 Tier-2 宏内额外开放尾部引导图标 iconEnd。",
-    summaryEn: "Supports zero-sandbox declarative `ActionEnvelope` triggers, sandbox `onClick` callbacks, and leading `iconStart` symbols. Unlocks trailing `iconEnd` inside Tier-2 host macros.",
+    summaryZh: "支持声明式 ActionEnvelope 与沙箱 onClick 回调两种触发方式，内置前置图标 iconStart；在 Tier-2 宏内额外开放尾部引导图标 iconEnd。",
+    summaryEn: "Supports declarative `ActionEnvelope` triggers, sandbox `onClick` callbacks, and leading `iconStart` symbols. Unlocks trailing `iconEnd` inside Tier-2 host macros.",
     presets: [
       {
         id: "variants",
@@ -852,12 +852,12 @@ const { payload } = compileMdx(source, { programId: "demo-1", fallbackMarkdown: 
         mdx: `const selected = signal("balanced");
 
 <Col>
-  <Pressable ariaLabel="Select Static Folding" onClick={() => { selected.value = "fast"; }}>
+  <Pressable ariaLabel="Select Incremental Tree Diff" onClick={() => { selected.value = "fast"; }}>
     <Card variant="default">
       <Row justify="between" align="center">
         <Col>
-          <Text weight="semibold">Static Folding</Text>
-          <Text variant="caption" color="secondary">Zero-sandbox frame-0 native render</Text>
+          <Text weight="semibold">Incremental Tree Diff</Text>
+          <Text variant="caption" color="secondary">Minimal 6-op patches inside singleton sandbox</Text>
         </Col>
         <Badge color="secondary" variant={selected.value === "fast" ? "solid" : "soft"} pill={true}>
           {selected.value === "fast" ? "Selected" : "Select"}
@@ -890,7 +890,7 @@ const { payload } = compileMdx(source, { programId: "demo-1", fallbackMarkdown: 
       <Icon name="sparkles" color="secondary" />
       <Col>
         <Text weight="semibold">Explore Two-Tier Architecture</Text>
-        <Text variant="caption" color="secondary">Triggers a zero-sandbox continue_conversation action</Text>
+        <Text variant="caption" color="secondary">Triggers a declarative continue_conversation action</Text>
       </Col>
       <Spacer />
       <Icon name="chevron-right" color="tertiary" />
@@ -1010,7 +1010,7 @@ const done = computed(() => (a.value ? 1 : 0) + (b.value ? 1 : 0) + (c.value ? 1
     <Badge color="secondary" variant={done.value === 3 ? "solid" : "soft"} pill={true}>{done.value} / 3 done</Badge>
   </Row>
   <Col>
-    <Checkbox checked={a.value} onChange={(v) => { a.value = v; }} lineThrough={true} label="Architecture & 36-primitive sync gate passed" />
+    <Checkbox checked={a.value} onChange={(v) => { a.value = v; }} lineThrough={true} label="Architecture & 37-primitive sync gate passed" />
     <Checkbox checked={b.value} onChange={(v) => { b.value = v; }} lineThrough={true} label="Light & Dark visual snapshots verified" />
     <Checkbox checked={c.value} onChange={(v) => { c.value = v; }} lineThrough={true} label="Update changelog and release notes" />
   </Col>
@@ -1116,7 +1116,7 @@ const audit = signal(false);
   {tab.value === "overview" ? (
     <Card variant="soft">
       <Text weight="semibold">Two-Tier Architecture</Text>
-      <Text variant="caption" color="secondary">36 pure primitives plus host-registered macros with zero-sandbox static folding.</Text>
+      <Text variant="caption" color="secondary">37 pure primitives plus server-inlined host macros with incremental Tree Diff.</Text>
     </Card>
   ) : tab.value === "security" ? (
     <Card variant="soft">
@@ -1348,7 +1348,7 @@ const end = signal("2026-10-18");
     <Loading variant="skeleton" label="Fetching remote metrics..." />
   ) : (
     <Card variant="soft">
-      <Text weight="semibold">Hydration Complete · 36 Primitives Ready</Text>
+      <Text weight="semibold">Hydration Complete · 37 Primitives Ready</Text>
       <Text variant="caption" color="secondary">P50 latency 14ms · Cache hit ratio 98.4%</Text>
     </Card>
   )}
@@ -1400,13 +1400,13 @@ const end = signal("2026-10-18");
         labelZh: "非受控说明浮层",
         labelEn: "Uncontrolled popover",
         mdx: `<Row justify="between" align="center">
-  <Text weight="semibold">Static Folding</Text>
+  <Text weight="semibold">Incremental Tree Diff</Text>
   <Popover>
-    <PopoverTrigger ariaLabel="Learn about static folding">
+    <PopoverTrigger ariaLabel="Learn about incremental tree diff">
       <Badge color="secondary" pill={true}>How it works</Badge>
     </PopoverTrigger>
     <PopoverContent side="top">
-      <Text variant="caption">Stateless MDX evaluates on the server into PatchOp[] so clients render frame-0 without starting a JS sandbox.</Text>
+      <Text variant="caption">Every streaming generation executes in one pre-warmed sandbox and emits only changed 6-op PatchOp[] deltas.</Text>
     </PopoverContent>
   </Popover>
 </Row>`,
@@ -1509,13 +1509,13 @@ const end = signal("2026-10-18");
     titleZh: "折叠展开",
     titleEn: "Collapsible disclosure",
     signature: '<Collapsible title="..." subtitle="..." defaultOpen={false} open={...} onOpenChange={(v) => ...}>...</Collapsible>',
-    summaryZh: "原生零 JS 折叠展开原语，默认无需沙箱即可本地平滑展开/收起规则说明、费用明细或 FAQ，并支持受控 open / onOpenChange。",
-    summaryEn: "Zero-JS native disclosure section for policies, fee breakdowns, and FAQs. Works locally in static mode via `defaultOpen`, and supports controlled `open` + `onOpenChange`.",
+    summaryZh: "原生折叠展开原语，通过 defaultOpen 本地平滑展开/收起规则说明、费用明细或 FAQ，无需编写信号代码，并支持受控 open / onOpenChange。",
+    summaryEn: "Native disclosure section for policies, fee breakdowns, and FAQs. Works locally via `defaultOpen` with no signal boilerplate, and supports controlled `open` + `onOpenChange`.",
     presets: [
       {
-        id: "static-disclosure",
-        labelZh: "零 JS 静态折叠说明",
-        labelEn: "Zero-JS static disclosure",
+        id: "uncontrolled-disclosure",
+        labelZh: "非受控折叠说明",
+        labelEn: "Uncontrolled disclosure",
         mdx: `<Col>
   <Collapsible title="Cancellation & Refund Policy" subtitle="Free cancellation until Oct 15, 18:00" defaultOpen={true}>
     <Text variant="caption" color="secondary">Cancel at least 48 hours before check-in for a full refund to the original payment method.</Text>
@@ -1609,15 +1609,15 @@ const end = signal("2026-10-18");
   xAxis="latency"
   valueSuffix=" req/s"
   data={[
-    { latency: 12, staticOps: 920, sandboxOps: 410 },
-    { latency: 18, staticOps: 880, sandboxOps: 495 },
-    { latency: 25, staticOps: 810, sandboxOps: 540 },
-    { latency: 34, staticOps: 760, sandboxOps: 610 },
-    { latency: 48, staticOps: 690, sandboxOps: 580 }
+    { latency: 12, diffOps: 920, fullRender: 410 },
+    { latency: 18, diffOps: 880, fullRender: 495 },
+    { latency: 25, diffOps: 810, fullRender: 540 },
+    { latency: 34, diffOps: 760, fullRender: 610 },
+    { latency: 48, diffOps: 690, fullRender: 580 }
   ]}
   series={[
-    { type: "scatter", dataKey: "staticOps", label: "Static Ops" },
-    { type: "scatter", dataKey: "sandboxOps", label: "Interactive Sandbox" }
+    { type: "scatter", dataKey: "diffOps", label: "Incremental Diff" },
+    { type: "scatter", dataKey: "fullRender", label: "Full Re-mount" }
   ]}
 />`,
       },
@@ -1737,7 +1737,7 @@ const end = signal("2026-10-18");
       { tag: "line", x1: 240, y1: 54, x2: 266, y2: 54, stroke: "#64748B", strokeWidth: 1.5 },
       { tag: "polygon", points: "266,49 274,54 266,59", fill: "#64748B" },
       { tag: "rect", x: 274, y: 20, width: 78, height: 68, rx: 12, fill: "#F3F4F6", stroke: "#334155", strokeWidth: 1.4 },
-      { tag: "text", x: 313, y: 48, text: "36 Native", textAnchor: "middle", fontSize: 11, fontWeight: "600", fill: "#0F172A" },
+      { tag: "text", x: 313, y: 48, text: "37 Native", textAnchor: "middle", fontSize: 11, fontWeight: "600", fill: "#0F172A" },
       { tag: "text", x: 313, y: 66, text: "Primitives", textAnchor: "middle", fontSize: 10, fill: "#64748B" }
     ]}
   />
@@ -1821,7 +1821,7 @@ const end = signal("2026-10-18");
     value={100}
     max={100}
     label="Primitive Schema Parity"
-    subtext="36 / 36 tags & enums synchronized across Spec, TS, and Swift"
+    subtext="37 / 37 tags & enums synchronized across Spec, TS, and Swift"
   />
   <Progress
     value={72}
@@ -1895,7 +1895,7 @@ const end = signal("2026-10-18");
   items={[
     {
       title: "Register Host Macros",
-      description: "Define reusable domain cards with defineComposite() over the 36 pure primitives.",
+      description: "Define reusable domain cards with defineComposite() over the 37 pure primitives.",
       tags: ["Server", "AST Guarded"]
     },
     {
@@ -1904,8 +1904,8 @@ const end = signal("2026-10-18");
       tags: ["SSOT"]
     },
     {
-      title: "Fold or Inline Automatically",
-      description: "Stateless macros fold to 0ms static PatchOp[] on the server; interactive macros inline cleanly.",
+      title: "Inline & Diff Automatically",
+      description: "Macros inline into one flat payload executed in the singleton sandbox for 100% incremental Tree Diff.",
       tags: ["Zero Release", "Pure Native"]
     }
   ]}
