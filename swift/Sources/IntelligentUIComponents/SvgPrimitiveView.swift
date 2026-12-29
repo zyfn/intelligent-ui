@@ -24,12 +24,13 @@ struct SvgPrimitiveView: View {
                     ctx.translateBy(x: -CGFloat(vb.minX) * scale, y: -CGFloat(vb.minY) * scale)
                     ctx.scaleBy(x: scale, y: scale)
 
+                    var boxes = LabelGuides()
                     for childId in element.children {
                         guard let shape = store.element(for: childId),
                               SvgSanitizer.isAllowedElementTag(shape.type) else {
                             continue
                         }
-                        drawElementNode(shape, in: &ctx)
+                        drawElementNode(shape, in: &ctx, guides: &boxes)
                     }
                     for item in propElements {
                         guard let obj = item.objectValue,
@@ -41,7 +42,7 @@ struct SvgPrimitiveView: View {
                             tag: tag,
                             props: obj,
                             text: obj["text"]?.stringValue ?? "",
-                            in: &ctx
+                            in: &ctx, guides: &boxes
                         )
                     }
                 }
@@ -70,14 +71,15 @@ struct SvgPrimitiveView: View {
         return nil
     }
 
-    private func drawElementNode(_ el: VirtualElementNode, in ctx: inout GraphicsContext) {
+    private func drawElementNode(_ el: VirtualElementNode, in ctx: inout GraphicsContext, guides: inout LabelGuides) {
         if el.type.lowercased() == "g" {
             let childOpacity = Double(svgNum(el.props, "opacity", default: 1.0))
             ctx.drawLayer { layer in
                 layer.opacity = childOpacity
+                var local = LabelGuides()
                 for childId in el.children {
                     if let child = store.element(for: childId), SvgSanitizer.isAllowedElementTag(child.type) {
-                        drawElementNode(child, in: &layer)
+                        drawElementNode(child, in: &layer, guides: &local)
                     }
                 }
             }
@@ -87,7 +89,7 @@ struct SvgPrimitiveView: View {
             tag: el.type,
             props: el.props,
             text: store.collectPlainText(nodeId: el.id),
-            in: &ctx
+            in: &ctx, guides: &guides
         )
     }
 
@@ -120,7 +122,7 @@ struct SvgPrimitiveView: View {
         tag: String,
         props: [String: PropValue],
         text: String,
-        in ctx: inout GraphicsContext
+        in ctx: inout GraphicsContext, guides: inout LabelGuides
     ) {
         let lowerTag = tag.lowercased()
         let fallback = config.tokens.semanticForegroundColor(for: "default")
@@ -168,6 +170,9 @@ struct SvgPrimitiveView: View {
             guard w > 0, h > 0 else { return }
             let rx = svgNum(props, "rx", alt: "ry")
             let rect = CGRect(x: x, y: y, width: w, height: h)
+            if opacity > 0 && (fill != nil || stroke != nil) && props["transform"] == nil {
+                guides.register(rect)
+            }
             paint(rx > 0 ? Path(roundedRect: rect, cornerRadius: rx) : Path(rect))
         case "circle":
             let cx = svgNum(props, "cx")
@@ -202,9 +207,47 @@ struct SvgPrimitiveView: View {
             let textColor = (rawFill != nil ? resolveSvgColor(rawFill, fallback: fallback) : nil)
                 ?? config.tokens.semanticForegroundColor(for: "default")
             let resolved = ctx.resolve(SwiftUI.Text(text).font(.system(size: fontSize, weight: weight)).foregroundStyle(textColor))
-            ctx.draw(resolved, at: CGPoint(x: x, y: y), anchor: UnitPoint(x: hAnchor, y: vAnchor))
+            let center = CGPoint(x: x, y: y)
+            let anchor = UnitPoint(x: hAnchor, y: vAnchor)
+            var drawing = ctx
+            drawing.opacity *= min(1, max(0, opacity))
+            if hAnchor == 0.5 && props["transform"] == nil,
+               let available = guides.measure(at: center, fontSize: fontSize) {
+                let width = resolved.measure(in: CGSize(width: 1_000_000, height: 1_000_000)).width
+                if width > available, width.isFinite {
+                    // Only tighten a centered label inside its authored box.
+                    // Avoid scaling an entire drawing to solve a local overrun.
+                    let factor = max(0.72, available / width)
+                    drawing.translateBy(x: x, y: y)
+                    drawing.scaleBy(x: factor, y: max(0.86, factor))
+                    drawing.draw(resolved, at: .zero, anchor: anchor)
+                    return
+                }
+            }
+            drawing.draw(resolved, at: center, anchor: anchor)
         default:
             break
         }
+    }
+}
+
+// Look only at recent, centered rectangles in this drawing group. An axis
+// entry or a freely positioned label must keep its original geometry.
+struct LabelGuides {
+    private var frames: [CGRect] = []
+
+    mutating func register(_ rect: CGRect) {
+        guard rect.width > 0, rect.height > 0, rect.midX.isFinite, rect.midY.isFinite else { return }
+        if frames.count == 32 { frames.removeFirst() }
+        frames.append(rect)
+    }
+
+    func measure(at point: CGPoint, fontSize: CGFloat) -> CGFloat? {
+        let enclosing = frames.filter { rect in
+            rect.contains(point) && abs(rect.midX - point.x) <= 0.5
+                && rect.width >= 3 * fontSize && rect.height >= 1.5 * fontSize
+        }
+        guard let box = enclosing.min(by: { $0.width < $1.width }) else { return nil }
+        return box.width - max(8, min(box.width * 0.14, fontSize * 1.15))
     }
 }
