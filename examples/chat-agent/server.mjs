@@ -180,7 +180,8 @@ export function createAgentServer(options = {}) {
     ? `${SYSTEM_PROMPT}\n\nFlyAI travel tools (${flyai.toolNames.join(", ")}) are enabled; use crs="gcj02" when plotting FlyAI coordinates on <Map>.`
     : SYSTEM_PROMPT;
   const promptHash = createHash("sha256").update(systemContent).digest("hex");
-  const sessionsDir = resolve(options.sessionsDir || env.SESSIONS_DIR || DEFAULT_SESSIONS_DIR);
+  const storage = options.sessionsDir || env.SESSIONS_DIR || DEFAULT_SESSIONS_DIR;
+  const sessionsDir = storage === ":memory:" ? storage : resolve(storage);
   const sessionStore = new SessionStore(sessionsDir);
   const storeReady = sessionStore.load();
   const demoChunkDelayMs = options.demoChunkDelayMs ?? 70;

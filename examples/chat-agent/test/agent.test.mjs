@@ -1444,3 +1444,12 @@ test("Cold conversation replay via loopback SSE and SQLite restores all ten pres
   const {stdout}=await promisify(execFile)(process.execPath,["examples/gallery/Tests/Craft/conversation.mjs","--out",join(dir,"run")],{cwd:root,timeout:45000});
   assert.match(stdout,/Cold replay 10\/10/);
 });
+
+
+test("An in-memory Playground never resolves the SQLite sentinel into a working-directory path", async(t)=>{
+  const app=createAgentServer({skipDotEnv:true,sessionsDir:":memory:",
+    env:{LLM_API_KEY:"", LLM_BASE_URL:"", LLM_MODEL:""}});
+  t.after(()=>app.close());
+  await app.ready;
+  assert.equal(app.sessionStore.dbPath,":memory:");
+});
