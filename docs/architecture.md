@@ -29,7 +29,7 @@ Assistant Restricted MDX (Markdown + 33 Primitives + Host Components)
   │ Client Singleton Sandbox       │ ──── Tree Diff ──► │ Native Primitive Renderer     │
   │ • Pre-warmed hardened ES2020   │                    │ • IntelligentUIComponents     │
   │ • updateGeneration diffing     │ ◄── callbacks ──── │ • @intelligent-ui/web         │
-  │ • Zero client macro store      │                    │ • 33 pure native primitives   │
+  │ • Zero client component store  │                    │ • 33 pure native primitives   │
   └────────────────────────────────┘                    └───────────────────────────────┘
 ```
 

@@ -1,6 +1,6 @@
 # Evaluating intelligent-ui
 
-Use the layer that owns the claim. A model choosing the wrong hotel, a macro pairing the wrong price with a photo, and a renderer clipping the correct amount require different fixes.
+Use the layer that owns the claim. A model choosing the wrong hotel, a host component pairing the wrong price with a photo, and a renderer clipping the correct amount require different fixes.
 
 | Question | Run | Evidence |
 | --- | --- | --- |
@@ -13,12 +13,12 @@ Run `npm install` first. The offline command builds the packages and needs no mo
 
 ## Fixed regression cases
 
-- [Compiler goldens](../packages/compiler/test/eval-corpus.test.ts) specify expected copy, node counts or props and, where applicable, event arguments, action envelopes and signal snapshots. Rejections must match the expected diagnostic. The stream case checks that an incomplete macro keeps the last usable frame and recovers.
-- [Web replay](../scripts/eval/gallery.test.mjs) mounts the shipped Gallery payloads unchanged. The catalog contains 71 presets for 33 primitives, 10 presets for four example macros and 18 scenes. The Web suite renders 17 scenes and checks the missing-capability contract separately for scene 18. It exercises the renderer's own control handlers. HTML assertions can detect dropped content but cannot measure browser layout.
+- [Compiler goldens](../packages/compiler/test/eval-corpus.test.ts) specify expected copy, node counts or props and, where applicable, event arguments, action envelopes and signal snapshots. Rejections must match the expected diagnostic. The stream case checks that an incomplete host component keeps the last usable frame and recovers.
+- [Web replay](../scripts/eval/gallery.test.mjs) mounts the shipped Gallery payloads unchanged. The catalog contains 71 presets for 33 primitives, 10 presets for four example host components and 18 scenes. The Web suite renders 17 scenes and checks the missing-capability contract separately for scene 18. It exercises the renderer's own control handlers. HTML assertions can detect dropped content but cannot measure browser layout.
 - [Entity cases](../scripts/eval/entities.test.mjs) bind synthetic photos, prices and destinations to short IDs. They cover reverse hydration, partial failure, reordering, pruning, reopening a saved payload and zero versus missing prices. An emitted action establishes its intended destination. No external page is opened.
 - [Calibration](../scripts/eval/calibration.test.mjs) runs [paired examples](../scripts/eval/references.mjs) through the same scorer as the live harness. Each negative must fail the designated check while retaining the positive example's compilation status. For example, the budget chart swaps two amounts while keeping the total correct. Record the calibration result separately from model performance.
 
-When reporting a regression, keep the smallest input, component results, platform, host context, action sequence, first failed assertion and actual output. If a macro fails, try the equivalent primitive composition before assigning the cause to the SDK.
+When reporting a regression, keep the smallest input, component results, platform, host context, action sequence, first failed assertion and actual output. If a host component fails, try the equivalent primitive composition before assigning the cause to the SDK.
 
 ## Native visual review
 
@@ -50,7 +50,7 @@ The [quick set](../scripts/eval/cases.mjs) contains eight cases. Full adds eight
 
 | Cases | Automated check | Human check |
 | --- | --- | --- |
-| 01, 02, 06 | Successful matching tool, expected macro and distinct resolved entities visible in cards. Hotel and train cases need the corresponding travel tools enabled. | Dates, forecast relevance, inventory, price units, caveats and recommendation quality |
+| 01, 02, 06 | Successful matching tool, expected host component and distinct resolved entities visible in cards. Hotel and train cases need the corresponding travel tools enabled. | Dates, forecast relevance, inventory, price units, caveats and recommendation quality |
 | 03, 04, 12, 15 | Timeline endpoints, six monthly sales cells and a tie, five chart amounts, map coordinates and route order | Feasibility, readable legends and actual map presentation |
 | 05, 07 | Change each mortgage slider and recompute payments including zero interest. Toggle complementary checklist selections, inspect the emitted action and compare the second answer to the exact remaining set. | Control labels, units and clarity of feedback |
 | 08–11, 13, 16 | Prose restraint, sentence and keyword checks, price differences and a revised quote in the same session | Explanation accuracy, advice, tone and acceptable alternative wording |

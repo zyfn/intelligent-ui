@@ -10,7 +10,6 @@ export const FORBIDDEN_IDENTIFIERS: ReadonlySet<string> = new Set([
   "__proto__",
   "prototype",
   "__iui",
-  "DIL",
   "require",
   "module",
   "exports",

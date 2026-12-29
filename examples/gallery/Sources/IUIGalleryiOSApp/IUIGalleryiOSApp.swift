@@ -43,7 +43,7 @@ public struct GalleryiOSHomeView: View {
     public let catalog: GalleryCatalog
     @Bindable public var preferences: GalleryPreferences
 
-    @State private var activeTab: Int = 0 // 0 = Scenes, 1 = Primitives, 2 = Macros
+    @State private var activeTab: Int = 0 // 0 = Scenes, 1 = Primitives, 2 = Components
     @State private var searchText = ""
 
     public init(catalog: GalleryCatalog, preferences: GalleryPreferences) {
@@ -70,14 +70,14 @@ public struct GalleryiOSHomeView: View {
                 } else if activeTab == 1 {
                     docSections(groups: catalog.componentGroups())
                 } else {
-                    docSections(groups: catalog.macroGroups())
+                    docSections(groups: catalog.hostComponentGroups())
                 }
             }
             .listStyle(.insetGrouped)
             .navigationTitle(preferences.isEnglish ? "IUIGallery" : "IUIGallery 展廊")
             .searchable(
                 text: $searchText,
-                prompt: preferences.isEnglish ? "Search scenes, primitives, or macros..." : "搜索场景、原语或宏组件…"
+                prompt: preferences.isEnglish ? "Search scenes, primitives, or components..." : "搜索场景、原语或宿主组件…"
             )
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
@@ -120,7 +120,7 @@ public struct GalleryiOSHomeView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Label(
-                    "\(catalog.coveredPrimitives.count) Primitives · \(catalog.macros.count) Macros · \(catalog.items.count) Scenes",
+                    "\(catalog.coveredPrimitives.count) Primitives · \(catalog.hostComponents.count) Components · \(catalog.items.count) Scenes",
                     systemImage: "checkmark.seal.fill"
                 )
                 .font(.caption.weight(.semibold))
@@ -137,7 +137,7 @@ public struct GalleryiOSHomeView: View {
             Picker("Mode", selection: $activeTab) {
                 Text(preferences.isEnglish ? "Scenes" : "场景库").tag(0)
                 Text(preferences.isEnglish ? "Primitives" : "原语库").tag(1)
-                Text(preferences.isEnglish ? "Macros" : "宏组件").tag(2)
+                Text(preferences.isEnglish ? "Components" : "宿主组件").tag(2)
             }
             .pickerStyle(.segmented)
         }

@@ -68,8 +68,8 @@
       "titleZh": "纵向布局",
       "titleEn": "Vertical stack",
       "signature": "<Col align=\"start|center|end|stretch\" justify=\"start|center|end|between\" surface=\"clear|subtle|elevated\" radius=\"none|sm|md|lg|xl|full\">",
-      "summaryZh": "纵向排列子元素，并由渲染器根据相邻节点语义自动计算最佳间距。在 Tier-2 宏内额外支持 grow 属性占满行内剩余宽度。",
-      "summaryEn": "Stacks children vertically with renderer-owned contextual spacing between sibling primitives. Unlocks `grow` inside Tier-2 host macros to fill remaining width in a Row.",
+      "summaryZh": "纵向排列子元素，并由渲染器根据相邻节点语义自动计算最佳间距。在宿主组件内额外支持 grow 属性占满行内剩余宽度。",
+      "summaryEn": "Stacks children vertically with renderer-owned contextual spacing between sibling primitives. Unlocks `grow` inside host components to fill remaining width in a Row.",
       "allowedProps": [
         "align",
         "justify",
@@ -188,8 +188,8 @@
       "titleZh": "横向布局",
       "titleEn": "Horizontal row",
       "signature": "<Row align=\"start|center|end|stretch|baseline\" justify=\"start|center|end|between|around|evenly\" wrap=\"nowrap|wrap\">",
-      "summaryZh": "横向排列子元素，支持基线对齐、两端分布与自动换行流式布局。在 Tier-2 宏内额外支持 grow 属性进行主轴弹性填充。",
-      "summaryEn": "Arranges children horizontally with baseline numeral alignment, space-between distribution, and wrapping flow. Unlocks `grow` inside Tier-2 host macros.",
+      "summaryZh": "横向排列子元素，支持基线对齐、两端分布与自动换行流式布局。在宿主组件内额外支持 grow 属性进行主轴弹性填充。",
+      "summaryEn": "Arranges children horizontally with baseline numeral alignment, space-between distribution, and wrapping flow. Unlocks `grow` inside host components.",
       "allowedProps": [
         "align",
         "justify",
@@ -282,13 +282,13 @@
           "id": "wrap-chips",
           "labelZh": "流式换行标签",
           "labelEn": "Wrapping tag row",
-          "mdx": "<Col>\n  <Title level={3}>Runtime Capabilities</Title>\n  <Row wrap=\"wrap\">\n    <Badge color=\"secondary\" pill={true}>Incremental diff</Badge>\n    <Badge color=\"secondary\" pill={true}>Reactive signals</Badge>\n    <Badge color=\"secondary\" pill={true}>Server macros</Badge>\n    <Badge color=\"secondary\" pill={true}>Step budget</Badge>\n    <Badge color=\"secondary\" pill={true}>Adaptive theme</Badge>\n    <Badge color=\"secondary\" pill={true}>VoiceOver</Badge>\n  </Row>\n</Col>",
+          "mdx": "<Col>\n  <Title level={3}>Runtime Capabilities</Title>\n  <Row wrap=\"wrap\">\n    <Badge color=\"secondary\" pill={true}>Incremental diff</Badge>\n    <Badge color=\"secondary\" pill={true}>Reactive signals</Badge>\n    <Badge color=\"secondary\" pill={true}>Host components</Badge>\n    <Badge color=\"secondary\" pill={true}>Step budget</Badge>\n    <Badge color=\"secondary\" pill={true}>Adaptive theme</Badge>\n    <Badge color=\"secondary\" pill={true}>VoiceOver</Badge>\n  </Row>\n</Col>",
           "payload": {
             "version": 1,
             "programId": "comp-row-wrap-chips",
             "generation": 1,
-            "code": "const { signal, computed, batch, effect, useState, useComponentResult, useAction, theme, breakpoint, locale } = __iui;\n__iui.render(() => {\n  if (++__budget.steps > 50000) __budget.abort();\n  return __iui.jsx(\"col\", null, __iui.jsx(\"title\", {\n    \"level\": 3\n  }, \"Runtime Capabilities\"), __iui.jsx(\"row\", {\n    \"wrap\": \"wrap\"\n  }, __iui.jsx(\"badge\", {\n    \"color\": \"secondary\",\n    \"pill\": true\n  }, \"Incremental diff\"), __iui.jsx(\"badge\", {\n    \"color\": \"secondary\",\n    \"pill\": true\n  }, \"Reactive signals\"), __iui.jsx(\"badge\", {\n    \"color\": \"secondary\",\n    \"pill\": true\n  }, \"Server macros\"), __iui.jsx(\"badge\", {\n    \"color\": \"secondary\",\n    \"pill\": true\n  }, \"Step budget\"), __iui.jsx(\"badge\", {\n    \"color\": \"secondary\",\n    \"pill\": true\n  }, \"Adaptive theme\"), __iui.jsx(\"badge\", {\n    \"color\": \"secondary\",\n    \"pill\": true\n  }, \"VoiceOver\")));\n});\n",
-            "fallbackMarkdown": "### Runtime Capabilities\n\n[Incremental diff] [Reactive signals] [Server macros] [Step budget] [Adaptive theme] [VoiceOver]"
+            "code": "const { signal, computed, batch, effect, useState, useComponentResult, useAction, theme, breakpoint, locale } = __iui;\n__iui.render(() => {\n  if (++__budget.steps > 50000) __budget.abort();\n  return __iui.jsx(\"col\", null, __iui.jsx(\"title\", {\n    \"level\": 3\n  }, \"Runtime Capabilities\"), __iui.jsx(\"row\", {\n    \"wrap\": \"wrap\"\n  }, __iui.jsx(\"badge\", {\n    \"color\": \"secondary\",\n    \"pill\": true\n  }, \"Incremental diff\"), __iui.jsx(\"badge\", {\n    \"color\": \"secondary\",\n    \"pill\": true\n  }, \"Reactive signals\"), __iui.jsx(\"badge\", {\n    \"color\": \"secondary\",\n    \"pill\": true\n  }, \"Host components\"), __iui.jsx(\"badge\", {\n    \"color\": \"secondary\",\n    \"pill\": true\n  }, \"Step budget\"), __iui.jsx(\"badge\", {\n    \"color\": \"secondary\",\n    \"pill\": true\n  }, \"Adaptive theme\"), __iui.jsx(\"badge\", {\n    \"color\": \"secondary\",\n    \"pill\": true\n  }, \"VoiceOver\")));\n});\n",
+            "fallbackMarkdown": "### Runtime Capabilities\n\n[Incremental diff] [Reactive signals] [Host components] [Step budget] [Adaptive theme] [VoiceOver]"
           }
         }
       ]
@@ -1550,13 +1550,13 @@
           "id": "panel-switch",
           "labelZh": "分段切换面板",
           "labelEn": "Live panel switcher",
-          "mdx": "const tab = signal(\"overview\");\n\n<Col>\n  <Tabs\n    block={true}\n    value={tab.value}\n    onChange={(v) => { tab.value = v; }}\n    options={[\n      { value: \"overview\", label: \"Overview\" },\n      { value: \"security\", label: \"Security\" },\n      { value: \"tokens\", label: \"Tokens\" }\n    ]}\n  />\n  {tab.value === \"overview\" ? (\n    <Card variant=\"soft\">\n      <Text weight=\"semibold\">Two-Tier Architecture</Text>\n      <Text variant=\"caption\" color=\"secondary\">37 pure primitives plus server-inlined host macros with incremental Tree Diff.</Text>\n    </Card>\n  ) : tab.value === \"security\" ? (\n    <Card variant=\"soft\">\n      <Text weight=\"semibold\">Hardened ES2020 Sandbox</Text>\n      <Text variant=\"caption\" color=\"secondary\">Blocks 4 dynamic Function constructors, freezes 33 built-ins, and enforces a 50,000-step budget.</Text>\n    </Card>\n  ) : (\n    <Card variant=\"soft\">\n      <Text weight=\"semibold\">Adaptive Theme Tokens</Text>\n      <Text variant=\"caption\" color=\"secondary\">Semantic ink, surface hierarchy, radii, and contextual spacing adapt across Light and Dark mode.</Text>\n    </Card>\n  )}\n</Col>",
+          "mdx": "const tab = signal(\"overview\");\n\n<Col>\n  <Tabs\n    block={true}\n    value={tab.value}\n    onChange={(v) => { tab.value = v; }}\n    options={[\n      { value: \"overview\", label: \"Overview\" },\n      { value: \"security\", label: \"Security\" },\n      { value: \"tokens\", label: \"Tokens\" }\n    ]}\n  />\n  {tab.value === \"overview\" ? (\n    <Card variant=\"soft\">\n      <Text weight=\"semibold\">Two-Tier Architecture</Text>\n      <Text variant=\"caption\" color=\"secondary\">33 pure primitives plus server-compiled host components with incremental Tree Diff.</Text>\n    </Card>\n  ) : tab.value === \"security\" ? (\n    <Card variant=\"soft\">\n      <Text weight=\"semibold\">Hardened ES2020 Sandbox</Text>\n      <Text variant=\"caption\" color=\"secondary\">Blocks 4 dynamic Function constructors, freezes 33 built-ins, and enforces a 50,000-step budget.</Text>\n    </Card>\n  ) : (\n    <Card variant=\"soft\">\n      <Text weight=\"semibold\">Adaptive Theme Tokens</Text>\n      <Text variant=\"caption\" color=\"secondary\">Semantic ink, surface hierarchy, radii, and contextual spacing adapt across Light and Dark mode.</Text>\n    </Card>\n  )}\n</Col>",
           "payload": {
             "version": 1,
             "programId": "comp-tabs-panel-switch",
             "generation": 1,
-            "code": "const { signal, computed, batch, effect, useState, useComponentResult, useAction, theme, breakpoint, locale } = __iui;\nconst tab = signal(\"overview\", \"tab\");\n__iui.render(() => {\n  if (++__budget.steps > 50000) __budget.abort();\n  return __iui.jsx(\"col\", null, __iui.jsx(\"tabs\", {\n    \"block\": true,\n    \"value\": tab.value,\n    \"onChange\": v => {\n      if (++__budget.steps > 50000) __budget.abort();\n      tab.value = v;\n    },\n    \"options\": [{\n      value: \"overview\",\n      label: \"Overview\"\n    }, {\n      value: \"security\",\n      label: \"Security\"\n    }, {\n      value: \"tokens\",\n      label: \"Tokens\"\n    }]\n  }), tab.value === \"overview\" ? __iui.jsx(\"card\", {\n    \"variant\": \"soft\"\n  }, __iui.jsx(\"text\", {\n    \"weight\": \"semibold\"\n  }, \"Two-Tier Architecture\"), __iui.jsx(\"text\", {\n    \"variant\": \"caption\",\n    \"color\": \"secondary\"\n  }, \"37 pure primitives plus server-inlined host macros with incremental Tree Diff.\")) : tab.value === \"security\" ? __iui.jsx(\"card\", {\n    \"variant\": \"soft\"\n  }, __iui.jsx(\"text\", {\n    \"weight\": \"semibold\"\n  }, \"Hardened ES2020 Sandbox\"), __iui.jsx(\"text\", {\n    \"variant\": \"caption\",\n    \"color\": \"secondary\"\n  }, \"Blocks 4 dynamic Function constructors, freezes 33 built-ins, and enforces a 50,000-step budget.\")) : __iui.jsx(\"card\", {\n    \"variant\": \"soft\"\n  }, __iui.jsx(\"text\", {\n    \"weight\": \"semibold\"\n  }, \"Adaptive Theme Tokens\"), __iui.jsx(\"text\", {\n    \"variant\": \"caption\",\n    \"color\": \"secondary\"\n  }, \"Semantic ink, surface hierarchy, radii, and contextual spacing adapt across Light and Dark mode.\")));\n});\n",
-            "fallbackMarkdown": "Overview\n\nTwo-Tier Architecture\n\n37 pure primitives plus server-inlined host macros with incremental Tree Diff."
+            "code": "const { signal, computed, batch, effect, useState, useComponentResult, useAction, theme, breakpoint, locale } = __iui;\nconst tab = signal(\"overview\", \"tab\");\n__iui.render(() => {\n  if (++__budget.steps > 50000) __budget.abort();\n  return __iui.jsx(\"col\", null, __iui.jsx(\"tabs\", {\n    \"block\": true,\n    \"value\": tab.value,\n    \"onChange\": v => {\n      if (++__budget.steps > 50000) __budget.abort();\n      tab.value = v;\n    },\n    \"options\": [{\n      value: \"overview\",\n      label: \"Overview\"\n    }, {\n      value: \"security\",\n      label: \"Security\"\n    }, {\n      value: \"tokens\",\n      label: \"Tokens\"\n    }]\n  }), tab.value === \"overview\" ? __iui.jsx(\"card\", {\n    \"variant\": \"soft\"\n  }, __iui.jsx(\"text\", {\n    \"weight\": \"semibold\"\n  }, \"Two-Tier Architecture\"), __iui.jsx(\"text\", {\n    \"variant\": \"caption\",\n    \"color\": \"secondary\"\n  }, \"33 pure primitives plus server-compiled host components with incremental Tree Diff.\")) : tab.value === \"security\" ? __iui.jsx(\"card\", {\n    \"variant\": \"soft\"\n  }, __iui.jsx(\"text\", {\n    \"weight\": \"semibold\"\n  }, \"Hardened ES2020 Sandbox\"), __iui.jsx(\"text\", {\n    \"variant\": \"caption\",\n    \"color\": \"secondary\"\n  }, \"Blocks 4 dynamic Function constructors, freezes 33 built-ins, and enforces a 50,000-step budget.\")) : __iui.jsx(\"card\", {\n    \"variant\": \"soft\"\n  }, __iui.jsx(\"text\", {\n    \"weight\": \"semibold\"\n  }, \"Adaptive Theme Tokens\"), __iui.jsx(\"text\", {\n    \"variant\": \"caption\",\n    \"color\": \"secondary\"\n  }, \"Semantic ink, surface hierarchy, radii, and contextual spacing adapt across Light and Dark mode.\")));\n});\n",
+            "fallbackMarkdown": "Overview\n\nTwo-Tier Architecture\n\n33 pure primitives plus server-compiled host components with incremental Tree Diff."
           }
         },
         {
@@ -2120,29 +2120,29 @@
           "id": "milestone-steps",
           "labelZh": "阶段里程碑步骤",
           "labelEn": "Milestone steps",
-          "mdx": "<Timeline\n  title=\"Two-Tier Integration Checklist\"\n  subtitle=\"Ship server-driven UI macros without client releases\"\n  items={[\n    {\n      title: \"Register Host Macros\",\n      description: \"Define reusable domain components with defineComponent() over the 33 pure primitives.\",\n      tags: [\"Server\", \"AST Guarded\"]\n    },\n    {\n      title: \"Inject Deterministic Prompt Schema\",\n      description: \"Call generateSystemPromptSchema() so macro-only props stay hidden from LLM output.\",\n      tags: [\"SSOT\"]\n    },\n    {\n      title: \"Inline & Diff Automatically\",\n      description: \"Macros inline into one flat payload executed in the singleton sandbox for 100% incremental Tree Diff.\",\n      tags: [\"Zero Release\", \"Pure Native\"]\n    }\n  ]}\n/>",
+          "mdx": "<Timeline\n  title=\"Two-Tier Integration Checklist\"\n  subtitle=\"Ship server-driven UI components without client releases\"\n  items={[\n    {\n      title: \"Register Host Components\",\n      description: \"Define reusable domain components with defineComponent() over the 33 pure primitives.\",\n      tags: [\"Server\", \"AST Guarded\"]\n    },\n    {\n      title: \"Inject Deterministic Prompt Schema\",\n      description: \"Call generateSystemPromptSchema() so internal props stay hidden from LLM output.\",\n      tags: [\"SSOT\"]\n    },\n    {\n      title: \"Compile & Diff Automatically\",\n      description: \"Host component definitions ship deduplicated and execute in the singleton sandbox for 100% incremental Tree Diff.\",\n      tags: [\"Zero Release\", \"Pure Native\"]\n    }\n  ]}\n/>",
           "payload": {
             "version": 1,
             "programId": "comp-timeline-milestone-steps",
             "generation": 1,
-            "code": "const { signal, computed, batch, effect, useState, useComponentResult, useAction, theme, breakpoint, locale } = __iui;\n__iui.render(() => {\n  if (++__budget.steps > 50000) __budget.abort();\n  return __iui.jsx(\"timeline\", {\n    \"title\": \"Two-Tier Integration Checklist\",\n    \"subtitle\": \"Ship server-driven UI macros without client releases\",\n    \"items\": [{\n      title: \"Register Host Macros\",\n      description: \"Define reusable domain components with defineComponent() over the 33 pure primitives.\",\n      tags: [\"Server\", \"AST Guarded\"]\n    }, {\n      title: \"Inject Deterministic Prompt Schema\",\n      description: \"Call generateSystemPromptSchema() so macro-only props stay hidden from LLM output.\",\n      tags: [\"SSOT\"]\n    }, {\n      title: \"Inline & Diff Automatically\",\n      description: \"Macros inline into one flat payload executed in the singleton sandbox for 100% incremental Tree Diff.\",\n      tags: [\"Zero Release\", \"Pure Native\"]\n    }]\n  });\n});\n",
+            "code": "const { signal, computed, batch, effect, useState, useComponentResult, useAction, theme, breakpoint, locale } = __iui;\n__iui.render(() => {\n  if (++__budget.steps > 50000) __budget.abort();\n  return __iui.jsx(\"timeline\", {\n    \"title\": \"Two-Tier Integration Checklist\",\n    \"subtitle\": \"Ship server-driven UI components without client releases\",\n    \"items\": [{\n      title: \"Register Host Components\",\n      description: \"Define reusable domain components with defineComponent() over the 33 pure primitives.\",\n      tags: [\"Server\", \"AST Guarded\"]\n    }, {\n      title: \"Inject Deterministic Prompt Schema\",\n      description: \"Call generateSystemPromptSchema() so internal props stay hidden from LLM output.\",\n      tags: [\"SSOT\"]\n    }, {\n      title: \"Compile & Diff Automatically\",\n      description: \"Host component definitions ship deduplicated and execute in the singleton sandbox for 100% incremental Tree Diff.\",\n      tags: [\"Zero Release\", \"Pure Native\"]\n    }]\n  });\n});\n",
             "requiredPrimitives": [
               "timeline"
             ],
-            "fallbackMarkdown": "### Two-Tier Integration Checklist\nShip server-driven UI macros without client releases\n- Register Host Macros — Define reusable domain components with defineComponent() over the 33 pure primitives.\n- Inject Deterministic Prompt Schema — Call generateSystemPromptSchema() so macro-only props stay hidden from LLM output.\n- Inline & Diff Automatically — Macros inline into one flat payload executed in the singleton sandbox for 100% incremental Tree Diff."
+            "fallbackMarkdown": "### Two-Tier Integration Checklist\nShip server-driven UI components without client releases\n- Register Host Components — Define reusable domain components with defineComponent() over the 33 pure primitives.\n- Inject Deterministic Prompt Schema — Call generateSystemPromptSchema() so internal props stay hidden from LLM output.\n- Compile & Diff Automatically — Host component definitions ship deduplicated and execute in the singleton sandbox for 100% incremental Tree Diff."
           }
         }
       ]
     }
   ],
-  "macros": [
+  "hostComponents": [
     {
       "tag": "ProductCard",
       "jsxName": "ProductCard",
-      "tier": "macro",
-      "groupId": "macros",
-      "groupTitleZh": "扩展宏组件",
-      "groupTitleEn": "Composite Macros",
+      "tier": "host-component",
+      "groupId": "host-components",
+      "groupTitleZh": "宿主组件",
+      "groupTitleEn": "Host Components",
       "titleZh": "商品与实体卡片",
       "titleEn": "Commerce Product Card",
       "signature": "<ProductCard id=\"lamp\" />",
@@ -2162,7 +2162,7 @@
           "mdx": "<ProductCard id=\"lamp\" />",
           "payload": {
             "version": 1,
-            "programId": "macro-productcard-top-media",
+            "programId": "host-productcard-top-media",
             "generation": 1,
             "code": "const { signal, computed, batch, effect, useState, useComponentResult, useAction, theme, breakpoint, locale } = __iui;\nconst { ProductCard } = __iui.components;\n__iui.render(() => {\n  if (++__budget.steps > 50000) __budget.abort();\n  return __iui.jsx(ProductCard, {\n    \"id\": \"lamp\"\n  });\n});\n",
             "definitions": {
@@ -2213,7 +2213,7 @@
           "mdx": "<ProductCard id=\"chair\" />",
           "payload": {
             "version": 1,
-            "programId": "macro-productcard-leading-media",
+            "programId": "host-productcard-leading-media",
             "generation": 1,
             "code": "const { signal, computed, batch, effect, useState, useComponentResult, useAction, theme, breakpoint, locale } = __iui;\nconst { ProductCard } = __iui.components;\n__iui.render(() => {\n  if (++__budget.steps > 50000) __budget.abort();\n  return __iui.jsx(ProductCard, {\n    \"id\": \"chair\"\n  });\n});\n",
             "definitions": {
@@ -2263,7 +2263,7 @@
           "mdx": "<Carousel>\n  <ProductCard id=\"lamp\" />\n  <ProductCard id=\"espresso\" />\n  <ProductCard id=\"headphones\" />\n</Carousel>",
           "payload": {
             "version": 1,
-            "programId": "macro-productcard-equal-height-carousel",
+            "programId": "host-productcard-equal-height-carousel",
             "generation": 1,
             "code": "const { signal, computed, batch, effect, useState, useComponentResult, useAction, theme, breakpoint, locale } = __iui;\nconst { ProductCard } = __iui.components;\n__iui.render(() => {\n  if (++__budget.steps > 50000) __budget.abort();\n  return __iui.jsx(\"carousel\", null, __iui.jsx(ProductCard, {\n    \"id\": \"lamp\"\n  }), __iui.jsx(ProductCard, {\n    \"id\": \"espresso\"\n  }), __iui.jsx(ProductCard, {\n    \"id\": \"headphones\"\n  }));\n});\n",
             "definitions": {
@@ -2360,10 +2360,10 @@
     {
       "tag": "TransportCard",
       "jsxName": "TransportCard",
-      "tier": "macro",
-      "groupId": "macros",
-      "groupTitleZh": "扩展宏组件",
-      "groupTitleEn": "Composite Macros",
+      "tier": "host-component",
+      "groupId": "host-components",
+      "groupTitleZh": "宿主组件",
+      "groupTitleEn": "Host Components",
       "titleZh": "交通行程票据卡",
       "titleEn": "Transit Itinerary Card",
       "signature": "<TransportCard id=\"f1\" />",
@@ -2383,7 +2383,7 @@
           "mdx": "<TransportCard id=\"flight-sfo-itm\" />",
           "payload": {
             "version": 1,
-            "programId": "macro-transportcard-two-leg-flight",
+            "programId": "host-transportcard-two-leg-flight",
             "generation": 1,
             "code": "const { signal, computed, batch, effect, useState, useComponentResult, useAction, theme, breakpoint, locale } = __iui;\nconst { TransportCard } = __iui.components;\n__iui.render(() => {\n  if (++__budget.steps > 50000) __budget.abort();\n  return __iui.jsx(TransportCard, {\n    \"id\": \"flight-sfo-itm\"\n  });\n});\n",
             "definitions": {
@@ -2463,7 +2463,7 @@
           "mdx": "<TransportCard id=\"train-g1450\" />",
           "payload": {
             "version": 1,
-            "programId": "macro-transportcard-direct-rail",
+            "programId": "host-transportcard-direct-rail",
             "generation": 1,
             "code": "const { signal, computed, batch, effect, useState, useComponentResult, useAction, theme, breakpoint, locale } = __iui;\nconst { TransportCard } = __iui.components;\n__iui.render(() => {\n  if (++__budget.steps > 50000) __budget.abort();\n  return __iui.jsx(TransportCard, {\n    \"id\": \"train-g1450\"\n  });\n});\n",
             "definitions": {
@@ -2511,10 +2511,10 @@
     {
       "tag": "WeatherCard",
       "jsxName": "WeatherCard",
-      "tier": "macro",
-      "groupId": "macros",
-      "groupTitleZh": "扩展宏组件",
-      "groupTitleEn": "Composite Macros",
+      "tier": "host-component",
+      "groupId": "host-components",
+      "groupTitleZh": "宿主组件",
+      "groupTitleEn": "Host Components",
       "titleZh": "天气实况与趋势视图",
       "titleEn": "Weather Forecast View",
       "signature": "<WeatherCard id=\"w1\" />",
@@ -2534,7 +2534,7 @@
           "mdx": "<WeatherCard id=\"tokyo-today\" />",
           "payload": {
             "version": 1,
-            "programId": "macro-weathercard-today-hourly",
+            "programId": "host-weathercard-today-hourly",
             "generation": 1,
             "code": "const { signal, computed, batch, effect, useState, useComponentResult, useAction, theme, breakpoint, locale } = __iui;\nconst { WeatherCard } = __iui.components;\n__iui.render(() => {\n  if (++__budget.steps > 50000) __budget.abort();\n  return __iui.jsx(WeatherCard, {\n    \"id\": \"tokyo-today\"\n  });\n});\n",
             "definitions": {
@@ -2602,7 +2602,7 @@
           "mdx": "<WeatherCard id=\"kyoto-6d\" />",
           "payload": {
             "version": 1,
-            "programId": "macro-weathercard-multi-day-forecast",
+            "programId": "host-weathercard-multi-day-forecast",
             "generation": 1,
             "code": "const { signal, computed, batch, effect, useState, useComponentResult, useAction, theme, breakpoint, locale } = __iui;\nconst { WeatherCard } = __iui.components;\n__iui.render(() => {\n  if (++__budget.steps > 50000) __budget.abort();\n  return __iui.jsx(WeatherCard, {\n    \"id\": \"kyoto-6d\"\n  });\n});\n",
             "definitions": {
@@ -2676,7 +2676,7 @@
           "mdx": "<WeatherCard id=\"sf-now\" />",
           "payload": {
             "version": 1,
-            "programId": "macro-weathercard-compact-advisory",
+            "programId": "host-weathercard-compact-advisory",
             "generation": 1,
             "code": "const { signal, computed, batch, effect, useState, useComponentResult, useAction, theme, breakpoint, locale } = __iui;\nconst { WeatherCard } = __iui.components;\n__iui.render(() => {\n  if (++__budget.steps > 50000) __budget.abort();\n  return __iui.jsx(WeatherCard, {\n    \"id\": \"sf-now\"\n  });\n});\n",
             "definitions": {
@@ -2704,10 +2704,10 @@
     {
       "tag": "FollowUp",
       "jsxName": "FollowUp",
-      "tier": "macro",
-      "groupId": "macros",
-      "groupTitleZh": "扩展宏组件",
-      "groupTitleEn": "Composite Macros",
+      "tier": "host-component",
+      "groupId": "host-components",
+      "groupTitleZh": "宿主组件",
+      "groupTitleEn": "Host Components",
       "titleZh": "原子追问建议项",
       "titleEn": "Follow-Up Suggestion",
       "signature": "<FollowUp value=\"...\" query?=\"...\" />",
@@ -2728,7 +2728,7 @@
           "mdx": "<Col>\n  <FollowUp value=\"Compare boutique stays under $250/night\" />\n  <Divider />\n  <FollowUp value=\"Show walking map & rail transfer times\" />\n  <Divider />\n  <FollowUp value=\"Build a rainy-day indoor backup plan\" />\n</Col>",
           "payload": {
             "version": 1,
-            "programId": "macro-followup-stacked-suggestions",
+            "programId": "host-followup-stacked-suggestions",
             "generation": 1,
             "code": "const { signal, computed, batch, effect, useState, useComponentResult, useAction, theme, breakpoint, locale } = __iui;\nconst { FollowUp } = __iui.components;\n__iui.render(() => {\n  if (++__budget.steps > 50000) __budget.abort();\n  return __iui.jsx(\"col\", null, __iui.jsx(FollowUp, {\n    \"value\": \"Compare boutique stays under $250/night\"\n  }), __iui.jsx(\"divider\", null), __iui.jsx(FollowUp, {\n    \"value\": \"Show walking map & rail transfer times\"\n  }), __iui.jsx(\"divider\", null), __iui.jsx(FollowUp, {\n    \"value\": \"Build a rainy-day indoor backup plan\"\n  }));\n});\n",
             "definitions": {
@@ -2744,7 +2744,7 @@
           "mdx": "<Col>\n  <FollowUp\n    value=\"Trim total trip budget by 20%\"\n    query=\"Recalculate this itinerary with a 20% lower accommodation and dining budget\"\n  />\n  <Divider />\n  <FollowUp\n    value=\"Switch short flights to high-speed rail\"\n    query=\"Replace all domestic flights in this plan with direct high-speed rail options\"\n  />\n  <Divider />\n  <FollowUp\n    value=\"Generate weather-aware packing list\"\n    query=\"Create a concise carry-on packing checklist based on this 4-day Kyoto forecast\"\n  />\n</Col>",
           "payload": {
             "version": 1,
-            "programId": "macro-followup-custom-query-prompts",
+            "programId": "host-followup-custom-query-prompts",
             "generation": 1,
             "code": "const { signal, computed, batch, effect, useState, useComponentResult, useAction, theme, breakpoint, locale } = __iui;\nconst { FollowUp } = __iui.components;\n__iui.render(() => {\n  if (++__budget.steps > 50000) __budget.abort();\n  return __iui.jsx(\"col\", null, __iui.jsx(FollowUp, {\n    \"value\": \"Trim total trip budget by 20%\",\n    \"query\": \"Recalculate this itinerary with a 20% lower accommodation and dining budget\"\n  }), __iui.jsx(\"divider\", null), __iui.jsx(FollowUp, {\n    \"value\": \"Switch short flights to high-speed rail\",\n    \"query\": \"Replace all domestic flights in this plan with direct high-speed rail options\"\n  }), __iui.jsx(\"divider\", null), __iui.jsx(FollowUp, {\n    \"value\": \"Generate weather-aware packing list\",\n    \"query\": \"Create a concise carry-on packing checklist based on this 4-day Kyoto forecast\"\n  }));\n});\n",
             "definitions": {
@@ -2778,9 +2778,9 @@
       "titleEn": "Interactive Controls & Signals"
     },
     {
-      "id": "macros",
-      "titleZh": "Tier-2 动态业务宏",
-      "titleEn": "Tier-2 Composite Macros"
+      "id": "host-components",
+      "titleZh": "Tier-2 宿主组件",
+      "titleEn": "Tier-2 Host Components"
     },
     {
       "id": "architecture",
@@ -3122,12 +3122,12 @@
       }
     },
     {
-      "id": "13-macro-product-top-carousel",
-      "sectionId": "macros",
-      "titleZh": "Tier-2 宏：顶部封面商品卡与等高轮播",
-      "titleEn": "Tier-2 Macro: Top-Media Product Carousel",
-      "subtitleZh": "ProductCard（单参数 id + componentResults 三态水合 + 顶部 16:9 封面 + Price）独立卡与等高 Carousel",
-      "subtitleEn": "ID-only ProductCard (useComponentResult hydration + 16:9 top media, title-aligned badge, Price) standalone & equal-height Carousel",
+      "id": "13-component-product-top-carousel",
+      "sectionId": "host-components",
+      "titleZh": "宿主组件：顶部封面商品卡与等高轮播",
+      "titleEn": "Host Component: Top-Media Product Carousel",
+      "subtitleZh": "ProductCard（单参数 id + componentResults 三态水合 + 顶部 16:9 封面 + PriceDisplay）独立卡与等高 Carousel",
+      "subtitleEn": "ID-only ProductCard (useComponentResult hydration + 16:9 top media, title-aligned badge, PriceDisplay) standalone & equal-height Carousel",
       "primitives": [
         "badge",
         "button",
@@ -3142,7 +3142,7 @@
       "mdx": "<Col>\n  <Title level={2}>Featured Studio Release</Title>\n  <ProductCard id=\"solis-lamp\" />\n  <Title level={3}>Compare Studio Essentials</Title>\n  <Carousel snap=\"mandatory\" snapAlign=\"start\">\n    <ProductCard id=\"linea-espresso\" />\n    <ProductCard id=\"aether-headphones\" />\n  </Carousel>\n</Col>",
       "payload": {
         "version": 1,
-        "programId": "13-macro-product-top-carousel",
+        "programId": "13-component-product-top-carousel",
         "generation": 1,
         "code": "const { signal, computed, batch, effect, useState, useComponentResult, useAction, theme, breakpoint, locale } = __iui;\nconst { ProductCard } = __iui.components;\n__iui.render(() => {\n  if (++__budget.steps > 50000) __budget.abort();\n  return __iui.jsx(\"col\", null, __iui.jsx(\"title\", {\n    \"level\": 2\n  }, \"Featured Studio Release\"), __iui.jsx(ProductCard, {\n    \"id\": \"solis-lamp\"\n  }), __iui.jsx(\"title\", {\n    \"level\": 3\n  }, \"Compare Studio Essentials\"), __iui.jsx(\"carousel\", {\n    \"snap\": \"mandatory\",\n    \"snapAlign\": \"start\"\n  }, __iui.jsx(ProductCard, {\n    \"id\": \"linea-espresso\"\n  }), __iui.jsx(ProductCard, {\n    \"id\": \"aether-headphones\"\n  })));\n});\n",
         "definitions": {
@@ -3247,12 +3247,12 @@
       }
     },
     {
-      "id": "14-macro-product-leading",
-      "sectionId": "macros",
-      "titleZh": "Tier-2 宏：左侧竖图商品卡与外币排版",
-      "titleEn": "Tier-2 Macro: Leading-Media & FX Pricing",
-      "subtitleZh": "单参数 id + 服务端 renderAs=\"leading\" + 宏专属正交属性 image.size=\"thumb\" (2:3) + NBSP 外币价格防折行",
-      "subtitleEn": "ID-only + server renderAs=\"leading\" + macro-only orthogonal image.size=\"thumb\" (2:3) + non-breaking FX prices",
+      "id": "14-component-product-leading",
+      "sectionId": "host-components",
+      "titleZh": "宿主组件：左侧竖图商品卡与外币排版",
+      "titleEn": "Host Component: Leading-Media & FX Pricing",
+      "subtitleZh": "单参数 id + 服务端 renderAs=\"leading\" + 内部属性 image.size=\"thumb\" (2:3) + NBSP 外币价格防折行",
+      "subtitleEn": "ID-only + server renderAs=\"leading\" + internal prop image.size=\"thumb\" (2:3) + non-breaking FX prices",
       "primitives": [
         "badge",
         "button",
@@ -3266,7 +3266,7 @@
       "mdx": "<Col>\n  <Title level={2}>Crafted Editions · Multi-Currency</Title>\n  <ProductCard id=\"nord-chair\" />\n  <ProductCard id=\"m-range-camera\" />\n</Col>",
       "payload": {
         "version": 1,
-        "programId": "14-macro-product-leading",
+        "programId": "14-component-product-leading",
         "generation": 1,
         "code": "const { signal, computed, batch, effect, useState, useComponentResult, useAction, theme, breakpoint, locale } = __iui;\nconst { ProductCard } = __iui.components;\n__iui.render(() => {\n  if (++__budget.steps > 50000) __budget.abort();\n  return __iui.jsx(\"col\", null, __iui.jsx(\"title\", {\n    \"level\": 2\n  }, \"Crafted Editions · Multi-Currency\"), __iui.jsx(ProductCard, {\n    \"id\": \"nord-chair\"\n  }), __iui.jsx(ProductCard, {\n    \"id\": \"m-range-camera\"\n  }));\n});\n",
         "definitions": {
@@ -3340,10 +3340,10 @@
       }
     },
     {
-      "id": "15-macro-transport-multileg",
-      "sectionId": "macros",
-      "titleZh": "Tier-2 宏：多程联运票务卡",
-      "titleEn": "Tier-2 Macro: Multi-Leg Transit Card",
+      "id": "15-component-transport-multileg",
+      "sectionId": "host-components",
+      "titleZh": "宿主组件：多程联运票务卡",
+      "titleEn": "Host Component: Multi-Leg Transit Card",
       "subtitleZh": "TransportCard（单参数 id + componentResults 三态水合 + 承运商、虚线轨、大号等宽时刻、+1d 与虚线票根）",
       "subtitleEn": "ID-only TransportCard (useComponentResult hydration + carrier, dashed route track, tabular times, +1d & fare stub)",
       "primitives": [
@@ -3360,7 +3360,7 @@
       "mdx": "<Col>\n  <Title level={2}>Connecting Flight Itinerary</Title>\n  <TransportCard id=\"flight-zrh-hnd\" />\n</Col>",
       "payload": {
         "version": 1,
-        "programId": "15-macro-transport-multileg",
+        "programId": "15-component-transport-multileg",
         "generation": 1,
         "code": "const { signal, computed, batch, effect, useState, useComponentResult, useAction, theme, breakpoint, locale } = __iui;\nconst { TransportCard } = __iui.components;\n__iui.render(() => {\n  if (++__budget.steps > 50000) __budget.abort();\n  return __iui.jsx(\"col\", null, __iui.jsx(\"title\", {\n    \"level\": 2\n  }, \"Connecting Flight Itinerary\"), __iui.jsx(TransportCard, {\n    \"id\": \"flight-zrh-hnd\"\n  }));\n});\n",
         "definitions": {
@@ -3428,10 +3428,10 @@
       }
     },
     {
-      "id": "16-macro-timeline-weather-followup",
-      "sectionId": "macros",
-      "titleZh": "扩展原语 + 业务宏：时间轴、天气与追问",
-      "titleEn": "Extended Primitives & Macros: Timeline, Weather & Follow-Up",
+      "id": "16-component-timeline-weather-followup",
+      "sectionId": "host-components",
+      "titleZh": "扩展原语 + 宿主组件：时间轴、天气与追问",
+      "titleEn": "Extended Primitives & Host Components: Timeline, Weather & Follow-Up",
       "subtitleZh": "原生 Timeline + WeatherCard（id + componentResults）+ FollowUp 组合编排",
       "subtitleEn": "Native Timeline + ID-only WeatherCard + FollowUp composition",
       "primitives": [
@@ -3447,7 +3447,7 @@
       "mdx": "<Col>\n  <Timeline\n    title=\"Studio Design Review Schedule\"\n    subtitle=\"Coordinated cross-platform release verification\"\n    items={[\n      { time: \"09:30\", title: \"Token & Contrast Audit\", description: \"Verify Light & Dark WCAG AA tokens across all 33 primitives.\", tags: [\"Done\"] },\n      { time: \"11:00\", title: \"Tree Diff Benchmarks\", description: \"Measure singleton JSC incremental PatchOp[] latency across streaming ticks.\", tags: [\"Active\"] },\n      { time: \"14:30\", title: \"Snapshot Sign-Off\", description: \"Review automated Light & Dark gallery export before release.\", tags: [\"Next\"] }\n    ]}\n  />\n  <WeatherCard id=\"zurich-weather\" />\n  <FollowUp value=\"Explain how incremental Tree Diff preserves local signals across streaming frames\" />\n  <Divider />\n  <FollowUp value=\"Show how server-side macros update UI with zero client releases\" />\n</Col>",
       "payload": {
         "version": 1,
-        "programId": "16-macro-timeline-weather-followup",
+        "programId": "16-component-timeline-weather-followup",
         "generation": 1,
         "code": "const { signal, computed, batch, effect, useState, useComponentResult, useAction, theme, breakpoint, locale } = __iui;\nconst { FollowUp, WeatherCard } = __iui.components;\n__iui.render(() => {\n  if (++__budget.steps > 50000) __budget.abort();\n  return __iui.jsx(\"col\", null, __iui.jsx(\"timeline\", {\n    \"title\": \"Studio Design Review Schedule\",\n    \"subtitle\": \"Coordinated cross-platform release verification\",\n    \"items\": [{\n      time: \"09:30\",\n      title: \"Token & Contrast Audit\",\n      description: \"Verify Light & Dark WCAG AA tokens across all 33 primitives.\",\n      tags: [\"Done\"]\n    }, {\n      time: \"11:00\",\n      title: \"Tree Diff Benchmarks\",\n      description: \"Measure singleton JSC incremental PatchOp[] latency across streaming ticks.\",\n      tags: [\"Active\"]\n    }, {\n      time: \"14:30\",\n      title: \"Snapshot Sign-Off\",\n      description: \"Review automated Light & Dark gallery export before release.\",\n      tags: [\"Next\"]\n    }]\n  }), __iui.jsx(WeatherCard, {\n    \"id\": \"zurich-weather\"\n  }), __iui.jsx(FollowUp, {\n    \"value\": \"Explain how incremental Tree Diff preserves local signals across streaming frames\"\n  }), __iui.jsx(\"divider\", null), __iui.jsx(FollowUp, {\n    \"value\": \"Show how server-side macros update UI with zero client releases\"\n  }));\n});\n",
         "definitions": {

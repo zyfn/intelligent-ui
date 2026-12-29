@@ -98,7 +98,7 @@ test("response, render, required UI and prose metrics use their own populations"
   assert.equal(summarize([cases[0]]).compiledUiRate, "n/a");
 });
 
-test("leaked macros, empty trees, perpetual loading, runtime exceptions and unwanted controls fail", async () => {
+test("leaked components, empty trees, perpetual loading, runtime exceptions and unwanted controls fail", async () => {
   const valid = fixture("<Text>OK</Text>").done.uiProgram;
   for (const turn of [
     { done: { content: '<WeatherCard id="w1" />' } },

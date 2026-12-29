@@ -159,10 +159,10 @@ const reviewFocus = {
   "10-reactive-calculator": "Compare the displayed total, breakdown and chart. The selected controls should be identifiable.",
   "11-form-controls": "Distinguish selected, editable and disabled states. Check that labels and input values fit.",
   "12-tabs-inspector": "Identify the active tab and match it to the visible panel and disclosure state.",
-  "13-macro-product-top-carousel": "Match each photo with its title, current price and action. Compare original and current price emphasis.",
-  "14-macro-product-leading": "Check thumbnail crops and long currency amounts next to the action label.",
-  "15-macro-transport-multileg": "Follow each leg from departure to arrival. Check station labels, time baselines and next-day markers.",
-  "16-macro-timeline-weather-followup": "Match times to events. Separate forecast details and suggested replies from itinerary steps.",
+  "13-component-product-top-carousel": "Match each photo with its title, current price and action. Compare original and current price emphasis.",
+  "14-component-product-leading": "Check thumbnail crops and long currency amounts next to the action label.",
+  "15-component-transport-multileg": "Follow each leg from departure to arrival. Check station labels, time baselines and next-day markers.",
+  "16-component-timeline-weather-followup": "Match times to events. Separate forecast details and suggested replies from itinerary steps.",
   "17-host-context-reactive": "Compare the theme badge with the displayed context. State preservation needs a separate interaction test.",
   "18-fallback-resilience": "Expect readable Markdown including the table. A placeholder canvas or an empty surface is a failure.",
 };
@@ -173,7 +173,7 @@ function renderGalleryHtml(catalog, screenshotStatus, evidence) {
   const sceneTags = new Set(catalog.items.flatMap((item) => item.primitives));
   const coveredPrimitives = primitiveTags.filter((tag) => sceneTags.has(tag));
   const coverage = `${coveredPrimitives.length}/${primitiveTags.length} Primitives`;
-  const macroCount = catalog.macros.length;
+  const hostComponentCount = catalog.hostComponents.length;
   const totalScenes = catalog.items.length;
   const snapshots = Object.values(screenshotStatus);
 
@@ -216,7 +216,7 @@ function renderGalleryHtml(catalog, screenshotStatus, evidence) {
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>IUIGallery — Light &amp; Dark Visual Review (${coverage} · ${macroCount} Macros · ${totalScenes} Scenes)</title>
+<title>IUIGallery — Light &amp; Dark Visual Review (${coverage} · ${hostComponentCount} Components · ${totalScenes} Scenes)</title>
 <style>
   :root {
     color-scheme: light dark;
@@ -404,7 +404,7 @@ function renderGalleryHtml(catalog, screenshotStatus, evidence) {
       </div>
       <div class="stats">
         <span class="stat-pill ok">${coverage}</span>
-        <span class="stat-pill">${macroCount} Macros</span>
+        <span class="stat-pill">${hostComponentCount} Components</span>
         <span class="stat-pill accent">${totalScenes} Scenes</span>
         <span class="stat-pill">${snapshots.filter(Boolean).length}/${snapshots.length} Snapshots</span>
         <span class="stat-pill">${escapeHtml(generatedAt)}</span>

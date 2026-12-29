@@ -35,7 +35,7 @@ final class IUIGallerySnapshotTests: XCTestCase {
         let primitiveTags = PrimitiveTag.allCases.map(\.rawValue).sorted()
         XCTAssertEqual(catalog.coveredPrimitives.sorted(), primitiveTags)
         XCTAssertEqual(catalog.components.map(\.tag).sorted(), primitiveTags)
-        XCTAssertEqual(catalog.macros.map(\.jsxName).sorted(), ["FollowUp", "ProductCard", "TransportCard", "WeatherCard"])
+        XCTAssertEqual(catalog.hostComponents.map(\.jsxName).sorted(), ["FollowUp", "ProductCard", "TransportCard", "WeatherCard"])
         XCTAssertEqual(catalog.items.count, 18, "Catalog must contain all 18 showcase scenes")
 
         let envDir = ProcessInfo.processInfo.environment["GALLERY_SNAPSHOT_DIR"]?

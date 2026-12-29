@@ -562,7 +562,30 @@ test("P0-2 & P1-1/P1-3/P1-4/P1-6/P1-7/P1-10: hardened intrinsics, action TOCTOU,
     "A:resolved:Kyoto Inn:https://book.example/kyoto|S:West Lake|U:failed:unavailable"
   );
 
-  // Async failure resolves to failed cleanly
+  // Streaming updateGeneration carrying stale pending must NEVER regress an already-resolved entity back to pending
+  const rRegress = call({
+    method: "updateGeneration",
+    contextId: "ctx-use-app-data",
+    generation: 2,
+    code: `
+      __iui.render(() => {
+        const a = __iui.useComponentResult("async-item");
+        const s = __iui.useComponentResult("sync-item");
+        return __iui.jsx("text", null, "G2:" + a.status + ":" + (a.state?.title || "") + "|" + s.status);
+      });
+    `,
+    componentResults: {
+      "async-item": { status: "pending" },
+      "sync-item": { status: "pending" },
+    },
+  });
+  assert.equal(rRegress.error, undefined);
+  assert.equal(
+    rRegress.ops.find((op: unknown[]) => op[0] === 6)?.[2],
+    "G2:resolved:Kyoto Inn|resolved"
+  );
+
+  // Explicit updateComponentResults still allows transitioning resolved -> failed cleanly
   const rFailed = call({
     method: "updateComponentResults",
     contextId: "ctx-use-app-data",
@@ -573,6 +596,6 @@ test("P0-2 & P1-1/P1-3/P1-4/P1-6/P1-7/P1-10: hardened intrinsics, action TOCTOU,
   assert.equal(rFailed.error, undefined);
   assert.equal(
     rFailed.ops.find((op: unknown[]) => op[0] === 6)[2],
-    "A:failed:tool_failed|S:West Lake|U:failed:unavailable"
+    "G2:failed:|resolved"
   );
 });

@@ -2,7 +2,7 @@
  * Optional curated few-shot cases for `generateSystemPromptSchema({ examples })`.
  *
  * Built-in defaults (`DEFAULT_PROMPT_EXAMPLES`) are strictly domain-agnostic and rely ONLY on
- * native primitives (zero host-macro or industry coupling). Every built-in case compiles cleanly
+ * native primitives (zero host-component or industry coupling). Every built-in case compiles cleanly
  * under `compileMdx(..., { validateInitialRender: true })`.
  *
  * Hosts can keep `DEFAULT_PROMPT_EXAMPLES` (default), supply domain-specific cases via

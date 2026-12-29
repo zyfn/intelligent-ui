@@ -11,20 +11,20 @@ import {
 import catalog from "../../examples/gallery/Resources/gallery-catalog.json" with { type: "json" };
 
 // Replay shipped payloads as-is. Recompiling here would hide incompatible changes to the Web client.
-const macroTargets = {
+const hostComponentTargets = {
   ProductCard: ["card", "image", "title", "button"],
   TransportCard: ["card", "icon", "button"],
   WeatherCard: ["card", "text", "icon"],
   FollowUp: ["button", "divider"],
 };
-const presets = [...catalog.components, ...catalog.macros].flatMap(({ tag, presets }) =>
-  presets.map(({ payload }) => ({ payload, targets: macroTargets[tag] ?? [tag] }))
+const presets = [...catalog.components, ...catalog.hostComponents].flatMap(({ tag, presets }) =>
+  presets.map(({ payload }) => ({ payload, targets: hostComponentTargets[tag] ?? [tag] }))
 );
 
-test("gallery replay covers every Web primitive and host macro with distinct programs", () => {
+test("gallery replay covers every Web primitive and host component with distinct programs", () => {
   assert.deepEqual(catalog.components.map((c) => c.tag).sort(), [...WEB_SUPPORTED_PRIMITIVES].sort());
-  assert.deepEqual(catalog.macros.map((c) => c.tag).sort(), Object.keys(macroTargets).sort());
-  assert.ok([...catalog.components, ...catalog.macros].every((d) => d.presets.length > 0));
+  assert.deepEqual(catalog.hostComponents.map((c) => c.tag).sort(), Object.keys(hostComponentTargets).sort());
+  assert.ok([...catalog.components, ...catalog.hostComponents].every((d) => d.presets.length > 0));
   const ids = [...presets, ...catalog.items].map(({ payload }) => payload.programId);
   assert.equal(new Set(ids).size, ids.length);
   assert.equal(catalog.items.length, 18);
@@ -34,7 +34,7 @@ function render(controller, step, tokens) {
   assert.equal(step.error, undefined);
   assert.deepEqual(step.nodeErrors ?? [], []);
   assert.ok(controller.isMounted && controller.store.rootIds.length > 0);
-  assert.deepEqual(detectRenderAnomalies(controller.store, { extraTagNames: Object.keys(macroTargets) }), []);
+  assert.deepEqual(detectRenderAnomalies(controller.store, { extraTagNames: Object.keys(hostComponentTargets) }), []);
   const html = renderStoreToHtml(controller.store, { tokens });
   assert.doesNotMatch(html, /data-iui="surface-empty"|\[object Object\]|\bNaN\b/);
   return html;

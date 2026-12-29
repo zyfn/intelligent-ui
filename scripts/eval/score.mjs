@@ -34,7 +34,7 @@ export async function scoreTurn(spec, turn, health) {
     : done.mode && health.mode && done.mode !== health.mode ? "执行模式与 health 不一致" : null);
   const result = {
     responseOk: !error, programPresent: program != null, error, realError: error, checks,
-    hasUi: false, compiled: false, mode: "error", tags: [], macros: [], hasFollowUp: false,
+    hasUi: false, compiled: false, mode: "error", tags: [], components: [], hasFollowUp: false,
     hasCard: false, hasFormControls: false, imageCount: 0, anomalies: [],
     pureProseRestrained: spec.output === "prose" ? false : null,
     rawMdx, rawExcerpt: rawMdx.slice(0, 420), frameCount, repair,
@@ -59,8 +59,8 @@ export async function scoreTurn(spec, turn, health) {
       result.hasUi = result.tags.some((tag) => tag !== "markdown" && tag !== "message-break");
       result.hasCard = result.tags.includes("card");
       result.hasFormControls = result.tags.some((tag) => controls.has(tag));
-      result.macros = [...new Set([...rawMdx.matchAll(componentTags)].map((m) => m[1]))].sort();
-      result.hasFollowUp = result.macros.includes("FollowUp");
+      result.components = [...new Set([...rawMdx.matchAll(componentTags)].map((m) => m[1]))].sort();
+      result.hasFollowUp = result.components.includes("FollowUp");
       result.imageCount = new Set(nodes.filter((n) => n.type === "image" && isAllowedActionUrl(n.props.src))
         .map((n) => n.props.src)).size;
       result.anomalies = detectRenderAnomalies(controller.store, { extraTagNames: AGENT_COMPONENT_NAMES });
@@ -88,7 +88,7 @@ export async function scoreTurn(spec, turn, health) {
       const required = spec.minImages ?? 1;
       add("image.sources", result.imageCount >= required, `不同有效图片地址 ${result.imageCount}/${required}，加载与图文匹配需复核`);
     }
-    await runProbe(spec, { program, controller, text, nodes, macros: result.macros }, add);
+    await runProbe(spec, { program, controller, text, nodes, components: result.components }, add);
   } catch (err) {
     result.realError = err.message;
     add("evaluation", false, err.message);

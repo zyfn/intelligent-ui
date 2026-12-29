@@ -18,7 +18,9 @@ export {
 } from "./core/index.js";
 export {
   EmbeddedWebSandboxHost,
+  IsolatedNodeVmSandboxHost,
   WebProgramSessionController,
+  WebWorkerSandboxHost,
   type WebSandboxHostContract,
   type WebSandboxStepResult,
 } from "./sandbox/index.js";

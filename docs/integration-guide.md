@@ -205,19 +205,19 @@ npm run agent
 ```
 
 - Works out of the box in **Zero-Key Demo Mode** (real chunked MDX + Tool Activity Pills compiled every ~150 ms through `@intelligent-ui/compiler` and persisted under `examples/chat-agent/.data/sessions/`), and switches seamlessly to **Live LLM** or **Local Ollama** via `examples/chat-agent/.env` or the in-memory Settings popover.
-- Verify all REST/SSE endpoints, persistence, 4 tools, and 4 canonical macros with `npm run test:agent`.
+- Verify all REST/SSE endpoints, persistence, 4 tools, and 4 standard host components with `npm run test:agent`.
 
 ---
 
 ## 4. Interactive Workbench & Visual Review Workflow
 
-### Native macOS 3-Pane UI Component & Macro Studio (`IUIGallery`)
+### Native macOS 3-Pane Primitive & Component Studio (`IUIGallery`)
 
 ```bash
 npm run gallery
 ```
 
-Builds the embedded pure-ES2020 JavaScriptCore compiler bundle (`examples/gallery/Resources/compiler-bundle.js`) and Schema v2 catalog (`examples/gallery/Resources/gallery-catalog.json` — 33 primitives + 4 Tier-2 composite macros + 18 scenarios + Design Spec), then launches the pure standalone, zero-backend macOS 14+ 3-pane studio (`swift run --package-path examples/gallery IUIGallery`, completely independent from `IUIChat`) with `Scenes (18)`, `Primitives (33)`, `Macros (4)`, `Design Spec`, live `⌘↩` in-process MDX compilation, progressive streaming playback (`▶ Play`), Light/Dark `updateHostContext`, and EN/ZH switching.
+Builds the embedded pure-ES2020 JavaScriptCore compiler bundle (`examples/gallery/Resources/compiler-bundle.js`) and Schema v2 catalog (`examples/gallery/Resources/gallery-catalog.json` — 33 primitives + 4 Tier-2 host components + 18 scenarios + Design Spec), then launches the pure standalone, zero-backend macOS 14+ 3-pane studio (`swift run --package-path examples/gallery IUIGallery`, completely independent from `IUIChat`) with `Scenes (18)`, `Primitives (33)`, `Components (4)`, `Design Spec`, live `⌘↩` in-process MDX compilation, progressive streaming playback (`▶ Play`), Light/Dark `updateHostContext`, and EN/ZH switching.
 
 ### Universal Xcode Project (macOS + iOS Simulator)
 
@@ -241,4 +241,4 @@ Captures full-height Light & Dark PNG snapshots across App Home and all 18 scena
 node scripts/verify.mjs
 ```
 
-Runs runtime bundle sync, `scripts/check-architecture.mjs` (import boundaries, 33-primitive tag/prop/enum/macro-only SSOT sync, SHA-256 parity, localization hygiene, file-length budgets), strict TypeScript build + unit/conformance tests, and SwiftPM tests.
+Runs runtime bundle sync, `scripts/check-architecture.mjs` (import boundaries, 33-primitive tag/prop/enum/internal-prop SSOT sync, SHA-256 parity, localization hygiene, file-length budgets), strict TypeScript build + unit/conformance tests, and SwiftPM tests.

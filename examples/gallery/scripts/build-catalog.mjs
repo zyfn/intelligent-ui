@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 /**
  * Compiles the full IUIGallery Schema v2 catalog:
- *  - All canonical primitives and Tier-2 macros with curated presets
- *  - All 18 rich end-to-end scenarios (`items`, 6 sections) + Tier-2 macros
+ *  - All 33 canonical primitives and 4 standard Tier-2 host components with curated presets
+ *  - All 18 rich end-to-end scenarios (`items`, 6 sections)
  *  - Machine-readable `designSpec` metadata sourced directly from `spec/schema/*.json`
  *
  * Writes `examples/gallery/Resources/gallery-catalog.json` and mechanically asserts:
- *  - Complete primitive and macro documentation matching PRIMITIVES and CANONICAL_MACROS
+ *  - Complete primitive and host-component documentation matching PRIMITIVES and STANDARD_COMPONENTS
  *  - Every primitive emitted across the 18 scenarios (`coveredPrimitives`)
- *  - Every preset, macro preset, and scene payload validates & mounts cleanly
+ *  - Every preset, host-component preset, and scene payload validates & mounts cleanly
  *  - Zero product-specific terms leak into the generated JSON
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -26,9 +26,9 @@ import {
   MEDIA,
   PUBLIC_COMPONENT_NAMES,
   STANDARD_COMPONENTS,
-} from "./gallery-macros.mjs";
+} from "./gallery-components.mjs";
 import { COMPONENT_GROUPS, COMPONENT_SPECS } from "./component-specs.mjs";
-import { MACRO_GROUP, MACRO_SPECS } from "./macro-specs.mjs";
+import { HOST_COMPONENT_GROUP, HOST_COMPONENT_SPECS } from "./host-component-specs.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const GALLERY_ROOT = resolve(__dirname, "..");
@@ -46,7 +46,7 @@ const SECTIONS = [
   { id: "typography-media", titleZh: "排版、Markdown 与媒体", titleEn: "Typography, Markdown & Media" },
   { id: "data-extended", titleZh: "数据与扩展原语", titleEn: "Data & Extended Primitives" },
   { id: "interactive", titleZh: "交互控件与响应式信号", titleEn: "Interactive Controls & Signals" },
-  { id: "macros", titleZh: "Tier-2 动态业务宏", titleEn: "Tier-2 Composite Macros" },
+  { id: "host-components", titleZh: "Tier-2 宿主组件", titleEn: "Tier-2 Host Components" },
   { id: "architecture", titleZh: "上下文与能力兜底", titleEn: "Context & Resilience" },
 ];
 
@@ -793,12 +793,12 @@ const showLimits = signal(false);
 
   // 13
   {
-    id: "13-macro-product-top-carousel",
-    sectionId: "macros",
-    titleZh: "Tier-2 宏：顶部封面商品卡与等高轮播",
-    titleEn: "Tier-2 Macro: Top-Media Product Carousel",
-    subtitleZh: "ProductCard（单参数 id + componentResults 三态水合 + 顶部 16:9 封面 + Price）独立卡与等高 Carousel",
-    subtitleEn: "ID-only ProductCard (useComponentResult hydration + 16:9 top media, title-aligned badge, Price) standalone & equal-height Carousel",
+    id: "13-component-product-top-carousel",
+    sectionId: "host-components",
+    titleZh: "宿主组件：顶部封面商品卡与等高轮播",
+    titleEn: "Host Component: Top-Media Product Carousel",
+    subtitleZh: "ProductCard（单参数 id + componentResults 三态水合 + 顶部 16:9 封面 + PriceDisplay）独立卡与等高 Carousel",
+    subtitleEn: "ID-only ProductCard (useComponentResult hydration + 16:9 top media, title-aligned badge, PriceDisplay) standalone & equal-height Carousel",
     componentResults: {
       "solis-lamp": {
         status: "resolved",
@@ -861,12 +861,12 @@ const showLimits = signal(false);
 
   // 14
   {
-    id: "14-macro-product-leading",
-    sectionId: "macros",
-    titleZh: "Tier-2 宏：左侧竖图商品卡与外币排版",
-    titleEn: "Tier-2 Macro: Leading-Media & FX Pricing",
-    subtitleZh: "单参数 id + 服务端 renderAs=\"leading\" + 宏专属正交属性 image.size=\"thumb\" (2:3) + NBSP 外币价格防折行",
-    subtitleEn: "ID-only + server renderAs=\"leading\" + macro-only orthogonal image.size=\"thumb\" (2:3) + non-breaking FX prices",
+    id: "14-component-product-leading",
+    sectionId: "host-components",
+    titleZh: "宿主组件：左侧竖图商品卡与外币排版",
+    titleEn: "Host Component: Leading-Media & FX Pricing",
+    subtitleZh: "单参数 id + 服务端 renderAs=\"leading\" + 内部属性 image.size=\"thumb\" (2:3) + NBSP 外币价格防折行",
+    subtitleEn: "ID-only + server renderAs=\"leading\" + internal prop image.size=\"thumb\" (2:3) + non-breaking FX prices",
     componentResults: {
       "nord-chair": {
         status: "resolved",
@@ -912,10 +912,10 @@ const showLimits = signal(false);
 
   // 15
   {
-    id: "15-macro-transport-multileg",
-    sectionId: "macros",
-    titleZh: "Tier-2 宏：多程联运票务卡",
-    titleEn: "Tier-2 Macro: Multi-Leg Transit Card",
+    id: "15-component-transport-multileg",
+    sectionId: "host-components",
+    titleZh: "宿主组件：多程联运票务卡",
+    titleEn: "Host Component: Multi-Leg Transit Card",
     subtitleZh: "TransportCard（单参数 id + componentResults 三态水合 + 承运商、虚线轨、大号等宽时刻、+1d 与虚线票根）",
     subtitleEn: "ID-only TransportCard (useComponentResult hydration + carrier, dashed route track, tabular times, +1d & fare stub)",
     componentResults: {
@@ -959,10 +959,10 @@ const showLimits = signal(false);
 
   // 16
   {
-    id: "16-macro-timeline-weather-followup",
-    sectionId: "macros",
-    titleZh: "扩展原语 + 业务宏：时间轴、天气与追问",
-    titleEn: "Extended Primitives & Macros: Timeline, Weather & Follow-Up",
+    id: "16-component-timeline-weather-followup",
+    sectionId: "host-components",
+    titleZh: "扩展原语 + 宿主组件：时间轴、天气与追问",
+    titleEn: "Extended Primitives & Host Components: Timeline, Weather & Follow-Up",
     subtitleZh: "原生 Timeline + WeatherCard（id + componentResults）+ FollowUp 组合编排",
     subtitleEn: "Native Timeline + ID-only WeatherCard + FollowUp composition",
     componentResults: {
@@ -1382,33 +1382,33 @@ function main() {
     );
   }
 
-  // 1b. Compile all 4 standard Tier-2 host components (`macros`)
-  const canonicalMacroNames = new Set(PUBLIC_COMPONENT_NAMES);
-  const seenMacroTags = new Set();
-  const macros = [];
-  let totalMacroPresets = 0;
+  // 1b. Compile all 4 standard Tier-2 host components (`hostComponents`)
+  const publicComponentNames = new Set(PUBLIC_COMPONENT_NAMES);
+  const seenHostTags = new Set();
+  const hostComponents = [];
+  let totalHostPresets = 0;
 
-  for (const spec of MACRO_SPECS) {
-    if (!canonicalMacroNames.has(spec.tag)) {
-      throw new Error(`Unknown canonical macro in MACRO_SPECS: "${spec.tag}"`);
+  for (const spec of HOST_COMPONENT_SPECS) {
+    if (!publicComponentNames.has(spec.tag)) {
+      throw new Error(`Unknown host component in HOST_COMPONENT_SPECS: "${spec.tag}"`);
     }
-    if (seenMacroTags.has(spec.tag)) {
-      throw new Error(`Duplicate canonical macro in MACRO_SPECS: "${spec.tag}"`);
+    if (seenHostTags.has(spec.tag)) {
+      throw new Error(`Duplicate host component in HOST_COMPONENT_SPECS: "${spec.tag}"`);
     }
-    seenMacroTags.add(spec.tag);
+    seenHostTags.add(spec.tag);
 
     if (!Array.isArray(spec.presets) || spec.presets.length < 2) {
-      throw new Error(`Macro "${spec.tag}" must have at least 2 curated presets`);
+      throw new Error(`Host component "${spec.tag}" must have at least 2 curated presets`);
     }
 
     const compiledPresets = [];
     for (const preset of spec.presets) {
       const mdx = preset.mdx.trim();
       if (!mdx.includes(`<${spec.tag}`)) {
-        throw new Error(`Macro preset "${spec.tag}/${preset.id}" must invoke <${spec.tag}>`);
+        throw new Error(`Host component preset "${spec.tag}/${preset.id}" must invoke <${spec.tag}>`);
       }
       const { payload } = compileMdx(mdx, {
-        programId: `macro-${spec.tag.toLowerCase()}-${preset.id}`,
+        programId: `host-${spec.tag.toLowerCase()}-${preset.id}`,
         fallbackMarkdown: `${spec.jsxName} (${preset.labelEn})`,
         ...(preset.componentResults ? { componentResults: preset.componentResults } : {}),
         components: STANDARD_COMPONENTS,
@@ -1418,7 +1418,7 @@ function main() {
       parseUIProgramPayload(payload);
       const emittedTags = evaluatePayloadPrimitives(payload);
       if (emittedTags.size === 0) {
-        throw new Error(`Macro preset "${spec.tag}/${preset.id}" rendered zero primitive nodes`);
+        throw new Error(`Host component preset "${spec.tag}/${preset.id}" rendered zero primitive nodes`);
       }
       compiledPresets.push({
         id: preset.id,
@@ -1427,16 +1427,16 @@ function main() {
         mdx,
         payload,
       });
-      totalMacroPresets++;
+      totalHostPresets++;
     }
 
-    macros.push({
+    hostComponents.push({
       tag: spec.tag,
       jsxName: spec.jsxName,
-      tier: "macro",
-      groupId: MACRO_GROUP.id,
-      groupTitleZh: MACRO_GROUP.titleZh,
-      groupTitleEn: MACRO_GROUP.titleEn,
+      tier: "host-component",
+      groupId: HOST_COMPONENT_GROUP.id,
+      groupTitleZh: HOST_COMPONENT_GROUP.titleZh,
+      groupTitleEn: HOST_COMPONENT_GROUP.titleEn,
       titleZh: spec.titleZh,
       titleEn: spec.titleEn,
       signature: spec.signature,
@@ -1450,10 +1450,10 @@ function main() {
     });
   }
 
-  const missingMacros = [...canonicalMacroNames].filter((n) => !seenMacroTags.has(n)).sort();
-  if (missingMacros.length > 0 || macros.length !== 4) {
+  const missingHostComponents = [...publicComponentNames].filter((n) => !seenHostTags.has(n)).sort();
+  if (missingHostComponents.length > 0 || hostComponents.length !== 4) {
     throw new Error(
-      `Macro library must cover all 4 canonical Tier-2 macros 1:1! count=${macros.length}, missing=[${missingMacros.join(", ")}]`
+      `Host component library must cover all 4 standard Tier-2 components 1:1! count=${hostComponents.length}, missing=[${missingHostComponents.join(", ")}]`
     );
   }
 
@@ -1511,7 +1511,7 @@ function main() {
     coveredPrimitives: [...globalCovered].sort(),
     componentGroups: COMPONENT_GROUPS,
     components,
-    macros,
+    hostComponents,
     sections: SECTIONS,
     items,
     designSpec: buildDesignSpec(),
@@ -1548,7 +1548,7 @@ function main() {
     (g) => `${g.id}=${components.filter((c) => c.groupId === g.id).length}`
   ).join(", ");
   console.log(
-    `[gallery:catalog] Schema v2 written: ${components.length}/33 components (${groupSummary}, ${totalPresets} presets) + ${macros.length}/4 macros (${totalMacroPresets} presets) + ${items.length} scenes (33/33 covered, unified sandbox pipeline) -> ${OUTPUT_PATH}`
+    `[gallery:catalog] Schema v2 written: ${components.length}/33 primitives (${groupSummary}, ${totalPresets} presets) + ${hostComponents.length}/4 hostComponents (${totalHostPresets} presets) + ${items.length} scenes (33/33 covered, unified sandbox pipeline) -> ${OUTPUT_PATH}`
   );
 }
 

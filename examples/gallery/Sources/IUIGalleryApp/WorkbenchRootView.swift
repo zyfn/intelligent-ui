@@ -56,7 +56,7 @@ public struct WorkbenchRootView: View {
     @State private var sidebarMode: GallerySidebarMode = .components
     @State private var searchText = ""
     @State private var selectedComponentTag: String
-    @State private var selectedMacroTag: String
+    @State private var selectedHostComponentTag: String
     @State private var selectedPresetIndex = 0
     @State private var selectedSceneId: String
     @State private var selectedSpecSection: DesignSpecSection = .colors
@@ -72,10 +72,10 @@ public struct WorkbenchRootView: View {
         self.preferences = preferences
         let defaultTag = catalog.components.first(where: { $0.tag == "col" })?.tag
             ?? catalog.components.first?.tag ?? "col"
-        let defaultMacro = catalog.macros.first?.tag ?? "product-card"
+        let defaultHostComponent = catalog.hostComponents.first?.tag ?? "ProductCard"
         let defaultScene = catalog.items.first?.id ?? "01-surfaces-layout"
         _selectedComponentTag = State(initialValue: defaultTag)
-        _selectedMacroTag = State(initialValue: defaultMacro)
+        _selectedHostComponentTag = State(initialValue: defaultHostComponent)
         _selectedSceneId = State(initialValue: defaultScene)
     }
 
@@ -83,14 +83,14 @@ public struct WorkbenchRootView: View {
         catalog.components.first(where: { $0.tag == selectedComponentTag }) ?? catalog.components.first
     }
 
-    private var selectedMacro: GalleryComponentDoc? {
-        catalog.macros.first(where: { $0.tag == selectedMacroTag }) ?? catalog.macros.first
+    private var selectedHostComponent: GalleryComponentDoc? {
+        catalog.hostComponents.first(where: { $0.tag == selectedHostComponentTag }) ?? catalog.hostComponents.first
     }
 
     private var activeComponentDoc: GalleryComponentDoc? {
         switch sidebarMode {
         case .components: return selectedComponent
-        case .macros: return selectedMacro
+        case .hostComponents: return selectedHostComponent
         case .scenes, .designSpec: return nil
         }
     }
@@ -114,9 +114,9 @@ public struct WorkbenchRootView: View {
         case .components:
             let presetId = selectedPreset?.id ?? "default"
             return "comp::\(selectedComponentTag)::\(presetId)"
-        case .macros:
+        case .hostComponents:
             let presetId = selectedPreset?.id ?? "default"
-            return "macro::\(selectedMacroTag)::\(presetId)"
+            return "host::\(selectedHostComponentTag)::\(presetId)"
         case .scenes:
             return "scene::\(selectedSceneId)"
         case .designSpec:
@@ -126,7 +126,7 @@ public struct WorkbenchRootView: View {
 
     private var stageTitle: String {
         switch sidebarMode {
-        case .components, .macros:
+        case .components, .hostComponents:
             guard let comp = activeComponentDoc else { return "IUIGallery" }
             return "\(comp.jsxName) · \(comp.localizedTitle(isEnglish: preferences.isEnglish))"
         case .scenes:
@@ -145,7 +145,7 @@ public struct WorkbenchRootView: View {
                 sidebarMode: $sidebarMode,
                 searchText: $searchText,
                 selectedComponentTag: $selectedComponentTag,
-                selectedMacroTag: $selectedMacroTag,
+                selectedHostComponentTag: $selectedHostComponentTag,
                 selectedSceneId: $selectedSceneId,
                 selectedSpecSection: $selectedSpecSection
             )
@@ -164,7 +164,7 @@ public struct WorkbenchRootView: View {
                     title: stageTitle,
                     sidebarMode: sidebarMode,
                     primitiveCount: catalog.components.count,
-                    macroCount: catalog.macros.count,
+                    hostComponentCount: catalog.hostComponents.count,
                     selectedComponent: activeComponentDoc,
                     selectedPresetIndex: $selectedPresetIndex,
                     selectedScene: selectedScene,
@@ -215,7 +215,7 @@ public struct WorkbenchRootView: View {
             selectedPresetIndex = 0
             syncSelectionToEngine(resetEditor: true)
         }
-        .onChange(of: selectedMacroTag) { _, _ in
+        .onChange(of: selectedHostComponentTag) { _, _ in
             selectedPresetIndex = 0
             syncSelectionToEngine(resetEditor: true)
         }
@@ -271,7 +271,7 @@ public struct WorkbenchRootView: View {
             switch tab {
             case "scenes": sidebarMode = .scenes
             case "components", "primitives": sidebarMode = .components
-            case "macros": sidebarMode = .macros
+            case "host", "hostcomponents": sidebarMode = .hostComponents
             case "design", "designspec": sidebarMode = .designSpec
             default: break
             }
@@ -280,9 +280,9 @@ public struct WorkbenchRootView: View {
             if sidebarMode == .components,
                let match = catalog.components.first(where: { $0.tag.caseInsensitiveCompare(id) == .orderedSame || $0.jsxName.caseInsensitiveCompare(id) == .orderedSame }) {
                 selectedComponentTag = match.tag
-            } else if sidebarMode == .macros,
-                      let match = catalog.macros.first(where: { $0.tag.caseInsensitiveCompare(id) == .orderedSame || $0.jsxName.caseInsensitiveCompare(id) == .orderedSame }) {
-                selectedMacroTag = match.tag
+            } else if sidebarMode == .hostComponents,
+                      let match = catalog.hostComponents.first(where: { $0.tag.caseInsensitiveCompare(id) == .orderedSame || $0.jsxName.caseInsensitiveCompare(id) == .orderedSame }) {
+                selectedHostComponentTag = match.tag
             } else if sidebarMode == .scenes,
                       let match = catalog.items.first(where: { $0.id == id || $0.id.hasPrefix("\(id)-") }) {
                 selectedSceneId = match.id
@@ -356,7 +356,7 @@ public struct WorkbenchRootView: View {
 
     private func syncSelectionToEngine(resetEditor: Bool) {
         switch sidebarMode {
-        case .components, .macros:
+        case .components, .hostComponents:
             guard let preset = selectedPreset else { return }
             if resetEditor {
                 originalMdx = preset.mdx

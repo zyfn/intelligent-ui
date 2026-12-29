@@ -189,7 +189,7 @@ function formatPrimitiveLine(p: PrimitiveSpec, includeInteractiveForms: boolean)
 /**
  * Generates a deterministic, 100% domain-agnostic Restricted MDX schema prompt derived directly
  * from the protocol SSOT (`PRIMITIVES`, `FORBIDDEN_PROPS`, `SVG_ALLOWED_TAGS`),
- * host-registered macros, and optional concrete few-shot cases (`options.examples`).
+ * host-registered components, and optional concrete few-shot cases (`options.examples`).
  *
  * Structure:
  * 1. Optional host `preamble` + Format & Rules (+ optional `additionalRules`)

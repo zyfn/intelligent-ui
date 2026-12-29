@@ -580,7 +580,14 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
         mergeSafeDefinitions(ctx.definitions, definitions);
       }
       if (componentResults !== undefined) {
-        ctx.componentResults = { ...ctx.componentResults, ...componentResults };
+        const merged = { ...ctx.componentResults };
+        for (const [k, v] of Object.entries(componentResults)) {
+          if (v?.status === "pending" && merged[k] && merged[k]!.status !== "pending") {
+            continue;
+          }
+          merged[k] = v;
+        }
+        ctx.componentResults = merged;
       }
       if (hostContext) {
         ctx.hostContext = hostContext;

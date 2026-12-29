@@ -5,7 +5,7 @@
  *
  * Reference stateless Agent architecture:
  * - 3-table SQLite persistence (`sessions`, `messages`, `tool_artifacts`) via built-in `node:sqlite`
- * - 4-layer request pipeline: Context Builder -> Tool Gateway -> Streaming UI Compiler -> Snapshot Commit
+ * - 4-layer request pipeline: Context Builder -> MCP Tool Bridge -> Streaming UI Compiler -> Snapshot Commit
  * - Provider-agnostic model catalog (`config/models.json` + env / per-request overrides)
  * - 4 zero-key public tools + 4 optional FlyAI travel tools
  * - Built-in calm monochrome Web UI (`GET /`) + backward-compatible `POST /api/chat`

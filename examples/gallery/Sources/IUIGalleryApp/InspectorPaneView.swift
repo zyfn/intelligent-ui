@@ -55,23 +55,23 @@ public struct InspectorPaneView: View {
 
     @ViewBuilder
     private var usageSection: some View {
-        let isDocMode = sidebarMode == .components || sidebarMode == .macros
+        let isDocMode = sidebarMode == .components || sidebarMode == .hostComponents
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Image(systemName: "chevron.down")
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(.secondary)
                 Text(
-                    sidebarMode == .macros
-                        ? (preferences.isEnglish ? "Macro Usage" : "宏组件用法")
+                    sidebarMode == .hostComponents
+                        ? (preferences.isEnglish ? "Component Usage" : "宿主组件用法")
                         : (sidebarMode == .components
-                            ? (preferences.isEnglish ? "Usage" : "组件用法")
+                            ? (preferences.isEnglish ? "Usage" : "原语用法")
                             : (preferences.isEnglish ? "Scenario" : "场景说明"))
                 )
                 .font(.system(size: 12, weight: .semibold))
                 Spacer()
-                if sidebarMode == .macros {
-                    Text("Tier-2 Macro")
+                if sidebarMode == .hostComponents {
+                    Text("Host Component")
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 6.5)

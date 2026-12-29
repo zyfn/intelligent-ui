@@ -404,18 +404,46 @@ export function renderPlaygroundHtml(health, modelsPayload = { defaultModelId: "
       document.body.appendChild(overlay);
     }
 
+    function openImageLightbox(src, alt) {
+      try {
+        const u = new URL(src, window.location.origin);
+        if (u.protocol !== "https:" && u.protocol !== "http:") return;
+        const existing = document.getElementById("iui-lightbox-overlay");
+        if (existing) existing.remove();
+        const overlay = document.createElement("div");
+        overlay.id = "iui-lightbox-overlay";
+        overlay.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.82);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;gap:12px;";
+        const img = document.createElement("img");
+        img.src = u.toString();
+        img.alt = typeof alt === "string" ? alt : "";
+        img.style.cssText = "max-width:92vw;max-height:82vh;border-radius:12px;object-fit:contain;";
+        overlay.appendChild(img);
+        if (typeof alt === "string" && alt.trim()) {
+          const cap = document.createElement("div");
+          cap.textContent = alt.trim();
+          cap.style.cssText = "color:#f4f4f5;font-size:13px;max-width:80vw;text-align:center;";
+          overlay.appendChild(cap);
+        }
+        overlay.addEventListener("click", () => overlay.remove());
+        document.body.appendChild(overlay);
+      } catch {}
+    }
+
     function handleAction(action) {
       if (!action || typeof action !== "object") return;
       const payload = action.payload || {};
       if (action.type === "open_url" && typeof payload.url === "string") {
         try {
-          const u = new URL(payload.url);
+          const u = new URL(payload.url, window.location.origin);
           if (u.protocol === "https:" || u.protocol === "http:") window.open(u.toString(), "_blank", "noopener,noreferrer");
         } catch {}
-      } else if (action.type === "continue_conversation") {
-        const text = payload.message || payload.text || payload.prompt || payload.label;
+      } else if (action.type === "continue_conversation" && typeof payload.message === "string" && payload.message.trim()) {
         const ctx = (payload.context && typeof payload.context === "object") ? payload.context : undefined;
-        if (typeof text === "string" && text.trim()) sendMessage(text.trim(), ctx);
+        sendMessage(payload.message.trim(), ctx);
+      } else if (action.type === "copy_text" && typeof payload.text === "string" && payload.text.trim()) {
+        navigator.clipboard?.writeText(payload.text).catch(() => {});
+      } else if (action.type === "open_image_lightbox" && typeof payload.src === "string" && payload.src.trim()) {
+        openImageLightbox(payload.src.trim(), payload.alt);
       }
     }
 

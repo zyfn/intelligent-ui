@@ -5,17 +5,17 @@ Restricted MDX server compilation + singleton isolated JS sandbox + 6-op increme
 
 ## 1. Repository Map (Single Source of Truth)
 
-- `spec/schema/`: Authoritative protocol, patch-op, 33-primitive (including `macroOnlyProps`/`macroOnlyEnumValues`), state-limit, theme-token, action, and sandbox JSON-RPC schemas.
+- `spec/schema/`: Authoritative protocol, patch-op, 33-primitive (including `internalProps`/`internalEnumValues`), state-limit, theme-token, action, and sandbox JSON-RPC schemas.
 - `spec/fixtures/`: 16 cross-language golden conformance fixture suites shared by TypeScript and Swift tests.
-- `packages/protocol/`: Zero-dependency TypeScript types, 33-primitive SSOT metadata (props + enums + macro-only visibility), `VirtualNodeStore`, and boundary validators (`@intelligent-ui/protocol`).
-- `packages/compiler/`: Server-side restricted MDX compiler (`@intelligent-ui/compiler`) with code-fence-aware streaming closure, CommonMark/GFM AST fusion, two-level AST allowlist + enum + URL/action guard with `(line, col)` diagnostics, deterministic step-budget instrumentation, server composite macro inlining (`defineComposite`), unified flat `UIProgramPayload` emission, and `createUISession` streaming facade.
+- `packages/protocol/`: Zero-dependency TypeScript types (including MCP `CallToolResult`, `PatchOpCode`, `StandardAction`), 33-primitive SSOT metadata (props + enums + internal visibility), `VirtualNodeStore`, and boundary validators (`@intelligent-ui/protocol`).
+- `packages/compiler/`: Server-side restricted MDX compiler (`@intelligent-ui/compiler`) with code-fence-aware streaming closure, CommonMark/GFM AST fusion, two-level AST allowlist + enum + URL/action guard with `(line, col)` diagnostics, deterministic step-budget instrumentation, server host component compilation (`defineComponent` -> deduplicated `definitions`), runtime `accessedComponentResultIds` pruning, unified flat `UIProgramPayload` emission, and `createUISession` streaming facade.
 - `packages/sandbox-runtime/`: Shared JS runtime (`@intelligent-ui/sandbox-runtime`) bundled to single-file ES2020 `dist/sandbox-runtime.js` and synced byte-for-byte to client sandbox resources.
-- `packages/web/`: Framework-agnostic Web renderer (`core`, `sandbox`, `components`) supporting all 33 primitives, auto-spacing, and `WebProgramSessionController`.
+- `packages/web/`: Framework-agnostic Web renderer (`core`, `sandbox`, `components`) supporting all 33 primitives, auto-spacing, `WebWorkerSandboxHost`, `IsolatedNodeVmSandboxHost`, and `WebProgramSessionController`.
 - `swift/Sources/`: SwiftPM 3-layer native Apple platform implementation (`IntelligentUICore`, `IntelligentUISandbox`, `IntelligentUIComponents` incl. `IntelligentUIStrings`) plus the thin `IntelligentUI` umbrella facade (`IntelligentUIView`), mirrored 1:1 in `swift/Tests/`.
 - `android/`: Symmetric 3-layer Kotlin Gradle module layout (`:core`, `:sandbox`, `:components`).
-- `examples/shared/`: Single source of truth for the 4 canonical Tier-2 macros shared across Gallery and Chat Agent.
-- `examples/gallery/`: Standalone universal `IUIGallery` Workbench (macOS 14+ 3-pane desktop app, iOS 17+ app, embedded JSC compiler bundle, Schema v2 33-primitive/4-macro/18-scene catalog, and Light/Dark HTML snapshot exporter).
-- `docs/`: Concise architecture specification, integration guide, and DIL research study.
+- `examples/shared/components/`: Real `.jsx` source files for the standard Tier-2 host components (`ProductCard`, `TransportCard`, `WeatherCard`, `FollowUp`, internal `PriceDisplay`) shared across Gallery and Chat Agent.
+- `examples/gallery/`: Standalone universal `IUIGallery` Workbench (macOS 14+ 3-pane desktop app, iOS 17+ app, embedded JSC compiler bundle, Schema v2 33-primitive/4-component/18-scene catalog, and Light/Dark HTML snapshot exporter).
+- `docs/`: Architecture specification, integration guide, evaluation guide, and reference study.
 
 ## 2. Hard Invariants (Enforced by `scripts/check-architecture.mjs`)
 
