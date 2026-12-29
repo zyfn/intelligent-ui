@@ -412,6 +412,11 @@ export function closeStreamingMdx(source: string): StreamCloseResult {
   let openFenceChar: string | null = null;
   let openFenceLen = 0;
   let held = -1;
+  // The first child of an adaptive grid would occupy the entire bubble
+  // until its peers arrive. Retain the preceding narrative instead. Three
+  // complete direct peers fill even the smallest tracks at phone widths.
+  // Longer grids can then grow without exposing half-built items.
+  let grid: { depth: number; start: number; count: number; through: number } | undefined;
 
   let i = 0;
   while (i < source.length) {
@@ -524,14 +529,24 @@ export function closeStreamingMdx(source: string): StreamCloseResult {
         const selfClosing = /\/\s*>$/.test(rawTag);
         const closeMatch = rawTag.match(/^<\s*\/\s*([A-Za-z][A-Za-z0-9_-]*)\s*>$/);
         const openMatch = rawTag.match(/^<\s*([A-Za-z][A-Za-z0-9_-]*)/);
+        let completed = selfClosing;
         if (closeMatch && closeMatch[1]) {
           const closingName = closeMatch[1];
           const idx = tagStack.lastIndexOf(closingName);
           if (idx !== -1) {
             tagStack.splice(idx);
+            if (grid && idx <= grid.depth) grid = undefined;
+            completed = true;
           }
         } else if (!selfClosing && openMatch && openMatch[1] && !ATOMIC_VOID_TAGS.has(openMatch[1])) {
+          if (!grid && (openMatch[1] === "Grid" || openMatch[1] === "grid")) {
+            grid = { depth: tagStack.length, start: tagStartIdx, count: 0, through: -1 };
+          }
           tagStack.push(openMatch[1]);
+        }
+        if (completed && grid && tagStack.length === grid.depth + 1) {
+          grid.count += 1;
+          if (grid.count >= 3) grid.through = i + 1;
         }
         inTag = false;
         tagStartIdx = -1;
@@ -569,7 +584,12 @@ export function closeStreamingMdx(source: string): StreamCloseResult {
   let output = source;
   let wasAutoClosed = false;
 
-  if (held >= 0) {
+  let visibleDepth = tagStack.length;
+  if (grid) {
+    output = source.slice(0, grid.through < 0 ? grid.start : grid.through);
+    visibleDepth = grid.depth + (grid.through < 0 ? 0 : 1);
+    wasAutoClosed = true;
+  } else if (held >= 0) {
     output = source.slice(0,held);
     wasAutoClosed = true;
   } else if (openFenceChar !== null) {
@@ -588,7 +608,7 @@ export function closeStreamingMdx(source: string): StreamCloseResult {
   // Holding a partial expression, display formula or tag can itself leave
   // a bare Markdown leader. Stabilize the remaining line too. Otherwise
   // "# {people.va" mounts a zero-content title before its first value.
-  if (!tagStack.length && openFenceChar === null) {
+  if (!visibleDepth && openFenceChar === null) {
     output = stableInlineTail(output);
     wasAutoClosed ||= output !== source;
   }
@@ -596,7 +616,7 @@ export function closeStreamingMdx(source: string): StreamCloseResult {
   const unclosedTags = [...tagStack];
   if (unclosedTags.length > 0) {
     wasAutoClosed = true;
-    for (let idx = unclosedTags.length - 1; idx >= 0; idx--) {
+    for (let idx = visibleDepth - 1; idx >= 0; idx--) {
       output += `</${unclosedTags[idx]}>`;
     }
   }

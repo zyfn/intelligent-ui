@@ -200,3 +200,29 @@ test("Data previews retain complete rows and withhold partial amounts, map point
   assert.doesNotMatch(map, /42/);
   assert.equal(closeStreamingMdx('<Quote price={{amount:12').closed, "");
 });
+
+test("Adaptive grids wait for complete peers and can still stream long groups one item at a time", () => {
+  const intro = "Compare the quoted totals.\n\n";
+  const peer = (i: number) => '<Col><Image src="https://example.com/' + i + '" /><Text>Item ' + i + '</Text></Col>';
+  const open = '<Grid columns="sm">';
+  const first = intro + open + peer(1);
+  const two = first + peer(2);
+  const three = two + peer(3);
+  for (const prefix of [first, two, two + '<Col><Text>Next', two + '<Image src="par']) {
+    const result = closeStreamingMdx(prefix);
+    assert.equal(result.closed.trim(), intro.trim(), prefix);
+    assert.equal(result.wasAutoClosed,true);
+    assert.equal(result.unclosedTags[0],"Grid");
+  }
+  assert.equal(closeStreamingMdx(two + "</Grid>").closed,two + "</Grid>");
+  const partial = closeStreamingMdx(three + "<Col><Text>Fourth");
+  assert.equal(partial.closed, three + "</Grid>");
+  assert.equal(closeStreamingMdx("<Card><Text>Keep</Text><Grid>" + peer(1)).closed,
+               "<Card><Text>Keep</Text></Card>");
+  assert.equal(closeStreamingMdx("<Grid><Grid>" + peer(1) + "</Grid>").closed,"");
+  const source = two + "</Grid>\n\nDone.";
+  const {snapshots, tree} = streamAll(source);
+  const published = snapshots.find(s => s.payload.code.includes('"grid"'));
+  assert.equal(published?.offset,two.length + "</Grid>".length);
+  assert.equal(tree.findElementsByType("image").length,2);
+});
