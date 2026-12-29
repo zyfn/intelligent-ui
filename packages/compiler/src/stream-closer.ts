@@ -580,9 +580,12 @@ export function closeStreamingMdx(source: string): StreamCloseResult {
     wasAutoClosed = true;
   }
 
-  if (!wasAutoClosed && !tagStack.length) {
+  // Holding a partial expression, display formula or tag can itself leave
+  // a bare Markdown leader. Stabilize the remaining line too. Otherwise
+  // "# {people.va" mounts a zero-content title before its first value.
+  if (!tagStack.length && openFenceChar === null) {
     output = stableInlineTail(output);
-    wasAutoClosed = output !== source;
+    wasAutoClosed ||= output !== source;
   }
 
   const unclosedTags = [...tagStack];

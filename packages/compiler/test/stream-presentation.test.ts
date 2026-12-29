@@ -145,3 +145,21 @@ test("Complete tables without a trailing pipe, literal code, inline math and mon
     assert.ok(final.fallbackMarkdown.includes(visible),final.fallbackMarkdown);
   }
 });
+
+test("A generated heading waits for a complete first value instead of mounting an empty title", () => {
+  const preamble = "export const people = signal(3);\n\n";
+  const heading = "# {people.value}";
+  const source = preamble + heading + " people\n\n<Text>{people.value * 60} total</Text>";
+  const { snapshots } = streamAll(source);
+  assert.equal(snapshots[0]?.offset, (preamble + heading).length);
+  assert.ok(snapshots.every(frame => frame.value.startsWith("3")));
+  for (const leader of ["# ", "### ", "- ", "1. "]) {
+    for (const partial of ["{people.val", "$$n", "<Tit", "[name](https://local"]) {
+      const prefix = "Earlier\n\n" + leader + partial;
+      const closed = closeStreamingMdx(prefix).closed.trimEnd();
+      assert.equal(closed, partial.startsWith("[name]") ? "Earlier\n\n" + leader + "name" : "Earlier", prefix);
+    }
+  }
+  assert.equal(closeStreamingMdx("### Calculate $100").closed, "### Calculate $100");
+  assert.equal(closeStreamingMdx("## Total {people.value}").closed, "## Total {people.value}");
+});
