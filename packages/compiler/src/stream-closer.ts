@@ -1,3 +1,4 @@
+import { PRIMITIVES } from "@intelligent-ui/protocol";
 import { mathBoundary, stableInlineTail, tableBoundary } from "./stream-text.js";
 
 export interface StreamCloseResult {
@@ -5,6 +6,15 @@ export interface StreamCloseResult {
   readonly wasAutoClosed: boolean;
   readonly unclosedTags: readonly string[];
 }
+
+// Closing a partial control manufactures default selection and validation
+// states. An earlier action prop can also arrive before its disabled guard.
+// Use the protocol category so new controls inherit the same boundary.
+const INTERACTIVE_TAGS = new Set(
+  PRIMITIVES.filter(p => p.category === "interactive")
+    .flatMap(p => [p.jsxName, p.tag, ...(p.aliases ?? [])])
+    .map(tag => tag.toLowerCase()),
+);
 
 const CONTAINER_PRIMITIVE_TAGS = new Set([
   "Card", "card",
@@ -191,13 +201,8 @@ function salvagePartialObject(raw: string, depth: number): string | null {
         end++;
       }
       if (end >= raw.length) {
-        // Still at EOF without delimiter: keep only complete boolean/null or safe finite number
-        const token = raw.slice(i).trim();
-        if (token === "true" || token === "false" || token === "null" || /^-?\d+(?:\.\d+)?$/.test(token)) {
-          if (token.length >= 1 && !token.endsWith(".")) {
-            pairs.push(`${keyRaw}: ${token}`);
-          }
-        }
+        // At EOF even a valid number may still be the prefix of a larger
+        // price, measurement or coordinate. Wait for a real delimiter.
         break;
       }
       const token = raw.slice(i, end).trim();
@@ -215,7 +220,7 @@ function salvagePartialObject(raw: string, depth: number): string | null {
 }
 
 /** Salvages completed items (plus a safe partial trailing object/string) from a partial `[ ...`. */
-function salvagePartialArray(raw: string, depth: number, allowPartialStringItem: boolean): string | null {
+function salvagePartialArray(raw: string, depth: number, allowPartialStringItem: boolean, completeRows = false): string | null {
   if (depth > 3) return null;
   let i = skipWs(raw, 0);
   if (raw[i] !== "[") return null;
@@ -238,6 +243,7 @@ function salvagePartialArray(raw: string, depth: number, allowPartialStringItem:
         items.push(raw.slice(i, b.end));
         i = b.end;
       } else {
+        if (completeRows) break;
         const partialObj = salvagePartialObject(raw.slice(i), depth + 1);
         if (partialObj) items.push(partialObj);
         break;
@@ -248,6 +254,7 @@ function salvagePartialArray(raw: string, depth: number, allowPartialStringItem:
         items.push(raw.slice(i, b.end));
         i = b.end;
       } else {
+        if (completeRows) break;
         const partialArr = salvagePartialArray(raw.slice(i), depth + 1, allowPartialStringItem);
         if (partialArr) items.push(partialArr);
         break;
@@ -292,7 +299,7 @@ function salvagePartialJsxTag(rawFragment: string): string | null {
   const tagName = headerMatch[1]!;
 
   // Small container & atomic void primitives wait for their tiny opening tag to finish cleanly
-  if (CONTAINER_PRIMITIVE_TAGS.has(tagName) || ATOMIC_VOID_TAGS.has(tagName)) {
+  if (INTERACTIVE_TAGS.has(tagName.toLowerCase()) || CONTAINER_PRIMITIVE_TAGS.has(tagName) || ATOMIC_VOID_TAGS.has(tagName)) {
     return null;
   }
 
@@ -345,11 +352,13 @@ function salvagePartialJsxTag(rawFragment: string): string | null {
       } else {
         const inner = rawFragment.slice(i + 1).trimStart();
         if (inner.startsWith("[")) {
-          const salvaged = salvagePartialArray(inner, 0, attrName === "items" || attrName === "tags" || attrName === "marks");
+          const completeRows = ["table", "chart", "map", "svg"].includes(tagName.toLowerCase());
+          const salvaged = salvagePartialArray(inner, 0,
+            attrName === "items" || attrName === "tags" || attrName === "marks", completeRows);
           if (salvaged) {
             attrs.push({ name: attrName, raw: `${attrName}={${salvaged}}` });
           }
-        } else if (inner.startsWith("{")) {
+        } else if (inner.startsWith("{") && !["price", "action"].includes(attrName)) {
           const salvaged = salvagePartialObject(inner, 0);
           if (salvaged) {
             attrs.push({ name: attrName, raw: `${attrName}={${salvaged}}` });
@@ -373,14 +382,10 @@ function salvagePartialJsxTag(rawFragment: string): string | null {
   const lowerTag = tagName.toLowerCase();
 
   // Minimum readiness guards for core data-driven primitives so empty broken frames never flash
-  if (lowerTag === "table" && !attrNames.has("columns")) return null;
+  if (lowerTag === "table" && (!attrNames.has("columns") || !attrNames.has("rows"))) return null;
   if (lowerTag === "chart" && (!attrNames.has("data") || !attrNames.has("series"))) return null;
   if (lowerTag === "map" && !attrNames.has("markers")) return null;
   if (lowerTag === "svg" && (!attrNames.has("viewBox") || !attrNames.has("elements"))) return null;
-  if ((lowerTag === "tabs" || lowerTag === "radio-group" || lowerTag === "radiogroup" || lowerTag === "select") && !attrNames.has("options")) {
-    return null;
-  }
-  if (lowerTag === "button" && !attrNames.has("label")) return null;
 
   return `<${tagName} ${attrs.map((a) => a.raw).join(" ")} />`;
 }

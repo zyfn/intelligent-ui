@@ -163,3 +163,40 @@ test("A generated heading waits for a complete first value instead of mounting a
   assert.equal(closeStreamingMdx("### Calculate $100").closed, "### Calculate $100");
   assert.equal(closeStreamingMdx("## Total {people.value}").closed, "## Total {people.value}");
 });
+
+test("Interactive tags never expose a guessed value, action or enabled state before the opening tag closes", () => {
+  for (const source of [
+    '<Slider min={1} max={6} step={1} value={3} onChange={v=>set(v)} />',
+    '<Tabs options={[{label:"a",value:"1"},{label:"b",value:"2"}]} value="2" disabled />',
+    '<Button label="Confirm" onClick={()=>set(3)} disabled />',
+    '<Checkbox label="Include" checked={true} disabled />',
+    '<Input placeholder="Note" defaultValue="a" disabled />',
+    '<Select options={[{label:"a",value:"1"}]} defaultValue="1" disabled />',
+    '<DatePicker value="2027-03-02" disabled />',
+  ]) {
+    for (let i = 1; i < source.length; i++) {
+      const prefix = "Current answer\n\n" + source.slice(0,i);
+      assert.equal(closeStreamingMdx(prefix).closed.trim(), "Current answer", prefix);
+    }
+    assert.equal(closeStreamingMdx(source).closed, source);
+  }
+  const mdx = "export const n = signal(3);\n\n# {n.value} guests\n\n" +
+    '<Slider min={1} max={6} value={n.value} onChange={v=>n.set(v)} />';
+  const { snapshots, tree } = streamAll(mdx);
+  const first = snapshots.find(s => s.payload.code.includes('"slider"'));
+  assert.equal(first?.offset, mdx.length);
+  assert.equal(tree.findElementsByType("slider")[0]!.props.value, 3);
+});
+
+test("Data previews retain complete rows and withhold partial amounts, map points and chart observations", () => {
+  const start = '<Table columns={[{ key:"amount",label:"Amount" }]} rows={[';
+  assert.equal(closeStreamingMdx(start + '{amount:12').closed, "");
+  const table = closeStreamingMdx(start + '{amount:220},{amount:12').closed;
+  assert.match(table, /220/);
+  assert.doesNotMatch(table, /12/);
+  assert.equal(closeStreamingMdx('<Chart series={[{type:"bar",dataKey:"v"}]} data={[{v:100').closed, "");
+  const map = closeStreamingMdx('<Map markers={[{lat:45,lng:10,title:"A"},{lat:42,lng:1').closed;
+  assert.match(map, /"A"/);
+  assert.doesNotMatch(map, /42/);
+  assert.equal(closeStreamingMdx('<Quote price={{amount:12').closed, "");
+});
