@@ -21,7 +21,7 @@ struct TitlePrimitiveView: View {
         let textAlign = mapTextAlignment(element.props["textAlign"]?.stringValue)
         let content = store.collectPlainText(nodeId: element.id)
 
-        SwiftUI.Text(content)
+        SwiftUI.Text(ReadingTypography.display(content))
             .font(config.tokens.fontForTitle(level: level))
             .foregroundStyle(config.tokens.semanticForegroundColor(for: "default"))
             .lineSpacing(CGFloat(max(2, config.tokens.spacing.captionLineSpacing * 0.5)))
@@ -160,7 +160,9 @@ struct TextPrimitiveView: View {
             let hasNestedElement = el.children.contains { store.element(for: $0) != nil }
             if !hasNestedElement {
                 let text = store.collectPlainText(nodeId: el.id)
-                return styledLeafText(text, variant: v, weight: w, color: c, italic: it, strikethrough: st, tabular: tab)
+                let groupDigits = v.hasPrefix("number-") && precededByCurrency(el)
+                return styledLeafText(groupDigits ? ReadingTypography.groupedAmount(text) : text,
+                                      variant: v, weight: w, color: c, italic: it, strikethrough: st, tabular: tab)
             }
             var combined = SwiftUI.Text("")
             for childId in el.children {
@@ -174,6 +176,13 @@ struct TextPrimitiveView: View {
             }
             return combined
         }
+    }
+
+    private func precededByCurrency(_ leaf: VirtualElementNode) -> Bool {
+        guard let parent = leaf.parentId.flatMap({ store.element(for: $0) }),
+              let index = parent.children.firstIndex(of: leaf.id), index > 0 else { return false }
+        let prefix = store.collectPlainText(nodeId: parent.children[index - 1])
+        return prefix.unicodeScalars.last?.properties.generalCategory == .currencySymbol
     }
 
     private func styledLeafText(
@@ -237,7 +246,7 @@ struct TextPrimitiveView: View {
                 isDark: colorScheme == .dark
             )
         }
-        return SwiftUI.Text(raw)
+        return SwiftUI.Text(ReadingTypography.display(raw))
     }
 
     private func mapFontWeight(weight: String?, strong: Bool) -> Font.Weight {
@@ -642,6 +651,11 @@ struct LoadingPrimitiveView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+        } else if Self.resolvedLineCount(element.props["lines"]?.numberValue) == 6 {
+            LoadingSurface(
+                mediaRatio: Self.resolvedAspectRatio(element.props["aspectRatio"]?.numberValue),
+                label: label ?? config.strings.buttonLoading, tokens: config.tokens
+            )
         } else {
             let lineCount = Self.resolvedLineCount(element.props["lines"]?.numberValue)
             let mediaRatio = Self.resolvedAspectRatio(element.props["aspectRatio"]?.numberValue)

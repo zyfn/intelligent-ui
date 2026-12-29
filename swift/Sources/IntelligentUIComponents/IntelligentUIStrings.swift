@@ -109,6 +109,10 @@ public struct IntelligentUIStrings: Sendable, Equatable {
 
     public static let `default` = chinese
 
+    // Linguistic units used only to discourage breaks inside short quantities.
+    // Long sentences, identifiers and the original exported text are untouched.
+    static let quantityWords = "人民币|美元|欧元|英镑|日元|小时|分钟|公里|厘米|毫米|千米|公斤|千克|毫升|平方|元|晚|人|件|杯|盒|份|天|日|月|年|周|次|张|岁|秒|米|克|升|个|组|票|站|号|点|层|间|位|种|条"
+
     public func tableScrollHint(columns: Int) -> String {
         tableHorizontalScrollHintTemplate.replacingOccurrences(of: "{count}", with: "\(columns)")
     }

@@ -1,0 +1,19 @@
+import Foundation
+import Testing
+@testable import IntelligentUIComponents
+
+@Test("Short quantities stay attached without rewriting identifiers, code, URLs or decimal values")
+func readingUnitsAndTimes() {
+    #expect(ReadingTypography.display("9 GB") == "9\u{00a0}GB")
+    #expect(ReadingTypography.display("6 小时") == "6\u{00a0}小时")
+    #expect(ReadingTypography.display("06:08 → 07:38") == "06:08\u{00a0}\u{2060}→\u{2060}\u{00a0}07:38")
+    #expect(ReadingTypography.display("¥1280/晚") == "¥1,280\u{2060}/\u{2060}晚")
+    #expect(ReadingTypography.display("¥74.50") == "¥74.50")
+    #expect(ReadingTypography.display("¥1,280") == "¥1,280")
+    #expect(ReadingTypography.display("¥123456.00") == "¥123,456.00")
+    #expect(ReadingTypography.display("M-1280 2026") == "M-1280 2026")
+    #expect(ReadingTypography.display("`9 GB`") == "`9 GB`")
+    #expect(ReadingTypography.display("https://example.org/¥1280") == "https://example.org/¥1280")
+    #expect(ReadingTypography.display("[9 GB](#9)") == "[9 GB](#9)")
+    #expect(ReadingTypography.groupedAmount("012345") == "012345")
+}

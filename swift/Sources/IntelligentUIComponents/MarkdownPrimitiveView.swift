@@ -243,7 +243,7 @@ public struct MarkdownBlockContentView: View {
         isDark: Bool = false
     ) -> AttributedString? {
         let result = inlineCache.value(for: raw) {
-            let sanitized = sanitizeMalformedHtmlInline(raw)
+            let sanitized = sanitizeMalformedHtmlInline(ReadingTypography.display(raw))
             let withCitations = transformInlineCitations(normalizeCjkBoldMarkdown(sanitized))
             return try? AttributedString(
                 markdown: withCitations,
