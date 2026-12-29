@@ -23,6 +23,12 @@ struct CraftInput: Decodable {
         let frames: [Step]
     }
     let cases: [Sample]
+    let pinnedCases: [Sample]?
+    let focus: [String]?
+
+    func benchmarkPayload(_ id: String) throws -> UIProgramPayload {
+        try XCTUnwrap((pinnedCases ?? cases).first { $0.id == id }?.payload, "Missing benchmark \(id)")
+    }
     let film: [Sequence]
     let feed: [Step]
     let media: [String: Data]
@@ -79,16 +85,36 @@ extension IUIGallerySnapshotTests {
     private func recordCraft(_ input: CraftInput, window: UIWindow, directory: URL) async throws -> [CraftCapture] {
         var results: [CraftCapture] = []
         let loader = EvaluationImageLoader(media: input.media)
-        func save(_ key: String, store: VirtualNodeStore, fallback: String, width: Int = 320, dark: Bool = false) async throws {
+        func selected(_ id: String) -> Bool { input.focus?.contains(id) ?? true }
+
+        func scrollToTrailingEdge(_ root: UIView) throws {
+            func firstOverflow(_ view: UIView) -> UIScrollView? {
+                if let scroll = view as? UIScrollView, scroll.contentSize.width > scroll.bounds.width + 12 { return scroll }
+                for child in view.subviews {
+                    if let scroll = firstOverflow(child) { return scroll }
+                }
+                return nil
+            }
+            let target = try XCTUnwrap(firstOverflow(root))
+            let x = target.contentSize.width - target.bounds.width
+            target.setContentOffset(CGPoint(x: x, y: target.contentOffset.y), animated: false)
+            XCTAssertEqual(target.contentOffset.x, x, accuracy: 1)
+        }
+        func save(_ key: String, store: VirtualNodeStore, fallback: String, width: Int = 320, dark: Bool = false, end: Bool = false,
+                  type: DynamicTypeSize? = nil) async throws {
             let fileName = key + ".png"
             let showFallback = store.surfaceState.shouldFallbackToMarkdown(hasValidTree: store.hasValidTree)
             var height: CGFloat?
             let error = store.surfaceState.lastError
             if (store.hasValidTree && !store.messageSegments.isEmpty) || (showFallback && !fallback.isEmpty) {
                 do {
+                    let prepare: (@MainActor (UIView) throws -> Void)?
+                    if end {
+                        prepare = { root in try scrollToTrailingEdge(root) }
+                    } else { prepare = nil }
                     height = try await captureCapabilityScene(store: store, fallback: fallback, dark: dark,
                         window: window, loader: loader, outputURL: directory.appendingPathComponent(fileName),
-                        width: CGFloat(width + 32))
+                        width: CGFloat(width + 32), scale: type, prepare: prepare)
                 } catch let e as NSError where e.domain == "CapabilityCapture" && e.code == 3 && key.hasPrefix("stream-") {
                     // Keep empty samples in the timeline. Never fabricate an intermediate frame.
                     print("Unmeasurable frame \(key) \(e.localizedDescription)")
@@ -104,21 +130,27 @@ extension IUIGallerySnapshotTests {
             ProgramSessionController(contextId: "craft-" + id, sandbox: .shared, enabledExtended: PrimitiveRegistry.extendedTags)
         }
         let light = HostContext(theme: .light, breakpoint: .compact, locale: "zh-CN")
-        for sample in input.cases {
+        for sample in input.cases where selected(sample.id) {
             let id = sample.id
             let session = makeSession(id)
             var store = await session.load(payload: sample.payload, hostContext: light)
-            let widths = ["stay","product","train","ledger","chart","math","tool","reader","itinerary","lake","garden","lamp"].contains(id)
+            let widths = ["stay","product","train","ledger","chart","math","tool","reader","itinerary","lake","garden","lamp","red-eye","columns","weather","loss","notations"].contains(id)
                 ? [280,320,350] : [320]
             for width in widths {
                 try await save("\(id)-\(width)-light", store: store, fallback: sample.payload.fallbackMarkdown, width: width)
+            }
+            if ["ledger","columns"].contains(id) {
+                try await save("\(id)-end", store: store, fallback: sample.payload.fallbackMarkdown, width: 280, end: true)
+            }
+            if ["math","reader","tool","garden","red-eye","ledger","product","weather"].contains(id) {
+                try await save("\(id)-large", store: store, fallback: sample.payload.fallbackMarkdown, type: .xxxLarge)
             }
             store = await session.updateHostContext(HostContext(theme: .dark, breakpoint: .compact, locale: "zh-CN"))
             try await save("\(id)-320-dark", store: store, fallback: sample.payload.fallbackMarkdown, dark: true)
             await session.unmount()
         }
 
-        for sequence in input.film {
+        for sequence in input.film where selected(sequence.id) {
             let session = makeSession("stream-" + sequence.id)
             var store = VirtualNodeStore()
             var fallback = ""
@@ -136,7 +168,7 @@ extension IUIGallerySnapshotTests {
             await session.unmount()
         }
 
-        for id in ["stay","train","weather"] {
+        for id in ["stay","train","weather"] where selected(id) {
             let full = try input.payload(id)
             let data = try XCTUnwrap(full.componentResults)
             let pending = UIProgramPayload(

@@ -215,15 +215,15 @@ extension IUIGallerySnapshotTests {
     }
 
     func measureCraft(_ input: CraftInput, window: UIWindow, directory: URL) async throws -> CraftBenchmark {
-        let (update, render) = try await benchmarkOneSurface(input.payload("stress"), window: window)
+        let (update, render) = try await benchmarkOneSurface(input.benchmarkPayload("stress"), window: window)
         let context = HostContext(theme: .light, breakpoint: .compact, locale: "zh-CN")
         let model = ChatViewModel()
         let firstRSS = residentMiB()
         let history = try (0..<48).map { index -> ChatMessage in
             let kind = ["feed","reader","feed","math","feed","chart"][index % 6]
-            return ChatMessage(id:"row-\(index)", role:"assistant", content:"", uiProgram:try input.payload(kind))
+            return ChatMessage(id:"row-\(index)", role:"assistant", content:"", uiProgram:try input.benchmarkPayload(kind))
         }
-        let tool = ChatMessage(id:"controls", role:"assistant", content:"", uiProgram:try input.payload("tool"))
+        let tool = ChatMessage(id:"controls", role:"assistant", content:"", uiProgram:try input.benchmarkPayload("tool"))
         var activeId = "live"
         let live = ChatMessage(id:activeId, role:"assistant", content:"", isStreaming:true)
         model.activeSession = ChatSession(id:"craft", title:"Craft", createdAt:"", updatedAt:"", messages:history+[tool,live])

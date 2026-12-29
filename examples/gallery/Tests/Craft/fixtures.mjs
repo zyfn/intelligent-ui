@@ -160,3 +160,54 @@ export const photographic = [
     {title:"Solis 黄铜阅读灯"}, {image:{src:local("brass-lamp"),alt:"床头黄铜阅读灯"},subtitle:"2700 K 暖光 · 旋钮调光",badge:"有货",price:{amount:489,currency:"CNY",original:549},action:{label:"查看规格",message:"查看规格"}}
   )}},
 ];
+
+// Stress material for second-pass inspection. Keep the original feed and
+// fourteen streaming sequences comparable across revisions.
+export const diagnostics = [
+  {id:"red-eye",label:"跨午夜与换乘",mdx:'<TransportCard id="next" />',componentResults:{next:resolved(
+    {carrierName:"周末联程 · 示例班次",segments:[
+      {mode:"flight",from:{name:"上海浦东国际机场 T2",time:"23:50",date:"周五 10 月 16 日"},
+        to:{name:"成都天府国际机场 T2",time:"03:05",date:"周六 10 月 17 日",dayOffset:1},
+        duration:"3 小时 15 分",tag:"direct",details:"到达后取行李，前往机场高铁站。"},
+      {mode:"train",from:{name:"天府机场",time:"07:40",date:"周六 10 月 17 日"},
+        to:{name:"成都东",time:"08:11",date:"周六 10 月 17 日"},duration:"31 分钟",details:"两段分开购票，预留 4 小时 35 分。"}
+    ]},{price:{amount:1124.5,currency:"CNY",unit:"/人"},action:{label:"核对换乘",message:"两段如何换乘"}})}},
+  {id:"loss",label:"盈亏与缺失月",mdx:`## 五月和七月超支了
+
+<Chart data={[{m:"四月",v:525},{m:"五月",v:-182.50},{m:"六月",v:340},{m:"七月",v:-79}]} xAxis="m" series={[{type:"bar",dataKey:"v",label:"月度结余"}]} valuePrefix="¥" showValues />
+
+**周三没有记录**，不能算成零。
+
+<Chart data={[{m:"周一",a:27,b:18},{m:"周二",a:19,b:24},{m:"周三",a:23},{m:"周四",a:25,b:18},{m:"周五",a:30,b:21}]} xAxis="m" series={[{type:"area",dataKey:"a",label:"计划"},{type:"line",dataKey:"b",label:"实际"}]} />`},
+  {id:"columns",label:"多行行名与货币单位",mdx:`## 哪趟车来得及？
+
+| 车次及换乘站 | 区间 | 出发 | 票价 | 退改 | 到站后 |
+|---|---|---|---:|---|---|
+| G106 直达 | 06:08 → 07:38 | 杭州东 | ¥74.50 | 可退 | 步行去展馆 |
+| 城际转市域线 | 06:35 → 08:20 | 杭州南 | ¥52.00 | 分段 | 需再转一次公交 |
+| 快车与接驳巴士 | 06:40 → 08:45 | 杭州 | ¥66.50 | 分段 | 有接驳 |`},
+  {id:"notations",label:"数学记号和层级",mdx:String.raw`## 平均值与误差
+
+先求平均值 $\bar{x}$。再计算每个点离中心有多远。
+
+$$
+\bar{x}=\frac{1}{n}\sum_{i=1}^{n}x_i
+$$
+
+$$
+\sigma=\sqrt{\frac{\sum_{i=1}^{n}(x_i-\bar{x})^2}{n}}
+$$
+
+几何里，$\overline{AB}$ 表示线段，向量则写成 $\vec{v}$。`},
+  {id:"diagram",label:"居中图注与窄矩形",mdx:`<Title level={2}>记录怎样变成结论</Title>
+
+<Svg viewBox="0 0 310 128" alt="从样本记录到统计分析" elements={[
+    {tag:"rect",x:6,y:12,width:120,height:100,rx:15,fill:"#E0F1EE"},
+    {tag:"text",x:66,y:53,text:"收集样本",textAnchor:"middle",fontSize:16,fontWeight:"600",fill:"#104940"},
+    {tag:"text",x:66,y:76,text:"Observations (n = 12)",textAnchor:"middle",fontSize:13,fill:"#27554E"},
+    {tag:"path",d:"M 132 62 H 174 M 166 55 L 174 62 L 166 69",stroke:"#5D8881",strokeWidth:2,fill:"none"},
+    {tag:"rect",x:185,y:12,width:120,height:100,rx:15,fill:"#F8EBCD"},
+    {tag:"text",x:245,y:53,text:"分组比较",textAnchor:"middle",fontSize:16,fontWeight:"600",fill:"#5E3708"},
+    {tag:"text",x:245,y:76,text:"Comparative analysis",textAnchor:"middle",fontSize:13,fill:"#7D5012"}
+]} />`},
+];

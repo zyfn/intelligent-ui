@@ -4,7 +4,7 @@ import { compileMdx, createUISession } from "@intelligent-ui/compiler";
 import { VirtualNodeStore, parseUIProgramPayload } from "@intelligent-ui/protocol";
 import { createSandboxHost } from "@intelligent-ui/sandbox-runtime";
 import { STANDARD_COMPONENTS as components } from "../../scripts/gallery-components.mjs";
-import { fixtures, probes, photographic } from "./fixtures.mjs";
+import { fixtures, probes, photographic, diagnostics } from "./fixtures.mjs";
 
 const context = {theme:"light",breakpoint:"compact",locale:"zh-CN"};
 const round = x => Math.round(x*1000)/1000;
@@ -125,7 +125,7 @@ export function exercise(payload, count=600) {
 }
 
 export function buildInput() {
-  const cases=[...fixtures,...photographic].map(item=>({id:item.id,label:item.label,payload:compile(item)}));
+  const cases=[...fixtures,...photographic,...diagnostics].map(item=>({id:item.id,label:item.label,payload:compile(item)}));
   const ordered=cases.filter(c=>Object.keys(c.payload.definitions??{}).length>=2).map(({id,payload:p})=>{
     const host=createSandboxHost({maxContexts:2});
     const nodes=[];

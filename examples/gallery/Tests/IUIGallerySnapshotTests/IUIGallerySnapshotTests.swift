@@ -166,18 +166,24 @@ final class IUIGallerySnapshotTests: XCTestCase {
     }
 
     func captureCapabilityScene(store: VirtualNodeStore, fallback: String, dark: Bool, window: UIWindow,
-                                loader: EvaluationImageLoader, outputURL: URL, width: CGFloat = 393) async throws -> CGFloat {
+                                loader: EvaluationImageLoader, outputURL: URL, width: CGFloat = 393,
+                                scale: DynamicTypeSize? = nil,
+                                prepare: (@MainActor (UIView) throws -> Void)? = nil) async throws -> CGFloat {
         let maxHeight: CGFloat = 6800
         let maxTileHeight: CGFloat = 2400
         let bg = dark ? UIColor(red: 0.067, green: 0.067, blue: 0.075, alpha: 1) : UIColor.white
         let config = IntelligentUIRenderConfig(theme: .standard, strings: .chinese, imageLoader: loader,
             mediaUrlPolicy: DefaultMediaUrlPolicy(allowExternalMedia: true), enabledExtendedPrimitives: PrimitiveRegistry.extendedTags)
-        let root = IntelligentUISurfaceView(store: store, fallbackMarkdown: fallback, config: config)
+        let surface = IntelligentUISurfaceView(store: store, fallbackMarkdown: fallback, config: config)
             .padding(.horizontal, 16).padding(.vertical, 16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color(uiColor: bg))
             .environment(\.colorScheme, dark ? .dark : .light)
             .environment(\.locale, Locale(identifier: "zh_CN"))
+        let root = Group {
+            if let scale { surface.dynamicTypeSize(scale) }
+            else { surface }
+        }
         let container = UIViewController()
         container.overrideUserInterfaceStyle = dark ? .dark : .light
         container.view.backgroundColor = bg
@@ -222,6 +228,10 @@ final class IUIGallerySnapshotTests: XCTestCase {
         try await settle(milliseconds: store.rootIds.contains(where: containsMap) ? 1400 : 200, window: window)
         let height = try fitHeight()
         try await settle(milliseconds: 100, window: window)
+        if let prepare {
+            try prepare(hosting.view)
+            try await settle(milliseconds: 220, window: window)
+        }
         let tileHeight = min(height, maxTileHeight)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 2
