@@ -18,3 +18,7 @@ Each run needs a fresh directory. Use `--node` for the compiler and sandbox only
 The `*-end` stills scroll the native wide table to its trailing edge and verify the actual offset. The `*-large` stills set SwiftUI Dynamic Type to XXXL. These extra probes cover cross-midnight connections, signed values, absent observations, wrapped row labels and math accents. They do not change the baseline stream count.
 
 For a local Web renderer specimen run `npm run typecheck && node examples/gallery/Tests/Craft/web.mjs examples/gallery/.output/web`. It emits static light and dark samples from live compiler/runtime outputs. The Web unit tests separately inspect geometry, semantic labels and markup.
+
+## Message history
+
+Run `node examples/gallery/Tests/Craft/conversation.mjs --out examples/gallery/.output/roundtrip` after building the workspace. Pass `--root <built checkout>` to run the same upstream workload against another revision. Both HTTP servers bind only to loopback. The upstream sends one scalar per SSE event. The real agent serves a session and persists its result, then a newly created server opens the same SQLite database. Each persisted program must mount in a fresh sandbox, without carrying an unrelated entity. Two turns are intentionally cancelled. The JSON report describes the final cold presentation and stream volume. Partial visual states are measured by the Swift filmstrip separately.

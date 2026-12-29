@@ -1410,3 +1410,37 @@ test("Overnight connections retain both terminals, while forecasts label units a
   assert.ok(!displayed.includes("120%"));
   assert.equal(store.findElementsByType("chart").length,0);
 });
+
+
+test("Plain previews protect unfinished markup, preserving prices, inline examples and real code fences", async()=>{
+  const {visibleAssistantText, StreamSnapshot} = await import("../stream-presentation.mjs");
+  for(const body of ["<Row", "<message_b", "$$\\sqrt", "export const state = signal(1);", "| A | B |", "{item.value", "`partial <Row"]) {
+    assert.equal(visibleAssistantText("Ready.\n\n"+body),"Ready.",body);
+  }
+  for(const prose of ["$100 or $105", "Use `<Row />` here", "2 < 10", "Given $x^2$", "```swift\nlet value = 2\n```"]) {
+    assert.equal(visibleAssistantText(prose),prose);
+  }
+  assert.equal(visibleAssistantText("See [details](https://exa"),"See details");
+  assert.equal(visibleAssistantText("Keep **these words"),"Keep these words");
+
+  const stream = new StreamSnapshot();
+  stream.append({generation:1, definitions:{A:"one"},componentResults:{a:{status:"pending"}}});
+  stream.append({generation:2, definitions:{B:"two"},componentResults:{a:{status:"resolved",state:{title:"Ready"}}}});
+  stream.append({generation:3, code:"visible"});
+  assert.equal(stream.current.generation,3);
+  assert.deepEqual(stream.current.definitions,{A:"one",B:"two"});
+  assert.equal(stream.current.componentResults.a.state.title,"Ready");
+  stream.reset();
+  assert.equal(stream.current,null);
+});
+
+test("Cold conversation replay via loopback SSE and SQLite restores all ten presentations", async(t)=>{
+  const {execFile}=await import("node:child_process");
+  const {promisify}=await import("node:util");
+  const {fileURLToPath}=await import("node:url");
+  const dir=await mkdtemp(join(tmpdir(),"iui-cold-conversations-"));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const root=fileURLToPath(new URL("../../../",import.meta.url));
+  const {stdout}=await promisify(execFile)(process.execPath,["examples/gallery/Tests/Craft/conversation.mjs","--out",join(dir,"run")],{cwd:root,timeout:45000});
+  assert.match(stdout,/Cold replay 10\/10/);
+});

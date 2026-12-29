@@ -28,6 +28,7 @@ import {
 } from "./mcp-tool-bridge.mjs";
 import { loadModelCatalog, resolveModelExecution } from "./model-catalog.mjs";
 import { renderDemoMediaSvg, renderPlaygroundHtml } from "./playground-html.mjs";
+import { StreamSnapshot, visibleAssistantText } from "./stream-presentation.mjs";
 import { PlaygroundCallbacks } from "./playground-callbacks.mjs";
 import { renderInteractivePlaygroundHtml } from "./playground-renderer.mjs";
 import {
@@ -244,7 +245,9 @@ export function createAgentServer(options = {}) {
     });
 
     const abortController = new AbortController();
-    request.on("close", () => {
+    // IncomingMessage may already be complete when a streaming response
+    // is cancelled. The response is the owner of the active connection.
+    response.once("close", () => {
       if (!response.writableFinished) abortController.abort();
     });
     const sendEvent = (ev) => {
@@ -276,6 +279,7 @@ export function createAgentServer(options = {}) {
       fallbackOnError: false,
     });
     let accumulated = "";
+    const snapshot = new StreamSnapshot();
     const toolEvents = [];
 
     const pushDelta = (delta) => {
@@ -283,6 +287,7 @@ export function createAgentServer(options = {}) {
       sendEvent({ type: "text_delta", delta });
       const compiled = uiSession.push(delta);
       if (compiled) {
+        snapshot.append(compiled);
         sendEvent({
           type: "ui_program",
           ...(assistantMessageId ? { messageId: assistantMessageId } : {}),
@@ -362,6 +367,7 @@ export function createAgentServer(options = {}) {
             if (resetOnFirstDelta) {
               accumulated = "";
               uiSession.reset();
+              snapshot.reset();
               resetOnFirstDelta = false;
             }
             pushDelta(delta);
@@ -446,9 +452,9 @@ export function createAgentServer(options = {}) {
       // A null program alone cannot distinguish intentional prose from failed repair.
       let uiValidation = { repair: "none", diagnosticCodes: [] };
       if (execution.mode === "demo") {
-        finalPayload = abortController.signal.aborted ? uiSession.lastPayload : uiSession.finish();
+        finalPayload = abortController.signal.aborted ? snapshot.current : uiSession.finish();
       } else if (abortController.signal.aborted) {
-        finalPayload = uiSession.lastPayload;
+        finalPayload = snapshot.current;
       } else {
         let repairedSource = null;
         const repairOutcome = await uiSession.finishWithRepair(async (diagnostics, previousMdx) => {
@@ -481,11 +487,16 @@ export function createAgentServer(options = {}) {
           if (repairOutcome.repaired && repairedSource) {
             accumulated = repairedSource;
           }
+          if (repairOutcome.fellBackToMarkdown) accumulated = repairOutcome.payload.fallbackMarkdown;
           finalPayload = repairOutcome.fellBackToMarkdown ? null : repairOutcome.payload;
         }
       }
 
-      if (session && accumulated.trim()) {
+      if (!finalPayload || abortController.signal.aborted) {
+        const visible = visibleAssistantText(accumulated, !abortController.signal.aborted);
+        accumulated = visible || finalPayload?.fallbackMarkdown || (abortController.signal.aborted ? "" : "Content could not be rendered.");
+      }
+      if (session && (accumulated.trim() || finalPayload)) {
         await sessionStore.appendMessage(
           session,
           {
@@ -522,14 +533,15 @@ export function createAgentServer(options = {}) {
       }
     } catch (error) {
       if (abortController.signal.aborted) {
-        if (session && accumulated.trim()) {
-          const partialPayload = uiSession.lastPayload;
+        const partialPayload = snapshot.current;
+        const visible = visibleAssistantText(accumulated) || partialPayload?.fallbackMarkdown || "";
+        if (session && (visible || partialPayload)) {
           await sessionStore.appendMessage(
             session,
             {
               id: programId,
               role: "assistant",
-              content: accumulated,
+              content: visible,
               createdAt: new Date().toISOString(),
               mode: execution.mode,
               ...(partialPayload ? { uiProgram: partialPayload } : {}),
