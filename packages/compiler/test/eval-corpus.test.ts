@@ -52,7 +52,7 @@ const VALID_CASES: readonly {
   { id: "03-markdown-hr", mdx: "Top note\n\n---\n\nBottom note", expectText: /Bottom note/ },
   { id: "04-nested-text-price", mdx: '<Card><Text tabularNums={true}><Text variant="number-sm">¥</Text><Text variant="number-md">680</Text><Text variant="micro">/night</Text></Text></Card>', expectText: /¥680\/night/ },
   { id: "05-dashed-divider-icons", mdx: '<Card><Row align="center"><Text variant="caption">Station A</Text><Icon name="circle" /><Divider variant="dashed" /><Icon name="train" color="success" /><Divider variant="dashed" /><Icon name="circle" /><Text variant="caption">Station B</Text></Row></Card>', expectText: /Station B/ },
-  { id: "06-declarative-open-url", mdx: '<Card><Title level={3}>Book</Title><Button label="Open" action={{ type: "open_url", payload: { url: "/api/redir/1" } }} /></Card>', expectText: /Book/ },
+  { id: "06-declarative-continue-action", mdx: '<Card><Title level={3}>Book</Title><Button label="Continue" action={{ type: "continue_conversation", payload: { message: "Check availability" } }} /></Card>', expectText: /Book/ },
   { id: "07-declarative-pressable", mdx: '<Pressable action={{ type: "continue_conversation", payload: { message: "More" } }}><Card><Text>Tap me</Text></Card></Pressable>', expectText: /Tap me/ },
   { id: "08-svg-path-shape", mdx: '<Card><Svg viewBox="0 0 100 100" alt="Route" elements={[{ tag: "path", d: "M 10 80 Q 50 10 90 80", stroke: "#126BF8" }]} /></Card>', expectText: /Route/ },
   { id: "09-math-formula", mdx: '<Card><Math value="\\\\frac{a^2 + b^2}{\\\\sqrt{\\\\pi}}" block={true} /></Card>', expectText: /frac/ },
@@ -70,12 +70,12 @@ const VALID_CASES: readonly {
   { id: "19-const-view-implicit-root", mdx: 'const view = <Card><Text>Assigned JSX</Text></Card>;', expectText: /Assigned JSX/ },
   { id: "20-adjacent-top-level-jsx", mdx: '<Title level={2}>First</Title>\n<Text>Second</Text>\n<Divider />', expectText: /Second/ },
 
-  // 21-30: Stripping harmless layout props, charts, grids, popovers, stack overlays
+  // 21-30: Stripping harmless layout props, charts, grids, stack overlays, timeline
   { id: "21-strip-disallowed-layout-props", mdx: '<Col gap={16} padding={12} style={{ color: "red" }}><Title level={2}>Clean</Title><Text size="sm" fontSize={12}>Body</Text></Col>', expectText: /Body/ },
   { id: "22-dual-series-chart", mdx: '<Card><Chart xAxis="m" data={[{ m: "Jan", rain: 80, temp: 5 }, { m: "Jun", rain: 220, temp: 24 }]} series={[{ type: "bar", dataKey: "rain", label: "Rain" }, { type: "line", dataKey: "temp", label: "Temp" }]} showValues={true} /></Card>', expectText: /Rain/ },
   { id: "23-grid-presets", mdx: '<Grid columns="md"><Card><Text>G1</Text></Card><Card><Text>G2</Text></Card><Card><Text>G3</Text></Card></Grid>', expectText: /G3/ },
   { id: "24-stack-overlay", mdx: '<Stack block={true}><Image src="https://example.com/a.jpg" alt="Photo" aspectRatio={1.77} /><StackItem placement="top-end"><Badge color="warning" variant="solid" pill={true}>Hot</Badge></StackItem></Stack>', expectText: /Hot/ },
-  { id: "25-popover-structure", mdx: '<Popover><PopoverTrigger><Button label="Details" variant="ghost" /></PopoverTrigger><PopoverContent><Text>Extra info</Text></PopoverContent></Popover>', expectText: /Extra info/ },
+  { id: "25-timeline-steps", mdx: '<Col><Timeline title="Plan" items={[{ time: "09:00", title: "Departure" }]} /></Col>', expectText: /Departure/ },
   { id: "26-loading-variants", mdx: '<Col><Loading variant="skeleton" label="Loading..." /><Loading variant="spinner" /></Col>', expectText: /.*/ },
   { id: "27-top-level-expr-no-prose", mdx: 'const list = ["Alpha", "Beta"];\n<Title level={2}>List</Title>\n{list.map((s, i) => <Text key={String(i)}>{s}</Text>)}', expectText: /Beta/ },
   { id: "28-unicode-chinese-mixed-mdx", mdx: '## 杭州周末推荐\n\n先看**核心优选**，下方附备选。\n\n<OfferCard title="满觉陇 · 桂雨山房" subtitle="西湖区" amount={650} />\n\n---\n\n> 价格仅供参考', expectText: /桂雨山房/ },
@@ -92,7 +92,7 @@ const VALID_CASES: readonly {
   { id: "37-date-picker-signal", mdx: 'export const day = signal("2026-12-26");\n<Card><DatePicker value={day.value} onChange={(v) => day.set(v)} /><Text>{day.value}</Text></Card>', expectText: /2026-12-26/ },
   { id: "38-batch-multi-signal-reset", mdx: 'export const a = signal(10);\nexport const b = signal(20);\n<Card><Text>{a.value + b.value}</Text><Button label="Reset" onClick={() => batch(() => { a.set(1); b.set(2); })} /></Card>', expectText: /30/ },
   { id: "39-computed-chain-helper", mdx: 'export const nights = signal(2);\nconst base = 420;\nconst calc = (n) => n * base;\nconst total = computed(() => calc(nights.value));\n<Card><Text>{"Sum " + total.value}</Text></Card>', expectText: /Sum 840/ },
-  { id: "40-use-action-hook", mdx: 'const dispatch = useAction();\n<Card><Button label="Go" onClick={() => dispatch({ type: "open_url", payload: { url: "/go" } })} /></Card>', expectText: /Go/ },
+  { id: "40-use-action-hook", mdx: 'const dispatch = useAction();\n<Card><Button label="Go" onClick={() => dispatch({ type: "continue_conversation", payload: { message: "Next step" } })} /></Card>', expectText: /Go/ },
 ];
 
 const SECURITY_ATTACKS: readonly { readonly id: string; readonly mdx: string }[] = [

@@ -13,25 +13,13 @@ const FENCED_CODE_RE = /```[\s\S]*?```|~~~[\s\S]*?~~~/g;
 const INLINE_CODE_RE = /`[^`\n]*`/g;
 const RAW_PASCAL_JSX_RE = /<([A-Z][A-Za-z0-9]*)(?=[\s/>])/g;
 
-const STANDARD_MACRO_TAGS: readonly string[] = [
-  "ProductCard",
-  "TransportCard",
-  "Price",
-  "Timeline",
-  "WeatherCard",
-  "Progress",
-  "FollowUpBar",
-];
-
-const DEFAULT_KNOWN_JSX_TAGS: ReadonlySet<string> = new Set([
-  ...PRIMITIVES.map((p) => p.jsxName),
-  ...STANDARD_MACRO_TAGS,
-]);
+const DEFAULT_KNOWN_JSX_TAGS: ReadonlySet<string> = new Set(
+  PRIMITIVES.map((p) => p.jsxName)
+);
 
 const IGNORED_PROP_KEYS: ReadonlySet<string> = new Set([
   "onClick",
   "onChange",
-  "onOpenChange",
   "onMarkerClick",
   "action",
   "html",

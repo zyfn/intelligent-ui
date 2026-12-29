@@ -1,7 +1,7 @@
 package dev.intelligentui.components
 
 /**
- * Jetpack Compose 31 Core + 6 Extended primitive renderer contract.
+ * Jetpack Compose 28 Core + 5 Extended primitive renderer contract.
  * Mirrors `IntelligentUIComponents` on iOS and `packages/web/src/components`.
  */
 interface ComponentRegistryContract {

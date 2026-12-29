@@ -51,6 +51,7 @@ public actor GalleryLiveCompiler {
         let generation: Int
         let streaming: Bool
         let constants: [String: PropValue]?
+        let componentResults: [String: ComponentResultEnvelope]?
     }
 
     private struct CompileEnvelope: Decodable {
@@ -71,7 +72,8 @@ public actor GalleryLiveCompiler {
         programId: String = "gallery-live",
         generation: Int = 1,
         streaming: Bool = false,
-        constants: [String: PropValue]? = nil
+        constants: [String: PropValue]? = nil,
+        componentResults: [String: ComponentResultEnvelope]? = nil
     ) -> Result<LiveCompileSuccess, LiveCompileError> {
         let started = ContinuousClock.now
         guard let ctx = ensureContext() else {
@@ -105,7 +107,8 @@ public actor GalleryLiveCompiler {
                     programId: programId,
                     generation: generation,
                     streaming: streaming,
-                    constants: constants
+                    constants: constants,
+                    componentResults: componentResults
                 )
             )
             encodedOptions = String(data: optData, encoding: .utf8) ?? "{}"

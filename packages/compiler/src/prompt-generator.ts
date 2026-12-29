@@ -1,6 +1,5 @@
 import {
   FORBIDDEN_PROPS,
-  ICON_ALLOWLIST,
   PRIMITIVES,
   SVG_ALLOWED_TAGS,
   type PrimitiveSpec,
@@ -51,14 +50,10 @@ const LAYOUT_CORE_TAGS: ReadonlySet<string> = new Set([
   "stack-item",
 ]);
 const CONTENT_CORE_TAGS: ReadonlySet<string> = new Set(["title", "text", "badge", "image", "icon"]);
-const ACTION_DISCLOSURE_CORE_TAGS: ReadonlySet<string> = new Set([
+const ACTION_CORE_TAGS: ReadonlySet<string> = new Set([
   "button",
   "pressable",
   "tabs",
-  "collapsible",
-  "popover",
-  "popover-trigger",
-  "popover-content",
 ]);
 const INTERACTIVE_FORM_TAGS: ReadonlySet<string> = new Set([
   "input",
@@ -79,24 +74,23 @@ const STRUCTURED_PROP_SHAPES: Readonly<Record<string, string>> = {
   "table.columns": 'columns=[{ key, label, align?: "start"|"center"|"end" }]',
   "table.rows": "rows=[{ [key]: string|number }]",
   "button.action": "action: Action",
-  "button.iconStart": "iconStart: iconName",
+  "button.iconStart": "iconStart?: string (Lucide)",
   "pressable.action": "action: Action",
   "radio-group.options": "options=[{ value, label, disabled? }]",
   "tabs.options": "options=[{ value, label, disabled? }]",
   "select.options": "options=[{ value, label, disabled? }]",
   "image.aspectRatio": "aspectRatio: number",
-  "icon.name": `name: "${[...ICON_ALLOWLIST].join("|")}"`,
+  "icon.name": "name: string (Lucide kebab-case)",
   "date-picker.value": 'value: "YYYY-MM-DD"',
   "date-picker.defaultValue": 'defaultValue: "YYYY-MM-DD"',
   "date-picker.min": 'min: "YYYY-MM-DD"',
   "date-picker.max": 'max: "YYYY-MM-DD"',
   "chart.data": "data=[{ [xAxis]: string|number, [dataKey]: number }]",
   "chart.series": 'series=[{ type: "line"|"bar"|"area"|"pie"|"scatter", dataKey, label?, color? }]',
-  "map.markers": "markers=[{ id, lat, lng, title, subtitle?, group?, image?, url? }]",
+  "map.markers": "markers=[{ id, lat, lng, title, subtitle?, group? }]",
   "map.routes": 'routes=[{ points?: [[lat, lng], ...], mode?: "walking"|"driving"|"line", group?, color? }]',
   "map.center": "center=[lat, lng]",
   "svg.elements": `elements (tags: ${[...SVG_ALLOWED_TAGS].join(", ")})`,
-  "progress.max": "max?=100",
   "timeline.items": "items=[{ time?, step?, title, subtitle?, description?, tags?: string[] }]",
 };
 
@@ -109,7 +103,6 @@ const PRIMITIVE_DESCRIPTIONS: Readonly<Record<string, string>> = {
   map: "Interactive map with markers and routes",
   svg: "Script-free inline vector graphic",
   math: "LaTeX math (inline `$...$` and display `$$...$$` also work in Markdown)",
-  progress: "Determinate progress bar (0..max)",
   timeline: "Chronological or numbered step sequence",
   grid: "Equal-width grid (sm=3 cols, md=2 cols, lg=1 col)",
   carousel: "Horizontal swipeable strip of sibling cards",
@@ -121,19 +114,15 @@ const PRIMITIVE_DESCRIPTIONS: Readonly<Record<string, string>> = {
   spacer: "Flexible gap filler inside <Row>",
   card: "Bounded container surface (never nest)",
   divider: "Visual separator",
-  "message-break": "Structural boundary splitting a response into separate message segments",
+  "message-break": "Split reply into separate chat bubbles only when natural (e.g. separating intro text, cards, and closing takeaway)",
   title: "Section or card heading",
   text: "Styled text or tabular metric",
   badge: "Compact status or category pill",
   image: "Remote/asset image (e.g. aspectRatio={16/9})",
-  icon: "Vector icon from allowed kebab-case names",
+  icon: "Lucide icon",
   button: "Clickable action button",
   pressable: "Clickable wrapper around child content",
   tabs: "Segmented tab bar (self-closing; no <Tab> child)",
-  collapsible: "Expandable disclosure section",
-  popover: "Contextual popover (children: <PopoverTrigger> + <PopoverContent>)",
-  "popover-trigger": "Trigger element inside <Popover>",
-  "popover-content": "Panel content inside <Popover>",
   input: "Single-line input",
   textarea: "Multi-line text input",
   checkbox: "Boolean toggle with label",
@@ -199,7 +188,7 @@ function formatPrimitiveLine(p: PrimitiveSpec, includeInteractiveForms: boolean)
 
 /**
  * Generates a deterministic, 100% domain-agnostic Restricted MDX schema prompt derived directly
- * from the protocol SSOT (`PRIMITIVES`, `FORBIDDEN_PROPS`, `ICON_ALLOWLIST`, `SVG_ALLOWED_TAGS`),
+ * from the protocol SSOT (`PRIMITIVES`, `FORBIDDEN_PROPS`, `SVG_ALLOWED_TAGS`),
  * host-registered macros, and optional concrete few-shot cases (`options.examples`).
  *
  * Structure:
@@ -210,7 +199,7 @@ function formatPrimitiveLine(p: PrimitiveSpec, includeInteractiveForms: boolean)
  */
 export function generateSystemPromptSchema(options: PromptGeneratorOptions = {}): string {
   const enabledExtended = new Set(
-    options.enabledExtendedPrimitives ?? ["chart", "map", "svg", "math", "progress", "timeline"]
+    options.enabledExtendedPrimitives ?? ["chart", "map", "svg", "math", "timeline"]
   );
   const includeInteractiveForms = options.includeInteractiveForms !== false;
   const composites = options.registeredComposites;
@@ -258,17 +247,8 @@ export function generateSystemPromptSchema(options: PromptGeneratorOptions = {})
     for (const name of compositeNames) {
       const def = composites?.[name];
       const formattedProps = def ? formatCompositeProps(def) : undefined;
-      if (def && (def.description || formattedProps || def.whenToUse)) {
-        const summary = def.description || def.whenToUse || "";
-        lines.push(`- <${name}>: ${summary}`);
-        const notes: string[] = [];
-        if (def.whenToUse && def.whenToUse !== summary) notes.push(`When: ${def.whenToUse}`);
-        if (def.whenNotToUse) notes.push(`Avoid: ${def.whenNotToUse}`);
-        if (def.requiredDecisionFields && def.requiredDecisionFields.length > 0) {
-          notes.push(`Required: ${def.requiredDecisionFields.join(", ")}`);
-        }
-        if (def.fallbackGuidance) notes.push(`Fallback: ${def.fallbackGuidance}`);
-        if (notes.length > 0) lines.push(`  ${notes.join(" | ")}`);
+      if (def && (def.description || formattedProps)) {
+        lines.push(def.description ? `- <${name}>: ${def.description}` : `- <${name}>`);
         if (formattedProps) lines.push(`  Props: ${formattedProps}`);
       } else {
         lines.push(`- <${name}>`);
@@ -296,12 +276,12 @@ export function generateSystemPromptSchema(options: PromptGeneratorOptions = {})
   );
   const layoutPrims = usableCore.filter((p) => LAYOUT_CORE_TAGS.has(p.tag));
   const contentPrims = usableCore.filter((p) => CONTENT_CORE_TAGS.has(p.tag));
-  const actionPrims = usableCore.filter((p) => ACTION_DISCLOSURE_CORE_TAGS.has(p.tag));
+  const actionPrims = usableCore.filter((p) => ACTION_CORE_TAGS.has(p.tag));
   const otherPrims = usableCore.filter(
     (p) =>
       !LAYOUT_CORE_TAGS.has(p.tag) &&
       !CONTENT_CORE_TAGS.has(p.tag) &&
-      !ACTION_DISCLOSURE_CORE_TAGS.has(p.tag)
+      !ACTION_CORE_TAGS.has(p.tag)
   );
 
   lines.push("", "### Layout");
@@ -314,7 +294,7 @@ export function generateSystemPromptSchema(options: PromptGeneratorOptions = {})
     lines.push(formatPrimitiveLine(p, includeInteractiveForms));
   }
 
-  lines.push("", "### Actions & Disclosure");
+  lines.push("", "### Actions");
   for (const p of actionPrims) {
     lines.push(formatPrimitiveLine(p, includeInteractiveForms));
   }
@@ -337,11 +317,11 @@ export function generateSystemPromptSchema(options: PromptGeneratorOptions = {})
   lines.push(
     "",
     "## Actions",
-    '- `action` prop accepts `{ type: "open_url", payload: { url } }` (external link) or `{ type: "continue_conversation", payload: { message, context? } }` (follow-up turn with optional structured data).'
+    '- `action` accepts `{ type: "continue_conversation", payload: { message, context? } }` to send a follow-up turn.'
   );
   if (includeInteractiveForms) {
     lines.push(
-      '- Use `onClick={() => ...}` for local `signal()` updates; call `useAction()({ type: "continue_conversation", payload: { message, context } })` inside `onClick` to forward live signal state to the next turn.'
+      '- Use `onClick={() => ...}` for local `signal()` updates; call `useAction()({ type: "continue_conversation", payload: { message, context } })` inside `onClick` to pass live signal state to the next turn.'
     );
   }
 

@@ -31,9 +31,9 @@ func optimisticControlStatePreventsSnapBack() {
     #expect(slider.value == 500)
 }
 
-@Test("IntelligentUISurfaceView handles all 38 pure native primitives and Stale-While-Error fallback cleanly")
+@Test("IntelligentUISurfaceView handles all 33 pure native primitives and Stale-While-Error fallback cleanly")
 @MainActor
-func surfaceViewInstantiatesAll38Primitives() {
+func surfaceViewInstantiatesAll33Primitives() {
     var store = VirtualNodeStore()
     var ops: [PatchOp] = []
     ops.append(.createElement(id: 1, type: "col"))
@@ -49,9 +49,9 @@ func surfaceViewInstantiatesAll38Primitives() {
 
     store.apply(ops, generation: 1)
     #expect(store.hasValidTree == true)
-    #expect(store.nodeCount == 39)
+    #expect(store.nodeCount == 34)
 
-    // Construct view with all 38 pure native primitives
+    // Construct view with all 33 pure native primitives
     let view = IntelligentUISurfaceView(
         store: store,
         fallbackMarkdown: "Fallback content",
@@ -99,6 +99,15 @@ func upgradedPrimitivesUnitCoverage() throws {
     #expect(throws: ActionValidationError.self) {
         try ActionValidator.validate(action, isUserInteraction: false)
     }
+
+    let lightbox = ImagePrimitiveView.makeLightboxAction(
+        url: URL(string: "https://cdn.example.com/hero.jpg")!,
+        alt: "Hero"
+    )
+    #expect(lightbox.type == "open_image_lightbox")
+    #expect(lightbox.payload?["src"]?.stringValue == "https://cdn.example.com/hero.jpg")
+    #expect(lightbox.payload?["alt"]?.stringValue == "Hero")
+    try ActionValidator.validate(lightbox, isUserInteraction: true)
 }
 
 @Test("Orthogonal 2-tier primitives, live schema props, localization, adaptive theme, and CommonMark blockquotes")
@@ -241,14 +250,6 @@ func orthogonalPrimitivesAndLiveSchemaPropsCoverage() {
         .setProp(id: 15, name: "snap", value: .string("proximity")),
         .setProp(id: 15, name: "snapAlign", value: .string("center")),
         .moveNode(id: 15, parentId: 1, index: 7),
-        .createElement(id: 16, type: "popover"),
-        .moveNode(id: 16, parentId: 1, index: 8),
-        .createElement(id: 17, type: "popover-trigger"),
-        .setProp(id: 17, name: "ariaLabel", value: .string("Open details")),
-        .moveNode(id: 17, parentId: 16, index: 0),
-        .createElement(id: 18, type: "popover-content"),
-        .setProp(id: 18, name: "side", value: .string("top")),
-        .moveNode(id: 18, parentId: 16, index: 1),
         .createElement(id: 19, type: "table"),
         .setProp(id: 19, name: "stickyHeader", value: .bool(true)),
         .setProp(id: 19, name: "columns", value: .array([
@@ -258,13 +259,13 @@ func orthogonalPrimitivesAndLiveSchemaPropsCoverage() {
         .setProp(id: 19, name: "rows", value: .array([
             .object(["id": .string("r1"), "name": .string("Alpha"), "score": .string("92")]),
         ])),
-        .moveNode(id: 19, parentId: 1, index: 9),
+        .moveNode(id: 19, parentId: 1, index: 8),
         .createElement(id: 20, type: "button"),
         .setProp(id: 20, name: "variant", value: .string("elevated")),
         .setProp(id: 20, name: "pill", value: .bool(true)),
         .setProp(id: 20, name: "iconEnd", value: .string("arrow-right")),
         .setProp(id: 20, name: "label", value: .string("Explore more options")),
-        .moveNode(id: 20, parentId: 1, index: 10),
+        .moveNode(id: 20, parentId: 1, index: 9),
     ], generation: 1)
 
     let surface = IntelligentUISurfaceView(store: store, fallbackMarkdown: "fallback", config: adaptiveConfig)
@@ -673,7 +674,7 @@ func flagshipVisualCraftTokensAndPrimitives() throws {
     #expect(abs(dark.cardSurface.r - 0.1412) < 0.002 && abs(dark.cardSoftSurface.r - 0.1216) < 0.002)
     #expect(abs(dark.tableHeaderSurface.r - 0.2000) < 0.002 && abs(dark.cardBorder.r - 0.2039) < 0.002)
 
-    // 2. Hairline-separated full-width ghost link rows (FollowUpBar pattern) stay compact with 0 extra divider gap
+    // 2. Hairline-separated full-width ghost link rows (FollowUp pattern) stay compact with 0 extra divider gap
     var store = VirtualNodeStore()
     store.apply([
         .createElement(id: 1, type: "col"),

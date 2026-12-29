@@ -1,6 +1,6 @@
 import Foundation
 
-/// Exact 32 Core + 6 Extended = 38 pure native primitives aligned with `spec/schema/primitives.schema.json`.
+/// Exact 28 Core + 5 Extended = 33 pure native primitives aligned with `spec/schema/primitives.schema.json`.
 public enum PrimitiveTag: String, CaseIterable, Sendable, Hashable, Codable {
     // Core: Layout (11)
     case row = "row"
@@ -21,7 +21,7 @@ public enum PrimitiveTag: String, CaseIterable, Sendable, Hashable, Codable {
     case badge = "badge"
     case markdown = "markdown"
 
-    // Core: Interactive (11)
+    // Core: Interactive (10)
     case button = "button"
     case pressable = "pressable"
     case input = "input"
@@ -32,22 +32,17 @@ public enum PrimitiveTag: String, CaseIterable, Sendable, Hashable, Codable {
     case select = "select"
     case slider = "slider"
     case datePicker = "date-picker"
-    case collapsible = "collapsible"
 
-    // Core: Media & Overlay (6)
+    // Core: Media (3)
     case image = "image"
     case icon = "icon"
     case loading = "loading"
-    case popover = "popover"
-    case popoverTrigger = "popover-trigger"
-    case popoverContent = "popover-content"
 
-    // Extended (6)
+    // Extended (5)
     case chart = "chart"
     case map = "map"
     case svg = "svg"
     case math = "math"
-    case progress = "progress"
     case timeline = "timeline"
 }
 
@@ -75,9 +70,7 @@ public enum CopySemantics: String, Sendable, Equatable {
     case chartSummary = "chart_summary"
     case mapMarkers = "map_markers"
     case mathRaw = "math_raw"
-    case progressSummary = "progress_summary"
     case timelineList = "timeline_list"
-    case collapsible = "collapsible"
 }
 
 public struct PrimitiveDescriptor: Sendable, Equatable {
@@ -121,7 +114,7 @@ public enum PrimitiveRegistry {
             .init(tag: .badge, tier: .core, copySemantics: .badge),
             .init(tag: .markdown, tier: .core, copySemantics: .markdownRaw),
 
-            // Core: Interactive (11)
+            // Core: Interactive (10)
             .init(tag: .button, tier: .core, copySemantics: .labelOmitDecorative),
             .init(tag: .pressable, tier: .core, copySemantics: .transparent),
             .init(tag: .input, tier: .core, copySemantics: .inputValue),
@@ -132,22 +125,17 @@ public enum PrimitiveRegistry {
             .init(tag: .select, tier: .core, copySemantics: .selectedOption),
             .init(tag: .slider, tier: .core, copySemantics: .sliderValue),
             .init(tag: .datePicker, tier: .core, copySemantics: .inputValue),
-            .init(tag: .collapsible, tier: .core, copySemantics: .collapsible),
 
-            // Core: Media & Overlay (6)
+            // Core: Media (3)
             .init(tag: .image, tier: .core, copySemantics: .imageAlt),
             .init(tag: .icon, tier: .core, copySemantics: .omit),
             .init(tag: .loading, tier: .core, copySemantics: .omit),
-            .init(tag: .popover, tier: .core, copySemantics: .transparent),
-            .init(tag: .popoverTrigger, tier: .core, copySemantics: .transparent),
-            .init(tag: .popoverContent, tier: .core, copySemantics: .blockJoin),
 
-            // Extended (6)
+            // Extended (5)
             .init(tag: .chart, tier: .extended, copySemantics: .chartSummary),
             .init(tag: .map, tier: .extended, copySemantics: .mapMarkers),
             .init(tag: .svg, tier: .extended, copySemantics: .imageAlt),
             .init(tag: .math, tier: .extended, copySemantics: .mathRaw),
-            .init(tag: .progress, tier: .extended, copySemantics: .progressSummary),
             .init(tag: .timeline, tier: .extended, copySemantics: .timelineList),
         ]
         return Dictionary(uniqueKeysWithValues: list.map { ($0.tag, $0) })
@@ -180,18 +168,13 @@ public enum PrimitiveRegistry {
         "select": ["options", "value", "defaultValue", "placeholder", "clearable", "searchable", "disabled", "onChange"],
         "slider": ["min", "max", "step", "marks", "value", "defaultValue", "disabled", "onChange"],
         "date-picker": ["value", "defaultValue", "min", "max", "placeholder", "clearable", "disabled", "onChange"],
-        "collapsible": ["title", "subtitle", "open", "defaultOpen", "onOpenChange"],
         "image": ["src", "alt", "aspectRatio", "fit", "size", "radius", "fallback", "hideOnFailure"],
         "icon": ["name", "color", "size"],
         "loading": ["variant", "label"],
-        "popover": ["open", "onOpenChange"],
-        "popover-trigger": ["ariaLabel"],
-        "popover-content": ["side"],
         "chart": ["data", "xAxis", "series", "showValues", "valuePrefix", "valueSuffix", "orientation", "stacked"],
         "map": ["markers", "routes", "center", "zoom", "crs", "onMarkerClick"],
         "svg": ["viewBox", "alt", "elements"],
         "math": ["value", "block"],
-        "progress": ["value", "max", "label", "subtext"],
         "timeline": ["title", "subtitle", "items"],
     ]
 
@@ -241,7 +224,6 @@ public enum PrimitiveRegistry {
         "icon.color": ["default", "secondary", "tertiary", "success", "warning", "danger", "info"],
         "icon.size": ["xs", "sm", "md", "lg"],
         "loading.variant": ["skeleton", "spinner"],
-        "popover-content.side": ["top", "right", "bottom", "left"],
         "chart.orientation": ["vertical", "horizontal"],
         "map.crs": ["gcj02", "wgs84"],
     ]

@@ -13,7 +13,7 @@ export const AGENT_TOOL_DEFINITIONS = [
     type: "function",
     function: {
       name: "get_weather",
-      description: "Fetch current weather and 7-day forecast for a city using Open-Meteo.",
+      description: 'Fetch current weather and 7-day forecast for a city using Open-Meteo. Reference the returned short id via <WeatherCard id="w1" />.',
       parameters: {
         type: "object",
         properties: {

@@ -2,7 +2,7 @@ import type { AstNode } from "./ast-guard.js";
 
 const RENDER_ONLY_IDENTIFIERS: ReadonlySet<string> = new Set([
   "useState",
-  "useAppData",
+  "useComponentResult",
   "useAction",
   "theme",
   "breakpoint",

@@ -12,7 +12,7 @@
         "contextId": { "type": "string", "minLength": 1 },
         "code": { "type": "string" },
         "constants": { "type": "object" },
-        "asyncData": { "type": "object" },
+        "componentResults": { "type": "object" },
         "savedState": { "type": "object" },
         "hostContext": { "$ref": "#/$defs/HostContext" }
       }
@@ -26,16 +26,17 @@
         "generation": { "type": "integer", "minimum": 0 },
         "code": { "type": "string" },
         "constants": { "type": "object" },
+        "componentResults": { "type": "object" },
         "hostContext": { "$ref": "#/$defs/HostContext" }
       }
     },
     {
       "type": "object",
-      "required": ["method", "contextId", "asyncData"],
+      "required": ["method", "contextId", "componentResults"],
       "properties": {
-        "method": { "const": "updateAsyncData" },
+        "method": { "const": "updateComponentResults" },
         "contextId": { "type": "string", "minLength": 1 },
-        "asyncData": { "type": "object" }
+        "componentResults": { "type": "object" }
       }
     },
     {

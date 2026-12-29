@@ -19,7 +19,7 @@ const hardenReport = hardenRealm(globalThis as unknown as Record<string, unknown
 const bridge = Object.freeze({
   mount: host.mount,
   updateGeneration: host.updateGeneration,
-  updateAsyncData: host.updateAsyncData,
+  updateComponentResults: host.updateComponentResults,
   updateHostContext: host.updateHostContext,
   dispatchCallback: host.dispatchCallback,
   unmount: host.unmount,
@@ -38,7 +38,7 @@ const bridge = Object.freeze({
         contextId?: string;
         code?: string;
         constants?: Record<string, unknown>;
-        asyncData?: Record<string, unknown>;
+        componentResults?: Record<string, unknown>;
         savedState?: Record<string, unknown>;
         hostContext?: { theme?: "light" | "dark"; breakpoint?: "compact" | "regular" | "expanded"; locale?: string };
         generation?: number;
@@ -59,7 +59,7 @@ const bridge = Object.freeze({
             req.contextId ?? "",
             req.code ?? "",
             req.constants,
-            req.asyncData as never,
+            req.componentResults as never,
             req.savedState,
             req.hostContext
               ? {
@@ -83,11 +83,11 @@ const bridge = Object.freeze({
                   locale: req.hostContext.locale ?? "en-US",
                 }
               : undefined,
-            req.asyncData as never
+            req.componentResults as never
           );
           break;
-        case "updateAsyncData":
-          result = host.updateAsyncData(req.contextId ?? "", (req.asyncData ?? {}) as never);
+        case "updateComponentResults":
+          result = host.updateComponentResults(req.contextId ?? "", (req.componentResults ?? {}) as never);
           break;
         case "updateHostContext":
           result = host.updateHostContext(req.contextId ?? "", req.hostContext ?? {});

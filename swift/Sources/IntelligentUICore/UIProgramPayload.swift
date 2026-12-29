@@ -1,15 +1,15 @@
 import Foundation
 
-public enum AsyncFailureCode: String, Sendable, Codable, Equatable {
+public enum ComponentResultFailureCode: String, Sendable, Codable, Equatable {
     case toolFailed = "tool_failed"
     case unavailable = "unavailable"
     case invalidResult = "invalid_result"
 }
 
-public enum AsyncDataEnvelope: Sendable, Equatable, Codable {
+public enum ComponentResultEnvelope: Sendable, Equatable, Codable {
     case pending
     case resolved(state: [String: PropValue], meta: [String: PropValue]? = nil)
-    case failed(code: AsyncFailureCode, retryable: Bool)
+    case failed(code: ComponentResultFailureCode, retryable: Bool)
 
     private enum CodingKeys: String, CodingKey {
         case status, state, meta, code, retryable
@@ -26,7 +26,7 @@ public enum AsyncDataEnvelope: Sendable, Equatable, Codable {
             let meta = try container.decodeIfPresent([String: PropValue].self, forKey: .meta)
             self = .resolved(state: state, meta: meta)
         case "failed":
-            let code = try container.decode(AsyncFailureCode.self, forKey: .code)
+            let code = try container.decode(ComponentResultFailureCode.self, forKey: .code)
             let retryable = try container.decode(Bool.self, forKey: .retryable)
             self = .failed(code: code, retryable: retryable)
         default:
@@ -59,7 +59,7 @@ public struct UIProgramPayload: Sendable, Equatable, Codable {
     public let generation: Int
     public let code: String
     public let constants: [String: PropValue]?
-    public let asyncData: [String: AsyncDataEnvelope]?
+    public let componentResults: [String: ComponentResultEnvelope]?
     public let requiredPrimitives: [String]?
     public let fallbackMarkdown: String
 
@@ -69,7 +69,7 @@ public struct UIProgramPayload: Sendable, Equatable, Codable {
         generation: Int,
         code: String,
         constants: [String: PropValue]? = nil,
-        asyncData: [String: AsyncDataEnvelope]? = nil,
+        componentResults: [String: ComponentResultEnvelope]? = nil,
         requiredPrimitives: [String]? = nil,
         fallbackMarkdown: String
     ) {
@@ -78,7 +78,7 @@ public struct UIProgramPayload: Sendable, Equatable, Codable {
         self.generation = generation
         self.code = code
         self.constants = constants
-        self.asyncData = asyncData
+        self.componentResults = componentResults
         self.requiredPrimitives = requiredPrimitives
         self.fallbackMarkdown = fallbackMarkdown
     }

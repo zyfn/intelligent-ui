@@ -1,8 +1,6 @@
 import type {
   ActionEnvelope,
-  AsyncDataEnvelope,
-  ToolModelView,
-  ToolUIEnvelope,
+  ComponentResultEnvelope,
   UIProgramPayload,
 } from "./types.js";
 
@@ -39,6 +37,21 @@ export function isAllowedActionUrl(raw: unknown): boolean {
     return !trimmed.startsWith("//") && !trimmed.startsWith("/\\");
   }
   return /^https?:\/\/\S+$/i.test(trimmed);
+}
+
+function isAllowedLightboxImages(raw: unknown): boolean {
+  if (raw === undefined || raw === null) return true;
+  if (!Array.isArray(raw)) return false;
+  for (const item of raw) {
+    if (typeof item === "string") {
+      if (!isAllowedActionUrl(item)) return false;
+    } else if (item && typeof item === "object" && !Array.isArray(item)) {
+      if (!isAllowedActionUrl((item as Record<string, unknown>).src)) return false;
+    } else {
+      return false;
+    }
+  }
+  return true;
 }
 
 export function hasLoneSurrogate(text: string): boolean {
@@ -226,6 +239,14 @@ export function validateActionEnvelope(action: ActionEnvelope): { ok: boolean; c
           message: "open_url action requires an http://, https://, or single-slash relative URL",
         };
       }
+    } else if (actionType === "open_image_lightbox") {
+      if (!isAllowedActionUrl(payloadObj?.src) || !isAllowedLightboxImages(payloadObj?.images)) {
+        return {
+          ok: false,
+          code: "ACTION_UNSAFE_URL",
+          message: "open_image_lightbox action requires http://, https://, or single-slash relative image URLs",
+        };
+      }
     } else if (
       (actionType === "share" || actionType === "open_citation") &&
       payloadObj?.url !== undefined &&
@@ -245,22 +266,7 @@ export function isGestureRequiredAction(actionType: string): boolean {
   return GESTURE_REQUIRED_ACTIONS.has(actionType);
 }
 
-/**
- * Strips widget-only `_meta` from a three-channel `ToolUIEnvelope` so long media URLs,
- * signed booking links, and opaque transaction parameters never enter the LLM context.
- */
-export function stripToolEnvelopeForModel(envelope: ToolUIEnvelope): ToolModelView {
-  const out: { content?: string | readonly unknown[]; structuredContent?: Record<string, unknown> } = {};
-  if (envelope.content !== undefined) {
-    out.content = envelope.content;
-  }
-  if (envelope.structuredContent !== undefined) {
-    out.structuredContent = envelope.structuredContent;
-  }
-  return out;
-}
-
-function isAsyncDataEnvelope(value: unknown): value is AsyncDataEnvelope {
+function isComponentResultEnvelope(value: unknown): value is ComponentResultEnvelope {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
   const obj = value as Record<string, unknown>;
   if (obj.status === "pending") return true;
@@ -303,13 +309,13 @@ export function parseUIProgramPayload(raw: unknown): UIProgramPayload {
     }
   }
 
-  if (obj.asyncData !== undefined) {
-    if (typeof obj.asyncData !== "object" || obj.asyncData === null || Array.isArray(obj.asyncData)) {
-      throw new Error("UIProgramPayload.asyncData must be a dictionary");
+  if (obj.componentResults !== undefined) {
+    if (typeof obj.componentResults !== "object" || obj.componentResults === null || Array.isArray(obj.componentResults)) {
+      throw new Error("UIProgramPayload.componentResults must be a dictionary");
     }
-    for (const [k, v] of Object.entries(obj.asyncData)) {
-      if (!isAsyncDataEnvelope(v)) {
-        throw new Error(`Invalid asyncData envelope for key "${k}"`);
+    for (const [k, v] of Object.entries(obj.componentResults)) {
+      if (!isComponentResultEnvelope(v)) {
+        throw new Error(`Invalid componentResults envelope for key "${k}"`);
       }
     }
   }

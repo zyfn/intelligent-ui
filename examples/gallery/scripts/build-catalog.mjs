@@ -257,13 +257,13 @@ Pure semantic primitives keep assistant prose crisp while preserving **native te
 Inline physics notation such as $E = mc^2$ renders seamlessly inside flowing narrative copy.
 
 1. Parse Restricted MDX with code-fence-aware streaming closure.
-2. Validate against the 38-primitive schema and two-level visibility guard.
+2. Validate against the 33-primitive schema and two-level visibility guard.
 3. Emit a flat step-guarded payload that diffs into minimal 6-op \`PatchOp[]\` [2].
 
 | Layer | Responsibility | Runtime Overhead |
 | --- | --- | ---: |
-| Tier 1 Core | 32 semantic primitives | Native view |
-| Tier 1 Extended | Chart, Map, Svg, Math, Progress, Timeline | Native view |
+| Tier 1 Core | 28 semantic primitives | Native view |
+| Tier 1 Extended | Chart, Map, Svg, Math, Timeline | Native view |
 | Tier 2 Macros | Host-defined JSX compositions | Unified JSC diff |
 
 \`\`\`ts
@@ -439,8 +439,7 @@ const { payload } = compileMdx(source, { programId: "brief-1", fallbackMarkdown:
         subtitle: "Modernist steel & timber exhibition hall",
         lat: 47.3562,
         lng: 8.5540,
-        group: "Day 1",
-        image: "${MEDIA.coastal}"
+        group: "Day 1"
       },
       {
         id: "kunsthaus",
@@ -448,8 +447,7 @@ const { payload } = compileMdx(source, { programId: "brief-1", fallbackMarkdown:
         subtitle: "Limestone daylight galleries & sculpture court",
         lat: 47.3702,
         lng: 8.5485,
-        group: "Day 1",
-        image: "${MEDIA.studio}"
+        group: "Day 1"
       },
       {
         id: "viadukt",
@@ -457,8 +455,7 @@ const { payload } = compileMdx(source, { programId: "brief-1", fallbackMarkdown:
         subtitle: "Adaptive-reuse masonry ateliers & studio shops",
         lat: 47.3863,
         lng: 8.5186,
-        group: "Day 2",
-        image: "${MEDIA.lamp}"
+        group: "Day 2"
       },
       {
         id: "roastery",
@@ -466,8 +463,7 @@ const { payload } = compileMdx(source, { programId: "brief-1", fallbackMarkdown:
         subtitle: "Single-origin tasting bar & ceramic showcase",
         lat: 47.3894,
         lng: 8.5125,
-        group: "Day 2",
-        image: "${MEDIA.espresso}"
+        group: "Day 2"
       }
     ]}
     routes={[
@@ -732,36 +728,35 @@ const quickPreset = signal("Standard");
 
   // 12
   {
-    id: "12-tabs-and-popover",
+    id: "12-tabs-inspector",
     sectionId: "interactive",
-    titleZh: "标签页、气泡弹层与折叠展开",
-    titleEn: "Tabs, Popover & Collapsible Disclosure",
-    subtitleZh: "Tabs 分段切换 + PopoverTrigger/PopoverContent 浮层 + 原生零 JS Collapsible",
-    subtitleEn: "Flat segmented Tabs, anchored Popover overlays, and native Collapsible disclosure",
+    titleZh: "标签页与信号折叠面板",
+    titleEn: "Tabs & Signal-Driven Disclosure",
+    subtitleZh: "Tabs 分段切换 + 零冗余信号展开/收起面板",
+    subtitleEn: "Flat segmented Tabs with lightweight signal-driven detail disclosure",
     mdx: `
 const activeTab = signal("overview");
-const infoOpen = signal(false);
+const showLimits = signal(false);
 
 <Col>
   <Row justify="between" align="center">
     <Title level={2}>Runtime Inspector</Title>
-    <Popover open={infoOpen.value} onOpenChange={(v) => { infoOpen.value = v; }}>
-      <PopoverTrigger ariaLabel="Show runtime sandbox bounds">
-        <Row align="center">
-          <Icon name="info" color="secondary" />
-          <Text variant="caption" color="secondary" weight="semibold">Limits</Text>
-        </Row>
-      </PopoverTrigger>
-      <PopoverContent side="bottom">
-        <Col>
-          <Title level={3}>Sandbox Guardrails</Title>
-          <Text variant="caption" color="secondary">Max state: 8 KB · depth 8 · 128 keys</Text>
-          <Text variant="caption" color="secondary">Step budget: 50,000 steps per turn</Text>
-          <Button variant="soft" color="primary" label="Close" onClick={() => { infoOpen.value = false; }} />
-        </Col>
-      </PopoverContent>
-    </Popover>
+    <Button
+      variant="soft"
+      color="secondary"
+      pill={true}
+      iconStart="info"
+      label={showLimits.value ? "Hide Limits" : "Show Limits"}
+      onClick={() => { showLimits.value = !showLimits.value; }}
+    />
   </Row>
+  {showLimits.value ? (
+    <Card variant="soft">
+      <Title level={3}>Sandbox Guardrails</Title>
+      <Text variant="caption" color="secondary">Max state: 8 KB · depth 8 · 128 keys</Text>
+      <Text variant="caption" color="secondary">Step budget: 50,000 steps per turn</Text>
+    </Card>
+  ) : null}
   <Tabs
     block={true}
     value={activeTab.value}
@@ -794,9 +789,6 @@ const infoOpen = signal(false);
       </Text>
     </Card>
   )}
-  <Collapsible title="Runtime Guardrails & Limits" subtitle="Native disclosure section" defaultOpen={false}>
-    <Text variant="caption" color="secondary">Max state: 8 KB · depth 8 · 128 keys · 50,000 steps per turn.</Text>
-  </Collapsible>
 </Col>
 `.trim(),
   },
@@ -807,38 +799,51 @@ const infoOpen = signal(false);
     sectionId: "macros",
     titleZh: "Tier-2 宏：顶部封面商品卡与等高轮播",
     titleEn: "Tier-2 Macro: Top-Media Product Carousel",
-    subtitleZh: "ProductCard（短 id 数据分离 + 顶部 16:9 封面 + 标题右侧软胶囊 + Price）独立卡与等高 Carousel",
-    subtitleEn: "Data-separated ProductCard (short id + 16:9 top media, title-aligned badge, Price) standalone & equal-height Carousel",
-    constants: {
-      __byId: {
-        "solis-lamp": {
+    subtitleZh: "ProductCard（单参数 id + componentResults 三态水合 + 顶部 16:9 封面 + Price）独立卡与等高 Carousel",
+    subtitleEn: "ID-only ProductCard (useComponentResult hydration + 16:9 top media, title-aligned badge, Price) standalone & equal-height Carousel",
+    componentResults: {
+      "solis-lamp": {
+        status: "resolved",
+        state: {
           title: "Solis Architectural Desk Lamp",
           badge: "Editor's Pick",
           subtitle: "2700K Warm Optics · 4.9",
           description: "Glare-free machined anodized aluminum arm with solid brass counterweight and stepless dimmer.",
-          image: { src: MEDIA.lamp, alt: "Solis Architectural Desk Lamp", position: "top" },
           tags: ["CRI 97+", "USB-C Dimmer", "5-Yr Warranty"],
           price: { amount: "340", currency: "$", original: "420", promotion: "Launch offer -$80", subtext: "Free studio delivery" },
+        },
+        meta: {
+          image: { src: MEDIA.lamp, alt: "Solis Architectural Desk Lamp", position: "top" },
           action: { label: "View Lamp", url: "https://example.org/products/solis-lamp" },
         },
-        "linea-espresso": {
+      },
+      "linea-espresso": {
+        status: "resolved",
+        state: {
           title: "Linea Compact Espresso",
           badge: "Barista Pick",
           subtitle: "Dual-Boiler PID · 4.8",
           description: "Thermal precision with quiet rotary pump built for daily espresso workflows.",
-          image: { src: MEDIA.espresso, alt: "Linea Compact Espresso", position: "top" },
           tags: ["PID 93°C", "9-Bar"],
           price: { amount: "1,290", currency: "$", unit: " incl. kit", subtext: "2-year bench warranty" },
+        },
+        meta: {
+          image: { src: MEDIA.espresso, alt: "Linea Compact Espresso", position: "top" },
           action: { label: "Inspect" },
         },
-        "aether-headphones": {
+      },
+      "aether-headphones": {
+        status: "resolved",
+        state: {
           title: "Aether Reference Headphones",
           badge: "Reference",
           subtitle: "Open-Back Planar · 4.9",
           description: "Tuned for neutral studio mixing with breathable velour earpads.",
-          image: { src: MEDIA.headphones, alt: "Aether Reference Headphones", position: "top" },
           tags: ["32Ω", "Planar", "Balanced"],
           price: { amount: "680", currency: "$", original: "760", promotion: "Save $80", subtext: "Balanced cable included" },
+        },
+        meta: {
+          image: { src: MEDIA.headphones, alt: "Aether Reference Headphones", position: "top" },
           action: { label: "Inspect" },
         },
       },
@@ -846,15 +851,11 @@ const infoOpen = signal(false);
     mdx: `
 <Col>
   <Title level={2}>Featured Studio Release</Title>
-  <ProductCard
-    id="solis-lamp"
-    badge="Editor's Pick"
-    reason="Glare-free machined anodized aluminum arm with solid brass counterweight and stepless dimmer."
-  />
+  <ProductCard id="solis-lamp" />
   <Title level={3}>Compare Studio Essentials</Title>
   <Carousel snap="mandatory" snapAlign="start">
-    <ProductCard id="linea-espresso" badge="Barista Pick" />
-    <ProductCard id="aether-headphones" badge="Reference" />
+    <ProductCard id="linea-espresso" />
+    <ProductCard id="aether-headphones" />
   </Carousel>
 </Col>
 `.trim(),
@@ -866,28 +867,38 @@ const infoOpen = signal(false);
     sectionId: "macros",
     titleZh: "Tier-2 宏：左侧竖图商品卡与外币排版",
     titleEn: "Tier-2 Macro: Leading-Media & FX Pricing",
-    subtitleZh: "短 id 数据分离 + 宏专属正交属性 image.size=\"thumb\" (2:3) + col.grow + NBSP 外币价格防折行",
-    subtitleEn: "Data-separated short id + macro-only orthogonal image.size=\"thumb\" (2:3) + col.grow + non-breaking FX prices",
-    constants: {
-      __byId: {
-        "nord-chair": {
+    subtitleZh: "单参数 id + 服务端 renderAs=\"leading\" + 宏专属正交属性 image.size=\"thumb\" (2:3) + NBSP 外币价格防折行",
+    subtitleEn: "ID-only + server renderAs=\"leading\" + macro-only orthogonal image.size=\"thumb\" (2:3) + non-breaking FX prices",
+    componentResults: {
+      "nord-chair": {
+        status: "resolved",
+        state: {
           title: "NORD Oak Lounge Chair",
           badge: "Kyoto Craft",
           subtitle: "Smoked Oak & Linen · 4.9",
           description: "Hand-bent smoked oak frame upholstered in natural woven linen.",
-          image: { src: MEDIA.chair, alt: "NORD Oak Lounge Chair", position: "leading" },
+          renderAs: "leading",
           tags: ["Solid Oak", "Made to Order"],
           price: { amount: "128,000", currency: "JPY", unit: "/piece", original: "145,000", subtext: "Tax-free export eligible" },
+        },
+        meta: {
+          image: { src: MEDIA.chair, alt: "NORD Oak Lounge Chair", position: "leading" },
           action: { label: "Details" },
         },
-        "m-range-camera": {
+      },
+      "m-range-camera": {
+        status: "resolved",
+        state: {
           title: "M-Range 35mm Classic Camera",
           badge: "Limited",
           subtitle: "Brass Rangefinder · 4.8",
           description: "Mechanical brass top-plate body with sapphire-coated viewfinder.",
-          image: { src: MEDIA.camera, alt: "M-Range 35mm Classic Camera", position: "leading" },
+          renderAs: "leading",
           tags: ["35mm f/2", "Brass Body"],
           price: { amount: "2,490", currency: "EUR", promotion: "2 units remaining", subtext: "Insured courier included" },
+        },
+        meta: {
+          image: { src: MEDIA.camera, alt: "M-Range 35mm Classic Camera", position: "leading" },
           action: { label: "Details" },
         },
       },
@@ -895,8 +906,8 @@ const infoOpen = signal(false);
     mdx: `
 <Col>
   <Title level={2}>Crafted Editions · Multi-Currency</Title>
-  <ProductCard id="nord-chair" badge="Kyoto Craft" imagePosition="leading" />
-  <ProductCard id="m-range-camera" badge="Limited" imagePosition="leading" />
+  <ProductCard id="nord-chair" />
+  <ProductCard id="m-range-camera" />
 </Col>
 `.trim(),
   },
@@ -907,11 +918,13 @@ const infoOpen = signal(false);
     sectionId: "macros",
     titleZh: "Tier-2 宏：多程联运票务卡",
     titleEn: "Tier-2 Macro: Multi-Leg Transit Card",
-    subtitleZh: "TransportCard（短 id 数据分离 + 起终点虚线轨、大号等宽时刻、隔日 +1d 与底栏定价）",
-    subtitleEn: "Data-separated TransportCard (short id + dashed route track, large tabular times, overnight +1d & dashed pricing footer)",
-    constants: {
-      __byId: {
-        "flight-zrh-hnd": {
+    subtitleZh: "TransportCard（单参数 id + componentResults 三态水合 + 承运商、虚线轨、大号等宽时刻、+1d 与虚线票根）",
+    subtitleEn: "ID-only TransportCard (useComponentResult hydration + carrier, dashed route track, tabular times, +1d & fare stub)",
+    componentResults: {
+      "flight-zrh-hnd": {
+        status: "resolved",
+        state: {
+          carrierName: "Alpine Air · Nordic Pacific",
           segments: [
             {
               mode: "flight",
@@ -930,7 +943,10 @@ const infoOpen = signal(false);
               details: "Nordic Pacific · NP 073 · Economy Flex",
             },
           ],
+          bookingDetails: ["1×23kg checked bag · Carry-on included"],
           price: { amount: "940", currency: "EUR", unit: "/adult", original: "1,120", subtext: "1×23kg checked bag included" },
+        },
+        meta: {
           action: { label: "Select Fare" },
         },
       },
@@ -947,48 +963,45 @@ const infoOpen = signal(false);
   {
     id: "16-macro-timeline-weather-followup",
     sectionId: "macros",
-    titleZh: "扩展原语 + 业务宏：时间轴、天气、进度与追问",
+    titleZh: "扩展原语 + 业务宏：时间轴、天气与追问",
     titleEn: "Extended Primitives & Macros: Timeline, Weather & Follow-Up",
-    subtitleZh: "原生 Timeline + WeatherCard + 原生 Progress + FollowUpBar 组合编排",
-    subtitleEn: "Native Timeline + WeatherCard + native Progress + FollowUpBar composition",
+    subtitleZh: "原生 Timeline + WeatherCard（id + componentResults）+ FollowUp 组合编排",
+    subtitleEn: "Native Timeline + ID-only WeatherCard + FollowUp composition",
+    componentResults: {
+      "zurich-weather": {
+        status: "resolved",
+        state: {
+          city: "Zurich, CH",
+          date: "Today",
+          condition: "Partly Sunny",
+          temp: "18°",
+          tempRange: "11° / 20°",
+          humidity: "54%",
+          wind: "12 km/h",
+          daily: [
+            { day: "Today", condition: "Partly Sunny", low: 11, high: 20, rainProb: "10%" },
+            { day: "Tomorrow", condition: "Clear Sky", low: 10, high: 22, rainProb: "5%" },
+            { day: "Friday", condition: "Light Showers", low: 9, high: 16, rainProb: "60%" },
+          ],
+          tip: "Light jacket recommended for evening lakeside walks.",
+        },
+      },
+    },
     mdx: `
 <Col>
   <Timeline
     title="Studio Design Review Schedule"
     subtitle="Coordinated cross-platform release verification"
     items={[
-      { time: "09:30", title: "Token & Contrast Audit", description: "Verify Light & Dark WCAG AA tokens across all 37 primitives.", tags: ["Done"] },
+      { time: "09:30", title: "Token & Contrast Audit", description: "Verify Light & Dark WCAG AA tokens across all 33 primitives.", tags: ["Done"] },
       { time: "11:00", title: "Tree Diff Benchmarks", description: "Measure singleton JSC incremental PatchOp[] latency across streaming ticks.", tags: ["Active"] },
       { time: "14:30", title: "Snapshot Sign-Off", description: "Review automated Light & Dark gallery export before release.", tags: ["Next"] }
     ]}
   />
-  <WeatherCard
-    city="Zurich, CH"
-    date="Today"
-    condition="Partly Sunny"
-    temp="18°"
-    tempRange="11° / 20°"
-    humidity="54%"
-    wind="12 km/h"
-    daily={[
-      { day: "Today", condition: "Partly Sunny", low: 11, high: 20, rainProb: "10%" },
-      { day: "Tomorrow", condition: "Clear Sky", low: 10, high: 22, rainProb: "5%" },
-      { day: "Friday", condition: "Light Showers", low: 9, high: 16, rainProb: "60%" }
-    ]}
-    tip="Light jacket recommended for evening lakeside walks."
-  />
-  <Progress
-    value={100}
-    max={100}
-    label="Gallery Primitive Coverage"
-    subtext="All 31 Core + 6 Extended primitives verified across Light and Dark themes."
-  />
-  <FollowUpBar
-    items={[
-      "Explain how incremental Tree Diff preserves local signals across streaming frames",
-      "Show how server-side macros update UI with zero client releases"
-    ]}
-  />
+  <WeatherCard id="zurich-weather" />
+  <FollowUp value="Explain how incremental Tree Diff preserves local signals across streaming frames" />
+  <Divider />
+  <FollowUp value="Show how server-side macros update UI with zero client releases" />
 </Col>
 `.trim(),
   },
@@ -1110,7 +1123,7 @@ function evaluatePayloadPrimitives(payload) {
     `verify-${payload.programId}`,
     payload.code,
     payload.constants,
-    payload.asyncData
+    payload.componentResults
   );
   host.unmount(`verify-${payload.programId}`);
   if (res.error) {
@@ -1199,11 +1212,11 @@ function buildDesignSpec() {
   }));
 
   return {
-    primitiveCount: 38,
-    coreCount: 32,
-    extendedCount: 6,
-    summaryZh: "32 个核心原语 + 6 个扩展原语，由渲染器掌控自动间距、自适应深浅色令牌与两层编译可见性。",
-    summaryEn: "32 Core + 6 Extended pure native semantic primitives with renderer-owned auto-spacing, adaptive Light/Dark tokens, and two-level compiler visibility.",
+    primitiveCount: 33,
+    coreCount: 28,
+    extendedCount: 5,
+    summaryZh: "28 个核心原语 + 5 个扩展原语，由渲染器掌控自动间距、自适应深浅色令牌与两层编译可见性。",
+    summaryEn: "28 Core + 5 Extended pure native semantic primitives with renderer-owned auto-spacing, adaptive Light/Dark tokens, and two-level compiler visibility.",
     colors: {
       light: colorRoles.map((r) => ({
         name: r.key,
@@ -1361,13 +1374,13 @@ function main() {
   }
 
   const missingComponents = [...canonicalTags].filter((t) => !seenCompTags.has(t)).sort();
-  if (missingComponents.length > 0 || components.length !== 38) {
+  if (missingComponents.length > 0 || components.length !== 33) {
     throw new Error(
-      `Component library must cover all 38 canonical primitives 1:1! count=${components.length}, missing=[${missingComponents.join(", ")}]`
+      `Component library must cover all 33 canonical primitives 1:1! count=${components.length}, missing=[${missingComponents.join(", ")}]`
     );
   }
 
-  // 1b. Compile all 5 canonical Tier-2 Composite Extension Macros (`macros`)
+  // 1b. Compile all 4 canonical Tier-2 Composite Extension Macros (`macros`)
   const canonicalMacroNames = new Set(Object.keys(CANONICAL_MACROS));
   const seenMacroTags = new Set();
   const macros = [];
@@ -1396,6 +1409,7 @@ function main() {
         programId: `macro-${spec.tag.toLowerCase()}-${preset.id}`,
         fallbackMarkdown: `${spec.jsxName} (${preset.labelEn})`,
         ...(preset.constants ? { constants: preset.constants } : {}),
+        ...(preset.componentResults ? { componentResults: preset.componentResults } : {}),
         composites: DEMO_COMPOSITES,
         validateInitialRender: true,
         autoGenerateFallbackMarkdown: true,
@@ -1436,9 +1450,9 @@ function main() {
   }
 
   const missingMacros = [...canonicalMacroNames].filter((n) => !seenMacroTags.has(n)).sort();
-  if (missingMacros.length > 0 || macros.length !== 5) {
+  if (missingMacros.length > 0 || macros.length !== 4) {
     throw new Error(
-      `Macro library must cover all 5 canonical Tier-2 macros 1:1! count=${macros.length}, missing=[${missingMacros.join(", ")}]`
+      `Macro library must cover all 4 canonical Tier-2 macros 1:1! count=${macros.length}, missing=[${missingMacros.join(", ")}]`
     );
   }
 
@@ -1451,6 +1465,7 @@ function main() {
       programId: spec.id,
       fallbackMarkdown: spec.fallbackMarkdown ?? `${spec.titleEn}: ${spec.subtitleEn}`,
       ...(spec.constants ? { constants: spec.constants } : {}),
+      ...(spec.componentResults ? { componentResults: spec.componentResults } : {}),
       composites: DEMO_COMPOSITES,
       validateInitialRender: true,
       autoGenerateFallbackMarkdown: !spec.fallbackMarkdown,
@@ -1487,7 +1502,7 @@ function main() {
   const missingPrimitives = [...canonicalTags].filter((t) => !globalCovered.has(t)).sort();
   if (missingPrimitives.length > 0) {
     throw new Error(
-      `Scenarios do not cover all 38 canonical primitives! Missing: ${missingPrimitives.join(", ")}`
+      `Scenarios do not cover all 33 canonical primitives! Missing: ${missingPrimitives.join(", ")}`
     );
   }
 
@@ -1533,7 +1548,7 @@ function main() {
     (g) => `${g.id}=${components.filter((c) => c.groupId === g.id).length}`
   ).join(", ");
   console.log(
-    `[gallery:catalog] Schema v2 written: ${components.length}/38 components (${groupSummary}, ${totalPresets} presets) + ${macros.length}/5 macros (${totalMacroPresets} presets) + ${items.length} scenes (38/38 covered, unified sandbox pipeline) -> ${OUTPUT_PATH}`
+    `[gallery:catalog] Schema v2 written: ${components.length}/33 components (${groupSummary}, ${totalPresets} presets) + ${macros.length}/4 macros (${totalMacroPresets} presets) + ${items.length} scenes (33/33 covered, unified sandbox pipeline) -> ${OUTPUT_PATH}`
   );
 }
 

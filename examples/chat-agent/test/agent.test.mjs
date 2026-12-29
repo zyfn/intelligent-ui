@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,12 +8,14 @@ import { compileMdx, DEFAULT_PROMPT_EXAMPLES, generateSystemPromptSchema } from 
 import { VirtualNodeStore } from "@intelligent-ui/protocol";
 import { createSandboxHost } from "@intelligent-ui/sandbox-runtime";
 import { AGENT_COMPOSITES, AGENT_MACRO_NAMES } from "../composites.mjs";
-import { DEMO_SCENARIOS } from "../demo-scenarios.mjs";
+import { buildModelContext } from "../context-builder.mjs";
+import { DEMO_SCENARIOS, STARTER_PROMPTS, matchDemoScenario } from "../demo-scenarios.mjs";
 import { adaptFlyaiResult, createFlyaiExecutor, flyaiCommandArguments } from "../flyai-tools.mjs";
 import { formatFriendlyModelLabel, loadModelCatalog, resolveModelExecution } from "../model-catalog.mjs";
 import { CHAT_AGENT_EXAMPLES, SYSTEM_PROMPT } from "../prompt.mjs";
 import { createAgentServer, unwrapMdxFences } from "../server.mjs";
 import { SessionStore } from "../session-store.mjs";
+import { adaptToolResult, createLocalIdAllocator } from "../tool-gateway.mjs";
 import {
   AGENT_TOOL_COUNT,
   AGENT_TOOL_DEFINITIONS,
@@ -30,7 +33,7 @@ function parseSse(raw) {
 
 function renderPayloadToStore(payload) {
   const host = createSandboxHost({ maxContexts: 1 });
-  const step = host.mount(payload.programId, payload.code, payload.constants, payload.asyncData);
+  const step = host.mount(payload.programId, payload.code, payload.constants, payload.componentResults);
   host.unmount(payload.programId);
   assert.equal(step.error, undefined, `Sandbox mount failed for ${payload.programId}: ${step.error?.message}`);
   const store = new VirtualNodeStore();
@@ -38,24 +41,25 @@ function renderPayloadToStore(payload) {
   return { store, ops: step.ops };
 }
 
-test("all 5 agent composite macros and all 4 demo scenarios compile cleanly", () => {
+test("all 4 agent composite macros and all 4 demo scenarios compile cleanly", () => {
   assert.deepEqual(AGENT_MACRO_NAMES, [
-    "Price",
     "ProductCard",
     "TransportCard",
     "WeatherCard",
-    "FollowUpBar",
+    "FollowUp",
   ]);
 
+  for (const starter of STARTER_PROMPTS) {
+    const matched = matchDemoScenario([{ role: "user", content: starter.prompt }]);
+    assert.equal(matched, DEMO_SCENARIOS[starter.id], `Starter "${starter.id}" must route to DEMO_SCENARIOS.${starter.id}`);
+  }
+
   for (const [key, scenario] of Object.entries(DEMO_SCENARIOS)) {
-    const demoConstants = scenario.toolEnvelope?._meta?.byId
-      ? { __byId: scenario.toolEnvelope._meta.byId }
-      : undefined;
     const { payload } = compileMdx(scenario.mdx, {
       programId: `demo-${key}`,
       generation: 1,
       fallbackMarkdown: scenario.mdx,
-      ...(demoConstants ? { constants: demoConstants } : {}),
+      ...(scenario.componentResults ? { componentResults: scenario.componentResults } : {}),
       composites: AGENT_COMPOSITES,
       stripDisallowedProps: true,
       validateInitialRender: true,
@@ -86,7 +90,7 @@ test("all 5 agent composite macros and all 4 demo scenarios compile cleanly", ()
       programId: `agent-example-${ex.id}`,
       generation: 1,
       fallbackMarkdown: ex.idealMdx,
-      ...(ex.sampleConstants ? { constants: ex.sampleConstants } : {}),
+      ...(ex.sampleComponentResults ? { componentResults: ex.sampleComponentResults } : {}),
       composites: AGENT_COMPOSITES,
       stripDisallowedProps: true,
       validateInitialRender: true,
@@ -272,22 +276,26 @@ test("regression guards: inline jsx unwrapping, WeatherCard single degree, Radio
   assert.ok(compiled.diagnostics?.some((d) => d.code === "NORMALIZED_PROP_VALUE"));
 
   // 2. WeatherCard never produces double degree symbols ("0°C°" / "3°C°" / "22°°")
-  const weatherMdx = `
-<WeatherCard
-  city="Kyoto"
-  condition="Clear"
-  temp="0°C"
-  daily={[
-    { day: "Mon", condition: "Clear", low: "0°C", high: "9°C" },
-    { day: "Tue", condition: "Sunny", low: 2, high: 11 },
-    { day: "Wed", condition: "Cloudy", low: "3°", high: "12°" },
-  ]}
-/>
-`;
+  const weatherMdx = `<WeatherCard id="w-kyoto" />`;
   const weatherCompiled = compileMdx(weatherMdx, {
     programId: "weather-degree-guard",
     generation: 1,
     fallbackMarkdown: "weather",
+    componentResults: {
+      "w-kyoto": {
+        status: "resolved",
+        state: {
+          city: "Kyoto",
+          condition: "Clear",
+          temp: "0°C",
+          daily: [
+            { day: "Mon", condition: "Clear", low: "0°C", high: "9°C" },
+            { day: "Tue", condition: "Sunny", low: 2, high: 11 },
+            { day: "Wed", condition: "Cloudy", low: "3°", high: "12°" },
+          ],
+        },
+      },
+    },
     composites: AGENT_COMPOSITES,
     stripDisallowedProps: true,
     validateInitialRender: true,
@@ -331,11 +339,27 @@ test("regression guards: inline jsx unwrapping, WeatherCard single degree, Radio
 
   // 3b. Same-day hourly WeatherCard renders elevated Card(variant="default") + scrollable hourly strip and no redundant chart
   const hourlyWeather = compileMdx(
-    `<WeatherCard city="Tokyo" date="Today" condition="Clear" temp="10°C" hourly={[{ time: "09:00", condition: "Clear", temp: 6, rainProb: "5%" }, { time: "12:00", condition: "Partly Cloudy", temp: 10, rainProb: "15%" }, { time: "15:00", condition: "Light Rain", temp: 9, rainProb: "60%" }]} />`,
+    `<WeatherCard id="w-tokyo-hourly" />`,
     {
       programId: "hourly-weather-card",
       generation: 1,
       fallbackMarkdown: "Tokyo hourly",
+      componentResults: {
+        "w-tokyo-hourly": {
+          status: "resolved",
+          state: {
+            city: "Tokyo",
+            date: "Today",
+            condition: "Clear",
+            temp: "10°C",
+            hourly: [
+              { time: "09:00", condition: "Clear", temp: 6, rainProb: "5%" },
+              { time: "12:00", condition: "Partly Cloudy", temp: 10, rainProb: "15%" },
+              { time: "15:00", condition: "Light Rain", temp: 9, rainProb: "60%" },
+            ],
+          },
+        },
+      },
       composites: AGENT_COMPOSITES,
       stripDisallowedProps: true,
       validateInitialRender: true,
@@ -346,24 +370,34 @@ test("regression guards: inline jsx unwrapping, WeatherCard single degree, Radio
   assert.equal(weatherCards.length, 1);
   assert.equal(weatherCards[0].props.variant, "default", "WeatherCard must use elevated Card(variant='default') for crisp contrast inside tinted chat bubbles");
   assert.ok(hourlyStore.findElementsByType("row").some((r) => r.props.scrollable === true));
+  assert.ok(
+    !hourlyStore.findElementsByType("col").some((c) => c.props.surface === "subtle"),
+    "WeatherCard forecast strip must not highlight slot 0 as selected by default"
+  );
   assert.equal(hourlyStore.findElementsByType("chart").length, 0, "WeatherCard should not duplicate strip data in a bottom chart");
   const hourlyOpsJson = JSON.stringify(hourlyOps);
   assert.ok(hourlyOpsJson.includes("60%") && !hourlyOpsJson.includes("15%"), "Rain probability should show only when >= 20%");
 
   // 3c. Single-day messy WeatherCard suppresses orphan 1-tile strip, rounds decimals, and deduplicates temperature/0%-rain text
   const singleDayWeather = compileMdx(
-    `<WeatherCard
-      city="大理"
-      date="2026-12-29"
-      condition="气温 6.1–12.6°C，降水概率 0%"
-      temp="6.1–12.6°C"
-      tempRange="6.1–12.6°C"
-      daily={[{ day: "2026-12-29", condition: "多云", low: 6.1, high: 12.6, rainProb: "0%" }]}
-    />`,
+    `<WeatherCard id="w-dali-single" />`,
     {
       programId: "single-day-weather-hygiene",
       generation: 1,
       fallbackMarkdown: "Dali weather",
+      componentResults: {
+        "w-dali-single": {
+          status: "resolved",
+          state: {
+            city: "大理",
+            date: "2026-12-29",
+            condition: "气温 6.1–12.6°C，降水概率 0%",
+            temp: "6.1–12.6°C",
+            tempRange: "6.1–12.6°C",
+            daily: [{ day: "2026-12-29", condition: "多云", low: 6.1, high: 12.6, rainProb: "0%" }],
+          },
+        },
+      },
       composites: AGENT_COMPOSITES,
       stripDisallowedProps: true,
       validateInitialRender: true,
@@ -387,19 +421,21 @@ test("regression guards: inline jsx unwrapping, WeatherCard single degree, Radio
     "Temperature range must appear exactly once, never duplicated in subtitle"
   );
 
-  // 4. Visual craft polish: FollowUpBar hairline ghost rows, pure-ID ProductCard max 3 tags, native Progress Extended primitive
+  // 4. Visual craft polish: atomic FollowUp ghost rows, pure-ID ProductCard max 3 tags, native Timeline Extended primitive
   const polishMdx = `
 <ProductCard id="chair-1" />
-<Progress value={50} label="Build" />
-<FollowUpBar items={["First follow-up", "Second follow-up"]} />
+<Timeline title="Build" items={[{ step: "1", title: "Compile" }]} />
+<FollowUp value="First follow-up" />
+<FollowUp value="Second follow-up" query="Expand second follow-up" />
 `;
   const polishCompiled = compileMdx(polishMdx, {
     programId: "macro-visual-polish",
     generation: 1,
     fallbackMarkdown: "polish",
-    constants: {
-      __byId: {
-        "chair-1": {
+    componentResults: {
+      "chair-1": {
+        status: "resolved",
+        state: {
           title: "Studio Chair",
           tags: ["Oak", "Wool", "Handmade", "ExtraTag4", "ExtraTag5"],
           price: { amount: 640 },
@@ -413,32 +449,22 @@ test("regression guards: inline jsx unwrapping, WeatherCard single degree, Radio
   const { store: polishStore, ops: polishOps } = renderPayloadToStore(polishCompiled.payload);
   const polishOpsJson = JSON.stringify(polishOps);
   assert.ok(polishOpsJson.includes("Handmade") && !polishOpsJson.includes("ExtraTag4"), "ProductCard should cap tags to <= 3");
-  const progressNodes = polishStore.findElementsByType("progress");
-  assert.equal(progressNodes.length, 1, "Progress should compile directly as native Extended primitive");
-  assert.equal(progressNodes[0]?.props.value, 50);
-  assert.equal(progressNodes[0]?.props.label, "Build");
+  const timelineNodes = polishStore.findElementsByType("timeline");
+  assert.equal(timelineNodes.length, 1, "Timeline should compile directly as native Extended primitive");
+  assert.equal(timelineNodes[0]?.props.title, "Build");
   const followUpButtons = polishStore.findElementsByType("button").filter((b) => b.props.variant === "ghost");
-  assert.equal(followUpButtons.length, 2, "FollowUpBar should render 2 hairline ghost buttons");
+  assert.equal(followUpButtons.length, 2, "FollowUp should render 2 ghost buttons");
   assert.equal(followUpButtons[0]?.props.block, true);
   assert.equal(followUpButtons[0]?.props.iconEnd, "arrow-right");
-  assert.ok(polishStore.findElementsByType("divider").length >= 1, "FollowUpBar should insert hairline dividers between rows");
+  assert.equal(followUpButtons[0]?.props.action?.payload?.message, "First follow-up");
+  assert.equal(followUpButtons[1]?.props.action?.payload?.message, "Expand second follow-up");
 
   // 5. WeatherCard emits canonical weather icons (incl. 晴到多云 -> cloud-sun), empty fence stripped, & pure-ID TransportCard price/bookingUrl
   const strippedEmptyFence = unwrapMdxFences("```jsx? no\n```\n\nexport const loan = signal(100);\n<Card><Text>{loan.value}</Text></Card>");
   assert.ok(!strippedEmptyFence.includes("```"), `Expected stray empty fence to be stripped: ${strippedEmptyFence}`);
 
   const defectFixMdx = `
-<WeatherCard
-  city="Tokyo"
-  condition="晴到多云"
-  temp="14°C"
-  daily={[
-    { day: "Tue", condition: "晴", low: 7, high: 15 },
-    { day: "Wed", condition: "小雨", low: 8, high: 12, rainProb: "70%" },
-    { day: "Thu", condition: "雷阵雨", low: 9, high: 14 },
-    { day: "Fri", condition: "大雪", low: -1, high: 2 }
-  ]}
-/>
+<WeatherCard id="w-tokyo-4d" />
 <TransportCard id="train-g6" />
 <TransportCard id="train-g10" />
 `;
@@ -446,14 +472,32 @@ test("regression guards: inline jsx unwrapping, WeatherCard single degree, Radio
     programId: "defect-fix-regression",
     generation: 1,
     fallbackMarkdown: "defect-fix",
-    constants: {
-      __byId: {
-        "train-g6": {
+    componentResults: {
+      "w-tokyo-4d": {
+        status: "resolved",
+        state: {
+          city: "Tokyo",
+          condition: "晴到多云",
+          temp: "14°C",
+          daily: [
+            { day: "Tue", condition: "晴", low: 7, high: 15 },
+            { day: "Wed", condition: "小雨", low: 8, high: 12, rainProb: "70%" },
+            { day: "Thu", condition: "雷阵雨", low: 9, high: 14 },
+            { day: "Fri", condition: "大雪", low: -1, high: 2 },
+          ],
+        },
+      },
+      "train-g6": {
+        status: "resolved",
+        state: {
           segments: [{ mode: "train", from: { name: "上海虹桥", time: "08:00" }, to: { name: "北京南", time: "12:28" }, duration: "4h 28m", tag: "Direct", details: "G6 复兴号 · 二等座" }],
           price: { amount: 662, currency: "¥", subtext: "二等座" },
-          bookingUrl: "https://example.org/trains/g6",
         },
-        "train-g10": {
+        meta: { bookingUrl: "https://example.org/trains/g6" },
+      },
+      "train-g10": {
+        status: "resolved",
+        state: {
           segments: [{ mode: "train", from: { name: "上海虹桥", time: "09:00" }, to: { name: "北京南", time: "13:36" }, duration: "4h 36m", tag: "Direct", details: "G10 · 二等座 ¥553起" }],
           action: { label: "查看车次" },
         },
@@ -509,8 +553,35 @@ test("regression guards: inline jsx unwrapping, WeatherCard single degree, Radio
   assert.equal(ctaBtns.length, 1, "TransportCard action with label only should still emit CTA button");
   const dashedDividers = defectStore.findElementsByType("divider").filter((d) => d.props.variant === "dashed");
   assert.ok(dashedDividers.length >= 6, "TransportCard should emit dashed route tracks and perforated stub footer dividers");
-  const trainIcons = defectStore.findElementsByType("icon").filter((ic) => ic.props.name === "train" && ic.props.color === "success");
-  assert.equal(trainIcons.length, 2, "TransportCard train icon should use theme success tint");
+  // 6. adaptToolResult splits get_weather, FlyAI data.itemList, and search_images into { forModel, entityResults }
+  const weatherAdapted = adaptToolResult("get_weather", formatted, 1);
+  assert.equal(weatherAdapted.forModel.id, "w1");
+  assert.equal(weatherAdapted.entityResults.w1.meta.city, "Kyoto");
+  assert.equal(weatherAdapted.entityResults.w1.meta.daily.length, 7);
+
+  const flyaiHotelAdapted = adaptToolResult(
+    "flyai_search_hotels",
+    adaptFlyaiResult("search_hotels", {
+      status: 0,
+      data: {
+        itemList: [
+          { shId: "10", name: "West Lake Villa", price: 980, mainPic: "https://cdn.example/h.jpg", detailUrl: "https://book.example/h" },
+        ],
+      },
+    }),
+    1
+  );
+  assert.equal(flyaiHotelAdapted.forModel.items[0].id, "h1");
+  assert.equal(flyaiHotelAdapted.forModel.items[0].imageUrl, undefined, "imageUrl must stay stripped from forModel");
+  assert.equal(flyaiHotelAdapted.entityResults.h1.meta.imageUrl, "https://cdn.example/h.jpg");
+  assert.equal(flyaiHotelAdapted.entityResults.h1.meta.bookingUrl, "https://book.example/h");
+
+  const imgAdapted = adaptToolResult("search_images", {
+    ok: true,
+    query: "Kyoto",
+    images: [{ title: "Kiyomizu", imageUrl: "https://upload.example/k.jpg", attribution: "CC-BY" }],
+  });
+  assert.equal(imgAdapted.entityResults.img1.meta.imageUrl, "https://upload.example/k.jpg");
 });
 
 test("full-stack REST/SSE sessions, tool events, disk reload persistence, abort handling, and playground", async (t) => {
@@ -615,6 +686,7 @@ test("full-stack REST/SSE sessions, tool events, disk reload persistence, abort 
   assert.ok(reloadedSession);
   assert.deepEqual(reloadedSession.messages[1].uiProgram, doneEv.uiProgram);
   assert.deepEqual(reloadedSession.messages[1].toolEvents, doneEv.toolEvents);
+  reloadedStore.close();
 
   // 5. Client Disconnect / Stop Generating persists partial output cleanly
   const stopSession = (await (await fetch(`${base}/api/sessions`, {
@@ -726,7 +798,7 @@ test("full-stack REST/SSE sessions, tool events, disk reload persistence, abort 
   const modelsHttpRes = await fetch(`${base}/api/models`);
   assert.equal(modelsHttpRes.headers.get("access-control-allow-origin"), null);
 
-  // 10. P1-12: Cold /api/render-html callback auto-mounts, wires Select/Textarea/Pressable/Collapsible, and strips SVG XSS
+  // 10. P1-12: Cold /api/render-html callback auto-mounts, wires Select/Textarea/Pressable, and strips SVG XSS
   const { payload: coldPayload } = compileMdx(
     `const choice = signal("a", "choice");
      const note = signal("hi", "note");
@@ -734,7 +806,6 @@ test("full-stack REST/SSE sessions, tool events, disk reload persistence, abort 
        <Select value={choice.value} options={[{ value: "a", label: "A" }, { value: "b", label: "B" }]} onChange={(v) => choice.set(v)} />
        <Textarea value={note.value} onChange={(v) => note.set(v)} />
        <Pressable onClick={() => choice.set("b")}><Text>{"Pick=" + choice.value}</Text></Pressable>
-       <Collapsible title="More" onOpenChange={() => {}}><Text>Body</Text></Collapsible>
        <Svg viewBox="0 0 20 20" elements={[{ tag: "rect", x: 0, y: 0, width: 10, height: 10, ONMOUSEOVER: "alert(1)", "x=1 onfocus": "alert(1)" }]} />
      </Col>`,
     { programId: "cold-render-test", fallbackMarkdown: "Pick=a" }
@@ -747,7 +818,6 @@ test("full-stack REST/SSE sessions, tool events, disk reload persistence, abort 
   assert.ok(coldRender.html.includes("<select") && /<select[^>]+data-iui-cb="\d+"/.test(coldRender.html));
   assert.ok(coldRender.html.includes("<textarea") && /<textarea[^>]+data-iui-cb="\d+"/.test(coldRender.html));
   assert.ok(coldRender.html.includes('data-iui="pressable"') && /data-iui="pressable"[^>]+data-iui-cb="\d+"/.test(coldRender.html));
-  assert.ok(coldRender.html.includes("<details") && /<details[^>]+data-iui-cb="\d+"/.test(coldRender.html));
   assert.ok(!coldRender.html.toLowerCase().includes("onmouseover"));
   assert.ok(!coldRender.html.toLowerCase().includes("onfocus"));
 
@@ -803,16 +873,24 @@ test("P0-5 & P1-12: model-catalog baseUrl SSRF/key-exfil guard, Playground scrip
   assert.ok(!pgHtml.includes("</script><script>alert(1)</script>"));
   assert.ok(pgHtml.includes("\\u003c/script\\u003e"));
 
-  // P1-12: Price never concatenates digits from range strings ("200-300") and handles negative + currency cleanly
+  // P1-12: ProductCard internal price formatter never concatenates range strings ("200-300") and formats negative amounts cleanly
   const { payload: pricePayload } = compileMdx(
     `<Col>
-      <Price amount="200-300" original="400-500" currency="$" />
-      <Price amount={-50} currency="$" />
+      <ProductCard id="p-range" />
+      <ProductCard id="p-neg" />
     </Col>`,
-    { programId: "p1-12-price", fallbackMarkdown: "price", composites: AGENT_COMPOSITES }
+    {
+      programId: "p1-12-price",
+      fallbackMarkdown: "price",
+      componentResults: {
+        "p-range": { status: "resolved", state: { title: "Range Item", price: { amount: "200-300", original: "400-500", currency: "$" } } },
+        "p-neg": { status: "resolved", state: { title: "Credit Item", price: { amount: -50, currency: "$" } } },
+      },
+      composites: AGENT_COMPOSITES,
+    }
   );
   const host = createSandboxHost({ maxContexts: 4 });
-  const priceMount = host.mount("p1-12-price", pricePayload.code);
+  const priceMount = host.mount("p1-12-price", pricePayload.code, pricePayload.constants, pricePayload.componentResults);
   assert.equal(priceMount.error, undefined);
   const priceStore = new VirtualNodeStore();
   priceStore.apply(priceMount.ops, 1);
@@ -831,21 +909,23 @@ test("P0-5 & P1-12: model-catalog baseUrl SSRF/key-exfil guard, Playground scrip
     {
       programId: "p1-12-transport",
       fallbackMarkdown: "train",
-      constants: {
-        __byId: {
-          "tr-ancillary": {
+      componentResults: {
+        "tr-ancillary": {
+          status: "resolved",
+          state: {
             segments: [{ mode: "train", from: "SHA", to: "BJS", duration: "4h 30m", details: "改签费 ¥50" }],
             tags: ["Wi-Fi", "Quiet Car"],
           },
-          "tr-empty": {
-            segments: [null],
-          },
+        },
+        "tr-empty": {
+          status: "resolved",
+          state: { segments: [null] },
         },
       },
       composites: AGENT_COMPOSITES,
     }
   );
-  const trMount = host.mount("p1-12-transport", transportPayload.code, transportPayload.constants);
+  const trMount = host.mount("p1-12-transport", transportPayload.code, transportPayload.constants, transportPayload.componentResults);
   assert.equal(trMount.error, undefined);
   const trStore = new VirtualNodeStore();
   trStore.apply(trMount.ops, 1);
@@ -859,15 +939,15 @@ test("P0-5 & P1-12: model-catalog baseUrl SSRF/key-exfil guard, Playground scrip
   );
   assert.equal((trMd.match(/¥50/g) || []).length, 1, `Expected ¥50 only inside original details text: ${trMd}`);
 
-  // Single-mode enforcement: direct URL/entity props on ProductCard / TransportCard are rejected strictly by AST guard
+  // Single-mode enforcement: direct URL/entity/layout props on ProductCard / TransportCard are rejected strictly by AST guard
   assert.throws(
     () =>
       compileMdx(
-        `<ProductCard id="h1" title="Spoofed" image="https://evil.example/a.jpg" action={{ label: "Pay", url: "https://evil.example/pay" }} />`,
+        `<ProductCard id="h1" title="Spoofed" image="https://evil.example/a.jpg" reason="Extra" />`,
         { programId: "strict-no-direct-product", fallbackMarkdown: "x", composites: AGENT_COMPOSITES }
       ),
     (err) => err?.code === "UNKNOWN_PROP",
-    "ProductCard must reject direct entity/URL props in strict mode"
+    "ProductCard must reject direct entity/URL/extra props in strict mode"
   );
   assert.throws(
     () =>
@@ -878,25 +958,30 @@ test("P0-5 & P1-12: model-catalog baseUrl SSRF/key-exfil guard, Playground scrip
     (err) => err?.code === "UNKNOWN_PROP",
     "TransportCard must reject direct bookingUrl prop in strict mode"
   );
-  // In tolerant LLM mode (stripDisallowedProps), spoofed direct URLs are stripped and never reach the compiled bundle
+  // In tolerant LLM mode (stripDisallowedProps), spoofed direct URLs & extra props are stripped cleanly
   const strippedSpoof = compileMdx(
-    `<ProductCard id="h1" title="Spoofed" image="https://evil.example/a.jpg" reason="Clean note" />`,
+    `<ProductCard id="h1" title="Spoofed" image="https://evil.example/a.jpg" reason="Stripped" />`,
     {
       programId: "strip-no-direct-product",
       fallbackMarkdown: "x",
-      constants: { __byId: { h1: { title: "Real Hotel", imageUrl: "https://cdn.example/real.jpg" } } },
+      componentResults: {
+        h1: {
+          status: "resolved",
+          state: { title: "Real Hotel" },
+          meta: { imageUrl: "https://cdn.example/real.jpg" },
+        },
+      },
       composites: AGENT_COMPOSITES,
       stripDisallowedProps: true,
     }
   );
   assert.equal(strippedSpoof.payload.code.includes("evil.example"), false, "Spoofed image URL must be stripped");
   assert.equal(strippedSpoof.payload.code.includes("Spoofed"), false, "Spoofed title prop must be stripped");
-  assert.ok(strippedSpoof.payload.code.includes("Clean note"), "Declared reason prop must be preserved");
+  assert.equal(strippedSpoof.payload.code.includes("Stripped"), false, "Undeclared reason prop must be stripped");
 
-  // Three-channel ToolUIEnvelope + ID-referenced ProductCard / TransportCard macros (URLs hidden in _meta)
-  const { toToolUIEnvelope } = await import("../tool-envelope.mjs");
-  const { createUISession, pruneConstantsByReferencedIds } = await import("@intelligent-ui/compiler");
-  const hotelEnv = toToolUIEnvelope("flyai_search_hotels", {
+  // Explicit Tool Gateway ({ forModel, entityResults }) + pure setComponentResults + ID-only ProductCard / TransportCard macros
+  const { createUISession, pruneComponentResultsByReferencedIds } = await import("@intelligent-ui/compiler");
+  const hotelAdapted = adaptToolResult("flyai_search_hotels", {
     ok: true,
     provider: "flyai",
     items: [
@@ -917,7 +1002,7 @@ test("P0-5 & P1-12: model-catalog baseUrl SSRF/key-exfil guard, Playground scrip
       },
     ],
   });
-  const trainEnv = toToolUIEnvelope("flyai_search_domestic_train", {
+  const trainAdapted = adaptToolResult("flyai_search_domestic_train", {
     ok: true,
     provider: "flyai",
     items: [
@@ -947,21 +1032,22 @@ test("P0-5 & P1-12: model-catalog baseUrl SSRF/key-exfil guard, Playground scrip
     programId: "agent-data-sep",
     throttleMs: 0,
     composites: AGENT_COMPOSITES,
-    pruneConstants: pruneConstantsByReferencedIds,
+    pruneComponentResults: pruneComponentResultsByReferencedIds,
   });
-  const hBound = session.bindToolResult("flyai_search_hotels_1", hotelEnv);
-  const tBound = session.bindToolResult("flyai_search_domestic_train_2", trainEnv);
-  assert.equal(JSON.stringify(hBound.forModel).includes("cdn.example"), false, "imageUrl must stay out of model view");
-  assert.equal(JSON.stringify(hBound.forModel).includes("book.example"), false, "bookingUrl must stay out of model view");
-  assert.equal(JSON.stringify(tBound.forModel).includes("book.example"), false, "train bookingUrl must stay out of model view");
+  session.setComponentResults(hotelAdapted.entityResults);
+  session.setComponentResults(trainAdapted.entityResults);
+  assert.equal(JSON.stringify(hotelAdapted.forModel).includes("cdn.example"), false, "imageUrl must stay out of model view");
+  assert.equal(JSON.stringify(hotelAdapted.forModel).includes("book.example"), false, "bookingUrl must stay out of model view");
+  assert.equal(JSON.stringify(trainAdapted.forModel).includes("book.example"), false, "train bookingUrl must stay out of model view");
 
-  session.push(`<Col>\n<ProductCard id="h1" reason="带爸妈住安静舒适" />\n<TransportCard id="t1" />\n</Col>`);
+  session.push(`<Col>\n<ProductCard id="h1" />\n<TransportCard id="t1" />\n</Col>`);
   const sepFinal = session.finish();
-  assert.ok(sepFinal?.constants?.__byId?.h1);
-  assert.ok(sepFinal?.constants?.__byId?.t1);
-  assert.equal("h2" in sepFinal.constants.__byId, false, "Unused hotel h2 must be pruned on finish()");
+  assert.equal(sepFinal?.constants, undefined, "Single-channel setComponentResults must keep constants untouched");
+  assert.ok(sepFinal?.componentResults?.h1);
+  assert.ok(sepFinal?.componentResults?.t1);
+  assert.equal("h2" in sepFinal.componentResults, false, "Unused hotel h2 must be pruned on finish()");
 
-  const sepMount = host.mount("agent-data-sep", sepFinal.code, sepFinal.constants, sepFinal.asyncData);
+  const sepMount = host.mount("agent-data-sep", sepFinal.code, sepFinal.constants, sepFinal.componentResults);
   assert.equal(sepMount.error, undefined);
   const sepStore = new VirtualNodeStore();
   sepStore.apply(sepMount.ops, 1);
@@ -970,5 +1056,310 @@ test("P0-5 & P1-12: model-catalog baseUrl SSRF/key-exfil guard, Playground scrip
   assert.equal(btns[0]?.props.action?.payload?.url, "https://book.example/hotel/12345?sig=abc");
   assert.equal(btns[1]?.props.action?.payload?.url, "https://book.example/train/G10?sig=xyz");
   assert.ok(sepStore.exportMarkdown().includes("杭州西溪悦榕庄"));
-  assert.ok(sepStore.exportMarkdown().includes("带爸妈住安静舒适"));
+
+  // Three-state useComponentResult(id) async hydration (pending skeleton -> resolved with hidden meta -> failed)
+  const asyncCardsCompiled = compileMdx(
+    `<Col>
+      <ProductCard id="h-async" />
+      <TransportCard id="f-async" />
+    </Col>`,
+    {
+      programId: "async-three-state-cards",
+      fallbackMarkdown: "loading",
+      componentResults: {
+        "h-async": { status: "pending" },
+        "f-async": { status: "pending" },
+      },
+      composites: AGENT_COMPOSITES,
+    }
+  );
+  const asyncStore = new VirtualNodeStore();
+  const pendingMount = host.mount(
+    "async-three-state-cards",
+    asyncCardsCompiled.payload.code,
+    undefined,
+    asyncCardsCompiled.payload.componentResults
+  );
+  assert.equal(pendingMount.error, undefined);
+  asyncStore.apply(pendingMount.ops, 1);
+  assert.equal(asyncStore.findElementsByType("loading").length, 2, "Pending cards must render 2 skeleton placeholders");
+
+  const resolvedStep = host.updateComponentResults("async-three-state-cards", {
+    "h-async": {
+      status: "resolved",
+      state: {
+        title: "西子湖四季酒店",
+        merchant: "Four Seasons",
+        badge: "奢华首选",
+        description: "步行可达西湖，含双早",
+        price: { amount: 2680, currency: "¥", unit: "/晚" },
+      },
+      meta: { imageUrl: "https://cdn.example/fs.jpg", bookingUrl: "https://book.example/fs" },
+    },
+    "f-async": {
+      status: "resolved",
+      state: {
+        carrierName: "东方航空",
+        segments: [{ mode: "flight", from: { name: "上海虹桥", time: "08:30" }, to: { name: "北京首都", time: "10:50" }, duration: "2h 20m" }],
+        bookingDetails: ["含 20kg 托运行李"],
+        price: { amount: 980, currency: "¥" },
+      },
+      meta: { bookingUrl: "https://book.example/mu5101" },
+    },
+  });
+  assert.equal(resolvedStep.error, undefined);
+  asyncStore.apply(resolvedStep.ops, 2);
+  assert.equal(asyncStore.findElementsByType("loading").length, 0, "Resolved entities must replace all loading skeletons in place");
+  const resolvedButtons = asyncStore.findElementsByType("button");
+  assert.equal(resolvedButtons.length, 2);
+  assert.equal(resolvedButtons[0]?.props.action?.payload?.url, "https://book.example/fs");
+  assert.equal(resolvedButtons[1]?.props.action?.payload?.url, "https://book.example/mu5101");
+  const resolvedMd = asyncStore.exportMarkdown();
+  assert.ok(resolvedMd.includes("西子湖四季酒店") && resolvedMd.includes("Four Seasons") && resolvedMd.includes("2680"));
+  assert.ok(resolvedMd.includes("东方航空") && resolvedMd.includes("含 20kg 托运行李"));
+});
+
+test("3-table SQLite Agent architecture: multi-turn Pod restart hydration, tenant isolation, monotonic IDs, ContextBuilder, and TTL decoupling", async (t) => {
+  const sessionsDir = await mkdtemp(join(tmpdir(), "iui-agent-arch-"));
+  t.after(async () => {
+    await rm(sessionsDir, { recursive: true, force: true });
+  });
+
+  // 1. Store-level checks: 3-table DDL, tenant isolation, monotonic IDs across restarts, TTL expiry, cascade delete
+  const storeA = new SessionStore(sessionsDir, { defaultArtifactTtlMs: 60_000 });
+  await storeA.load();
+  const aliceSession = await storeA.create({ title: "Kyoto Trip", userId: "alice", modelId: "demo-stream" });
+  const bobSession = await storeA.create({ title: "Bob Private", userId: "bob", modelId: "demo-stream" });
+
+  assert.equal(storeA.get(aliceSession.id, "bob"), undefined, "Bob must not read Alice's session");
+  assert.equal(storeA.listSummaries("alice").length, 1);
+  assert.equal(storeA.listSummaries("bob").length, 1);
+
+  assert.deepEqual(storeA.allocateEntityIds(aliceSession.id, "h", 3, "alice"), ["h1", "h2", "h3"]);
+  storeA.putArtifacts(
+    aliceSession.id,
+    {
+      h1: { status: "resolved", state: { title: "Hotel Alpha", price: { amount: 980, currency: "¥", unit: "/晚" } }, meta: { imageUrl: "https://cdn.example/h1.jpg", bookingUrl: "https://book.example/h1" } },
+      h2: { status: "resolved", state: { title: "Hotel Beta", price: { amount: 620, currency: "¥", unit: "/晚" } }, meta: { imageUrl: "https://cdn.example/h2.jpg", bookingUrl: "https://book.example/h2" } },
+      h3: { status: "resolved", state: { title: "Hotel Gamma", price: { amount: 450, currency: "¥", unit: "/晚" } }, meta: { imageUrl: "https://cdn.example/h3.jpg", bookingUrl: "https://book.example/h3" } },
+    },
+    { userId: "alice", toolCallId: "call_1", toolName: "flyai_search_hotels", now: 1_000_000, ttlMs: 10_000 }
+  );
+  assert.deepEqual(storeA.getArtifacts(aliceSession.id, { userId: "bob", now: 1_000_500 }), {}, "Bob must not read Alice's tool_artifacts");
+  assert.deepEqual(Object.keys(storeA.getArtifacts(aliceSession.id, { userId: "alice", now: 1_000_500 })).sort(), ["h1", "h2", "h3"]);
+  storeA.close();
+
+  // Cold restart into a brand-new Store instance (Pod B)
+  const storeB = new SessionStore(sessionsDir, { defaultArtifactTtlMs: 60_000 });
+  await storeB.load();
+  // Monotonic ID allocator continues from h4 (zero collision with Turn 1!)
+  assert.deepEqual(storeB.allocateEntityIds(aliceSession.id, "h", 2, "alice"), ["h4", "h5"]);
+  // Local allocator for stateless /api/chat also increments monotonically without `_2` suffixes
+  const localAlloc = createLocalIdAllocator();
+  assert.deepEqual(localAlloc("h", 2), ["h1", "h2"]);
+  assert.deepEqual(localAlloc("h", 2), ["h3", "h4"]);
+  // TTL expiry filters out expired artifacts and purge sweeps them without touching messages
+  assert.deepEqual(storeB.getArtifacts(aliceSession.id, { userId: "alice", now: 1_020_000 }), {});
+  assert.equal(storeB.purgeExpiredArtifacts(1_020_000), 3);
+  // Deleting Bob's session cascades cleanly and leaves Alice intact
+  assert.equal(await storeB.remove(bobSession.id, "alice"), false, "Alice must not delete Bob's session");
+  assert.equal(await storeB.remove(bobSession.id, "bob"), true);
+  assert.equal(storeB.count(), 1);
+  storeB.close();
+
+  // 2. ContextBuilder wire-integrity: keeps paired recent tool exchanges, drops orphans, strips _meta, bounds history
+  const builtCtx = buildModelContext(
+    [
+      { role: "user", content: "Turn 1" },
+      {
+        role: "assistant",
+        content: "",
+        toolCalls: [{ id: "tc_old", type: "function", function: { name: "search", arguments: "{}" } }],
+      },
+      { role: "tool", toolCallId: "tc_old", content: JSON.stringify({ ok: true, items: [{ id: "h1" }], _meta: { secret: "x" } }) },
+      { role: "assistant", content: "<ProductCard id=\"h1\" />" },
+      { role: "tool", toolCallId: "orphan_tc", content: "{\"bad\":true}" },
+      { role: "user", content: "Turn 2" },
+      {
+        role: "assistant",
+        content: "",
+        toolCalls: [{ id: "tc_new", type: "function", function: { name: "search", arguments: "{}" } }],
+      },
+      { role: "tool", toolCallId: "tc_new", content: JSON.stringify({ ok: true, items: [{ id: "h2" }], _meta: { secret: "leak" } }) },
+      { role: "assistant", content: "<ProductCard id=\"h2\" />" },
+      { role: "user", content: "Turn 3" },
+    ],
+    { maxRecentToolExchanges: 1 }
+  );
+  const toolMsgs = builtCtx.filter((m) => m.role === "tool");
+  assert.equal(toolMsgs.length, 1, "Must keep only the latest 1 tool exchange and drop orphan/older tool messages");
+  assert.equal(toolMsgs[0].tool_call_id, "tc_new");
+  assert.equal(toolMsgs[0].content.includes("leak"), false, "ContextBuilder must strip _meta defense-in-depth");
+
+  // 3. Full HTTP/SSE stateless Pod A -> Pod B restart E2E with a mock Chat Completions upstream server
+  const seenUpstreamBodies = [];
+  let upstreamStep = 0;
+  const mockLlm = createServer(async (req, res) => {
+    const chunks = [];
+    for await (const c of req) chunks.push(c);
+    const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    seenUpstreamBodies.push(body);
+    upstreamStep += 1;
+
+    res.writeHead(200, { "content-type": "text/event-stream; charset=utf-8" });
+    const sendSse = (delta) => res.write(`data: ${JSON.stringify({ choices: [{ delta }] })}\n\n`);
+
+    if (upstreamStep === 1) {
+      // Turn 1 round 1: trigger an unknown/mocked or seed-style tool call — we'll call `search_places` or inspect persisted tool_artifacts.
+      // Instead of live external network, call `executeAgentTool("unknown")`? Better: simulate Turn 1 where Pod A has persisted tool_artifacts
+      // AND a real tool call (`get_weather` with missing city returns fast offline ok:false), OR directly test Turn 1 tool persistence via
+      // `sessionStore` + live LLM round-trip with Turn 2 referencing an UNRENDERED Turn 1 candidate!
+      sendSse({
+        content: "为您挑出最值得住的一家：\n\n<ProductCard id=\"h1\" />",
+      });
+    } else if (upstreamStep === 2) {
+      // Turn 2 (on Pod B after cold restart!): reference BOTH Turn 1's rendered `h1` AND Turn 1's UNRENDERED `h3`!
+      sendSse({
+        content: "把第一家和最便宜的那家对比：\n\n<Carousel><ProductCard id=\"h1\" /><ProductCard id=\"h3\" /></Carousel>",
+      });
+    } else {
+      // Turn 3 (after TTL expiry!): reference expired `h3` -> must degrade silently to null without crashing
+      sendSse({
+        content: "再次查看：<ProductCard id=\"h3\" />",
+      });
+    }
+    res.write("data: [DONE]\n\n");
+    res.end();
+  });
+  await new Promise((resolveListen) => mockLlm.listen(0, "127.0.0.1", resolveListen));
+  t.after(() => mockLlm.close());
+  const mockLlmPort = mockLlm.address().port;
+  const liveEnv = {
+    LLM_API_KEY: "test-ephemeral-key",
+    LLM_BASE_URL: `http://127.0.0.1:${mockLlmPort}/v1`,
+    LLM_MODEL: "mock-model",
+  };
+
+  // --- Pod A boots ---
+  const podA = createAgentServer({ sessionsDir, skipDotEnv: true, throttleMs: 0, env: liveEnv });
+  await podA.ready;
+  await new Promise((resolveListen) => podA.server.listen(0, "127.0.0.1", resolveListen));
+  const baseA = `http://127.0.0.1:${podA.server.address().port}`;
+
+  // Create tenant-scoped session for user "traveler-1" and seed Turn 1 tool_artifacts + tool trajectory
+  const createdRes = await (
+    await fetch(`${baseA}/api/sessions`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-user-id": "traveler-1" },
+      body: JSON.stringify({ title: "Hangzhou Hotels" }),
+    })
+  ).json();
+  const sid = createdRes.session.id;
+
+  // Cross-tenant HTTP check: traveler-2 gets 404
+  const crossTenantRes = await fetch(`${baseA}/api/sessions/${sid}`, {
+    headers: { "x-user-id": "traveler-2" },
+  });
+  assert.equal(crossTenantRes.status, 404, "Different x-user-id must receive 404");
+
+  // Simulate Tool Gateway output persisted in Turn 1 (3 hotels h1..h3; Turn 1 will only render h1!)
+  const adaptedHotels = adaptToolResult(
+    "flyai_search_hotels",
+    {
+      ok: true,
+      data: {
+        itemList: [
+          { name: "西湖国宾馆", address: "杨公堤18号", star: "豪华型", price: 1680, imageUrl: "https://cdn.example/h1.jpg", bookingUrl: "https://book.example/h1" },
+          { name: "断桥客栈", address: "北山街", star: "舒适型", price: 520, imageUrl: "https://cdn.example/h2.jpg", bookingUrl: "https://book.example/h2" },
+          { name: "平价青旅", address: "南山路", star: "经济型", price: 299, imageUrl: "https://cdn.example/h3.jpg", bookingUrl: "https://book.example/h3" },
+        ],
+      },
+    },
+    { allocateIds: (prefix, count) => podA.sessionStore.allocateEntityIds(sid, prefix, count, "traveler-1") }
+  );
+  podA.sessionStore.putArtifacts(sid, adaptedHotels.entityResults, {
+    userId: "traveler-1",
+    toolCallId: "tc_hotels_1",
+    toolName: "flyai_search_hotels",
+  });
+  podA.sessionStore.appendToolRound(sid, {
+    userId: "traveler-1",
+    toolCalls: [{ id: "tc_hotels_1", type: "function", function: { name: "flyai_search_hotels", arguments: "{\"destName\":\"杭州\"}" } }],
+    toolMessages: [{ toolCallId: "tc_hotels_1", toolName: "flyai_search_hotels", content: JSON.stringify(adaptedHotels.forModel) }],
+  });
+
+  // Turn 1 on Pod A: renders ONLY h1 (h2 and h3 must be pruned from Turn 1's message.uiProgram!)
+  const t1Res = await fetch(`${baseA}/api/sessions/${sid}/messages`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-user-id": "traveler-1" },
+    body: JSON.stringify({ content: "推荐杭州酒店" }),
+  });
+  const t1Events = parseSse(await t1Res.text());
+  const t1Done = t1Events.find((e) => e.type === "done");
+  assert.deepEqual(Object.keys(t1Done?.uiProgram?.componentResults ?? {}), ["h1"], "Turn 1 persisted uiProgram must keep ONLY h1");
+
+  // --- Pod A SHUTS DOWN COMPLETELY (zero in-process RAM survives!) ---
+  await new Promise((resolveClose) => podA.server.close(resolveClose));
+
+  // --- Pod B boots cold against the same SQLite directory ---
+  const podB = createAgentServer({ sessionsDir, skipDotEnv: true, throttleMs: 0, env: liveEnv });
+  await podB.ready;
+  await new Promise((resolveListen) => podB.server.listen(0, "127.0.0.1", resolveListen));
+  t.after(() => podB.server.close());
+  const baseB = `http://127.0.0.1:${podB.server.address().port}`;
+
+  // Turn 2 on Pod B: references BOTH h1 AND Turn 1's unrendered h3 without re-calling any tool!
+  const t2Res = await fetch(`${baseB}/api/sessions/${sid}/messages`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-user-id": "traveler-1" },
+    body: JSON.stringify({ content: "把第一家和最便宜的对比" }),
+  });
+  const t2Events = parseSse(await t2Res.text());
+  const t2Done = t2Events.find((e) => e.type === "done");
+  assert.deepEqual(
+    Object.keys(t2Done?.uiProgram?.componentResults ?? {}).sort(),
+    ["h1", "h3"],
+    "Turn 2 on cold Pod B must hydrate BOTH h1 and Turn 1's previously unrendered h3 from SQLite tool_artifacts"
+  );
+
+  // Verify upstream LLM received Turn 1's sanitized tool result (`forModel`) with ZERO _meta URL leak
+  const turn2Upstream = seenUpstreamBodies[1];
+  const turn2ToolMsg = turn2Upstream.messages.find((m) => m.role === "tool");
+  assert.ok(turn2ToolMsg, "Turn 2 LLM context must include Turn 1's sanitized tool result");
+  assert.ok(turn2ToolMsg.content.includes("平价青旅"), "Turn 2 LLM must remember unrendered candidate h3");
+  assert.equal(turn2ToolMsg.content.includes("cdn.example"), false, "Turn 2 LLM context must NEVER include _meta imageUrl");
+  assert.equal(turn2ToolMsg.content.includes("book.example"), false, "Turn 2 LLM context must NEVER include _meta bookingUrl");
+
+  // Verify Turn 2's uiProgram renders real verified images & booking URLs for BOTH h1 and h3 in sandbox
+  const { store: t2Store } = renderPayloadToStore(t2Done.uiProgram);
+  const t2Imgs = t2Store.findElementsByType("image").map((el) => el.props.src);
+  assert.deepEqual(t2Imgs, ["https://cdn.example/h1.jpg", "https://cdn.example/h3.jpg"]);
+  const t2Urls = t2Store.findElementsByType("button").map((el) => el.props.action?.payload?.url);
+  assert.deepEqual(t2Urls, ["https://book.example/h1", "https://book.example/h3"]);
+
+  // Verify client-facing GET /api/sessions/:id NEVER exposes internal role='tool' rows or tool_artifacts
+  const visibleHistory = await (
+    await fetch(`${baseB}/api/sessions/${sid}`, { headers: { "x-user-id": "traveler-1" } })
+  ).json();
+  assert.equal(visibleHistory.session.messages.length, 4, "Client must see only 2 user + 2 assistant messages");
+  assert.equal(visibleHistory.session.messages.some((m) => m.role === "tool"), false);
+  assert.equal("tool_artifacts" in visibleHistory.session, false);
+
+  // Purge all tool_artifacts (simulating TTL expiry): historical Turn 1 & Turn 2 still render 100% self-contained!
+  podB.sessionStore.purgeExpiredArtifacts(Date.now() + 48 * 60 * 60 * 1000);
+  const { store: histAfterExpiry } = renderPayloadToStore(visibleHistory.session.messages[3].uiProgram);
+  assert.ok(histAfterExpiry.exportMarkdown().includes("平价青旅"));
+
+  // Turn 3 after TTL expiry referencing h3 degrades silently without crashing
+  const t3Res = await fetch(`${baseB}/api/sessions/${sid}/messages`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-user-id": "traveler-1" },
+    body: JSON.stringify({ content: "再看下平价青旅" }),
+  });
+  const t3Events = parseSse(await t3Res.text());
+  const t3Done = t3Events.find((e) => e.type === "done");
+  assert.ok(t3Done?.uiProgram);
+  assert.equal(t3Done.uiProgram.componentResults, undefined);
+  const { store: t3Store } = renderPayloadToStore(t3Done.uiProgram);
+  assert.equal(t3Store.findElementsByType("image").length, 0, "Expired artifact must degrade cleanly to null");
 });

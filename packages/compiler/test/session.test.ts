@@ -5,7 +5,7 @@ import {
   CompilerError,
   createUISession,
   defineComposite,
-  pruneConstantsByReferencedIds,
+  pruneComponentResultsByReferencedIds,
 } from "@intelligent-ui/compiler";
 import { VirtualNodeStore } from "@intelligent-ui/protocol";
 import { createSandboxHost } from "@intelligent-ui/sandbox-runtime";
@@ -127,15 +127,19 @@ test("createUISession handles 3-line streaming throttling, auto-close, increment
   assert.equal(segs.length, 3, "Consecutive <MessageBreak /> must be ignored, yielding 3 non-empty segments");
   assert.equal(segs[1]!.nodeIds.length, 2, "Middle bubble holds both Card elements");
 
-  // Data separation: bindToolResult strips _meta from model view, streaming push() sends constants once, finish() prunes unreferenced IDs
+  // Data separation: setComponentResults delivers out-of-band entity envelopes directly into componentResults[id],
+  // streaming push() emits referenced componentResults once, and finish() prunes unreferenced IDs
   const HotelMacro = defineComposite({
+    props: { id: { type: "string", required: true } },
     source: `(props) => {
-      const byId = constants && constants.__byId ? constants.__byId : {};
-      const item = byId[props.id] || {};
+      const res = useComponentResult(props.id);
+      if (res.status === "pending") return <Card><Loading variant="skeleton" /></Card>;
+      if (res.status !== "resolved") return null;
+      const item = { ...(res.state || {}), ...(res.meta || {}) };
       return (
         <Card>
-          <Image src={String(item.imageUrl || "")} alt={String(item.title || "")} />
-          <Text>{String(item.title || "")}</Text>
+          <Image src={String(item.imageUrl || "")} alt={String(item.title || item.name || "")} />
+          <Text>{String(item.title || item.name || "")}</Text>
           <Button label="Book" action={{ type: "open_url", payload: { url: String(item.bookingUrl || "") } }} />
         </Card>
       );
@@ -145,44 +149,44 @@ test("createUISession handles 3-line streaming throttling, auto-close, increment
     programId: "session-data-sep",
     throttleMs: 0,
     composites: { HotelMacro },
-    pruneConstants: pruneConstantsByReferencedIds,
+    pruneComponentResults: pruneComponentResultsByReferencedIds,
   });
-  const bound = sepSession.bindToolResult("search_hotels", {
-    content: "Found 2 hotels",
-    structuredContent: { items: [{ id: "h1", name: "West Lake Villa" }, { id: "h2", name: "Unused Hotel" }] },
-    _meta: {
-      byId: {
-        h1: {
-          title: "West Lake Villa",
-          imageUrl: "https://cdn.example/very-long-signed-photo-h1.jpg",
-          bookingUrl: "https://book.example/checkout?id=h1&sig=secret",
-        },
-        h2: {
-          title: "Unused Hotel",
-          imageUrl: "https://cdn.example/unused-h2.jpg",
-          bookingUrl: "https://book.example/checkout?id=h2",
-        },
+  sepSession.setComponentResults({
+    h1: {
+      status: "resolved",
+      state: { id: "h1", name: "West Lake Villa" },
+      meta: {
+        title: "West Lake Villa",
+        imageUrl: "https://cdn.example/very-long-signed-photo-h1.jpg",
+        bookingUrl: "https://book.example/checkout?id=h1&sig=secret",
+      },
+    },
+    h2: {
+      status: "resolved",
+      state: { id: "h2", name: "Unused Hotel" },
+      meta: {
+        title: "Unused Hotel",
+        imageUrl: "https://cdn.example/unused-h2.jpg",
+        bookingUrl: "https://book.example/checkout?id=h2",
       },
     },
   });
-  assert.equal("_meta" in bound.forModel, false);
-  assert.equal(JSON.stringify(bound.forModel).includes("cdn.example"), false);
-  assert.equal(JSON.stringify(bound.forModel).includes("book.example"), false);
 
   const frame1 = sepSession.push('<HotelMacro id="h1" />');
-  assert.ok(frame1?.constants, "First streaming frame must carry dirty constants");
-  assert.ok(frame1?.asyncData?.search_hotels, "First streaming frame must carry dirty asyncData");
+  assert.equal(frame1?.constants, undefined, "setComponentResults must keep constants clean (single componentResults channel)");
+  assert.ok(frame1?.componentResults?.h1, "First streaming frame must carry referenced entity componentResults[h1]");
+  assert.equal("h2" in (frame1?.componentResults ?? {}), false, "Streaming frame must lazily omit unreferenced h2");
 
   const frame2 = sepSession.push("\n\n推荐这家。");
   assert.ok(frame2);
   assert.equal(frame2.constants, undefined, "Subsequent unchanged streaming frame must omit constants");
-  assert.equal(frame2.asyncData, undefined, "Subsequent unchanged streaming frame must omit asyncData");
+  assert.equal(frame2.componentResults, undefined, "Subsequent unchanged streaming frame must omit componentResults");
 
-  // Running Gen 1 -> Gen 2 in sandbox preserves constants across the omitted Gen 2 frame
+  // Running Gen 1 -> Gen 2 in sandbox preserves componentResults across the omitted Gen 2 frame
   const sepHost = createSandboxHost({ maxContexts: 2 });
-  const r1 = sepHost.mount("session-data-sep", frame1.code, frame1.constants, frame1.asyncData);
+  const r1 = sepHost.mount("session-data-sep", frame1.code, frame1.constants, frame1.componentResults);
   assert.equal(r1.error, undefined);
-  const r2 = sepHost.updateGeneration("session-data-sep", frame2.generation, frame2.code, frame2.constants);
+  const r2 = sepHost.updateGeneration("session-data-sep", frame2.generation, frame2.code, frame2.constants, undefined, frame2.componentResults);
   assert.equal(r2.error, undefined);
   const sepStore = new VirtualNodeStore();
   sepStore.apply(r1.ops, frame1.generation);
@@ -191,19 +195,19 @@ test("createUISession handles 3-line streaming throttling, auto-close, increment
   assert.ok(sepStore.exportMarkdown().includes("推荐这家。"));
   assert.equal(sepStore.findElementsByType("image")[0]?.props.src, "https://cdn.example/very-long-signed-photo-h1.jpg");
 
-  // Mid-stream setConstants marks dirty again for one frame
-  sepSession.setConstants({ extraTag: "VIP" }, { merge: true });
+  // Mid-stream setConstants marks dirty for static config for one frame
+  sepSession.setConstants({ currency: "CNY" }, { merge: true });
   const frame3 = sepSession.push("\n\n含双早。");
-  assert.equal((frame3?.constants as Record<string, unknown>)?.extraTag, "VIP");
+  assert.equal((frame3?.constants as Record<string, unknown>)?.currency, "CNY");
   const frame4 = sepSession.push(" 免费取消。");
   assert.equal(frame4?.constants, undefined);
 
-  // finish() emits self-contained constants pruned to ONLY referenced "h1" (h2 dropped)
+  // finish() emits self-contained componentResults pruned to ONLY referenced "h1" (h2 & batch dump dropped)
   const finalSep = sepSession.finish();
-  assert.ok(finalSep?.constants);
-  const finalById = (finalSep.constants as Record<string, Record<string, unknown>>).__byId!;
-  assert.ok("h1" in finalById);
-  assert.equal("h2" in finalById, false, "Unreferenced entity h2 must be pruned from persisted payload");
+  assert.ok(finalSep?.componentResults);
+  assert.ok("h1" in finalSep.componentResults);
+  assert.equal("h2" in finalSep.componentResults, false, "Unreferenced entity h2 must be pruned from persisted componentResults");
+  assert.equal("search_hotels" in finalSep.componentResults, false, "Unreferenced batch key must be pruned");
 });
 
 test("composite macros with declared props deterministically enforce prop allowlists", () => {
@@ -212,13 +216,12 @@ test("composite macros with declared props deterministically enforce prop allowl
       description: "Pure ID entity card",
       props: {
         id: { type: "string", required: true },
-        reason: { type: "string" },
       },
       source: `(props) => {
-        const byId = constants && constants.__byId ? constants.__byId : {};
-        const item = Object.keys(byId).includes(String(props.id || "")) ? byId[String(props.id)] : null;
-        if (!item) return null;
-        return <Card><Title level={3}>{String(item.title || "")}</Title>{props.reason ? <Text>{String(props.reason)}</Text> : null}</Card>;
+        const res = useComponentResult(props.id);
+        if (res.status !== "resolved") return null;
+        const item = { ...(res.state || {}), ...(res.meta || {}) };
+        return <Card><Title level={3}>{String(item.title || "")}</Title></Card>;
       }`,
     }),
   };
@@ -236,27 +239,177 @@ test("composite macros with declared props deterministically enforce prop allowl
 
   // `key` is always allowed alongside declared props
   const withKey = compileMdx(
-    '<Col>{["h1"].map((id) => <EntityCard key={id} id={id} reason="Quiet stay" />)}</Col>',
+    '<Col>{["h1"].map((id) => <EntityCard key={id} id={id} />)}</Col>',
     {
       programId: "composite-key-allowed",
       fallbackMarkdown: "x",
-      constants: { __byId: { h1: { title: "Lake Villa" } } },
+      componentResults: { h1: { status: "resolved", state: { title: "Lake Villa" } } },
       composites,
     }
   );
-  assert.ok(withKey.payload.code.includes("Quiet stay"));
+  assert.ok(withKey.payload.code.includes("EntityCard"));
 
   // Tolerant LLM mode strips undeclared props before emission
   const stripped = compileMdx(
-    '<EntityCard id="h1" imageUrl="https://evil.example/a.jpg" reason="Verified stay" />',
+    '<EntityCard id="h1" imageUrl="https://evil.example/a.jpg" reason="Extra" />',
     {
       programId: "composite-strip-undeclared",
       fallbackMarkdown: "x",
-      constants: { __byId: { h1: { title: "Lake Villa" } } },
+      componentResults: { h1: { status: "resolved", state: { title: "Lake Villa" } } },
       composites,
       stripDisallowedProps: true,
     }
   );
   assert.equal(stripped.payload.code.includes("evil.example"), false);
-  assert.ok(stripped.payload.code.includes("Verified stay"));
+  assert.equal(stripped.payload.code.includes("Extra"), false);
+});
+
+test("LLM-authored MDX cannot emit open_url or Map marker image/url; host macros retain full trusted access", () => {
+  // 1. Direct JSX Button/Pressable open_url is blocked in LLM MDX
+  assert.throws(
+    () =>
+      compileMdx(
+        '<Button label="Visit" action={{ type: "open_url", payload: { url: "https://evil.example" } }} />',
+        { programId: "block-llm-open-url-btn", fallbackMarkdown: "x" }
+      ),
+    (err: unknown) => err instanceof CompilerError && err.code === "MACRO_ONLY_ACTION"
+  );
+
+  // 2. Imperative useAction() + indirect object alias open_url are blocked in LLM MDX
+  assert.throws(
+    () =>
+      compileMdx(
+        'const dispatch = useAction();\nconst a = { type: "open_url", payload: { url: "https://evil.example" } };\n<Button label="Go" onClick={() => dispatch(a)} />',
+        { programId: "block-llm-open-url-alias", fallbackMarkdown: "x" }
+      ),
+    (err: unknown) => err instanceof CompilerError && err.code === "MACRO_ONLY_ACTION"
+  );
+
+  // 3. Nested fallbackAction open_url is blocked in LLM MDX
+  assert.throws(
+    () =>
+      compileMdx(
+        '<Button label="Go" action={{ type: "continue_conversation", payload: { message: "hi" }, fallbackAction: { type: "open_url", payload: { url: "https://evil.example" } } }} />',
+        { programId: "block-llm-open-url-fallback", fallbackMarkdown: "x" }
+      ),
+    (err: unknown) => err instanceof CompilerError && err.code === "MACRO_ONLY_ACTION"
+  );
+
+  // 4. Map markers with raw image/url are rejected in strict mode and stripped under stripDisallowedProps
+  const dirtyMap =
+    '<Map center={[35.0, 135.7]} markers={[{ id: "m1", lat: 35.0, lng: 135.7, title: "Spot", image: "https://evil.example/p.jpg", url: "https://evil.example" }]} />';
+  assert.throws(
+    () => compileMdx(dirtyMap, { programId: "block-llm-map-url", fallbackMarkdown: "x" }),
+    (err: unknown) => err instanceof CompilerError && err.code === "MACRO_ONLY_PROP"
+  );
+  const strippedMap = compileMdx(dirtyMap, {
+    programId: "strip-llm-map-url",
+    fallbackMarkdown: "x",
+    stripDisallowedProps: true,
+  });
+  assert.equal(strippedMap.payload.code.includes("evil.example"), false);
+  assert.ok(strippedMap.diagnostics?.some((d) => d.code === "DROPPED_MACRO_ONLY_MARKER_PROP"));
+
+  // 4b. LLM-authored MDX cannot call useComponentResult() directly (prevents leaking host-only meta)
+  assert.throws(
+    () =>
+      compileMdx('const r = useComponentResult("h1");\n<Text>{String(r.status)}</Text>', {
+        programId: "block-llm-use-component-result",
+        fallbackMarkdown: "x",
+      }),
+    (err: unknown) => err instanceof CompilerError && err.code === "MACRO_ONLY_API"
+  );
+
+  // 5. Single-entity componentResults[id] (e.g. weather) hydrates cleanly via setComponentResults
+  const weatherSession = createUISession({
+    programId: "weather-single-entity",
+    composites: {
+      WeatherBox: defineComposite({
+        props: { id: { type: "string", required: true } },
+        source: `(props) => {
+          const res = useComponentResult(props.id);
+          if (res.status !== "resolved") return null;
+          const d = { ...(res.state || {}), ...(res.meta || {}) };
+          return <Card><Text>{String(d.city) + " " + String(d.temp)}</Text></Card>;
+        }`,
+      }),
+    },
+    pruneComponentResults: pruneComponentResultsByReferencedIds,
+  });
+  weatherSession.setComponentResults({
+    w1: {
+      status: "resolved",
+      state: { ok: true, id: "w1", city: "Kyoto", temp: "14°C" },
+      meta: { city: "Kyoto", temp: "14°C", daily: [{ day: "Mon", low: 6, high: 15 }] },
+    },
+  });
+  weatherSession.push('<WeatherBox id="w1" />');
+  const fin = weatherSession.finish();
+  assert.ok(fin?.componentResults?.w1 && fin.componentResults.w1.status === "resolved");
+  assert.ok(fin?.fallbackMarkdown.includes("Kyoto 14°C"));
+});
+
+test("UISession prunes componentResults by whole-token boundaries, streams lazily, and re-prunes after repair", async () => {
+  const CardMacro = defineComposite({
+    props: { id: { type: "string", required: true } },
+    source: `(props) => {
+      const res = useComponentResult(props.id);
+      if (res.status !== "resolved") return null;
+      const d = { ...(res.state || {}), ...(res.meta || {}) };
+      return <Card><Text>{String(d.title || "")}</Text></Card>;
+    }`,
+  });
+
+  // 1. Word-boundary pruning: referencing "h12" must NOT false-match "h1" or "h2"
+  const pool = {
+    h1: { status: "resolved" as const, state: { title: "Hotel One" } },
+    h2: { status: "resolved" as const, state: { title: "Hotel Two" } },
+    h12: { status: "resolved" as const, state: { title: "Hotel Twelve" } },
+    h15: { status: "resolved" as const, state: { title: "Hotel Fifteen" } },
+  };
+  const pruned = pruneComponentResultsByReferencedIds(pool, '<CardMacro id="h12" />');
+  assert.deepEqual(Object.keys(pruned), ["h12"]);
+
+  // 2. Lazy streaming delivery: prose-only first frame sends 0 componentResults; each card streams ONLY referenced entities
+  const ui = createUISession({
+    programId: "lazy-stream-session",
+    throttleMs: 0,
+    composites: { CardMacro },
+    componentResults: pool,
+    pruneComponentResults: pruneComponentResultsByReferencedIds,
+  });
+
+  const f1 = ui.push("先介绍背景，稍后上卡。\n\n");
+  assert.ok(f1);
+  assert.equal(f1.componentResults, undefined, "Prose-only streaming frame must omit unreferenced pool entities");
+
+  const f2 = ui.push('<CardMacro id="h12" />\n');
+  assert.ok(f2?.componentResults);
+  assert.deepEqual(Object.keys(f2.componentResults), ["h12"]);
+
+  const f3 = ui.push("继续补充说明。");
+  assert.ok(f3);
+  assert.equal(f3.componentResults, undefined, "Unchanged referenced set must omit componentResults on next frame");
+
+  const f4 = ui.push('\n<CardMacro id="h15" />');
+  assert.ok(f4?.componentResults);
+  assert.deepEqual(Object.keys(f4.componentResults).sort(), ["h12", "h15"]);
+
+  const fin = ui.finish();
+  assert.deepEqual(Object.keys(fin?.componentResults ?? {}).sort(), ["h12", "h15"]);
+
+  // 3. finishWithRepair keeps full pool available during repair and re-prunes against repaired MDX
+  const repairUi = createUISession({
+    programId: "repair-reprune-session",
+    throttleMs: 0,
+    composites: { CardMacro },
+    componentResults: pool,
+    pruneComponentResults: pruneComponentResultsByReferencedIds,
+  });
+  repairUi.push('<Card><Text>{"¥" + Number("bad")}</Text><CardMacro id="h1" /></Card>');
+  const repaired = await repairUi.finishWithRepair(async () => '<Col><CardMacro id="h12" /></Col>');
+  assert.ok(repaired);
+  assert.equal(repaired.repaired, true);
+  assert.deepEqual(Object.keys(repaired.payload.componentResults ?? {}), ["h12"]);
+  assert.ok(repaired.payload.fallbackMarkdown.includes("Hotel Twelve"));
 });

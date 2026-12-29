@@ -34,6 +34,7 @@ public final class GallerySceneEngine: ObservableObject {
     private var controller: ProgramSessionController?
     private var mountedContextKey: String?
     private var mountedConstants: [String: PropValue]?
+    private var mountedComponentResults: [String: ComponentResultEnvelope]?
     private var lastHostContext: HostContext?
     private var activeTask: Task<Void, Never>?
     private var streamingTask: Task<Void, Never>?
@@ -65,6 +66,7 @@ public final class GallerySceneEngine: ObservableObject {
 
         generationCounter = max(generationCounter + 1, payload.generation + 1)
         mountedConstants = payload.constants
+        mountedComponentResults = payload.componentResults
         applyPayload(
             payload,
             contextKey: contextKey,
@@ -95,6 +97,7 @@ public final class GallerySceneEngine: ObservableObject {
         generationCounter += 1
         let gen = generationCounter
         let constants = mountedConstants
+        let componentResults = mountedComponentResults
         activeTask?.cancel()
         activeTask = Task { @MainActor [weak self] in
             guard let self else { return }
@@ -103,7 +106,8 @@ public final class GallerySceneEngine: ObservableObject {
                 programId: contextKey,
                 generation: gen,
                 streaming: false,
-                constants: constants
+                constants: constants,
+                componentResults: componentResults
             )
             guard !Task.isCancelled else { return }
             switch result {
@@ -148,11 +152,12 @@ public final class GallerySceneEngine: ObservableObject {
         store = VirtualNodeStore()
 
         let constants = mountedConstants
+        let componentResults = mountedComponentResults
         streamingTask = Task { @MainActor [weak self] in
             guard let self else { return }
             var cursor = chunkSize
             var streamGen = 1
-            var hasSentConstants = false
+            var hasSentData = false
 
             while !Task.isCancelled {
                 let end = min(cursor, characters.count)
@@ -163,12 +168,13 @@ public final class GallerySceneEngine: ObservableObject {
                     programId: streamContext,
                     generation: streamGen,
                     streaming: !isFinal,
-                    constants: (!hasSentConstants || isFinal) ? constants : nil
+                    constants: (!hasSentData || isFinal) ? constants : nil,
+                    componentResults: (!hasSentData || isFinal) ? componentResults : nil
                 )
                 guard !Task.isCancelled else { return }
 
                 if case let .success(compiled) = result {
-                    hasSentConstants = true
+                    hasSentData = true
                     self.lastCompileMs = compiled.elapsedMs
                     self.activePayload = compiled.payload
                     self.fallbackMarkdown = compiled.payload.fallbackMarkdown

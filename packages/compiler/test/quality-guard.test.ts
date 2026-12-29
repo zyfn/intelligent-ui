@@ -18,21 +18,15 @@ test("domain-agnostic 3-section prompt schema renders cleanly with priority-orde
       LowPriority: defineComposite({
         priority: 3,
         description: "Optional follow-up",
-        whenToUse: "Only when 2-3 high-value next steps exist",
-        whenNotToUse: "Simple factual answers",
-        fallbackGuidance: "Omit entirely",
         source: `() => <Text>next</Text>`,
       }),
       HighPriority: defineComposite({
         priority: 1,
-        description: "Entity stay card",
-        whenToUse: "Concrete hotel options with price",
-        whenNotToUse: "Abstract prose advice",
-        requiredDecisionFields: ["title", "price"],
-        fallbackGuidance: "Use a flat table",
-        positiveExamples: ["Compare 3 Kyoto hotels"],
-        negativeExamples: ["Explain Kyoto history"],
-        source: `(props) => <Card><Text>{String(props.title)}</Text></Card>`,
+        description: "Entity stay card hydrated by short tool id",
+        props: {
+          id: { type: "string", required: true },
+        },
+        source: `(props) => <Card><Text>{String(props.id)}</Text></Card>`,
       }),
     },
   });
@@ -41,7 +35,7 @@ test("domain-agnostic 3-section prompt schema renders cleanly with priority-orde
   assert.ok(!prompt.includes("<ProductCard>"), "SDK prompt must not hardcode unregistered <ProductCard>");
   assert.ok(!prompt.includes("<TransportCard>"), "SDK prompt must not hardcode unregistered <TransportCard>");
   assert.ok(!prompt.includes("<WeatherCard>"), "SDK prompt must not hardcode unregistered <WeatherCard>");
-  assert.ok(!prompt.includes("<FollowUpBar>"), "SDK prompt must not hardcode unregistered <FollowUpBar>");
+  assert.ok(!prompt.includes("<FollowUp"), "SDK prompt must not hardcode unregistered <FollowUp>");
   assert.ok(!prompt.includes("Component Selection & Visual Rhythm"), "SDK prompt must omit Design Principles prose block");
 
   // Clean 4-part SSOT-driven structure: Rules -> Components -> Actions -> Examples
@@ -51,26 +45,28 @@ test("domain-agnostic 3-section prompt schema renders cleanly with priority-orde
   assert.ok(prompt.includes("stacked"));
   assert.ok(prompt.includes("## Actions"), "Prompt should document unified Action envelope");
   assert.ok(prompt.includes("context?"), "Prompt should document continue_conversation context payload");
+  assert.ok(!prompt.includes("open_url"), "LLM prompt must not expose server-only open_url internals");
+  assert.ok(!prompt.includes("useComponentResult"), "LLM prompt must not leak internal useComponentResult API");
+  assert.ok(!prompt.includes("image?, url?"), "LLM map markers prompt must not expose image/url URL fields");
   // SSOT enum sync checks: never drift from PRIMITIVES[].enumProps
   assert.ok(prompt.includes("center-center"), "StackItem placement must use SSOT 'center-center' enum");
   assert.ok(prompt.includes('align="start|center|end|stretch|baseline"'), "Row.align must include SSOT 'baseline'");
   assert.ok(prompt.includes('surface="clear|subtle|elevated"'), "Row/Col surface enum must be auto-emitted from SSOT");
   assert.ok(prompt.includes('fit="cover|contain"'), "Image.fit enum must be auto-emitted from SSOT");
   assert.ok(prompt.includes('inputType="text|number|email"'), "Input.inputType enum must be auto-emitted from SSOT");
-  assert.ok(prompt.includes('side="top|right|bottom|left"'), "PopoverContent.side enum must be auto-emitted from SSOT");
-  assert.ok(prompt.includes("map-pin"), "Icon allowlist must be auto-emitted from SSOT");
+  assert.ok(!prompt.includes("<Popover"), "Removed Popover primitives must not appear in prompt");
+  assert.ok(!prompt.includes("<Collapsible>"), "Removed Collapsible primitive must not appear in prompt");
+  assert.ok(prompt.includes("Lucide kebab-case"), "Icon prompt should use concise Lucide naming without dumping 52 icon strings");
+  assert.ok(!prompt.includes("arrow-right|arrow-left|arrow-up"), "Icon prompt must not bloat context with 52 hardcoded icon names");
   assert.ok(prompt.includes('YYYY-MM-DD'), "DatePicker must state YYYY-MM-DD format");
-  assert.ok(prompt.includes("When: Concrete hotel options with price"));
-  assert.ok(prompt.includes("Avoid: Abstract prose advice"));
-  assert.ok(prompt.includes("Required: title, price"));
-  assert.ok(prompt.includes("Fallback: Use a flat table"));
+  assert.ok(prompt.includes("Props: id: string"));
   assert.ok(prompt.indexOf("- <HighPriority>:") < prompt.indexOf("- <LowPriority>:"));
   assert.ok(prompt.indexOf("## Rules") < prompt.indexOf("## Components"));
   assert.ok(prompt.indexOf("### Host Components") < prompt.indexOf("### Data & Visualization"));
   assert.ok(prompt.indexOf("### Data & Visualization") < prompt.indexOf("### Layout"));
   assert.ok(prompt.indexOf("### Layout") < prompt.indexOf("### Content"));
-  assert.ok(prompt.indexOf("### Content") < prompt.indexOf("### Actions & Disclosure"));
-  assert.ok(prompt.indexOf("### Actions & Disclosure") < prompt.indexOf("### Interactive Controls & State"));
+  assert.ok(prompt.indexOf("### Content") < prompt.indexOf("### Actions"));
+  assert.ok(prompt.indexOf("### Actions") < prompt.indexOf("### Interactive Controls & State"));
   assert.ok(prompt.indexOf("### Interactive Controls & State") < prompt.indexOf("\n## Actions\n"));
   assert.ok(prompt.indexOf("\n## Actions\n") < prompt.indexOf("\n## Examples\n"));
 
@@ -241,39 +237,64 @@ test("chart primitive accepts orientation=horizontal, stacked=true, and scatter 
 });
 
 test("raw_jsx_leak catches malformed leaked JSX tags and triggers compileWithRepair without false positives in code spans", async () => {
-  const brokenWeather = `## Tokyo Weather\n\n<WeatherCard city="Tokyo" daily={[{ day: "Tue", low: 5, high: 12 }] />`;
+  const hostComposites = {
+    SummaryCard: defineComposite({
+      props: { title: { type: "string", required: true } },
+      source: `(props) => <Card><Text>{String(props.title)}</Text></Card>`,
+    }),
+  };
+  const brokenMacro = `## Report\n\n<SummaryCard title="Q4" items={[{ label: "A", val: 12 }] />`;
   assert.throws(
     () =>
-      compileMdx(brokenWeather, {
-        programId: "q-raw-jsx-leak",
-        fallbackMarkdown: "Tokyo Weather",
+      compileMdx(brokenMacro, {
+        programId: "q-raw-jsx-leak-macro",
+        fallbackMarkdown: "Report",
+        composites: hostComposites,
         validateInitialRender: true,
       }),
     (err: unknown) =>
       err instanceof CompilerError && err.code === "RENDER_ANOMALY" && err.message.includes("raw_jsx_leak")
   );
 
-  // Backticked documentation of `<WeatherCard />` must NOT trigger raw_jsx_leak
-  const docOut = compileMdx("Use `<WeatherCard />` for live forecasts.\n\n```jsx\n<WeatherCard city=\"Tokyo\" />\n```\n\n<Card><Text>Clean</Text></Card>", {
-    programId: "q-code-span-ok",
-    fallbackMarkdown: "Clean",
-    validateInitialRender: true,
-  });
+  // Native primitive leak is also caught with zero registered composites
+  const brokenPrimitive = `## Overview\n\n<Card variant="default" data={[{ a: 1 }] />`;
+  assert.throws(
+    () =>
+      compileMdx(brokenPrimitive, {
+        programId: "q-raw-jsx-leak-primitive",
+        fallbackMarkdown: "Overview",
+        validateInitialRender: true,
+      }),
+    (err: unknown) =>
+      err instanceof CompilerError && err.code === "RENDER_ANOMALY" && err.message.includes("raw_jsx_leak")
+  );
+
+  // Backticked documentation of `<SummaryCard />` or `<Card />` must NOT trigger raw_jsx_leak
+  const docOut = compileMdx(
+    'Use `<SummaryCard />` or `<Card />` for layouts.\n\n```jsx\n<SummaryCard title="Demo" />\n```\n\n<Card><Text>Clean</Text></Card>',
+    {
+      programId: "q-code-span-ok",
+      fallbackMarkdown: "Clean",
+      composites: hostComposites,
+      validateInitialRender: true,
+    }
+  );
   assert.ok(docOut.payload.code.length > 0);
 
   // compileWithRepair automatically repairs a raw_jsx_leak typo in 1 shot
   let attempts = 0;
   const fixed = await compileWithRepair(
-    brokenWeather,
+    brokenMacro,
     {
       programId: "q-raw-jsx-repair",
-      fallbackMarkdown: "Tokyo Weather",
+      fallbackMarkdown: "Report",
+      composites: hostComposites,
       validateInitialRender: true,
     },
     async (diags) => {
       attempts++;
       assert.equal(diags[0]?.code, "RENDER_ANOMALY");
-      return `## Tokyo Weather\n\n<Card><Text>Tokyo 14°C</Text></Card>`;
+      return `## Report\n\n<SummaryCard title="Q4" />`;
     }
   );
   assert.equal(attempts, 1);

@@ -184,25 +184,16 @@ struct PrimitiveNodeView: View {
                 SliderPrimitiveView(element: el, config: config)
             case .datePicker: // tag:date-picker
                 DatePickerPrimitiveView(element: el, config: config)
-            case .collapsible: // tag:collapsible
-                CollapsiblePrimitiveView(store: store, element: el, config: config)
 
-            // Core: Media & Overlay (6)
+            // Core: Media (3)
             case .image: // tag:image
                 ImagePrimitiveView(element: el, config: config)
             case .icon: // tag:icon
                 IconPrimitiveView(element: el, config: config)
             case .loading: // tag:loading
                 LoadingPrimitiveView(element: el, config: config)
-            case .popover: // tag:popover
-                PopoverPrimitiveView(store: store, element: el, config: config)
-            case .popoverTrigger: // tag:popover-trigger
-                AutoSpacedHStack(store: store, childIds: el.children, alignment: .center, justify: nil, config: config)
-                    .accessibilityLabel(el.props["ariaLabel"]?.stringValue ?? "")
-            case .popoverContent: // tag:popover-content
-                AutoSpacedVStack(store: store, childIds: el.children, alignment: .leading, config: config)
 
-            // Extended (6)
+            // Extended (5)
             case .chart: // tag:chart
                 ChartPrimitiveView(element: el, config: config)
             case .map: // tag:map
@@ -211,8 +202,6 @@ struct PrimitiveNodeView: View {
                 SvgPrimitiveView(store: store, element: el, config: config)
             case .math: // tag:math
                 MathPrimitiveView(element: el, config: config)
-            case .progress: // tag:progress
-                ProgressPrimitiveView(element: el, config: config)
             case .timeline: // tag:timeline
                 TimelinePrimitiveView(element: el, config: config)
             }

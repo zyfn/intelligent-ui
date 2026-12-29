@@ -54,7 +54,6 @@ const BUILTIN_SIGNALS: ReadonlySet<string> = new Set([
   "theme",
   "breakpoint",
   "locale",
-  "asyncData",
 ]);
 
 function objectHasValueProp(objExpr: AstNode): boolean {

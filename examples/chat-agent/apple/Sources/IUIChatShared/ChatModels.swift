@@ -336,7 +336,7 @@ public struct StarterPrompt: Identifiable, Sendable, Equatable {
             id: "weather",
             title: "Coastal weather",
             subtitle: "5-day forecast & trends",
-            prompt: "Show a 5-day coastal weather overview with a monthly temperature trend chart and readiness progress.",
+            prompt: "Show a 5-day coastal weather overview with a monthly temperature trend chart.",
             iconName: "cloud.sun"
         ),
     ]

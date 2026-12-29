@@ -17,11 +17,11 @@ import {
   withWebSpacing,
 } from "../dist-ts/index.js";
 
-test("@intelligent-ui/web renders all 38 primitives safely through unified sandbox and reactive callbacks", async () => {
-  assert.equal(WEB_SUPPORTED_PRIMITIVES.length, 38);
+test("@intelligent-ui/web renders all 33 primitives safely through unified sandbox and reactive callbacks", async () => {
+  assert.equal(WEB_SUPPORTED_PRIMITIVES.length, 33);
   assert.deepEqual([...WEB_SUPPORTED_PRIMITIVES].sort(), PRIMITIVES.map((p) => p.tag).sort());
 
-  // Render every single one of the 37 primitives into safe HTML5
+  // Render every single one of the 33 primitives into safe HTML5
   const store = new VirtualNodeStore();
   const ops: PatchOp[] = [[1, 1, "col"], [4, 1, 0, 0]];
   let nextId = 2;
@@ -36,13 +36,20 @@ test("@intelligent-ui/web renders all 38 primitives safely through unified sandb
   assert.ok(html.includes('data-iui="svg"'));
   assert.ok(html.includes('data-iui="map"'));
   assert.ok(html.includes('data-iui="math"'));
-  assert.ok(html.includes('data-iui="progress"'));
   assert.ok(html.includes('data-iui="timeline"'));
 
-  // Declarative button action dispatches cleanly on Web
+  // Declarative button action dispatches cleanly on Web (open_url via trusted host macro)
   const { payload } = compileMdx(
-    '<Card variant="default"><Title level={3}>Tea House</Title><Button label="Open" action={{ type: "open_url", payload: { url: "/api/redir/tea" } }} /></Card>',
-    { programId: "web-static-1", fallbackMarkdown: "Tea House" }
+    '<TeaCard />',
+    {
+      programId: "web-static-1",
+      fallbackMarkdown: "Tea House",
+      composites: {
+        TeaCard: {
+          source: '() => <Card variant="default"><Title level={3}>Tea House</Title><Button label="Open" action={{ type: "open_url", payload: { url: "/api/redir/tea" } }} /></Card>',
+        },
+      },
+    }
   );
   assert.ok(payload.code.length > 0);
   const ctrl = new WebProgramSessionController("web-static-1");
@@ -63,6 +70,52 @@ test("@intelligent-ui/web renders all 38 primitives safely through unified sandb
   assert.equal(handlers.length, 1);
   handlers[0]!();
   assert.deepEqual(actions, [{ type: "open_url", payload: { url: "/api/redir/tea" } }]);
+
+  // Clicking an <Image> dispatches standard open_image_lightbox via onAction (or calls onImagePreview if provided)
+  const imgStore = new VirtualNodeStore();
+  imgStore.apply(
+    [
+      [1, 1, "image"],
+      [5, 1, "src", "https://cdn.example.com/kyoto.jpg"],
+      [5, 1, "alt", "Kyoto Garden"],
+      [4, 1, 0, 0],
+    ],
+    1
+  );
+  const lightboxActions: unknown[] = [];
+  let imgClick: (() => void) | undefined;
+  renderStoreToVNode(
+    imgStore,
+    (tag, props, ...children) => {
+      if (tag === "img" && typeof props?.onClick === "function") {
+        imgClick = props.onClick as () => void;
+      }
+      return { tag, props, children };
+    },
+    { onAction: (a) => lightboxActions.push(a) }
+  );
+  imgClick?.();
+  assert.deepEqual(lightboxActions, [
+    { type: "open_image_lightbox", payload: { src: "https://cdn.example.com/kyoto.jpg", alt: "Kyoto Garden" } },
+  ]);
+  const previewCalls: Array<[string, string]> = [];
+  let imgPreviewClick: (() => void) | undefined;
+  renderStoreToVNode(
+    imgStore,
+    (tag, props, ...children) => {
+      if (tag === "img" && typeof props?.onClick === "function") {
+        imgPreviewClick = props.onClick as () => void;
+      }
+      return { tag, props, children };
+    },
+    {
+      onImagePreview: (url, alt) => previewCalls.push([url, alt]),
+      onAction: (a) => lightboxActions.push(a),
+    }
+  );
+  imgPreviewClick?.();
+  assert.deepEqual(previewCalls, [["https://cdn.example.com/kyoto.jpg", "Kyoto Garden"]]);
+  assert.equal(lightboxActions.length, 1, "Explicit onImagePreview must not double-emit open_image_lightbox");
 
   // Interactive signal program runs through WebProgramSessionController
   const { payload: interactive } = compileMdx(
@@ -175,17 +228,13 @@ test("@intelligent-ui/web renders all 38 primitives safely through unified sandb
   assert.notEqual(compactHtml, relaxedHtml);
   const { payload: ptPayload } = compileMdx(
     `<Col>
-      <Progress value={78} max={100} label="Parity" subtext="37 / 37 synced" />
       <Timeline title="Schedule" items={[{ time: "09:00", title: "Kickoff", tags: ["30m"] }]} />
-      <Collapsible title="Details" defaultOpen={true}><Text>Expanded</Text></Collapsible>
     </Col>`,
-    { programId: "web-progress-timeline", fallbackMarkdown: "Progress & Timeline" }
+    { programId: "web-timeline", fallbackMarkdown: "Timeline" }
   );
-  const ptCtrl = new WebProgramSessionController("web-progress-timeline");
+  const ptCtrl = new WebProgramSessionController("web-timeline");
   await ptCtrl.load(ptPayload);
   const ptHtml = renderStoreToHtml(ptCtrl.store);
-  assert.ok(ptHtml.includes('data-iui="progress"') && ptHtml.includes("78%") && ptHtml.includes("37 / 37 synced"));
-  assert.ok(ptHtml.includes('data-iui="collapsible"') && ptHtml.includes("<details") && ptHtml.includes("Expanded"));
   assert.ok(ptHtml.includes('data-iui="timeline"') && ptHtml.includes("Kickoff") && ptHtml.includes("09:00"));
 });
 

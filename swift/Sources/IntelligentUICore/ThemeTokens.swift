@@ -417,7 +417,7 @@ public enum AutoSpacingResolver {
     ]
 
     public static let majorBlockTypes: Set<String> = [
-        "card", "table", "chart", "map", "carousel", "progress", "timeline",
+        "card", "table", "chart", "map", "carousel", "timeline",
     ]
 
     public static func verticalSpacing(

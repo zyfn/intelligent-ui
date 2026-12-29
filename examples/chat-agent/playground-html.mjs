@@ -370,13 +370,8 @@ export function renderPlaygroundHtml(health, modelsPayload = { defaultModelId: "
         if (!res.ok) return;
         const data = await res.json();
         targetEl.innerHTML = data.html || "";
-        const msgNode = targetEl.closest("[data-msg-id]");
-        const ownerMsg = msgNode ? messages.find((m) => m.id === msgNode.dataset.msgId) : null;
-        if (ownerMsg && data.stateSnapshot && typeof data.stateSnapshot === "object") {
-          ownerMsg.stateSnapshot = data.stateSnapshot;
-        }
         if (Array.isArray(data.emittedActions)) {
-          for (const action of data.emittedActions) handleAction(action, ownerMsg);
+          for (const action of data.emittedActions) handleAction(action);
         }
       } catch {}
     }
@@ -409,7 +404,7 @@ export function renderPlaygroundHtml(health, modelsPayload = { defaultModelId: "
       document.body.appendChild(overlay);
     }
 
-    function handleAction(action, ownerMsg) {
+    function handleAction(action) {
       if (!action || typeof action !== "object") return;
       const payload = action.payload || {};
       if (action.type === "open_url" && typeof payload.url === "string") {
@@ -419,9 +414,7 @@ export function renderPlaygroundHtml(health, modelsPayload = { defaultModelId: "
         } catch {}
       } else if (action.type === "continue_conversation") {
         const text = payload.message || payload.text || payload.prompt || payload.label;
-        const ctx = (payload.context && typeof payload.context === "object")
-          ? payload.context
-          : (ownerMsg && ownerMsg.stateSnapshot && Object.keys(ownerMsg.stateSnapshot).length > 0 ? ownerMsg.stateSnapshot : undefined);
+        const ctx = (payload.context && typeof payload.context === "object") ? payload.context : undefined;
         if (typeof text === "string" && text.trim()) sendMessage(text.trim(), ctx);
       }
     }
@@ -445,7 +438,7 @@ export function renderPlaygroundHtml(health, modelsPayload = { defaultModelId: "
         return;
       }
       if (btn.dataset.iuiAction) {
-        try { handleAction(JSON.parse(btn.dataset.iuiAction), msg); } catch {}
+        try { handleAction(JSON.parse(btn.dataset.iuiAction)); } catch {}
       }
     });
 

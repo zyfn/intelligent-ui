@@ -2,6 +2,7 @@ import {
   PRIMITIVES,
   VirtualNodeStore,
   isCallbackHandle,
+  validateActionEnvelope,
   type ActionEnvelope,
   type PropValue,
   type UIProgramPayload,
@@ -19,7 +20,7 @@ import {
 } from "../core/index.js";
 import { renderChartElement, renderTableElement } from "./chart-table.js";
 import { htmlCreateElement, renderSvgElement, resolveUrl } from "./html-serializer.js";
-import { renderProgressElement, renderTimelineElement } from "./progress-timeline.js";
+import { renderTimelineElement } from "./timeline.js";
 
 export type CreateElementFn<TNode = unknown> = (
   tag: string,
@@ -59,7 +60,7 @@ function bool(val: PropValue | undefined, fallback = false): boolean {
 }
 
 /**
- * Framework-agnostic Web VNode renderer covering all 32 Core + 6 Extended = 38 pure native primitives.
+ * Framework-agnostic Web VNode renderer covering all 28 Core + 5 Extended = 33 pure native primitives.
  * Works directly with React (`React.createElement`), Preact (`h`), or the built-in HTML5 serializer.
  */
 export function renderStoreToVNode<TNode>(
@@ -640,29 +641,6 @@ export function renderStoreToVNode<TNode>(
           onChange: (ev: { target?: { value?: string } }) => cb !== undefined && config.onCallback?.(cb, [ev.target?.value ?? ""]),
         });
       }
-      case "collapsible": {
-        const title = str(el.props.title);
-        const subtitle = str(el.props.subtitle);
-        const isOpen = el.props.open !== undefined ? bool(el.props.open) : bool(el.props.defaultOpen);
-        const cb = isCallbackHandle(el.props.onOpenChange) ? el.props.onOpenChange.$cb : undefined;
-        return h(
-          "details",
-          {
-            key,
-            "data-iui": "collapsible",
-            open: isOpen ? true : undefined,
-            onToggle: cb !== undefined ? () => config.onCallback?.(cb, [!isOpen]) : undefined,
-            style: { borderBottom: `1px solid ${tokens.separatorColor}`, width: "100%" },
-          },
-          h(
-            "summary",
-            { style: { cursor: "pointer", padding: `${tokens.spacing.md}px 0`, fontWeight: 600, fontSize: `${tokens.bodySize}px`, color: tokens.textPrimary } },
-            title,
-            subtitle ? h("div", { style: { fontSize: `${tokens.captionSize}px`, fontWeight: 400, color: tokens.textSecondary } }, subtitle) : null
-          ),
-          h("div", { style: { paddingBottom: `${tokens.spacing.md}px` } }, renderVStack(el.children, "start", false))
-        );
-      }
       case "image": {
         const safeUrl = resolveUrl(str(el.props.src), config.baseUrl);
         if (!safeUrl) return bool(el.props.hideOnFailure) ? h("span", { key }) : h("div", { key, "data-iui": "image-fallback" }, str(el.props.alt, "Image"));
@@ -690,7 +668,18 @@ export function renderStoreToVNode<TNode>(
           "data-size": sizeToken,
           src: safeUrl,
           alt,
-          onClick: () => config.onImagePreview?.(safeUrl, alt),
+          onClick: () => {
+            if (config.onImagePreview) {
+              config.onImagePreview(safeUrl, alt);
+            } else if (config.onAction) {
+              const payload: Record<string, PropValue> = { src: safeUrl };
+              if (alt) payload.alt = alt;
+              const action: ActionEnvelope = { type: "open_image_lightbox", payload };
+              if (validateActionEnvelope(action).ok) {
+                config.onAction(action);
+              }
+            }
+          },
           style: {
             width: sizeWidth,
             aspectRatio: ratio ? String(ratio) : undefined,
@@ -733,10 +722,6 @@ export function renderStoreToVNode<TNode>(
       }
       case "loading":
         return h("div", { key, "data-iui": "loading", role: "status", style: { color: tokens.textSecondary, fontSize: `${tokens.captionSize}px` } }, str(el.props.label, "Loading..."));
-      case "popover":
-      case "popover-trigger":
-      case "popover-content":
-        return h("div", { key, "data-iui": el.type }, ...el.children.map((cid) => renderNode(cid, false, insideGrid)));
       case "chart":
         return renderChartElement(el, key, h, tokens);
       case "map": {
@@ -751,8 +736,6 @@ export function renderStoreToVNode<TNode>(
         return renderSvgElement(el, key, store, h);
       case "math":
         return h("code", { key, "data-iui": "math", style: { fontFamily: "serif", fontStyle: "italic" } }, str(el.props.value));
-      case "progress":
-        return renderProgressElement(el, key, h, tokens);
       case "timeline":
         return renderTimelineElement(el, key, h, tokens);
       default:

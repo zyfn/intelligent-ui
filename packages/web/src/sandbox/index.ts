@@ -1,6 +1,6 @@
 import {
   type ActionEnvelope,
-  type AsyncDataEnvelope,
+  type ComponentResultEnvelope,
   type PartialHostContext,
   type PatchOp,
   type PropValue,
@@ -27,7 +27,7 @@ export interface WebSandboxHostContract {
     contextId: string,
     code: string,
     constants?: Record<string, unknown>,
-    asyncData?: Record<string, AsyncDataEnvelope>,
+    componentResults?: Record<string, ComponentResultEnvelope>,
     savedState?: Record<string, unknown>
   ): Promise<WebSandboxStepResult>;
   updateGeneration(
@@ -35,11 +35,11 @@ export interface WebSandboxHostContract {
     generation: number,
     code: string,
     constants?: Record<string, unknown>,
-    asyncData?: Record<string, AsyncDataEnvelope>
+    componentResults?: Record<string, ComponentResultEnvelope>
   ): Promise<WebSandboxStepResult>;
-  updateAsyncData(
+  updateComponentResults(
     contextId: string,
-    asyncData: Record<string, AsyncDataEnvelope>
+    componentResults: Record<string, ComponentResultEnvelope>
   ): Promise<WebSandboxStepResult>;
   updateHostContext(
     contextId: string,
@@ -170,11 +170,11 @@ export class IsolatedNodeVmSandboxHost implements WebSandboxHostContract {
     contextId: string,
     code: string,
     constants?: Record<string, unknown>,
-    asyncData?: Record<string, AsyncDataEnvelope>,
+    componentResults?: Record<string, ComponentResultEnvelope>,
     savedState?: Record<string, unknown>
   ): Promise<WebSandboxStepResult> {
     return this.sendRpc(
-      { method: "mount", contextId, code: "__precompiled__", constants, asyncData, savedState },
+      { method: "mount", contextId, code: "__precompiled__", constants, componentResults, savedState },
       code
     );
   }
@@ -184,19 +184,19 @@ export class IsolatedNodeVmSandboxHost implements WebSandboxHostContract {
     generation: number,
     code: string,
     constants?: Record<string, unknown>,
-    asyncData?: Record<string, AsyncDataEnvelope>
+    componentResults?: Record<string, ComponentResultEnvelope>
   ): Promise<WebSandboxStepResult> {
     return this.sendRpc(
-      { method: "updateGeneration", contextId, generation, code: "__precompiled__", constants, asyncData },
+      { method: "updateGeneration", contextId, generation, code: "__precompiled__", constants, componentResults },
       code
     );
   }
 
-  async updateAsyncData(
+  async updateComponentResults(
     contextId: string,
-    asyncData: Record<string, AsyncDataEnvelope>
+    componentResults: Record<string, ComponentResultEnvelope>
   ): Promise<WebSandboxStepResult> {
-    return this.sendRpc({ method: "updateAsyncData", contextId, asyncData });
+    return this.sendRpc({ method: "updateComponentResults", contextId, componentResults });
   }
 
   async updateHostContext(
@@ -317,10 +317,10 @@ export class WebWorkerSandboxHost implements WebSandboxHostContract {
     contextId: string,
     code: string,
     constants?: Record<string, unknown>,
-    asyncData?: Record<string, AsyncDataEnvelope>,
+    componentResults?: Record<string, ComponentResultEnvelope>,
     savedState?: Record<string, unknown>
   ): Promise<WebSandboxStepResult> {
-    return this.sendRpc({ method: "mount", contextId, code, constants, asyncData, savedState });
+    return this.sendRpc({ method: "mount", contextId, code, constants, componentResults, savedState });
   }
 
   async updateGeneration(
@@ -328,16 +328,16 @@ export class WebWorkerSandboxHost implements WebSandboxHostContract {
     generation: number,
     code: string,
     constants?: Record<string, unknown>,
-    asyncData?: Record<string, AsyncDataEnvelope>
+    componentResults?: Record<string, ComponentResultEnvelope>
   ): Promise<WebSandboxStepResult> {
-    return this.sendRpc({ method: "updateGeneration", contextId, generation, code, constants, asyncData });
+    return this.sendRpc({ method: "updateGeneration", contextId, generation, code, constants, componentResults });
   }
 
-  async updateAsyncData(
+  async updateComponentResults(
     contextId: string,
-    asyncData: Record<string, AsyncDataEnvelope>
+    componentResults: Record<string, ComponentResultEnvelope>
   ): Promise<WebSandboxStepResult> {
-    return this.sendRpc({ method: "updateAsyncData", contextId, asyncData });
+    return this.sendRpc({ method: "updateComponentResults", contextId, componentResults });
   }
 
   async updateHostContext(
@@ -399,11 +399,11 @@ export class EmbeddedWebSandboxHost implements WebSandboxHostContract {
     contextId: string,
     code: string,
     constants?: Record<string, unknown>,
-    asyncData?: Record<string, AsyncDataEnvelope>,
+    componentResults?: Record<string, ComponentResultEnvelope>,
     savedState?: Record<string, unknown>
   ): Promise<WebSandboxStepResult> {
-    if (this.isolatedVm) return this.isolatedVm.mount(contextId, code, constants, asyncData, savedState);
-    const res = this.fallbackHost!.mount(contextId, code, constants, asyncData, savedState);
+    if (this.isolatedVm) return this.isolatedVm.mount(contextId, code, constants, componentResults, savedState);
+    const res = this.fallbackHost!.mount(contextId, code, constants, componentResults, savedState);
     return {
       ops: res.ops,
       stateSnapshot: res.stateSnapshot,
@@ -418,10 +418,10 @@ export class EmbeddedWebSandboxHost implements WebSandboxHostContract {
     generation: number,
     code: string,
     constants?: Record<string, unknown>,
-    asyncData?: Record<string, AsyncDataEnvelope>
+    componentResults?: Record<string, ComponentResultEnvelope>
   ): Promise<WebSandboxStepResult> {
-    if (this.isolatedVm) return this.isolatedVm.updateGeneration(contextId, generation, code, constants, asyncData);
-    const res = this.fallbackHost!.updateGeneration(contextId, generation, code, constants, undefined, asyncData);
+    if (this.isolatedVm) return this.isolatedVm.updateGeneration(contextId, generation, code, constants, componentResults);
+    const res = this.fallbackHost!.updateGeneration(contextId, generation, code, constants, undefined, componentResults);
     return {
       ops: res.ops,
       stateSnapshot: res.stateSnapshot,
@@ -431,12 +431,12 @@ export class EmbeddedWebSandboxHost implements WebSandboxHostContract {
     };
   }
 
-  async updateAsyncData(
+  async updateComponentResults(
     contextId: string,
-    asyncData: Record<string, AsyncDataEnvelope>
+    componentResults: Record<string, ComponentResultEnvelope>
   ): Promise<WebSandboxStepResult> {
-    if (this.isolatedVm) return this.isolatedVm.updateAsyncData(contextId, asyncData);
-    const res = this.fallbackHost!.updateAsyncData(contextId, asyncData);
+    if (this.isolatedVm) return this.isolatedVm.updateComponentResults(contextId, componentResults);
+    const res = this.fallbackHost!.updateComponentResults(contextId, componentResults);
     return {
       ops: res.ops,
       stateSnapshot: res.stateSnapshot,
@@ -501,7 +501,7 @@ export class WebProgramSessionController {
   private mounted = false;
   private lastPayload: UIProgramPayload | null = null;
   private lastConstants: Record<string, unknown> | undefined;
-  private lastAsyncData: Record<string, AsyncDataEnvelope> | undefined;
+  private lastComponentResults: Record<string, ComponentResultEnvelope> | undefined;
   private savedState: Record<string, unknown> | undefined;
 
   constructor(contextId: string, sandbox: WebSandboxHostContract = new EmbeddedWebSandboxHost()) {
@@ -519,7 +519,7 @@ export class WebProgramSessionController {
       this.contextId,
       this.lastPayload.code,
       this.lastConstants ?? this.lastPayload.constants,
-      this.lastAsyncData ?? this.lastPayload.asyncData,
+      this.lastComponentResults ?? this.lastPayload.componentResults,
       this.savedState
     );
     if (res.error) {
@@ -539,11 +539,11 @@ export class WebProgramSessionController {
     if (payload.constants !== undefined) {
       this.lastConstants = payload.constants;
     }
-    if (payload.asyncData !== undefined) {
-      this.lastAsyncData = { ...(this.lastAsyncData ?? {}), ...payload.asyncData };
+    if (payload.componentResults !== undefined) {
+      this.lastComponentResults = { ...(this.lastComponentResults ?? {}), ...payload.componentResults };
     }
     const mergedConstants = payload.constants ?? this.lastConstants;
-    const mergedAsync = this.lastAsyncData ?? payload.asyncData;
+    const mergedAsync = this.lastComponentResults ?? payload.componentResults;
 
     let res = this.mounted
       ? await this.sandbox.updateGeneration(
@@ -551,7 +551,7 @@ export class WebProgramSessionController {
           payload.generation,
           payload.code,
           payload.constants,
-          payload.asyncData
+          payload.componentResults
         )
       : await this.sandbox.mount(
           this.contextId,
@@ -585,12 +585,12 @@ export class WebProgramSessionController {
     return res;
   }
 
-  async updateAsyncData(asyncData: Record<string, AsyncDataEnvelope>): Promise<WebSandboxStepResult> {
-    this.lastAsyncData = { ...(this.lastAsyncData ?? {}), ...asyncData };
+  async updateComponentResults(componentResults: Record<string, ComponentResultEnvelope>): Promise<WebSandboxStepResult> {
+    this.lastComponentResults = { ...(this.lastComponentResults ?? {}), ...componentResults };
     if (!this.mounted) return { ops: [] };
-    let res = await this.sandbox.updateAsyncData(this.contextId, asyncData);
+    let res = await this.sandbox.updateComponentResults(this.contextId, componentResults);
     if (res.error?.code === "CONTEXT_NOT_FOUND" && (await this.remountCached())) {
-      res = await this.sandbox.updateAsyncData(this.contextId, asyncData);
+      res = await this.sandbox.updateComponentResults(this.contextId, componentResults);
     }
     if (res.error) return res;
     if (res.stateSnapshot) this.savedState = res.stateSnapshot;

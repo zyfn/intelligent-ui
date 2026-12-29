@@ -34,7 +34,7 @@ const FORM_CONTROL_TAGS = new Set([
   "date-picker",
 ]);
 
-const MACRO_TAG_RE = /<(ProductCard|TransportCard|Price|Timeline|WeatherCard|Progress|FollowUpBar)(?=[\s/>])/g;
+const MACRO_TAG_RE = /<(ProductCard|TransportCard|WeatherCard|FollowUp)(?=[\s/>])/g;
 
 const QUICK_CASES = [
   {
@@ -247,7 +247,7 @@ function inspectPayload(uiProgram, rawContent = "") {
     `eval-${uiProgram.programId}`,
     uiProgram.code,
     uiProgram.constants,
-    uiProgram.asyncData
+    uiProgram.componentResults
   );
   host.unmount(`eval-${uiProgram.programId}`);
   if (step.error) {
@@ -306,7 +306,7 @@ function renderMarkdownReport(report) {
     `- **Unsolicited Form Controls (Non-Interactive Cases)**: ${s.unsolicitedFormCount}/${s.readOnlyCases} (${s.unsolicitedFormRate})`,
     `- **Pure-Prose Restraint Rate**: ${s.pureProsePassCount}/${s.pureProseCases} (${s.pureProseRestraintRate})`,
     `- **Macro Hit Rate (UI Cases)**: ${s.macroHitCount}/${s.uiCases} (${s.macroHitRate})`,
-    `- **FollowUpBar Rate**: ${s.followUpCount}/${s.totalCases} (${s.followUpRate})`,
+    `- **FollowUp Rate**: ${s.followUpCount}/${s.totalCases} (${s.followUpRate})`,
     `- **Compiled UI Rate (UI Cases)**: ${s.compiledUiCases}/${s.uiCases} (${s.compiledUiRate})`,
     `- **Stateful Loopback**: ${s.loopbackPassed ? "PASS" : "FAIL"}`,
     "",
@@ -348,7 +348,7 @@ async function main() {
     const rawContent = turn1.doneEvent?.content ?? "";
     const inspected = inspectPayload(turn1.doneEvent?.uiProgram ?? null, rawContent);
     const macros = inspected.hasUi && inspected.anomalies.length === 0 ? extractMacros(rawContent) : [];
-    const hasFollowUp = macros.includes("FollowUpBar");
+    const hasFollowUp = macros.includes("FollowUp");
     const isPlainMarkdown = !turn1.errorEvent && rawContent.trim().length > 0;
     const pureProseRestrained = spec.expectPureProse
       ? Boolean(

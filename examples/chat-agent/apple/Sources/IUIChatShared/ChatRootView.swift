@@ -64,6 +64,10 @@ public struct ChatRootView: View {
             }
             .preferredColorScheme(preferredScheme)
         }
+        .sheet(item: $viewModel.lightboxItem) { item in
+            ChatImageLightboxSheet(item: item)
+                .preferredColorScheme(.dark)
+        }
         .task {
             applyPreBootstrapDebugArgsIfNeeded()
             await viewModel.bootstrap(hostContext: currentHostContext)
@@ -532,4 +536,65 @@ public struct ChatRootView: View {
         return args[idx + 1]
     }
     #endif
+}
+
+private struct ChatImageLightboxSheet: View {
+    let item: ChatLightboxItem
+    @Environment(\.dismiss) private var dismiss
+    @State private var loadedData: Data?
+    @State private var failed = false
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                Color.black.ignoresSafeArea()
+                if let data = loadedData, let image = platformImage(from: data) {
+                    image
+                        .resizable()
+                        .scaledToFit()
+                        .padding(16)
+                } else if failed {
+                    VStack(spacing: 8) {
+                        Image(systemName: "photo")
+                            .font(.largeTitle)
+                            .foregroundStyle(.secondary)
+                        if !item.alt.isEmpty {
+                            Text(item.alt)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                } else {
+                    ProgressView()
+                        .tint(.white)
+                }
+            }
+            .navigationTitle(item.alt.isEmpty ? "Preview" : item.alt)
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+            .task(id: item.url) {
+                do {
+                    loadedData = try await ChatImageLoader.shared.loadImageData(from: item.url)
+                } catch {
+                    failed = true
+                }
+            }
+        }
+    }
+
+    private func platformImage(from data: Data) -> Image? {
+        #if canImport(UIKit)
+        UIImage(data: data).map { Image(uiImage: $0) }
+        #elseif canImport(AppKit)
+        NSImage(data: data).map { Image(nsImage: $0) }
+        #else
+        nil
+        #endif
+    }
 }

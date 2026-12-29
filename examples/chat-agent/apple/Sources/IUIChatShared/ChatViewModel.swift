@@ -180,6 +180,18 @@ public final class ChatMessageRuntime: ObservableObject {
     }
 }
 
+public struct ChatLightboxItem: Identifiable, Equatable, Sendable {
+    public let id: String
+    public let url: URL
+    public let alt: String
+
+    public init(url: URL, alt: String) {
+        self.id = url.absoluteString
+        self.url = url
+        self.alt = alt
+    }
+}
+
 @MainActor
 public final class ChatViewModel: ObservableObject {
     @Published public private(set) var health: AgentHealthResponse?
@@ -190,6 +202,7 @@ public final class ChatViewModel: ObservableObject {
     @Published public private(set) var isStreaming: Bool = false
     @Published public private(set) var isLoading: Bool = false
     @Published public var errorMessage: String?
+    @Published public var lightboxItem: ChatLightboxItem?
     @Published public var settings: AgentConnectionSettings
 
     private let api = ChatAPIClient()
@@ -338,7 +351,7 @@ public final class ChatViewModel: ObservableObject {
 
         let settingsSnapshot = settings
         let chosenModel = selectedModelId
-        let fallbackRuntime = (explicitContext == nil) ? latestMountedRuntime() : nil
+        let resolvedContext: [String: PropValue]? = (explicitContext?.isEmpty == false) ? explicitContext : nil
 
         activeStreamTask?.cancel()
         activeStreamTask = Task { @MainActor [weak self] in
@@ -346,16 +359,6 @@ public final class ChatViewModel: ObservableObject {
             defer { self.isStreaming = false }
 
             do {
-                let resolvedContext: [String: PropValue]?
-                if let explicitContext, !explicitContext.isEmpty {
-                    resolvedContext = explicitContext
-                } else if let fallbackRuntime {
-                    let snapshot = await fallbackRuntime.exportStateSnapshot()
-                    resolvedContext = snapshot.isEmpty ? nil : snapshot
-                } else {
-                    resolvedContext = nil
-                }
-
                 let targetSession: ChatSession
                 if let existing = self.activeSession {
                     targetSession = existing
@@ -459,29 +462,21 @@ public final class ChatViewModel: ObservableObject {
                 }
             }
 
-            if resolvedContext.isEmpty,
-               let runtime = sourceMessageId.flatMap({ runtimes[$0] }) ?? latestMountedRuntime(),
-               runtime.isMounted {
-                let urlHandler = openURL ?? onOpenURL
-                Task { @MainActor [weak self] in
-                    guard let self else { return }
-                    let snapshot = await runtime.exportStateSnapshot()
-                    self.send(
-                        prompt: cleaned,
-                        context: snapshot.isEmpty ? nil : snapshot,
-                        hostContext: hostContext,
-                        onOpenURL: urlHandler
-                    )
-                }
-                return
-            }
-
             send(
                 prompt: cleaned,
                 context: resolvedContext.isEmpty ? nil : resolvedContext,
                 hostContext: hostContext,
                 onOpenURL: openURL ?? onOpenURL
             )
+        case "open_image_lightbox":
+            if let raw = payload["src"]?.stringValue,
+               ActionValidator.isAllowedActionURL(raw),
+               let url = raw.hasPrefix("/")
+                ? URL(string: raw, relativeTo: settings.resolvedBaseURL)?.absoluteURL
+                : URL(string: raw) {
+                let alt = payload["alt"]?.stringValue ?? ""
+                lightboxItem = ChatLightboxItem(url: url, alt: alt)
+            }
         case "copy", "copy_text":
             if let text = payload["text"]?.stringValue, !text.isEmpty {
                 copyToClipboard(text)
@@ -489,16 +484,6 @@ public final class ChatViewModel: ObservableObject {
         default:
             break
         }
-    }
-
-    private func latestMountedRuntime() -> ChatMessageRuntime? {
-        guard let messages = activeSession?.messages else { return nil }
-        for msg in messages.reversed() where !msg.isUser {
-            if let rt = runtimes[msg.id], rt.isMounted {
-                return rt
-            }
-        }
-        return nil
     }
 
     public func copyToClipboard(_ text: String) {

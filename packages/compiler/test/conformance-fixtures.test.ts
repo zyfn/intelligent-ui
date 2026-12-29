@@ -154,7 +154,6 @@ test("Golden conformance fixtures 06–16 compile, validate, execute, and export
   const interactiveFixtures = [
     "12-tabs-panel",
     "13-select-datepicker",
-    "14-popover-overlay",
     "16-nested-macros-host-context",
   ];
 
@@ -291,7 +290,6 @@ test("Delta 2: two-level compiler visibility (LLM-strict rejects/strips macro-on
     '<Carousel showArrows={true}><Card><Text>A</Text></Card></Carousel>',
     '<Table columnSizing="equal" columns={[]} rows={[]} />',
     '<Markdown streaming={true}>{"hi"}</Markdown>',
-    '<Popover><PopoverContent align="start"><Text>x</Text></PopoverContent></Popover>',
   ]) {
     assert.throws(
       () => compileMdx(mdx, { programId: "pruned-prop", fallbackMarkdown: "x" }),
@@ -352,9 +350,7 @@ test("Server macro compilation inlines macros into unified sandbox payloads and 
               <Text weight="semibold">{String(props.title)}</Text>
               <Button iconStart="sparkles" variant="outline" label="Go" />
             </Row>
-            <Collapsible title="Rules" defaultOpen={false}>
-              <Text>Free cancellation</Text>
-            </Collapsible>
+            <Text variant="caption" color="secondary">Free cancellation</Text>
           </Col>
         )`,
       }),
@@ -364,7 +360,7 @@ test("Server macro compilation inlines macros into unified sandbox payloads and 
   assert.equal(tokenMount.error, undefined);
   const tokenStore = new VirtualNodeStore();
   tokenStore.apply(tokenMount.ops, 1);
-  assert.ok(tokenStore.exportMarkdown().includes("### Rules"));
+  assert.ok(tokenStore.exportMarkdown().includes("Compact"));
   assert.ok(tokenStore.exportMarkdown().includes("Free cancellation"));
 
   assert.throws(

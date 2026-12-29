@@ -12,7 +12,6 @@ import {
   parseUIProgramPayload,
   PRIMITIVES,
   PRIMITIVE_BY_TAG,
-  stripToolEnvelopeForModel,
   validateActionEnvelope,
   validateStateSnapshot,
   VirtualNodeStore,
@@ -22,11 +21,11 @@ import {
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(__dirname, "../../..");
 
-test("38 primitives match spec/schema/primitives.schema.json 1:1", () => {
+test("33 primitives match spec/schema/primitives.schema.json 1:1", () => {
   const spec = JSON.parse(readFileSync(resolve(REPO_ROOT, "spec/schema/primitives.schema.json"), "utf8"));
-  assert.equal(CORE_PRIMITIVE_TAGS.length, 32);
-  assert.equal(EXTENDED_PRIMITIVE_TAGS.length, 6);
-  assert.equal(PRIMITIVES.length, 38);
+  assert.equal(CORE_PRIMITIVE_TAGS.length, 28);
+  assert.equal(EXTENDED_PRIMITIVE_TAGS.length, 5);
+  assert.equal(PRIMITIVES.length, 33);
 
   const specTags = spec.primitives.map((p: { tag: string }) => p.tag).sort();
   const codeTags = PRIMITIVES.map((p) => p.tag).sort();
@@ -191,27 +190,20 @@ test("detectRenderAnomalies catches malformed runtime text without false positiv
   assert.ok(chartSpec?.allowedProps.includes("stacked"));
   assert.deepEqual(chartSpec?.enumProps?.orientation, ["vertical", "horizontal"]);
 
-  // Progress & Timeline exportMarkdown() parity
+  // Timeline exportMarkdown() parity
   const ptStore = new VirtualNodeStore();
   ptStore.apply(
     [
       [1, 1, "col"],
-      [1, 2, "progress"],
-      [5, 2, "label", "Build"],
-      [5, 2, "value", 75],
-      [5, 2, "max", 100],
-      [5, 2, "subtext", "3 of 4 gates"],
       [1, 3, "timeline"],
       [5, 3, "title", "Day 1"],
       [5, 3, "items", [{ time: "08:30", title: "Morning Walk", description: "Quiet temple path" }]],
-      [4, 2, 1, 0],
-      [4, 3, 1, 1],
+      [4, 3, 1, 0],
       [4, 1, 0, 0],
     ],
     1
   );
   const ptMd = ptStore.exportMarkdown();
-  assert.ok(ptMd.includes("Build: 75% (3 of 4 gates)"));
   assert.ok(ptMd.includes("### Day 1"));
   assert.ok(ptMd.includes("- **08:30** Morning Walk — Quiet temple path"));
 });
@@ -252,6 +244,30 @@ test("P1 security & integrity: forbidden state keys, action URL scheme allowlist
   }
   assert.equal(validateActionEnvelope({ type: "open_url", payload: { url: "https://example.com/a" } }).ok, true);
   assert.equal(validateActionEnvelope({ type: "open_url", payload: { url: "/api/redir/hotel-1" } }).ok, true);
+
+  // Built-in open_image_lightbox validates src and optional images entries
+  assert.equal(
+    validateActionEnvelope({
+      type: "open_image_lightbox",
+      payload: {
+        src: "https://cdn.example.com/hotel.jpg",
+        alt: "Hotel",
+        images: [{ src: "/media/room-1.jpg", alt: "Room" }, "https://cdn.example.com/pool.jpg"],
+      },
+    }).ok,
+    true
+  );
+  assert.equal(
+    validateActionEnvelope({ type: "open_image_lightbox", payload: { src: "javascript:alert(1)" } }).code,
+    "ACTION_UNSAFE_URL"
+  );
+  assert.equal(
+    validateActionEnvelope({
+      type: "open_image_lightbox",
+      payload: { src: "https://cdn.example.com/ok.jpg", images: [{ src: "file:///etc/passwd" }] },
+    }).code,
+    "ACTION_UNSAFE_URL"
+  );
 
   // P1-7: VirtualNodeStore duplicate ID overwrite & cyclic MoveNode never leak or overflow stack
   const store = new VirtualNodeStore();
@@ -340,34 +356,25 @@ test("MessageBreak partitions top-level segments, ignores empty groups, keeps Di
   emptyBreakStore.apply([[1, 1, "message-break"], [4, 1, 0, 0]], 1);
   assert.deepEqual(emptyBreakStore.getMessageSegments(), []);
 
-  // Three-channel ToolUIEnvelope strips _meta completely & AsyncDataEnvelope accepts optional meta
-  const modelView = stripToolEnvelopeForModel({
-    content: "Found 2 hotels",
-    structuredContent: { items: [{ id: "h1", name: "Lakeside" }] },
-    _meta: { byId: { h1: { imageUrl: "https://cdn.example/signed-very-long", bookingUrl: "https://book.example/pay" } } },
-  });
-  assert.equal("_meta" in modelView, false);
-  assert.equal(JSON.stringify(modelView).includes("cdn.example"), false);
-  assert.deepEqual(modelView.structuredContent, { items: [{ id: "h1", name: "Lakeside" }] });
-
+  // ComponentResultEnvelope accepts optional out-of-band meta
   const withMeta = parseUIProgramPayload({
     version: 1,
     programId: "meta-payload",
     generation: 1,
     code: 'DIL.render(() => DIL.jsx("text", null, "ok"));',
-    asyncData: {
+    componentResults: {
       hotels: { status: "resolved", state: { count: 1 }, meta: { secretUrl: "https://book.example/1" } },
     },
     fallbackMarkdown: "ok",
   });
-  assert.equal((withMeta.asyncData?.hotels as { meta?: Record<string, unknown> })?.meta?.secretUrl, "https://book.example/1");
+  assert.equal((withMeta.componentResults?.hotels as { meta?: Record<string, unknown> })?.meta?.secretUrl, "https://book.example/1");
   assert.throws(() =>
     parseUIProgramPayload({
       version: 1,
       programId: "bad-meta",
       generation: 1,
       code: 'DIL.render(() => DIL.jsx("text", null, "ok"));',
-      asyncData: { hotels: { status: "resolved", state: {}, meta: ["not-an-object"] } },
+      componentResults: { hotels: { status: "resolved", state: {}, meta: ["not-an-object"] } },
       fallbackMarkdown: "ok",
     })
   );

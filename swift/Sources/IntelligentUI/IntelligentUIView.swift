@@ -38,7 +38,7 @@ public final class IntelligentUISessionRuntime: ObservableObject {
     private var inFlightProgramId: String?
     private var inFlightGeneration: Int?
     private var lastHostContext: HostContext?
-    private var lastAsyncData: [String: AsyncDataEnvelope]?
+    private var lastComponentResults: [String: ComponentResultEnvelope]?
     private var deliveredActionCount: Int = 0
     private var lastReportedSignals: [String: PropValue]?
     private var loadTask: Task<Void, Never>?
@@ -60,24 +60,24 @@ public final class IntelligentUISessionRuntime: ObservableObject {
     public func apply(
         payload: UIProgramPayload,
         hostContext: HostContext,
-        asyncDataOverride: [String: AsyncDataEnvelope]? = nil
+        componentResultsOverride: [String: ComponentResultEnvelope]? = nil
     ) {
         self.fallbackMarkdown = payload.fallbackMarkdown
 
         let sameProgram = mountedProgramId == payload.programId
         if sameProgram && payload.generation <= appliedGeneration {
             updateHostContext(hostContext)
-            let targetAsync = asyncDataOverride ?? payload.asyncData
-            if let targetAsync, targetAsync != lastAsyncData {
-                updateAsyncData(targetAsync)
+            let targetAsync = componentResultsOverride ?? payload.componentResults
+            if let targetAsync, targetAsync != lastComponentResults {
+                updateComponentResults(targetAsync)
             }
             return
         }
         if inFlightProgramId == payload.programId && inFlightGeneration == payload.generation {
             updateHostContext(hostContext)
-            let targetAsync = asyncDataOverride ?? payload.asyncData
-            if let targetAsync, targetAsync != lastAsyncData {
-                updateAsyncData(targetAsync)
+            let targetAsync = componentResultsOverride ?? payload.componentResults
+            if let targetAsync, targetAsync != lastComponentResults {
+                updateComponentResults(targetAsync)
             }
             return
         }
@@ -102,14 +102,14 @@ public final class IntelligentUISessionRuntime: ObservableObject {
         }
 
         let effectivePayload: UIProgramPayload
-        if let asyncDataOverride {
+        if let componentResultsOverride {
             effectivePayload = UIProgramPayload(
                 version: payload.version,
                 programId: payload.programId,
                 generation: payload.generation,
                 code: payload.code,
                 constants: payload.constants,
-                asyncData: asyncDataOverride,
+                componentResults: componentResultsOverride,
                 requiredPrimitives: payload.requiredPrimitives,
                 fallbackMarkdown: payload.fallbackMarkdown
             )
@@ -120,7 +120,7 @@ public final class IntelligentUISessionRuntime: ObservableObject {
         inFlightProgramId = payload.programId
         inFlightGeneration = payload.generation
         lastHostContext = hostContext
-        lastAsyncData = effectivePayload.asyncData
+        lastComponentResults = effectivePayload.componentResults
 
         loadTask?.cancel()
         loadTask = Task { @MainActor [weak self] in
@@ -148,12 +148,12 @@ public final class IntelligentUISessionRuntime: ObservableObject {
         trackSideEffectTask(task)
     }
 
-    public func updateAsyncData(_ asyncData: [String: AsyncDataEnvelope]) {
-        guard asyncData != lastAsyncData else { return }
-        lastAsyncData = asyncData
+    public func updateComponentResults(_ componentResults: [String: ComponentResultEnvelope]) {
+        guard componentResults != lastComponentResults else { return }
+        lastComponentResults = componentResults
         guard let activeController = controller else { return }
         let task = Task { @MainActor [weak self] in
-            let nextStore = await activeController.updateAsyncData(asyncData)
+            let nextStore = await activeController.updateComponentResults(componentResults)
             guard let self, !Task.isCancelled, self.controller === activeController else { return }
             self.store = nextStore
             await self.drainSideEffects(from: activeController)
@@ -205,7 +205,7 @@ public final class IntelligentUISessionRuntime: ObservableObject {
         appliedGeneration = -1
         deliveredActionCount = 0
         lastReportedSignals = nil
-        lastAsyncData = nil
+        lastComponentResults = nil
         if let old = controller {
             controller = nil
             Task { await old.unmount() }
@@ -254,7 +254,7 @@ public struct IntelligentUIView: View {
     public let mediaUrlPolicy: any MediaUrlPolicy
     public let baseURL: URL?
     public let enabledExtendedPrimitives: Set<PrimitiveTag>
-    public let asyncData: [String: AsyncDataEnvelope]?
+    public let componentResults: [String: ComponentResultEnvelope]?
     public let onAction: @MainActor (ActionEnvelope) -> Void
 
     private var onImagePreviewHandler: (@Sendable (URL, String) -> Void)?
@@ -277,7 +277,7 @@ public struct IntelligentUIView: View {
         mediaUrlPolicy: any MediaUrlPolicy = DefaultMediaUrlPolicy(),
         baseURL: URL? = nil,
         enabledExtendedPrimitives: Set<PrimitiveTag> = PrimitiveRegistry.defaultEnabledExtendedTags,
-        asyncData: [String: AsyncDataEnvelope]? = nil,
+        componentResults: [String: ComponentResultEnvelope]? = nil,
         initialSavedState: [String: PropValue]? = nil,
         sandbox: JavaScriptCoreSandbox = .shared,
         onAction: @escaping @MainActor (ActionEnvelope) -> Void = { _ in }
@@ -289,7 +289,7 @@ public struct IntelligentUIView: View {
         self.mediaUrlPolicy = mediaUrlPolicy
         self.baseURL = baseURL
         self.enabledExtendedPrimitives = enabledExtendedPrimitives
-        self.asyncData = asyncData
+        self.componentResults = componentResults
         self.onAction = onAction
         _runtime = StateObject(
             wrappedValue: IntelligentUISessionRuntime(
@@ -368,9 +368,9 @@ public struct IntelligentUIView: View {
         .onChange(of: payload) { _, _ in
             syncRuntime()
         }
-        .onChange(of: asyncData) { _, next in
+        .onChange(of: componentResults) { _, next in
             if let next {
-                runtime.updateAsyncData(next)
+                runtime.updateComponentResults(next)
             }
         }
         .onChange(of: currentHostContext) { _, next in
@@ -384,7 +384,7 @@ public struct IntelligentUIView: View {
         runtime.apply(
             payload: payload,
             hostContext: currentHostContext,
-            asyncDataOverride: asyncData
+            componentResultsOverride: componentResults
         )
     }
 }

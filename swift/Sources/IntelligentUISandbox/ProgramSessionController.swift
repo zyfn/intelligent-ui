@@ -18,7 +18,7 @@ public actor ProgramSessionController {
     private var lastPayload: UIProgramPayload?
     private var lastHostContext = HostContext()
     private var lastConstants: [String: PropValue]?
-    private var lastAsyncData: [String: AsyncDataEnvelope] = [:]
+    private var lastComponentResults: [String: ComponentResultEnvelope] = [:]
 
     // Non-reentrant FIFO mutex preventing actor interleaving across `await sandbox.*` suspensions.
     private var isBusy = false
@@ -64,12 +64,12 @@ public actor ProgramSessionController {
     private func remountFromCachedPayload() async -> Bool {
         guard let cached = lastPayload else { return false }
         let mergedConstants = lastConstants ?? cached.constants
-        let mergedAsync = lastAsyncData.isEmpty ? cached.asyncData : lastAsyncData
+        let mergedAsync = lastComponentResults.isEmpty ? cached.componentResults : lastComponentResults
         let remounted = await sandbox.mount(
             contextId: contextId,
             code: cached.code,
             constants: mergedConstants,
-            asyncData: mergedAsync,
+            componentResults: mergedAsync,
             savedState: savedState,
             hostContext: lastHostContext
         )
@@ -117,15 +117,15 @@ public actor ProgramSessionController {
             lastConstants = incomingConstants
         }
         let mergedConstants = payload.constants ?? lastConstants
-        if let incomingAsync = payload.asyncData {
+        if let incomingAsync = payload.componentResults {
             for (k, v) in incomingAsync {
-                if case .pending = v, let existing = lastAsyncData[k], existing != .pending {
+                if case .pending = v, let existing = lastComponentResults[k], existing != .pending {
                     continue
                 }
-                lastAsyncData[k] = v
+                lastComponentResults[k] = v
             }
         }
-        let mergedAsync: [String: AsyncDataEnvelope]? = lastAsyncData.isEmpty ? payload.asyncData : lastAsyncData
+        let mergedAsync: [String: ComponentResultEnvelope]? = lastComponentResults.isEmpty ? payload.componentResults : lastComponentResults
 
         var result: SandboxStepResult
         if isMounted {
@@ -135,7 +135,7 @@ public actor ProgramSessionController {
                 code: payload.code,
                 constants: payload.constants,
                 hostContext: hostContext,
-                asyncData: payload.asyncData
+                componentResults: payload.componentResults
             )
             if result.error?.code == "CONTEXT_NOT_FOUND" {
                 isMounted = false
@@ -144,7 +144,7 @@ public actor ProgramSessionController {
                     contextId: contextId,
                     code: payload.code,
                     constants: mergedConstants,
-                    asyncData: mergedAsync,
+                    componentResults: mergedAsync,
                     savedState: savedState,
                     hostContext: hostContext
                 )
@@ -157,7 +157,7 @@ public actor ProgramSessionController {
                 contextId: contextId,
                 code: payload.code,
                 constants: mergedConstants,
-                asyncData: mergedAsync,
+                componentResults: mergedAsync,
                 savedState: savedState,
                 hostContext: hostContext
             )
@@ -170,18 +170,18 @@ public actor ProgramSessionController {
     }
 
     @discardableResult
-    public func updateAsyncData(_ asyncData: [String: AsyncDataEnvelope]) async -> VirtualNodeStore {
+    public func updateComponentResults(_ componentResults: [String: ComponentResultEnvelope]) async -> VirtualNodeStore {
         await acquireLock()
         defer { releaseLock() }
 
-        for (k, v) in asyncData {
-            lastAsyncData[k] = v
+        for (k, v) in componentResults {
+            lastComponentResults[k] = v
         }
         guard isMounted else { return store }
-        var result = await sandbox.updateAsyncData(contextId: contextId, asyncData: asyncData)
+        var result = await sandbox.updateComponentResults(contextId: contextId, componentResults: componentResults)
         if result.error?.code == "CONTEXT_NOT_FOUND" {
             if await remountFromCachedPayload() {
-                result = await sandbox.updateAsyncData(contextId: contextId, asyncData: asyncData)
+                result = await sandbox.updateComponentResults(contextId: contextId, componentResults: componentResults)
             }
         }
         applySandboxResult(result, generation: max(0, store.generation))

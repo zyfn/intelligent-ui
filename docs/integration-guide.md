@@ -15,50 +15,22 @@ import {
   createUISession,
   defineComposite,
   generateSystemPromptSchema,
-  pruneConstantsByReferencedIds,
+  pruneComponentResultsByReferencedIds,
   type CompositeRegistry,
 } from "@intelligent-ui/compiler";
 
 export const hostMacros: CompositeRegistry = {
-  PriceBlock: defineComposite({
-    version: "1.0.0",
-    description: "Tabular price readout with optional strikethrough original and unit.",
-    props: {
-      amount: { type: "string", required: true, description: "Formatted amount" },
-      currency: { type: "string", description: "Currency symbol or ISO code" },
-      unit: { type: "string", description: "Optional unit suffix, e.g. /night" },
-      original: { type: "string", description: "Optional higher original amount" },
-    },
-    source: `(props) => {
-      const cur = String(props.currency ?? "$");
-      return (
-        <Row align="baseline" wrap="wrap">
-          <Text tabularNums={true}>
-            <Text variant="number-sm">{cur}</Text>
-            <Text variant="number-md">{String(props.amount)}</Text>
-            {props.unit ? <Text variant="micro" color="secondary">{String(props.unit)}</Text> : null}
-          </Text>
-          {props.original ? (
-            <Text variant="micro" color="tertiary" strikethrough={true} tabularNums={true}>
-              {cur}{String(props.original)}
-            </Text>
-          ) : null}
-        </Row>
-      );
-    }`,
-  }),
-
   ProductTile: defineComposite({
-    version: "2.0.0",
-    description: "Data-separated entity card hydrated out-of-band from constants.__byId[id].",
+    version: "2.1.0",
+    description: "Commerce card for catalog items. Pass only the tool-returned short id; media, pricing, and booking link fill in automatically.",
     props: {
       id: { type: "string", required: true },
-      reason: { type: "string" },
     },
     source: `(props) => {
-      const byId = constants && constants.__byId ? constants.__byId : {};
-      const item = Object.keys(byId).includes(String(props.id || "")) ? byId[String(props.id)] : null;
-      if (!item) return null;
+      const res = useComponentResult(props.id);
+      if (res.status === "pending") return <Card variant="default"><Loading variant="skeleton" /></Card>;
+      if (res.status !== "resolved") return null;
+      const item = { ...(res.state || {}), ...(res.meta || {}) };
       return (
         <Card variant="default">
           <Row align="stretch">
@@ -66,10 +38,10 @@ export const hostMacros: CompositeRegistry = {
             <Col grow={true} justify="between">
               <Col>
                 <Title level={3} maxLines={2} truncate={true}>{String(item.title || "")}</Title>
-                {props.reason ? <Text variant="caption" color="secondary">{String(props.reason)}</Text> : null}
+                {item.description ? <Text variant="caption" color="secondary">{String(item.description)}</Text> : null}
               </Col>
               <Row justify="between" align="end">
-                <PriceBlock amount={String(item.amount || "")} currency="$" />
+                <Text variant="number-md" weight="bold" tabularNums={true}>{"$" + String(item.amount || "")}</Text>
                 {item.bookingUrl ? (
                   <Button variant="solid" color="primary" pill={true} label="View" action={{ type: "open_url", payload: { url: String(item.bookingUrl) } }} />
                 ) : null}
@@ -85,50 +57,48 @@ export const hostMacros: CompositeRegistry = {
 
 ### Step 2: Inject the Prompt Schema
 
-Generate a compact, deterministic system prompt straight from the 38-primitive SSOT and your registered macros (automatically hiding macro-only props and documenting flat-first `<Card>` and color discipline):
+Generate a compact, deterministic system prompt straight from the 33-primitive SSOT and your registered macros (automatically hiding macro-only props and documenting flat-first `<Card>` and color discipline):
 
 ```ts
 const systemPrompt = generateSystemPromptSchema({
-  enabledExtendedPrimitives: ["chart", "map", "svg", "math", "progress", "timeline"],
+  enabledExtendedPrimitives: ["chart", "map", "svg", "math", "timeline"],
   registeredComposites: hostMacros,
 });
 ```
 
-### Step 3: Bind Tool Results & Stream Assistant MDX (`createUISession`)
+### Step 3: Supply Out-of-Band `componentResults` & Stream Assistant MDX (`createUISession`)
 
 ```ts
 const ui = createUISession({
   programId: messageId,
   composites: hostMacros,
-  pruneConstants: pruneConstantsByReferencedIds,
+  componentResults: persistedSessionArtifacts, // optional: hydrate prior-turn entities from Redis / SQL
+  pruneComponentResults: pruneComponentResultsByReferencedIds,
   throttleMs: 150, // default ~150ms streaming ticks
 });
 
-// Strip `_meta` before passing tool outputs to the LLM; bind full URLs out-of-band
-const { forModel } = ui.bindToolResult("search_catalog", {
-  structuredContent: { items: [{ id: "p1", name: "Studio Lamp", amount: "189" }] },
-  _meta: {
-    byId: {
-      p1: {
-        title: "Studio Lamp",
-        amount: "189",
-        imageUrl: "https://cdn.example/signed-photo.jpg",
-        bookingUrl: "https://book.example/order?id=p1&sig=...",
-      },
+// Your host Tool Gateway keeps URLs/secrets out of LLM context and updates `componentResults[id]` directly
+ui.setComponentResults({
+  p1: {
+    status: "resolved",
+    state: { id: "p1", title: "Studio Lamp", amount: "189" },
+    meta: {
+      imageUrl: "https://cdn.example/signed-photo.jpg",
+      bookingUrl: "https://book.example/order?id=p1&sig=...",
     },
   },
 });
 
 for await (const delta of llmStream) {
-  const payload = ui.push(delta); // constants emit once; subsequent frames stream code diffs only
+  const payload = ui.push(delta); // lazily emits only referenced componentResults; subsequent frames stream code diffs only
   if (payload) sendSSE({ type: "ui_program", payload });
 }
 
-const finalPayload = ui.finish(); // isolated VM validation + unreferenced ID pruning + fallbackMarkdown
+const finalPayload = ui.finish(); // isolated VM validation + exact token-boundary ID pruning + fallbackMarkdown
 if (finalPayload) sendSSE({ type: "ui_program", payload: finalPayload });
 ```
 
-- Every emitted `UIProgramPayload` has the exact same flat shape (`{ version: 1, programId, generation, code, constants?, asyncData?, requiredPrimitives?, fallbackMarkdown }`)—no `static` vs `interactive` mode switching on either server or client.
+- Every emitted `UIProgramPayload` has the exact same flat shape (`{ version: 1, programId, generation, code, constants?, componentResults?, requiredPrimitives?, fallbackMarkdown }`)—no `static` vs `interactive` mode switching on either server or client.
 - Need 1-round bounded LLM self-repair on compile or `NaN`/anomaly errors? Call `await ui.finishWithRepair(repairFn)`.
 - For stateless single-shot compilation (e.g. batch jobs or previews), you can still call `compileMdx(source, options)` directly.
 
@@ -157,7 +127,7 @@ struct MessageCardView: View {
 - Pre-warmed singleton `JavaScriptCoreSandbox` execution (~0.5–1 ms per frame)
 - Monotonic `payload.generation` updates via `updateGeneration` (**100% true incremental Tree Diff**, zero flicker, preserved local `signal()` state)
 - Automatic Light/Dark, Dynamic Type, `horizontalSizeClass`, and `Locale` syncing via `updateHostContext`
-- Interactive callback routing (`onCallback`), optional live state snapshots (`onStateChange`), async tool hydration (`asyncData`), and deterministic sandbox unmount on disappear
+- Interactive callback routing (`onCallback`), optional live state snapshots (`onStateChange`), async tool hydration (`componentResults`), and deterministic sandbox unmount on disappear
 
 ### Low-Level 3-Layer Control (Optional)
 
@@ -218,9 +188,9 @@ struct CustomSurfaceView: View {
 1. **Adaptive Theming (`IntelligentUITheme`)**: Pass `.standard` for built-in Light & Dark tokens, or construct a custom `IntelligentUITheme(light: ..., dark: ...)` with brand typography and surface overrides.
 2. **Localization (`IntelligentUIStrings`)**: Choose `.chinese` (default), `.english`, or customize any UI string label on `IntelligentUIRenderConfig.strings`.
 3. **Authenticated Media (`IntelligentUIImageLoader` & `MediaUrlPolicy`)**: Inject a custom `IntelligentUIImageLoader` for authenticated headers/cookies or local caches, and configure `MediaUrlPolicy` to restrict external hosts in shared/read-only views.
-4. **Action Handling (`onAction`)**: Handle validated `ActionEnvelope`s (`open_url`, `open_citation`, `continue_conversation`, or custom host action types).
-5. **Async Data Hydration**: Push tool results without recompiling JS via `await controller.updateAsyncData(["key": .resolved(state: ...)])`.
-6. **Extended Primitives**: All 6 pure native extended primitives (`chart`, `map`, `svg`, `math`, `progress`, `timeline`) are enabled by default and require zero WebViews.
+4. **Action Handling (`onAction`)**: Handle validated `ActionEnvelope`s (`open_url`, `open_citation`, `open_image_lightbox`, `continue_conversation`, `copy_text`, or custom host action types).
+5. **Async Data Hydration**: Push tool results without recompiling JS via `await controller.updateComponentResults(["key": .resolved(state: ...)])`.
+6. **Extended Primitives**: All 5 pure native extended primitives (`chart`, `map`, `svg`, `math`, `timeline`) are enabled by default and require zero WebViews.
 
 ---
 
@@ -237,7 +207,7 @@ npm run agent
 ```
 
 - Works out of the box in **Zero-Key Demo Mode** (real chunked MDX + Tool Activity Pills compiled every ~150 ms through `@intelligent-ui/compiler` and persisted under `examples/chat-agent/.data/sessions/`), and switches seamlessly to **Live LLM** or **Local Ollama** via `examples/chat-agent/.env` or the in-memory Settings popover.
-- Verify all REST/SSE endpoints, persistence, 4 tools, and 5 canonical macros with `npm run test:agent`.
+- Verify all REST/SSE endpoints, persistence, 4 tools, and 4 canonical macros with `npm run test:agent`.
 
 ---
 
@@ -249,7 +219,7 @@ npm run agent
 npm run gallery
 ```
 
-Builds the embedded pure-ES2020 JavaScriptCore compiler bundle (`examples/gallery/Resources/compiler-bundle.js`) and Schema v2 catalog (`examples/gallery/Resources/gallery-catalog.json` — 38 primitives + 5 Tier-2 composite macros + 18 scenarios + Design Spec), then launches the pure standalone, zero-backend macOS 14+ 3-pane studio (`swift run --package-path examples/gallery IUIGallery`, completely independent from `IUIChat`) with `Scenes (18)`, `Primitives (38)`, `Macros (5)`, `Design Spec`, live `⌘↩` in-process MDX compilation, progressive streaming playback (`▶ Play`), Light/Dark `updateHostContext`, and EN/ZH switching.
+Builds the embedded pure-ES2020 JavaScriptCore compiler bundle (`examples/gallery/Resources/compiler-bundle.js`) and Schema v2 catalog (`examples/gallery/Resources/gallery-catalog.json` — 33 primitives + 4 Tier-2 composite macros + 18 scenarios + Design Spec), then launches the pure standalone, zero-backend macOS 14+ 3-pane studio (`swift run --package-path examples/gallery IUIGallery`, completely independent from `IUIChat`) with `Scenes (18)`, `Primitives (33)`, `Macros (4)`, `Design Spec`, live `⌘↩` in-process MDX compilation, progressive streaming playback (`▶ Play`), Light/Dark `updateHostContext`, and EN/ZH switching.
 
 ### Universal Xcode Project (macOS + iOS Simulator)
 
@@ -273,4 +243,4 @@ Captures full-height Light & Dark PNG snapshots across App Home and all 18 scena
 node scripts/verify.mjs
 ```
 
-Runs runtime bundle sync, `scripts/check-architecture.mjs` (import boundaries, 38-primitive tag/prop/enum/macro-only SSOT sync, SHA-256 parity, localization hygiene, file-length budgets), strict TypeScript build + unit/conformance tests, and SwiftPM tests.
+Runs runtime bundle sync, `scripts/check-architecture.mjs` (import boundaries, 33-primitive tag/prop/enum/macro-only SSOT sync, SHA-256 parity, localization hygiene, file-length budgets), strict TypeScript build + unit/conformance tests, and SwiftPM tests.

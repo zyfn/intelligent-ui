@@ -2,30 +2,26 @@ import Foundation
 
 public final class ActionEnvelope: Sendable, Equatable, Codable {
     public let type: String
-    public let handler: String?
     public let payload: [String: PropValue]?
     public let fallbackAction: ActionEnvelope?
 
     public init(
         type: String,
-        handler: String? = nil,
         payload: [String: PropValue]? = nil,
         fallbackAction: ActionEnvelope? = nil
     ) {
         self.type = type
-        self.handler = handler
         self.payload = payload
         self.fallbackAction = fallbackAction
     }
 
     public static func == (lhs: ActionEnvelope, rhs: ActionEnvelope) -> Bool {
         lhs.type == rhs.type
-            && lhs.handler == rhs.handler
             && lhs.payload == rhs.payload
             && lhs.fallbackAction == rhs.fallbackAction
     }
 
-    /// Parses a declarative `action` prop (`{ type, handler?, payload?, fallbackAction? }`)
+    /// Parses a declarative `action` prop (`{ type, payload?, fallbackAction? }`)
     /// from a `VirtualElementNode`'s `PropValue` so declarative buttons and pressables can dispatch
     /// host actions (`open_url`, `continue_conversation`, etc.) directly on user gesture.
     public static func from(propValue: PropValue?, maxDepth: Int = ActionValidator.maxFallbackDepth) -> ActionEnvelope? {
@@ -35,10 +31,9 @@ public final class ActionEnvelope: Sendable, Equatable, Codable {
               !type.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return nil
         }
-        let handler = obj["handler"]?.stringValue
         let payload = obj["payload"]?.objectValue
         let fallback = obj["fallbackAction"].flatMap { from(propValue: $0, maxDepth: maxDepth - 1) }
-        return ActionEnvelope(type: type, handler: handler, payload: payload, fallbackAction: fallback)
+        return ActionEnvelope(type: type, payload: payload, fallbackAction: fallback)
     }
 }
 
@@ -117,6 +112,22 @@ public enum ActionValidator {
                 let rawURL = node.payload?["url"]?.stringValue
                 if !isAllowedActionURL(rawURL) {
                     throw ActionValidationError.unsafeURL(actionType: trimmedType)
+                }
+            } else if trimmedType == "open_image_lightbox" {
+                let rawSrc = node.payload?["src"]?.stringValue
+                if !isAllowedActionURL(rawSrc) {
+                    throw ActionValidationError.unsafeURL(actionType: trimmedType)
+                }
+                if let imagesProp = node.payload?["images"], imagesProp != .null {
+                    guard let items = imagesProp.arrayValue else {
+                        throw ActionValidationError.unsafeURL(actionType: trimmedType)
+                    }
+                    for item in items {
+                        let itemSrc = item.stringValue ?? item.objectValue?["src"]?.stringValue
+                        if !isAllowedActionURL(itemSrc) {
+                            throw ActionValidationError.unsafeURL(actionType: trimmedType)
+                        }
+                    }
                 }
             } else if (trimmedType == "share" || trimmedType == "open_citation"),
                       let urlProp = node.payload?["url"],

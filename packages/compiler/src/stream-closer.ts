@@ -17,9 +17,6 @@ const CONTAINER_PRIMITIVE_TAGS = new Set([
   "Stack", "stack",
   "StackItem", "stack-item",
   "Pressable", "pressable",
-  "Popover", "popover",
-  "PopoverTrigger", "popover-trigger",
-  "PopoverContent", "popover-content",
 ]);
 
 const ATOMIC_VOID_TAGS = new Set([
@@ -284,7 +281,7 @@ function salvagePartialArray(raw: string, depth: number, allowPartialStringItem:
 
 /**
  * Attempts to salvage a partially-streamed self-closing / data-driven JSX opening tag
- * (e.g. `<Table columns={[...]} rows={[{...}, {...`, `<Timeline items={[{...}`, `<WeatherCard city="Tokyo" ...`)
+ * (e.g. `<Table columns={[...]} rows={[{...}, {...`, `<Timeline items={[{...}`, `<Map markers={[{...`)
  * so tables grow row-by-row, timelines stream item-by-item, and cards stream text live instead of popping in at the end.
  */
 function salvagePartialJsxTag(rawFragment: string): string | null {

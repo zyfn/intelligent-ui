@@ -26,9 +26,7 @@ export type CopySemantics =
   | "chart_summary"
   | "map_markers"
   | "math_raw"
-  | "progress_summary"
-  | "timeline_list"
-  | "collapsible";
+  | "timeline_list";
 
 export interface PrimitiveSpec {
   readonly tag: string;
@@ -132,7 +130,7 @@ export const ICON_ALLOWLIST: ReadonlySet<string> = new Set([
 ]);
 
 export const PRIMITIVES: readonly PrimitiveSpec[] = [
-  // Core: Layout (10)
+  // Core: Layout (11)
   {
     tag: "row",
     jsxName: "Row",
@@ -326,7 +324,7 @@ export const PRIMITIVES: readonly PrimitiveSpec[] = [
     allowedProps: ["children", "key"],
   },
 
-  // Core: Interactive (11)
+  // Core: Interactive (10)
   {
     tag: "button",
     jsxName: "Button",
@@ -439,16 +437,8 @@ export const PRIMITIVES: readonly PrimitiveSpec[] = [
     copySemantics: "input_value",
     allowedProps: ["value", "defaultValue", "min", "max", "placeholder", "clearable", "disabled", "onChange", "key"],
   },
-  {
-    tag: "collapsible",
-    jsxName: "Collapsible",
-    tier: "core",
-    category: "interactive",
-    copySemantics: "collapsible",
-    allowedProps: ["title", "subtitle", "open", "defaultOpen", "onOpenChange", "key"],
-  },
 
-  // Core: Media & Overlay (6)
+  // Core: Media (3)
   {
     tag: "image",
     jsxName: "Image",
@@ -487,35 +477,8 @@ export const PRIMITIVES: readonly PrimitiveSpec[] = [
       variant: ["skeleton", "spinner"],
     },
   },
-  {
-    tag: "popover",
-    jsxName: "Popover",
-    tier: "core",
-    category: "media_overlay",
-    copySemantics: "transparent",
-    allowedProps: ["open", "onOpenChange", "key"],
-  },
-  {
-    tag: "popover-trigger",
-    jsxName: "PopoverTrigger",
-    tier: "core",
-    category: "media_overlay",
-    copySemantics: "transparent",
-    allowedProps: ["ariaLabel", "key"],
-  },
-  {
-    tag: "popover-content",
-    jsxName: "PopoverContent",
-    tier: "core",
-    category: "media_overlay",
-    copySemantics: "block_join",
-    allowedProps: ["side", "key"],
-    enumProps: {
-      side: ["top", "right", "bottom", "left"],
-    },
-  },
 
-  // Extended (7)
+  // Extended (5)
   {
     tag: "chart",
     jsxName: "Chart",
@@ -563,14 +526,6 @@ export const PRIMITIVES: readonly PrimitiveSpec[] = [
     category: "extended",
     copySemantics: "math_raw",
     allowedProps: ["value", "block", "key"],
-  },
-  {
-    tag: "progress",
-    jsxName: "Progress",
-    tier: "extended",
-    category: "extended",
-    copySemantics: "progress_summary",
-    allowedProps: ["value", "max", "label", "subtext", "key"],
   },
   {
     tag: "timeline",

@@ -1,10 +1,25 @@
-# IUIChat — Full-Stack Personal Assistant Example
+# IUIChat — Full-Stack Reference Agent Architecture
 
-A standalone, zero-extra-dependency open-source full-stack AI Personal Assistant built on `intelligent-ui`:
+A standalone, zero-extra-dependency full-stack AI Personal Assistant built on `intelligent-ui` — designed as a **production blueprint** for stateless multi-turn Generative UI backends:
 
-- **Node.js Server** (`server.mjs`): multi-session disk persistence (`session-store.mjs`), provider-agnostic model catalog (`config/models.json`), 4 zero-key public tools (`get_weather`, `search_places`, `search_images`, `search_wikipedia`) plus 4 optional public FlyAI travel tools (`flyai_search_poi`, `flyai_search_hotels`, `flyai_search_flight`, `flyai_search_domestic_train` via `@fly-ai/flyai-cli` when `FLYAI_API_KEY` is set), 7 Tier-2 macros (`composites.mjs`), Zero-Key Demo streaming mode, and clean Stop-Generating abort handling.
-- **Built-in Monochrome Web App** (`GET /` on `http://127.0.0.1:8787`): collapsible Session History sidebar, Model Picker, Stop Generating, collapsible Tool Activity Pills, in-memory Settings popover, and live interactive `@intelligent-ui/web` rendering.
-- **Standalone Native Apple App** (`apple/IUIChat.xcodeproj`): universal SwiftUI personal assistant with **`IUIChat`** (iOS 17+) and **`IUIChatMac`** (macOS 14+) targets referencing the local root SwiftPM package (`IntelligentUICore`, `IntelligentUISandbox`, `IntelligentUIComponents`).
+- **3-Table SQLite Agent Store** ([`session-store.mjs`](session-store.mjs), built-in `node:sqlite` WAL mode, zero third-party deps):
+  1. `sessions` — tenant-scoped (`user_id`) conversation roots + atomic monotonic entity ID counters (`h1..h10`, next call `h11..h20`).
+  2. `messages` — full ordered multi-turn Agent trajectory (`user`, `assistant(tool_calls)` + sanitized `role='tool'` `forModel` rows, and final visible `assistant` replies carrying pruned, self-contained `ui_program_json`).
+  3. `tool_artifacts` — out-of-band trusted UI entity snapshots keyed by `(session_id, entity_id)` with `user_id` isolation and TTL (`expires_at`). Never exposed to client history APIs and never injected into LLM prompts.
+- **4-Layer Stateless Request Pipeline**:
+  1. **Context Builder** ([`context-builder.mjs`](context-builder.mjs)) — reconstructs valid multi-turn LLM `messages[]` with recent sanitized tool exchanges (`forModel` only, `_meta` stripped) so Turn 2+ remembers every candidate without re-calling tools.
+  2. **Tool Gateway** ([`tool-gateway.mjs`](tool-gateway.mjs)) — splits raw tool results explicitly into `{ forModel, entityResults }`, allocates session-unique short IDs, persists trusted `entityResults` in `tool_artifacts`, updates `uiSession.setComponentResults(entityResults)`, and forwards only `forModel` to the model.
+  3. **Streaming UI Compiler + Lazy Hydration** ([`server.mjs`](server.mjs)) — creates a request-scoped ephemeral `UISession` seeded from persisted `tool_artifacts`; streaming frames lazily transmit only the entities actually referenced by the current MDX.
+  4. **Commit & Self-Contained Snapshot** — prunes `componentResults` by whole-token reference match and persists `uiProgram` permanently into `messages(role='assistant')`, completely decoupling historical rendering from `tool_artifacts` TTL expiry.
+- **Built-in Monochrome Web App** (`GET /` on `http://127.0.0.1:8787`) & **Standalone Native Apple App** (`apple/IUIChat.xcodeproj`, `IUIChat` iOS 17+ / `IUIChatMac` macOS 14+).
+
+## Mapping to Production Infrastructure (Redis / PostgreSQL / MySQL)
+
+| Reference Store (`session-store.mjs`) | Production Equivalent | Notes |
+| --- | --- | --- |
+| `sessions` + `messages` | Existing conversation & message tables (MySQL / PostgreSQL) | Client history API filters `role = 'user' OR (role = 'assistant' AND tool_calls_json IS NULL)`; `assistant.ui_program_json` is self-contained forever. |
+| `tool_artifacts` (`putArtifacts` / `getArtifacts`) | Redis Hash `iui:artifacts:{sessionId}` + `EXPIRE` (or `session_tool_artifacts` SQL table with TTL) | Hot candidate cache (e.g. 24h TTL). Expiring rows never breaks historical messages. |
+| `allocateEntityIds(sessionId, prefix, n)` | Redis `HINCRBY iui:seq:{sessionId} {prefix} {n}` (or reuse stable short business IDs directly) | Prevents cross-turn ID collisions across stateless pods. |
 
 ## Quick Start (Zero API Key Required)
 
@@ -36,13 +51,15 @@ npm run agent
 
 ## HTTP / SSE API Contract
 
+All `/api/sessions*` endpoints accept an optional `x-user-id` header (defaults to `"default"`) to isolate sessions, messages, and `tool_artifacts` per user.
+
 - `GET /` — Full monochrome Web Chat app
 - `GET /api/health` — `{ ok, mode, model, baseUrl, defaultModelId, modelCount, toolCount, tools, macros, sessionsCount }`
 - `GET /api/models` — `{ defaultModelId, models }`
-- `GET /api/sessions` — `{ sessions }` (newest `updatedAt` first)
+- `GET /api/sessions` — `{ sessions }` (newest `updatedAt` first, scoped to `x-user-id`)
 - `POST /api/sessions` — `{ modelId?, title? }` -> `{ session }`
-- `GET /api/sessions/:id` — `{ session }` (with persisted `uiProgram` & `toolEvents`)
-- `DELETE /api/sessions/:id` — `{ ok: true, id }`
+- `GET /api/sessions/:id` — `{ session }` (visible `user`/`assistant` messages with self-contained `uiProgram` & `toolEvents`; never exposes `tool_artifacts`)
+- `DELETE /api/sessions/:id` — `{ ok: true, id }` (cascades to `messages` and `tool_artifacts`)
 - `POST /api/sessions/:id/messages` — Streams `session`, `tool_start`, `tool_end`, `status`, `text_delta`, progressive & final `ui_program`, `done`, `error`
 - `POST /api/chat` — Stateless single-turn SSE streaming endpoint for quick CLI or external client integration
 - `POST /api/render-html` — Server-side `@intelligent-ui/web` HTML renderer & callback dispatcher

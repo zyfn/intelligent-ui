@@ -45,6 +45,9 @@ function compile(mdx, rawOptions) {
   const constants = opts.constants && typeof opts.constants === "object" && !Array.isArray(opts.constants)
     ? opts.constants
     : undefined;
+  const componentResults = opts.componentResults && typeof opts.componentResults === "object" && !Array.isArray(opts.componentResults)
+    ? opts.componentResults
+    : undefined;
 
   try {
     const result = compileMdx(String(mdx ?? ""), {
@@ -52,6 +55,7 @@ function compile(mdx, rawOptions) {
       generation,
       fallbackMarkdown: String(mdx ?? ""),
       ...(constants ? { constants } : {}),
+      ...(componentResults ? { componentResults } : {}),
       composites: DEMO_COMPOSITES,
       streaming,
       validateInitialRender: !streaming,
@@ -156,15 +160,16 @@ async function main() {
     throw new Error(`Smoke streaming compile failed: ${JSON.stringify(streamRes)}`);
   }
 
-  // 4. Canonical Tier-2 Macro compilation smoke tests (data-separated ProductCard, Progress, FollowUpBar)
+  // 4. Canonical Tier-2 Macro compilation smoke tests (ID-only ProductCard via componentResults, Timeline, FollowUp)
   const macroSmokeRes = JSON.parse(
     api.compile(
-      '<Col><ProductCard id="lamp" reason="Warm studio light" /><Progress value={75} label="Build" /><FollowUpBar items={["Next step"]} /></Col>',
+      '<Col><ProductCard id="lamp" /><Timeline title="Build" items={[{ step: "1", title: "Ready" }]} /><FollowUp value="Next step" /></Col>',
       {
         programId: "smoke-canonical-macros",
-        constants: {
-          __byId: {
-            lamp: {
+        componentResults: {
+          lamp: {
+            status: "resolved",
+            state: {
               title: "Studio Lamp",
               price: { amount: 189, currency: "$" },
               tags: ["Dimmable"],
@@ -188,7 +193,7 @@ async function main() {
 
   const sizeKb = (statSync(OUTPUT_PATH).size / 1024).toFixed(1);
   console.log(
-    `[gallery:compiler-bundle] Built ${sizeKb} KB pure-ES2020 JSC bundle (bare vm smoke + 5 canonical macros + streaming + pinpoint error PASSED) -> ${OUTPUT_PATH}`
+    `[gallery:compiler-bundle] Built ${sizeKb} KB pure-ES2020 JSC bundle (bare vm smoke + 4 canonical macros + streaming + pinpoint error PASSED) -> ${OUTPUT_PATH}`
   );
 }
 

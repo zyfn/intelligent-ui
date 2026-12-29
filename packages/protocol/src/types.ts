@@ -1,4 +1,4 @@
-export type AsyncDataEnvelope =
+export type ComponentResultEnvelope =
   | { readonly status: "pending" }
   | {
       readonly status: "resolved";
@@ -10,24 +10,6 @@ export type AsyncDataEnvelope =
       readonly code: "tool_failed" | "unavailable" | "invalid_result";
       readonly retryable: boolean;
     };
-
-/**
- * Standard three-channel tool response contract:
- * - `content`: concise narrative text/blocks visible to the model
- * - `structuredContent`: compact decision data (short IDs, ratings, prices) visible to model & UI
- * - `_meta`: widget-only hidden metadata (long signed image/booking URLs, transaction tokens)
- *   stripped before entering LLM context and delivered out-of-band via `constants` / `asyncData`.
- */
-export interface ToolUIEnvelope {
-  readonly content?: string | readonly unknown[];
-  readonly structuredContent?: Record<string, unknown>;
-  readonly _meta?: Record<string, unknown>;
-}
-
-export interface ToolModelView {
-  readonly content?: string | readonly unknown[];
-  readonly structuredContent?: Record<string, unknown>;
-}
 
 export interface CallbackHandle {
   readonly $cb: number;
@@ -56,14 +38,13 @@ export interface UIProgramPayload {
   readonly generation: number;
   readonly code: string;
   readonly constants?: Record<string, unknown>;
-  readonly asyncData?: Record<string, AsyncDataEnvelope>;
+  readonly componentResults?: Record<string, ComponentResultEnvelope>;
   readonly requiredPrimitives?: readonly string[];
   readonly fallbackMarkdown: string;
 }
 
 export interface ActionEnvelope {
   readonly type: string;
-  readonly handler?: string;
   readonly payload?: Record<string, PropValue>;
   readonly fallbackAction?: ActionEnvelope;
 }

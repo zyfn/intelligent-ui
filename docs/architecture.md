@@ -2,21 +2,22 @@
 
 `intelligent-ui` is a cross-platform declarative generative UI infrastructure built around a **strict two-tier component model**:
 
-1. **Tier 1 — 37 Pure Native Semantic Primitives (`31 Core + 6 Extended`)**: domain-agnostic native primitives with renderer-owned contextual spacing, adaptive Light & Dark tokens, zero WebViews, and zero client-side business logic or AST heuristics.
-2. **Tier 2 — Server-Compiled Composite Macros (`defineComposite`)**: vertical domain components (product cards, transit tickets, pricing blocks, weather views, follow-up bars, interactive calculators) authored once on the server as pure JSX compositions over the 37 primitives—compiled down into a single flat step-guarded ES2020 payload so clients only ever receive pure native primitives via incremental Tree Diff.
+1. **Tier 1 — 33 Pure Native Semantic Primitives (`28 Core + 5 Extended`)**: domain-agnostic native primitives with renderer-owned contextual spacing, adaptive Light & Dark tokens, zero WebViews, and zero client-side business logic or AST heuristics.
+2. **Tier 2 — Server-Compiled Composite Macros (`defineComposite`)**: vertical domain components (product cards, transit tickets, weather views, follow-up suggestions, interactive calculators) authored once on the server as pure JSX compositions over the 33 primitives—compiled down into a single flat step-guarded ES2020 payload so clients only ever receive pure native primitives via incremental Tree Diff.
 
 ---
 
 ## 1. End-to-End Pipeline
 
 ```text
-Assistant Restricted MDX (Markdown + 37 Primitives + Host Composite Macros)
+Assistant Restricted MDX (Markdown + 33 Primitives + Host Composite Macros)
         │
         ▼  @intelligent-ui/compiler (`createUISession` / `compileMdx`)
   ┌─────────────────────────────────────────────────────────────────────┐
   │ 1. Code-fence-aware streaming closure & CommonMark/GFM AST fusion   │
   │ 2. Two-level AST guard:                                             │
   │    • LLM MDX (trustedMacro: false)  -> hides macro-only layout props│
+  │      and blocks raw `open_url` / map marker URL fabrication         │
   │    • Host macros (trustedMacro: true)-> full surface + (line, col)  │
   │ 3. Server macro compilation (topological AST validation & inlining) │
   │ 4. Deterministic step-budget instrumentation (50,000 steps / turn)  │
@@ -28,7 +29,7 @@ Assistant Restricted MDX (Markdown + 37 Primitives + Host Composite Macros)
   │ Client Singleton Sandbox       │ ──── Tree Diff ──► │ Native Primitive Renderer     │
   │ • Pre-warmed hardened ES2020   │                    │ • IntelligentUIComponents     │
   │ • updateGeneration diffing     │ ◄── callbacks ──── │ • @intelligent-ui/web         │
-  │ • Zero client macro store      │                    │ • 37 pure native primitives   │
+  │ • Zero client macro store      │                    │ • 33 pure native primitives   │
   └────────────────────────────────┘                    └───────────────────────────────┘
 ```
 
@@ -38,32 +39,32 @@ Every client target enforces identical compile-time import boundaries (verified 
 
 | Layer | SwiftPM Target | Web Module | Android Module | Responsibility & Boundary |
 | --- | --- | --- | --- | --- |
-| **Core** | `IntelligentUICore` | `packages/web/src/core` | `:core` | Pure data layer: flat `UIProgramPayload`, 37-primitive SSOT metadata, 6-op `VirtualNodeStore`, `WidgetStateValidator`, `ThemeTokens`, `AutoSpacingResolver`, `ActionValidator`, `MediaUrlPolicy`, and live Markdown `copySemantics`. **Zero UI framework or JS engine imports.** |
+| **Core** | `IntelligentUICore` | `packages/web/src/core` | `:core` | Pure data layer: flat `UIProgramPayload`, 33-primitive SSOT metadata, 6-op `VirtualNodeStore`, `WidgetStateValidator`, `ThemeTokens`, `AutoSpacingResolver`, `ActionValidator`, `MediaUrlPolicy`, and live Markdown `copySemantics`. **Zero UI framework or JS engine imports.** |
 | **Sandbox** | `IntelligentUISandbox` | `packages/web/src/sandbox` | `:sandbox` | Singleton isolated JS runtime (`sandbox-runtime.js`), `ProgramSessionController`, watchdog timeout recycling, and `updateHostContext`. **Depends only on Core; zero UI imports.** |
-| **Components** | `IntelligentUIComponents` | `packages/web/src/components` | `:components` | Platform-native views for all 37 primitives, `OptimisticControlState`, `IntelligentUITheme`, `IntelligentUIStrings`, and `IntelligentUISurfaceView`. **Depends only on Core; zero JS engine imports.** |
+| **Components** | `IntelligentUIComponents` | `packages/web/src/components` | `:components` | Platform-native views for all 33 primitives, `OptimisticControlState`, `IntelligentUITheme`, `IntelligentUIStrings`, and `IntelligentUISurfaceView`. **Depends only on Core; zero JS engine imports.** |
 | **Facade (Apple)** | `IntelligentUI` | — | — | Thin SwiftUI umbrella re-exporting Core + Sandbox + Components and exposing 1-line `IntelligentUIView(payload:onAction:)`. |
 
 ---
 
-## 2. Tier 1: The 37 Pure Native Semantic Primitives
+## 2. Tier 1: The 33 Pure Native Semantic Primitives
 
 The complete contract lives in `spec/schema/primitives.schema.json` and is mechanically synchronized across TypeScript (`packages/protocol/src/primitives.ts`), Swift Core (`PrimitiveRegistry.swift`), and Swift Components (`PrimitiveRenderer.swift`).
 
 | Tier | Category | Count | Canonical Tags |
 | --- | --- | :---: | --- |
-| **Core** | Layout | 10 | `row`, `col`, `stack`, `stack-item`, `spacer`, `card`, `grid`, `carousel`, `table`, `divider` |
+| **Core** | Layout | 11 | `row`, `col`, `stack`, `stack-item`, `spacer`, `card`, `grid`, `carousel`, `table`, `divider`, `message-break` |
 | **Core** | Typography | 4 | `title`, `text`, `badge`, `markdown` |
-| **Core** | Interactive | 11 | `button`, `pressable`, `input`, `textarea`, `checkbox`, `radio-group`, `tabs`, `select`, `slider`, `date-picker`, `collapsible` |
-| **Core** | Media & Overlay | 6 | `image`, `icon`, `loading`, `popover`, `popover-trigger`, `popover-content` |
-| **Extended** | Visualization & Structure | 6 | `chart`, `map`, `svg`, `math`, `progress`, `timeline` (100% pure native; zero WebViews) |
+| **Core** | Interactive | 10 | `button`, `pressable`, `input`, `textarea`, `checkbox`, `radio-group`, `tabs`, `select`, `slider`, `date-picker` |
+| **Core** | Media | 3 | `image`, `icon`, `loading` |
+| **Extended** | Visualization & Structure | 5 | `chart`, `map`, `svg`, `math`, `timeline` (100% pure native; zero WebViews) |
 
 ### Why `markdown` Exists as a Runtime Primitive Alongside Restricted MDX
 
-Restricted MDX is the **compile-time authoring format**, whereas `markdown` is a **runtime virtual-tree target primitive**. Keeping `markdown` in the 37-primitive set solves three concrete architectural problems cleanly:
+Restricted MDX is the **compile-time authoring format**, whereas `markdown` is a **runtime virtual-tree target primitive**. Keeping `markdown` in the 33-primitive set solves three concrete architectural problems cleanly:
 
 1. **Zero-redundancy inline & prose consolidation**: Rather than shipping 10+ separate primitives for inline and prose formatting (`bold`, `italic`, `underline`, `strikethrough`, `code`, `blockquote`, `list`, `list-item`, `link`, `text-only-markdown`), the MDX preprocessor fuses CommonMark/GFM prose—including headings, bullet/ordered lists, standard `>` blockquotes, links, clickable `[1] [2]` citation badges, inline code, and fenced code blocks—into native `markdown` virtual nodes.
-2. **Dynamic runtime strings inside interactive programs**: A reactive widget or Tier-2 macro can render dynamic Markdown strings coming from `asyncData`, `constants`, or computed signals (`<Markdown>{summary.value}</Markdown>`) without re-invoking the server MDX compiler.
-3. **Nested rich copy inside structured containers**: Cards, tab panels, and popovers can host rich formatted copy while preserving native text selection, links, citations, and live `exportMarkdown()` copy semantics.
+2. **Dynamic runtime strings inside interactive programs**: A reactive widget or Tier-2 macro can render dynamic Markdown strings coming from `componentResults`, `constants`, or computed signals (`<Markdown>{summary.value}</Markdown>`) without re-invoking the server MDX compiler.
+3. **Nested rich copy inside structured containers**: Cards and tab panels can host rich formatted copy while preserving native text selection, links, citations, and live `exportMarkdown()` copy semantics.
 
 ---
 
@@ -82,7 +83,7 @@ At the same time, host engineers writing audited Tier-2 macros need a small set 
 | `<Button>` | `iconEnd` | Trailing directional icon for follow-up rows and guided CTAs |
 
 - **Assistant MDX (`trustedMacro: false`)**: `generateSystemPromptSchema()` automatically hides `macroOnlyProps` and `macroOnlyEnumValues`, and `ast-guard.ts` rejects them with `MACRO_ONLY_PROP` (or strips them gracefully when `stripDisallowedProps: true`).
-- **Host macros (`defineComposite`, `trustedMacro: true`)**: validated with pinpoint `Macro "<Name>": ... (line X, col Y)` diagnostics, unlocking the macro-only surface while continuing to enforce the 37-primitive allowlist, enum values, and security boundaries.
+- **Host macros (`defineComposite`, `trustedMacro: true`)**: validated with pinpoint `Macro "<Name>": ... (line X, col Y)` diagnostics, unlocking the macro-only surface while continuing to enforce the 33-primitive allowlist, enum values, and security boundaries.
 
 ---
 
@@ -103,7 +104,7 @@ All updates between the sandbox reconciler and the native UI layer flow through 
 
 ### Single Straight Execution Path (Zero Mode Branching)
 
-- Every compiled `UIProgramPayload` is flat (`{ version: 1, programId, generation, code, constants?, asyncData?, requiredPrimitives?, fallbackMarkdown }`)—zero `body.mode` branching between stateless cards and interactive widgets.
+- Every compiled `UIProgramPayload` is flat (`{ version: 1, programId, generation, code, constants?, componentResults?, requiredPrimitives?, fallbackMarkdown }`)—zero `body.mode` branching between stateless cards and interactive widgets.
 - Every frame executes in the client's pre-warmed singleton sandbox (~0.5–1 ms per render in Apple `JavaScriptCore`). Because every streaming frame calls `updateGeneration` against the live virtual tree, the reconciler **always** emits minimal incremental Tree Diff `PatchOp[]`—eliminating `store.reset()`, full-tree re-mounts, and UI flicker.
 
 ### Streaming & Stale-While-Error Resilience
@@ -136,7 +137,7 @@ Every Tier-2 composite macro is registered on the server via `defineComposite(..
 
 - **Zero client macro store**: clients never download or version domain macro registries.
 - **Zero App Store releases**: updating `ProductCard`, `TransportCard`, `WeatherCard`, or any host macro on the server immediately changes the layout across all iOS, macOS, and Web clients.
-- **100% incremental streaming**: macro outputs diff node-by-node across streaming generations inside the singleton sandbox, emitting only minimal 6-op `PatchOp[]` mutations over the 37 native primitives.
+- **100% incremental streaming**: macro outputs diff node-by-node across streaming generations inside the singleton sandbox, emitting only minimal 6-op `PatchOp[]` mutations over the 33 native primitives.
 
 ---
 
@@ -158,7 +159,7 @@ All vertical, horizontal, card inset, and typography line spacing is governed de
 
 - **Flat response canvas by default**: Conversational prose, headings, Markdown, standalone tables, charts, maps, SVG diagrams, LaTeX math, and standalone form controls render directly in `<Col>` / `<Row>` with **zero outer `<Card>`**.
 - **Use `<Card>` strictly for**:
-  1. **Discrete entity objects**: product cards, transit tickets, weather/timeline/progress cards, promo items, and peer items inside `<Carousel>` or `<Grid>`.
+  1. **Discrete entity objects**: product cards, transit tickets, weather/timeline cards, promo items, and peer items inside `<Carousel>` or `<Grid>`.
   2. **Bounded interactive mini-apps**: strictly **one** outer `<Card variant="default">` around a self-contained multi-control widget (such as a pricing or capacity calculator).
   3. **Recessed `Card variant="soft"`**: quiet secondary groupings such as KPI metric tiles, switched tab panel bodies, or subtle callouts.
 

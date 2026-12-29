@@ -10,18 +10,16 @@ private func repoRootURL(filePath: String = #filePath) -> URL {
         .deletingLastPathComponent() // repo root
 }
 
-@Test("Registry exposes exact 32 Core + 6 Extended = 38 pure native primitives")
+@Test("Registry exposes exact 28 Core + 5 Extended = 33 pure native primitives")
 func registryCountsAndCapabilities() {
-    #expect(PrimitiveTag.allCases.count == 38)
-    #expect(PrimitiveRegistry.coreTags.count == 32)
-    #expect(PrimitiveRegistry.extendedTags.count == 6)
-    #expect(PrimitiveRegistry.defaultEnabledExtendedTags.count == 6)
-    #expect(PrimitiveRegistry.defaultEnabledExtendedTags.contains(.progress))
+    #expect(PrimitiveTag.allCases.count == 33)
+    #expect(PrimitiveRegistry.coreTags.count == 28)
+    #expect(PrimitiveRegistry.extendedTags.count == 5)
+    #expect(PrimitiveRegistry.defaultEnabledExtendedTags.count == 5)
     #expect(PrimitiveRegistry.defaultEnabledExtendedTags.contains(.timeline))
-    #expect(PrimitiveRegistry.coreTags.contains(.collapsible))
     #expect(PrimitiveRegistry.coreTags.contains(.messageBreak))
 
-    #expect(PrimitiveRegistry.missingCapabilities(requiredPrimitives: ["chart", "map", "progress", "timeline"]).isEmpty)
+    #expect(PrimitiveRegistry.missingCapabilities(requiredPrimitives: ["chart", "map", "timeline"]).isEmpty)
     #expect(PrimitiveRegistry.missingCapabilities(requiredPrimitives: ["custom-future-widget"]) == ["custom-future-widget"])
 }
 
@@ -209,10 +207,8 @@ func themeTokensAndPropRegistryCoverage() {
     #expect(ThemeTokens.light.scaledTypography(by: 1.0) == ThemeTokens.light)
 
     // Orthogonal prop additions and pruned dead props stay synced
-    #expect(PrimitiveRegistry.allowedPropsByTag.count == 38)
-    #expect(PrimitiveRegistry.allowedProps(for: .progress) == Set(["value", "max", "label", "subtext"]))
+    #expect(PrimitiveRegistry.allowedPropsByTag.count == 33)
     #expect(PrimitiveRegistry.allowedProps(for: .timeline) == Set(["title", "subtitle", "items"]))
-    #expect(PrimitiveRegistry.allowedProps(for: .collapsible) == Set(["title", "subtitle", "open", "defaultOpen", "onOpenChange"]))
     #expect(PrimitiveRegistry.allowedProps(for: .button).contains("iconStart"))
     #expect(!PrimitiveRegistry.allowedProps(for: .col).contains("wrap"))
     #expect(PrimitiveRegistry.allowedProps(for: .row).contains("grow"))
@@ -223,7 +219,6 @@ func themeTokensAndPropRegistryCoverage() {
     #expect(!PrimitiveRegistry.allowedProps(for: .carousel).contains("showArrows"))
     #expect(!PrimitiveRegistry.allowedProps(for: .table).contains("columnSizing"))
     #expect(!PrimitiveRegistry.allowedProps(for: .markdown).contains("streaming"))
-    #expect(!PrimitiveRegistry.allowedProps(for: .popoverContent).contains("align"))
     #expect(PrimitiveRegistry.iconSizes == Set(["xs", "sm", "md", "lg"]))
     #expect(PrimitiveRegistry.imageSizes == Set(["thumb", "sm", "md", "lg", "full"]))
     #expect(PrimitiveRegistry.buttonVariants == Set(["solid", "soft", "outline", "ghost"]))
@@ -280,6 +275,40 @@ func coreHardeningRegressions() throws {
     }
     try ActionValidator.validate(ActionEnvelope(type: "open_url", payload: ["url": .string("https://example.com/ok")]), isUserInteraction: true)
     try ActionValidator.validate(ActionEnvelope(type: "open_url", payload: ["url": .string("/api/redir/1")]), isUserInteraction: true)
+
+    // open_image_lightbox validates src and optional images entries
+    try ActionValidator.validate(
+        ActionEnvelope(
+            type: "open_image_lightbox",
+            payload: [
+                "src": .string("https://cdn.example.com/photo.jpg"),
+                "alt": .string("Garden"),
+                "images": .array([
+                    .object(["src": .string("/media/room.jpg"), "alt": .string("Room")]),
+                    .string("https://cdn.example.com/pool.jpg"),
+                ]),
+            ]
+        ),
+        isUserInteraction: false
+    )
+    #expect(throws: ActionValidationError.unsafeURL(actionType: "open_image_lightbox")) {
+        try ActionValidator.validate(
+            ActionEnvelope(type: "open_image_lightbox", payload: ["src": .string("javascript:alert(1)")]),
+            isUserInteraction: true
+        )
+    }
+    #expect(throws: ActionValidationError.unsafeURL(actionType: "open_image_lightbox")) {
+        try ActionValidator.validate(
+            ActionEnvelope(
+                type: "open_image_lightbox",
+                payload: [
+                    "src": .string("https://cdn.example.com/photo.jpg"),
+                    "images": .array([.object(["src": .string("file:///etc/passwd")])]),
+                ]
+            ),
+            isUserInteraction: true
+        )
+    }
 
     // P1-10: Escaped literal \\uD800 (even backslashes) must pass, actual lone surrogate \uD800 (odd) must fail
     #expect(!WidgetStateValidator.containsLoneSurrogateEscape(in: #"{"lit":"\\uD800"}"#))
@@ -351,16 +380,16 @@ func coreHardeningRegressions() throws {
     onlyBreaks.apply([.createElement(id: 1, type: "message-break"), .moveNode(id: 1, parentId: 0, index: 0)], generation: 1)
     #expect(onlyBreaks.messageSegments.isEmpty)
 
-    // AsyncDataEnvelope.resolved optional meta round-trip & backward-compatible decode
-    let withMeta = AsyncDataEnvelope.resolved(
+    // ComponentResultEnvelope.resolved optional meta round-trip & backward-compatible decode
+    let withMeta = ComponentResultEnvelope.resolved(
         state: ["count": .number(2)],
         meta: ["bookingUrl": .string("https://book.example/h1")]
     )
     let encodedWithMeta = try JSONEncoder().encode(withMeta)
-    let decodedWithMeta = try JSONDecoder().decode(AsyncDataEnvelope.self, from: encodedWithMeta)
+    let decodedWithMeta = try JSONDecoder().decode(ComponentResultEnvelope.self, from: encodedWithMeta)
     #expect(decodedWithMeta == withMeta)
 
     let legacyResolvedJSON = Data(#"{"status":"resolved","state":{"count":2}}"#.utf8)
-    let decodedLegacy = try JSONDecoder().decode(AsyncDataEnvelope.self, from: legacyResolvedJSON)
+    let decodedLegacy = try JSONDecoder().decode(ComponentResultEnvelope.self, from: legacyResolvedJSON)
     #expect(decodedLegacy == .resolved(state: ["count": .number(2)], meta: nil))
 }

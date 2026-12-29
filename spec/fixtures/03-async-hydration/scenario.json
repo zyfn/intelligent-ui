@@ -2,10 +2,18 @@
   "programId": "fixture-03-async-hydration",
   "generation": 1,
   "fallbackMarkdown": "## Live Quotes\n\nLive quotes are currently unavailable.",
+  "composites": {
+    "LiveQuotesCard": {
+      "props": {
+        "id": { "type": "string", "required": true }
+      },
+      "source": "(props) => { const quotes = useComponentResult(props.id); return (<Card variant=\"default\"><Title level={2}>Live Quotes</Title>{quotes.status === \"pending\" ? (<Loading variant=\"skeleton\" label=\"Loading live quotes...\" />) : quotes.status === \"failed\" ? (<Col><Badge color=\"danger\" variant=\"solid\">Unavailable</Badge><Text color=\"secondary\">{\"Error: \" + quotes.code}</Text></Col>) : (<Table columns={[{ key: \"provider\", label: \"Provider\" }, { key: \"price\", label: \"Price\", align: \"end\" }]} rows={quotes.state.rows} dividers={true} />)}</Card>); }"
+    }
+  },
   "phases": [
     {
       "name": "pending",
-      "asyncData": {
+      "componentResults": {
         "quotes": { "status": "pending" }
       },
       "expectNodeTypes": ["card", "title", "loading"],
@@ -14,7 +22,7 @@
     },
     {
       "name": "resolved",
-      "asyncData": {
+      "componentResults": {
         "quotes": {
           "status": "resolved",
           "state": {
@@ -36,7 +44,7 @@
     },
     {
       "name": "failed",
-      "asyncData": {
+      "componentResults": {
         "quotes": {
           "status": "failed",
           "code": "tool_failed",

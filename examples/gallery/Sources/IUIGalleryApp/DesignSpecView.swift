@@ -285,8 +285,8 @@ public struct DesignSpecView: View {
                     (
                         preferences.isEnglish ? "Discrete entity objects" : "独立实体对象",
                         preferences.isEnglish
-                            ? "Use <Card> for scannable domain entities (products, tickets, weather/progress widgets) and peer items inside <Carousel> or <Grid>."
-                            : "仅对可独立扫描的实体对象（商品卡、行程票、天气/进度单元）以及 <Carousel>/<Grid> 中的并列卡片使用 <Card>。"
+                            ? "Use <Card> for scannable domain entities (products, tickets, weather widgets) and peer items inside <Carousel> or <Grid>."
+                            : "仅对可独立扫描的实体对象（商品卡、行程票、天气单元）以及 <Carousel>/<Grid> 中的并列卡片使用 <Card>。"
                     ),
                     (
                         preferences.isEnglish ? "Bounded interactive mini-apps" : "有界交互微应用",
@@ -318,8 +318,8 @@ public struct DesignSpecView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(
                         preferences.isEnglish
-                            ? "31 Core + 6 Extended = 37 zero-redundancy pure native primitives. Micro-layout tuning props are hidden from LLM prompts and rejected unless compiled inside host-audited Tier-2 macros."
-                            : "31 个核心原语 + 6 个扩展原语 = 37 个零冗余纯原生原语。底层布局微调属性对 LLM 隐藏拦截，仅对宿主审计注册的 Tier-2 动态业务宏开放。"
+                            ? "28 Core + 5 Extended = 33 zero-redundancy pure native primitives. Micro-layout tuning props are hidden from LLM prompts and rejected unless compiled inside host-audited Tier-2 macros."
+                            : "28 个核心原语 + 5 个扩展原语 = 33 个零冗余纯原生原语。底层布局微调属性对 LLM 隐藏拦截，仅对宿主审计注册的 Tier-2 动态业务宏开放。"
                     )
                     .font(.system(size: 12.5))
                     .foregroundStyle(.secondary)

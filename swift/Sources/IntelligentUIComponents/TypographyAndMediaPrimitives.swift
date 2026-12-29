@@ -360,9 +360,14 @@ private struct CachedRemoteImageView: View {
 
         Group {
             if let image = loaded ?? IUIImageCache.shared.image(for: url) {
-                loadedImageView(image: image, shape: shape)
-                    .onTapGesture { onPreview?() }
-                    .accessibilityLabel(alt)
+                if let onPreview {
+                    loadedImageView(image: image, shape: shape)
+                        .onTapGesture { onPreview() }
+                        .accessibilityLabel(alt)
+                } else {
+                    loadedImageView(image: image, shape: shape)
+                        .accessibilityLabel(alt)
+                }
             } else if failed {
                 if !hideOnFailure {
                     VStack(spacing: 4) {
@@ -507,6 +512,15 @@ struct ImagePrimitiveView: View {
     let config: IntelligentUIRenderConfig
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.iuiInsidePressable) private var insidePressable
+
+    static func makeLightboxAction(url: URL, alt: String) -> ActionEnvelope {
+        var payload: [String: PropValue] = ["src": .string(url.absoluteString)]
+        if !alt.isEmpty {
+            payload["alt"] = .string(alt)
+        }
+        return ActionEnvelope(type: "open_image_lightbox", payload: payload)
+    }
 
     var body: some View {
         let src = element.props["src"]?.stringValue ?? ""
@@ -543,7 +557,16 @@ struct ImagePrimitiveView: View {
                 fallbackText: fallbackText,
                 surfaceColor: config.tokens.cardSoftSurface.swiftUIColor,
                 imageLoader: config.imageLoader,
-                onPreview: { config.onImagePreview?(url, alt) }
+                onPreview: insidePressable ? nil : {
+                    if let onImagePreview = config.onImagePreview {
+                        onImagePreview(url, alt)
+                    } else {
+                        let action = Self.makeLightboxAction(url: url, alt: alt)
+                        if (try? ActionValidator.validate(action, isUserInteraction: true)) != nil {
+                            config.onAction(action)
+                        }
+                    }
+                }
             )
         } else if !hideOnFailure {
             placeholderView(
@@ -658,69 +681,6 @@ struct LoadingPrimitiveView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-}
-
-struct PopoverPrimitiveView: View {
-    let store: VirtualNodeStore
-    let element: VirtualElementNode
-    let config: IntelligentUIRenderConfig
-
-    @State private var isPresented: Bool = false
-
-    var body: some View {
-        let triggerId = element.children.first { store.element(for: $0)?.type == "popover-trigger" }
-        let contentId = element.children.first { store.element(for: $0)?.type == "popover-content" }
-        let triggerAria = triggerId.flatMap { store.element(for: $0)?.props["ariaLabel"]?.stringValue }
-        let sideRaw = contentId.flatMap { store.element(for: $0)?.props["side"]?.stringValue }
-        let arrowEdge: Edge = switch sideRaw {
-        case "top": .bottom
-        case "bottom": .top
-        case "left": .trailing
-        case "right": .leading
-        default: .top
-        }
-        let controlledOpen = element.props["open"]?.boolValue
-        let onOpenChange = element.props["onOpenChange"]?.callbackId
-
-        let binding = Binding<Bool>(
-            get: { controlledOpen ?? isPresented },
-            set: { next in
-                isPresented = next
-                if let onOpenChange {
-                    config.onCallback(onOpenChange, [.bool(next)])
-                }
-            }
-        )
-
-        Group {
-            if let triggerId {
-                Button {
-                    binding.wrappedValue.toggle()
-                } label: {
-                    PrimitiveNodeView(store: store, nodeId: triggerId, config: config)
-                }
-                .buttonStyle(.plain)
-                .modifier(OptionalAccessibilityLabelModifier(label: triggerAria))
-            }
-        }
-        .popover(isPresented: binding, arrowEdge: arrowEdge) {
-            if let contentId {
-                PrimitiveNodeView(store: store, nodeId: contentId, config: config)
-                    .padding(CGFloat(config.tokens.spacing.cardSoftPadding))
-            }
-        }
-    }
-}
-
-private struct OptionalAccessibilityLabelModifier: ViewModifier {
-    let label: String?
-    func body(content: Content) -> some View {
-        if let label, !label.isEmpty {
-            content.accessibilityLabel(label)
-        } else {
-            content
         }
     }
 }

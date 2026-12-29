@@ -467,15 +467,6 @@ public struct VirtualNodeStore: Sendable, Equatable {
                 let value = el.props["value"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 if value.isEmpty { return "" }
                 return el.props["block"]?.boolValue == true ? "$$\n\(value)\n$$" : "$\(value)$"
-            case .progressSummary:
-                let maxVal = (el.props["max"]?.numberValue).flatMap { $0 > 0 ? $0 : nil } ?? 100
-                let rawVal = el.props["value"]?.numberValue ?? 0
-                let clamped = rawVal.isFinite ? min(max(rawVal, 0), maxVal) : 0
-                let pct = Int(((clamped / maxVal) * 100).rounded())
-                let label = el.props["label"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                let subtext = el.props["subtext"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                let main = label.isEmpty ? "\(pct)%" : "\(label): \(pct)%"
-                return subtext.isEmpty ? main : "\(main) (\(subtext))"
             case .timelineList:
                 var lines: [String] = []
                 if let title = el.props["title"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty {
@@ -499,16 +490,6 @@ public struct VirtualNodeStore: Sendable, Equatable {
                     }
                 }
                 return lines.joined(separator: "\n")
-            case .collapsible:
-                var parts: [String] = []
-                if let title = el.props["title"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty {
-                    parts.append("### \(title)")
-                }
-                if let subtitle = el.props["subtitle"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines), !subtitle.isEmpty {
-                    parts.append(subtitle)
-                }
-                parts.append(contentsOf: childParts())
-                return parts.joined(separator: "\n\n")
             }
         }
     }

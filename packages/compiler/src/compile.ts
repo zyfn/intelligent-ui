@@ -2,7 +2,7 @@ import { generate } from "astring";
 import {
   resolvePrimitiveTag,
   STATE_LIMITS,
-  type AsyncDataEnvelope,
+  type ComponentResultEnvelope,
   type SandboxStepResult,
   type UIProgramPayload,
 } from "@intelligent-ui/protocol";
@@ -43,7 +43,7 @@ export interface CompileOptions {
   readonly generation?: number;
   readonly fallbackMarkdown: string;
   readonly constants?: Record<string, unknown>;
-  readonly asyncData?: Record<string, AsyncDataEnvelope>;
+  readonly componentResults?: Record<string, ComponentResultEnvelope>;
   readonly composites?: CompositeRegistry;
   readonly streaming?: boolean;
   readonly stripDisallowedProps?: boolean;
@@ -85,7 +85,6 @@ const LAYOUT_CONTAINERS_WITH_MARKDOWN_TEXT: ReadonlySet<string> = new Set([
   "col",
   "row",
   "grid",
-  "popover-content",
   "stack-item",
 ]);
 
@@ -427,7 +426,7 @@ function runIsolatedDryRun(
         contextId: "compile-dry-run",
         code: "__precompiled__",
         constants: options.constants ?? {},
-        asyncData: options.asyncData ?? {},
+        componentResults: options.componentResults ?? {},
       });
       const rawOut = nodeVm.vm.runInContext(
         `__IUI_SANDBOX__.handleMessage(${JSON.stringify(reqJson)})`,
@@ -459,7 +458,7 @@ function runIsolatedDryRun(
     "compile-dry-run",
     generatedCode,
     options.constants,
-    options.asyncData
+    options.componentResults
   );
   evaluator.unmount("compile-dry-run");
   return dryRun;
@@ -709,7 +708,7 @@ export function compileMdx(source: string, options: CompileOptions): CompileOutp
   injectStepGuard(finalProgramAst, maxSteps);
 
   const preamble =
-    "const { signal, computed, batch, effect, useState, useAppData, useAction, theme, breakpoint, locale, constants } = DIL;\n";
+    "const { signal, computed, batch, effect, useState, useComponentResult, useAction, theme, breakpoint, locale, constants } = DIL;\n";
   const generatedCode = preamble + generate(finalProgramAst as never);
 
   const failOnAnomaly = options.failOnRenderAnomaly ?? Boolean(options.validateInitialRender);
@@ -748,7 +747,7 @@ export function compileMdx(source: string, options: CompileOptions): CompileOutp
       generation: options.generation ?? 1,
       code: generatedCode,
       ...(options.constants ? { constants: options.constants } : {}),
-      ...(options.asyncData ? { asyncData: options.asyncData } : {}),
+      ...(options.componentResults ? { componentResults: options.componentResults } : {}),
       ...(requiredPrimitives.length > 0 ? { requiredPrimitives } : {}),
       fallbackMarkdown: resolvedFallback,
     },

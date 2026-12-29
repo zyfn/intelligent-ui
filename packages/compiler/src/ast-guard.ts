@@ -48,9 +48,13 @@ function locOf(node: AstNode | null | undefined): SourceLocation | undefined {
 }
 
 import {
+  enforceMapMarkersPolicy,
+  findDisallowedLlmAction,
   FORBIDDEN_IDENTIFIERS,
   FORBIDDEN_NODE_TYPES,
   FORBIDDEN_PROPERTIES,
+  isDisallowedLlmActionObjectWithPayload,
+  MACRO_ONLY_IDENTIFIERS,
   SVG_ALLOWED_ATTRS,
 } from "./ast-guard-policy.js";
 
@@ -68,8 +72,9 @@ export interface GuardOptions {
   readonly registeredComposites?: ReadonlySet<string>;
   readonly compositeProps?: Readonly<Record<string, Readonly<Record<string, CompositePropSpec>>>>;
   /**
-   * When true, validates a host-registered composite macro body: permits `macroOnlyProps` and
-   * `macroOnlyEnumValues` while still enforcing the 37-primitive allowlist, enums, and security rules.
+   * When true, validates a host-registered composite macro body: permits `macroOnlyProps`,
+   * `macroOnlyEnumValues`, and external `open_url` actions while still enforcing the 33-primitive
+   * allowlist, enums, and security rules.
    * Defaults to `false` (strict LLM-authored MDX).
    */
   readonly trustedMacro?: boolean;
@@ -548,6 +553,13 @@ export function validateAst(program: AstNode, options: GuardOptions = {}): AstGu
       if (FORBIDDEN_IDENTIFIERS.has(name)) {
         throw makeError("FORBIDDEN_IDENTIFIER", `Identifier "${name}" is forbidden in sandboxed MDX`, node);
       }
+      if (!isTrustedMacro && MACRO_ONLY_IDENTIFIERS.has(name)) {
+        throw makeError(
+          "MACRO_ONLY_API",
+          `API "${name}" is reserved for host-registered macros and cannot be called directly by LLM output.`,
+          node
+        );
+      }
     }
 
     if (node.type === "MemberExpression") {
@@ -562,6 +574,30 @@ export function validateAst(program: AstNode, options: GuardOptions = {}): AstGu
         FORBIDDEN_PROPERTIES.has(prop.value)
       ) {
         throw makeError("FORBIDDEN_IDENTIFIER", `Computed property access ["${prop.value}"] is forbidden in sandboxed MDX`, node);
+      }
+    }
+
+    if (!isTrustedMacro && node.type === "CallExpression") {
+      for (const arg of (node.arguments as AstNode[]) ?? []) {
+        const badAction = findDisallowedLlmAction(arg);
+        if (badAction) {
+          throw makeError(
+            "MACRO_ONLY_ACTION",
+            `Action "${badAction.actionType}" is reserved for host-registered macros and cannot be authored directly by LLM output.`,
+            badAction.node as AstNode
+          );
+        }
+      }
+    }
+
+    if (!isTrustedMacro && node.type === "ObjectExpression") {
+      const badActionObj = isDisallowedLlmActionObjectWithPayload(node);
+      if (badActionObj) {
+        throw makeError(
+          "MACRO_ONLY_ACTION",
+          `Action "${badActionObj.actionType}" is reserved for host-registered macros and cannot be authored directly by LLM output.`,
+          badActionObj.node as AstNode
+        );
       }
     }
 
@@ -632,7 +668,7 @@ export function validateAst(program: AstNode, options: GuardOptions = {}): AstGu
         if (!spec) {
           throw makeError(
             "UNKNOWN_PRIMITIVE",
-            `Unknown or disallowed JSX tag "<${rawTag}>". Only the 32 Core + 6 Extended primitives are allowed.`,
+            `Unknown or disallowed JSX tag "<${rawTag}>". Only the 28 Core + 5 Extended primitives are allowed.`,
             opening
           );
         }
@@ -739,6 +775,34 @@ export function validateAst(program: AstNode, options: GuardOptions = {}): AstGu
             }
           }
           if (strippedEnumAttr) continue;
+
+          if (!isTrustedMacro && propName === "action" && (spec.tag === "button" || spec.tag === "pressable") && attr.value) {
+            const badAction = findDisallowedLlmAction(attr.value as AstNode);
+            if (badAction) {
+              throw makeError(
+                "MACRO_ONLY_ACTION",
+                `Action "${badAction.actionType}" is reserved for host-registered macros and cannot be authored directly by LLM output.`,
+                badAction.node as AstNode
+              );
+            }
+          }
+
+          if (!isTrustedMacro && spec.tag === "map" && propName === "markers" && attr.value) {
+            enforceMapMarkersPolicy(
+              attr.value as AstNode,
+              options.stripDisallowedProps === true,
+              (val) => visit(val as AstNode, nextInsideSvg),
+              (key, propNode) =>
+                pushWarning("DROPPED_MACRO_ONLY_MARKER_PROP", `Dropped macro-only marker field "${key}" on <${rawTag}>.`, propNode as AstNode),
+              (key, propNode) => {
+                throw makeError(
+                  "MACRO_ONLY_PROP",
+                  `Marker field "${key}" on <${rawTag}> is reserved for host-registered macros and cannot be emitted directly by LLM output.`,
+                  propNode as AstNode
+                );
+              }
+            );
+          }
 
           keptAttrs.push(attr);
         }

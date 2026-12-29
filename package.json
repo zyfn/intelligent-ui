@@ -1,7 +1,7 @@
 {
   "name": "intelligent-ui",
   "version": "0.1.0",
-  "description": "Two-tier declarative generative UI infrastructure: 35 pure semantic primitives, server-inlined MDX macros, and a hardened cross-platform sandbox runtime.",
+  "description": "Two-tier declarative generative UI infrastructure: 34 pure semantic primitives, server-inlined MDX macros, and a hardened cross-platform sandbox runtime.",
   "license": "MIT",
   "private": true,
   "type": "module",

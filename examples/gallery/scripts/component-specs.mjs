@@ -1,12 +1,12 @@
 /**
- * All 37 canonical Intelligent UI primitive definitions & curated presets
- * for the IUIGallery workbench `Primitives (37)` library.
+ * All 33 canonical Intelligent UI primitive definitions & curated presets
+ * for the IUIGallery workbench `Primitives (33)` library.
  *
  * Design discipline:
  *  - Flat by default: non-entity primitives render directly on the response canvas without
  *    an outer `<Card>` wrapper. `<Card>` is reserved strictly for `<Card>` demos, peer items
  *    in `<Carousel>`/`<Grid>`, selectable entity cards, and recessed `variant="soft"` panels.
- *  - Crisp, idiomatic English documentation and presets across all 4 groups (9 + 7 + 15 + 6 = 37).
+ *  - Crisp, idiomatic English documentation and presets across all 4 groups (10 + 7 + 11 + 5 = 33).
  */
 import { MEDIA } from "./gallery-macros.mjs";
 
@@ -54,7 +54,7 @@ export const COMPONENT_SPECS = [
   <Title level={3}>Build Pipeline Summary</Title>
   <Col surface="subtle" radius="md">
     <Text variant="caption" color="secondary">Compiler Guard</Text>
-    <Text weight="semibold">37 semantic primitives validated with unified incremental Tree Diff</Text>
+    <Text weight="semibold">33 semantic primitives validated with unified incremental Tree Diff</Text>
   </Col>
   <Col surface="subtle" radius="md">
     <Text variant="caption" color="secondary">Cross-Platform Runtime</Text>
@@ -143,7 +143,7 @@ export const COMPONENT_SPECS = [
         mdx: `<Grid columns="sm">
   <Card variant="soft">
     <Text variant="micro" color="tertiary">Primitives</Text>
-    <Text variant="number-lg" tabularNums={true}>37</Text>
+    <Text variant="number-lg" tabularNums={true}>33</Text>
     <Badge color="secondary" pill={true}>Core + Ext</Badge>
   </Card>
   <Card variant="soft">
@@ -398,17 +398,17 @@ export const COMPONENT_SPECS = [
         mdx: `<Row align="stretch" justify="around">
   <Col align="center">
     <Text variant="micro" color="tertiary">Core</Text>
-    <Text variant="number-md" tabularNums={true}>32</Text>
+    <Text variant="number-md" tabularNums={true}>28</Text>
   </Col>
   <Divider orientation="vertical" />
   <Col align="center">
     <Text variant="micro" color="tertiary">Extended</Text>
-    <Text variant="number-md" tabularNums={true}>6</Text>
+    <Text variant="number-md" tabularNums={true}>5</Text>
   </Col>
   <Divider orientation="vertical" />
   <Col align="center">
     <Text variant="micro" color="tertiary">Primitives</Text>
-    <Text variant="number-md" tabularNums={true}>38</Text>
+    <Text variant="number-md" tabularNums={true}>33</Text>
   </Col>
 </Row>`,
       },
@@ -656,7 +656,7 @@ Assistant prose preserves **native text selection**, inline \`compileMdx()\` sni
 
 > Standard CommonMark blockquotes render natively with a refined leading hairline and secondary ink—no custom callout component needed.
 
-- All 37 semantic primitives remain domain-agnostic [1].
+- All 33 semantic primitives remain domain-agnostic [1].
 - Every streaming frame diffs cleanly inside one singleton sandbox into minimal 6-op patches [2].`,
       },
       {
@@ -1407,194 +1407,6 @@ const end = signal("2026-10-18");
     ],
   },
 
-  {
-    tag: "popover",
-    groupId: "interactive-form",
-    titleZh: "气泡弹层",
-    titleEn: "Popover",
-    signature: '<Popover open={...} onOpenChange={(v) => ...}><PopoverTrigger /><PopoverContent /></Popover>',
-    summaryZh: "轻量浮层容器，由 PopoverTrigger 触发并在锚点附近弹出 PopoverContent，支持受控与非受控模式。",
-    summaryEn: "Anchored overlay container pairing `PopoverTrigger` and `PopoverContent` in controlled or uncontrolled mode.",
-    presets: [
-      {
-        id: "controlled-popover",
-        labelZh: "受控信息气泡",
-        labelEn: "Controlled info popover",
-        mdx: `const open = signal(false);
-
-<Col>
-  <Row justify="between" align="center">
-    <Title level={3}>Sandbox Quotas</Title>
-    <Popover open={open.value} onOpenChange={(v) => { open.value = v; }}>
-      <PopoverTrigger ariaLabel="Show sandbox quota details">
-        <Row align="center">
-          <Icon name="info" color="secondary" />
-          <Text variant="caption" color="secondary" weight="semibold">Limits</Text>
-        </Row>
-      </PopoverTrigger>
-      <PopoverContent side="bottom">
-        <Col>
-          <Title level={3}>Runtime Guardrails</Title>
-          <Text variant="caption" color="secondary">State cap: 8 KB · depth 8 · 128 keys</Text>
-          <Text variant="caption" color="secondary">Step budget: 50,000 steps per turn</Text>
-          <Button variant="soft" color="primary" label="Close" onClick={() => { open.value = false; }} />
-        </Col>
-      </PopoverContent>
-    </Popover>
-  </Row>
-  <Text variant="caption" color="secondary">Select "Limits" to open the anchored overlay.</Text>
-</Col>`,
-      },
-      {
-        id: "uncontrolled",
-        labelZh: "非受控说明浮层",
-        labelEn: "Uncontrolled popover",
-        mdx: `<Row justify="between" align="center">
-  <Text weight="semibold">Incremental Tree Diff</Text>
-  <Popover>
-    <PopoverTrigger ariaLabel="Learn about incremental tree diff">
-      <Badge color="secondary" pill={true}>How it works</Badge>
-    </PopoverTrigger>
-    <PopoverContent side="top">
-      <Text variant="caption">Every streaming generation executes in one pre-warmed sandbox and emits only changed 6-op PatchOp[] deltas.</Text>
-    </PopoverContent>
-  </Popover>
-</Row>`,
-      },
-    ],
-  },
-
-  {
-    tag: "popover-trigger",
-    groupId: "interactive-form",
-    titleZh: "弹层触发器",
-    titleEn: "Popover trigger",
-    signature: '<PopoverTrigger ariaLabel="...">...</PopoverTrigger>',
-    summaryZh: "包裹任意徽章、图标或行内视图作为 Popover 的可点击触发锚点，并提供无障碍 ariaLabel。",
-    summaryEn: "Wraps any inline label, icon, or badge as an accessible hit target that toggles its enclosing `Popover`.",
-    presets: [
-      {
-        id: "badge-trigger",
-        labelZh: "徽章触发器",
-        labelEn: "Badge trigger",
-        mdx: `<Row align="center" justify="between">
-  <Text weight="medium">Wire Protocol</Text>
-  <Popover>
-    <PopoverTrigger ariaLabel="Inspect protocol details">
-      <Badge color="secondary" pill={true}>v1 · Details</Badge>
-    </PopoverTrigger>
-    <PopoverContent side="bottom">
-      <Text variant="caption">6-op incremental patch stream with strictly monotonic generation numbers.</Text>
-    </PopoverContent>
-  </Popover>
-</Row>`,
-      },
-      {
-        id: "icon-trigger",
-        labelZh: "图标标签触发器",
-        labelEn: "Icon & label trigger",
-        mdx: `<Popover>
-  <PopoverTrigger ariaLabel="Show keyboard shortcut tip">
-    <Row align="center">
-      <Icon name="sparkles" color="secondary" />
-      <Text color="default" weight="semibold">Keyboard shortcut tip</Text>
-    </Row>
-  </PopoverTrigger>
-  <PopoverContent side="bottom">
-    <Text variant="caption">Press ⌘↩ in the right-hand editor to compile live MDX in-process via JavaScriptCore.</Text>
-  </PopoverContent>
-</Popover>`,
-      },
-    ],
-  },
-
-  {
-    tag: "popover-content",
-    groupId: "interactive-form",
-    titleZh: "弹层内容",
-    titleEn: "Popover content",
-    signature: '<PopoverContent side="top|right|bottom|left">...</PopoverContent>',
-    summaryZh: "定义 Popover 展开后的浮层内容及期望弹出方位（top / right / bottom / left）。",
-    summaryEn: "Defines the anchored popover body and preferred attachment edge (`top`, `right`, `bottom`, `left`).",
-    presets: [
-      {
-        id: "bottom-panel",
-        labelZh: "下方详情面板",
-        labelEn: "Bottom detail panel",
-        mdx: `<Popover>
-  <PopoverTrigger ariaLabel="Show cost breakdown">
-    <Row align="center">
-      <Text weight="semibold">Monthly Cost Breakdown</Text>
-      <Icon name="chevron-down" color="secondary" />
-    </Row>
-  </PopoverTrigger>
-  <PopoverContent side="bottom">
-    <Col>
-      <Title level={3}>Line Items</Title>
-      <Row justify="between"><Text variant="caption">Core Seats</Text><Text variant="caption" tabularNums={true}>$432</Text></Row>
-      <Row justify="between"><Text variant="caption">Security Add-ons</Text><Text variant="caption" tabularNums={true}>$120</Text></Row>
-    </Col>
-  </PopoverContent>
-</Popover>`,
-      },
-      {
-        id: "top-panel",
-        labelZh: "上方摘要面板",
-        labelEn: "Top summary panel",
-        mdx: `<Popover>
-  <PopoverTrigger ariaLabel="Show data source">
-    <Badge color="secondary" pill={true}>Data source ↑</Badge>
-  </PopoverTrigger>
-  <PopoverContent side="top">
-    <Text variant="caption" color="secondary">Aggregated from 7 edge clusters over the trailing 24 hours.</Text>
-  </PopoverContent>
-</Popover>`,
-      },
-    ],
-  },
-
-  {
-    tag: "collapsible",
-    groupId: "interactive-form",
-    titleZh: "折叠展开",
-    titleEn: "Collapsible disclosure",
-    signature: '<Collapsible title="..." subtitle="..." defaultOpen={false} open={...} onOpenChange={(v) => ...}>...</Collapsible>',
-    summaryZh: "原生折叠展开原语，通过 defaultOpen 本地平滑展开/收起规则说明、费用明细或 FAQ，无需编写信号代码，并支持受控 open / onOpenChange。",
-    summaryEn: "Native disclosure section for policies, fee breakdowns, and FAQs. Works locally via `defaultOpen` with no signal boilerplate, and supports controlled `open` + `onOpenChange`.",
-    presets: [
-      {
-        id: "uncontrolled-disclosure",
-        labelZh: "非受控折叠说明",
-        labelEn: "Uncontrolled disclosure",
-        mdx: `<Col>
-  <Collapsible title="Cancellation & Refund Policy" subtitle="Free cancellation until Oct 15, 18:00" defaultOpen={true}>
-    <Text variant="caption" color="secondary">Cancel at least 48 hours before check-in for a full refund to the original payment method.</Text>
-    <Text variant="caption" color="secondary">Late changes within 48 hours incur a one-night adjustment fee.</Text>
-  </Collapsible>
-  <Collapsible title="Included Taxes & Fees" subtitle="All local levies included" defaultOpen={false}>
-    <Text variant="caption" color="secondary">Includes municipal accommodation tax ($4.50/night) and VAT (8.1%).</Text>
-  </Collapsible>
-</Col>`,
-      },
-      {
-        id: "controlled-disclosure",
-        labelZh: "受控展开联动",
-        labelEn: "Controlled disclosure",
-        mdx: `const open = signal(false);
-
-<Col>
-  <Row justify="between" align="center">
-    <Title level={3}>Controlled Panel</Title>
-    <Button variant="outline" color="primary" iconStart="filter" label={open.value ? "Collapse" : "Expand"} onClick={() => { open.value = !open.value; }} />
-  </Row>
-  <Collapsible title="Advanced Runtime Limits" subtitle={open.value ? "Expanded via signal" : "Collapsed"} open={open.value} onOpenChange={(v) => { open.value = v; }}>
-    <Text variant="caption" color="secondary">Max state: 8,192 bytes · depth 8 · 128 keys · 50,000 steps per turn.</Text>
-  </Collapsible>
-</Col>`,
-      },
-    ],
-  },
-
   // =========================================================================
   // 4. Extended Primitives (6)
   // =========================================================================
@@ -1731,9 +1543,9 @@ const end = signal("2026-10-18");
   center={[47.3718, 8.5422]}
   zoom={13}
   markers={[
-    { id: "pavilion", title: "Lakeside Glass Pavilion", subtitle: "Steel & timber exhibition hall", lat: 47.3562, lng: 8.5540, group: "Day 1", image: "${MEDIA.coastal}" },
-    { id: "museum", title: "Central Museum Wing", subtitle: "Daylight galleries & sculpture court", lat: 47.3702, lng: 8.5485, group: "Day 1", image: "${MEDIA.studio}" },
-    { id: "viadukt", title: "Viaduct Design Arches", subtitle: "Adaptive-reuse masonry ateliers", lat: 47.3863, lng: 8.5186, group: "Day 2", image: "${MEDIA.lamp}" }
+    { id: "pavilion", title: "Lakeside Glass Pavilion", subtitle: "Steel & timber exhibition hall", lat: 47.3562, lng: 8.5540, group: "Day 1" },
+    { id: "museum", title: "Central Museum Wing", subtitle: "Daylight galleries & sculpture court", lat: 47.3702, lng: 8.5485, group: "Day 1" },
+    { id: "viadukt", title: "Viaduct Design Arches", subtitle: "Adaptive-reuse masonry ateliers", lat: 47.3863, lng: 8.5186, group: "Day 2" }
   ]}
   routes={[
     { group: "Day 1", mode: "line" },
@@ -1750,7 +1562,7 @@ const end = signal("2026-10-18");
   center={[47.3702, 8.5485]}
   zoom={15}
   markers={[
-    { id: "studio", title: "Zurich Design Atelier", subtitle: "Exhibition gallery & reference library", lat: 47.3702, lng: 8.5485, image: "${MEDIA.studio}" }
+    { id: "studio", title: "Zurich Design Atelier", subtitle: "Exhibition gallery & reference library", lat: 47.3702, lng: 8.5485 }
   ]}
 />`,
       },
@@ -1838,54 +1650,6 @@ const end = signal("2026-10-18");
         labelZh: "正文行内公式",
         labelEn: "Inline formulas",
         mdx: `<Text>Mass-energy equivalence <Math block={false} value="E = mc^2" /> and Euler's identity <Math block={false} value="e^{i\\pi} + 1 = 0" /> flow inline with body typography.</Text>`,
-      },
-    ],
-  },
-
-  {
-    tag: "progress",
-    groupId: "extended",
-    titleZh: "进度条",
-    titleEn: "Progress meter",
-    signature: '<Progress value={78} max={100} label="..." subtext="..." />',
-    summaryZh: "原生克制单色胶囊进度条扩展原语，统一使用主题主色填充、等宽百分比读数与自适应软底轨道；顶层自动应用卡片浮层，嵌套在 Card 内时自动扁平化。",
-    summaryEn: "Restrained monochrome capsule progress primitive using the theme accent fill, tabular percentage readout, and adaptive soft track. Auto-elevates at root depth and renders flat inside Cards.",
-    presets: [
-      {
-        id: "goal-bar",
-        labelZh: "单目标进度条",
-        labelEn: "Goal bar",
-        mdx: `<Progress
-  value={78}
-  max={100}
-  label="Release Verification Gates"
-  subtext="7 of 9 cross-platform conformance checks complete"
-/>`,
-      },
-      {
-        id: "multi-track",
-        labelZh: "多维度状态进度",
-        labelEn: "Multi-track status",
-        mdx: `<Col>
-  <Progress
-    value={100}
-    max={100}
-    label="Primitive Schema Parity"
-    subtext="37 / 37 tags & enums synchronized across Spec, TS, and Swift"
-  />
-  <Progress
-    value={72}
-    max={100}
-    label="Trip Preparation Checklist"
-    subtext="Flights & hotel confirmed · Rail pass pending"
-  />
-  <Progress
-    value={38}
-    max={100}
-    label="Monthly API Budget Used"
-    subtext="$38 of $100 soft threshold"
-  />
-</Col>`,
       },
     ],
   },

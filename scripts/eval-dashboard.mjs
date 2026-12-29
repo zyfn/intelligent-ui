@@ -302,7 +302,7 @@ function renderCard(run, c, labelPrefix) {
   if (!c.expectInteractiveForm && c.hasFormControls) {
     pills.push('<span class="pill warn">Unsolicited Form</span>');
   }
-  if (c.hasFollowUp) pills.push('<span class="pill">FollowUpBar</span>');
+  if (c.hasFollowUp) pills.push('<span class="pill">FollowUp</span>');
   if (c.macros?.length) pills.push('<span class="pill">' + esc(c.macros.join(", ")) + "</span>");
   pills.push('<span class="pill">' + esc(c.toolCount + " tools · " + ((c.elapsedMs || 0) / 1000).toFixed(1) + "s") + "</span>");
 

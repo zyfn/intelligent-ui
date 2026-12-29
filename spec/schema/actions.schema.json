@@ -10,11 +10,7 @@
     "type": {
       "type": "string",
       "minLength": 1,
-      "description": "Action identifier. Built-in standard types include open_url, open_citation, continue_conversation, copy_text, share, request_permission, voice_input, and payment; host applications may define additional namespaced types."
-    },
-    "handler": {
-      "type": "string",
-      "description": "Optional host-side handler routing key."
+      "description": "Action identifier. Built-in standard types include open_url, open_citation, open_image_lightbox, continue_conversation, copy_text, share, request_permission, voice_input, and payment; host applications may define additional namespaced types."
     },
     "payload": {
       "type": "object",
@@ -33,6 +29,14 @@
     "open_citation": {
       "gestureRequired": false,
       "payload": { "index": "string" }
+    },
+    "open_image_lightbox": {
+      "gestureRequired": false,
+      "payload": {
+        "src": "string (http/https or host-relative path)",
+        "alt": "string?",
+        "images": "array?"
+      }
     },
     "continue_conversation": {
       "gestureRequired": false,

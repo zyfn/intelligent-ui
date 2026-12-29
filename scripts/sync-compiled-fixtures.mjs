@@ -23,7 +23,7 @@ function writeJson(relPath, data) {
   writeJson("spec/fixtures/02-slider-filter/compiled.json", payload);
 }
 
-// Fixture 03: async hydration
+// Fixture 03: async hydration (trusted host macro reads useComponentResult)
 {
   const mdx = readFileSync(resolve(REPO_ROOT, "spec/fixtures/03-async-hydration/input.mdx"), "utf8");
   const scenario = JSON.parse(readFileSync(resolve(REPO_ROOT, "spec/fixtures/03-async-hydration/scenario.json"), "utf8"));
@@ -31,7 +31,8 @@ function writeJson(relPath, data) {
     programId: scenario.programId,
     generation: scenario.generation,
     fallbackMarkdown: scenario.fallbackMarkdown,
-    asyncData: scenario.phases[0].asyncData,
+    composites: scenario.composites,
+    componentResults: scenario.phases[0].componentResults,
   });
   writeJson("spec/fixtures/03-async-hydration/compiled.json", payload);
 }

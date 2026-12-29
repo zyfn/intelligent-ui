@@ -3,10 +3,11 @@
  * Standalone, zero-extra-dependency full-stack AI Personal Assistant server (IUIChat)
  * powered by intelligent-ui.
  *
- * - Multi-session atomic JSON persistence (`examples/chat-agent/.data/sessions/`)
+ * Reference stateless Agent architecture:
+ * - 3-table SQLite persistence (`sessions`, `messages`, `tool_artifacts`) via built-in `node:sqlite`
+ * - 4-layer request pipeline: Context Builder -> Tool Gateway -> Streaming UI Compiler -> Snapshot Commit
  * - Provider-agnostic model catalog (`config/models.json` + env / per-request overrides)
- * - 4 zero-key public tools (Open-Meteo, Nominatim, Wikimedia Commons, Wikipedia)
- * - Zero-Key Demo Mode with realistic tool activity & progressive streaming compilation
+ * - 4 zero-key public tools + 4 optional FlyAI travel tools
  * - Built-in calm monochrome Web UI (`GET /`) + backward-compatible `POST /api/chat`
  */
 import { randomUUID } from "node:crypto";
@@ -14,21 +15,15 @@ import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createUISession, pruneConstantsByReferencedIds } from "@intelligent-ui/compiler";
-import { isCallbackHandle } from "@intelligent-ui/protocol";
-import {
-  DARK_WEB_THEME_TOKENS,
-  DEFAULT_WEB_THEME_TOKENS,
-  EmbeddedWebSandboxHost,
-  WebProgramSessionController,
-  parseDeclarativeAction,
-  renderStoreToVNode,
-} from "@intelligent-ui/web";
+import { createUISession, pruneComponentResultsByReferencedIds } from "@intelligent-ui/compiler";
+import { EmbeddedWebSandboxHost, WebProgramSessionController } from "@intelligent-ui/web";
 import { AGENT_COMPOSITES, AGENT_MACRO_NAMES } from "./composites.mjs";
+import { buildModelContext } from "./context-builder.mjs";
 import { chunkMdxForStreaming, matchDemoScenario } from "./demo-scenarios.mjs";
 import { createFlyaiExecutor, isFlyaiToolName } from "./flyai-tools.mjs";
 import { loadModelCatalog, resolveModelExecution } from "./model-catalog.mjs";
 import { renderDemoMediaSvg, renderPlaygroundHtml } from "./playground-html.mjs";
+import { renderInteractivePlaygroundHtml } from "./playground-renderer.mjs";
 import {
   buildRepairPrompt,
   formatContextForModel,
@@ -36,8 +31,13 @@ import {
   SYSTEM_PROMPT,
   unwrapMdxFences,
 } from "./prompt.mjs";
-import { SessionStore, toSessionMeta } from "./session-store.mjs";
-import { toToolUIEnvelope } from "./tool-envelope.mjs";
+import {
+  DEFAULT_USER_ID,
+  sanitizeUserId,
+  SessionStore,
+  toSessionMeta,
+} from "./session-store.mjs";
+import { adaptToolResult, createLocalIdAllocator } from "./tool-gateway.mjs";
 import {
   AGENT_TOOL_DEFINITIONS,
   executeAgentTool,
@@ -67,167 +67,6 @@ function loadDotEnv(filePath) {
     if (key) out[key] = val;
   }
   return out;
-}
-
-function escapeHtml(raw) {
-  return String(raw)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
-const SAFE_ATTR_NAME_RE = /^[A-Za-z][A-Za-z0-9:-]*$/;
-const SAFE_CSS_KEY_RE = /^[a-zA-Z-]+$/;
-
-function isSafeStyleValue(raw) {
-  return !/[;{}]|url\s*\(|expression\s*\(|javascript:/i.test(String(raw));
-}
-
-function renderInteractivePlaygroundHtml(store, isDark = false) {
-  const createNode = (tag, props, ...children) => {
-    const safeTag = SAFE_ATTR_NAME_RE.test(tag) ? tag.toLowerCase() : "span";
-    const attrs = [];
-    if (props) {
-      for (const [key, val] of Object.entries(props)) {
-        if (val === undefined || val === null || val === false || key === "key") continue;
-        const lowerKey = key.toLowerCase();
-        if (
-          lowerKey.startsWith("on") ||
-          lowerKey === "dangerouslysetinnerhtml" ||
-          lowerKey === "href" ||
-          lowerKey === "xlink:href" ||
-          !SAFE_ATTR_NAME_RE.test(key)
-        ) {
-          continue;
-        }
-        if (lowerKey === "style" && typeof val === "object") {
-          const css = Object.entries(val)
-            .filter(([k, v]) => v !== undefined && v !== null && SAFE_CSS_KEY_RE.test(k) && isSafeStyleValue(v))
-            .map(([k, v]) => `${k.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)}:${String(v)}`)
-            .join(";");
-          if (css) attrs.push(`style="${escapeHtml(css)}"`);
-        } else if (lowerKey === "src" && typeof val === "string") {
-          const rewritten = val.replace(/^https:\/\/gallery\.intelligent-ui\.local\/media\/([a-z0-9-]+)$/i, "/media/$1.svg");
-          attrs.push(`src="${escapeHtml(rewritten)}"`);
-        } else if (val === true) {
-          attrs.push(escapeHtml(key));
-        } else {
-          attrs.push(`${escapeHtml(key)}="${escapeHtml(String(val))}"`);
-        }
-      }
-    }
-    const inner = children
-      .flat(Infinity)
-      .filter((c) => c !== null && c !== undefined)
-      .map((c) => (typeof c === "string" ? escapeHtml(c) : c.html))
-      .join("");
-    const attrStr = attrs.length > 0 ? " " + attrs.join(" ") : "";
-    if (safeTag === "img" || safeTag === "input" || safeTag === "hr") {
-      return { html: `<${safeTag}${attrStr} />` };
-    }
-    return { html: `<${safeTag}${attrStr}>${inner}</${safeTag}>` };
-  };
-
-  const baseHtml = renderStoreToVNode(
-    store,
-    (tag, props, ...children) => createNode(tag, props, ...children),
-    { tokens: isDark ? DARK_WEB_THEME_TOKENS : DEFAULT_WEB_THEME_TOKENS }
-  ).html;
-  const buttonAnnotations = [];
-  const inputAnnotations = [];
-  const selectAnnotations = [];
-  const textareaAnnotations = [];
-  const pressableAnnotations = [];
-  const collapsibleAnnotations = [];
-
-  const walk = (id) => {
-    const node = store.getNode(id);
-    if (!node || node.kind !== "element") return;
-    if (node.type === "button") {
-      const cb = isCallbackHandle(node.props.onClick) ? node.props.onClick.$cb : undefined;
-      const action = parseDeclarativeAction(node.props.action) ?? undefined;
-      buttonAnnotations.push({ cb, action });
-    } else if (node.type === "tabs" || node.type === "radio-group") {
-      const cb = isCallbackHandle(node.props.onChange) ? node.props.onChange.$cb : undefined;
-      const opts = Array.isArray(node.props.options) ? node.props.options : [];
-      for (const opt of opts) {
-        buttonAnnotations.push({ cb, args: [String(opt?.value ?? "")] });
-      }
-    } else if (
-      node.type === "slider" ||
-      node.type === "input" ||
-      node.type === "checkbox" ||
-      node.type === "date-picker"
-    ) {
-      const cb = isCallbackHandle(node.props.onChange) ? node.props.onChange.$cb : undefined;
-      inputAnnotations.push({ cb });
-    } else if (node.type === "select") {
-      const cb = isCallbackHandle(node.props.onChange) ? node.props.onChange.$cb : undefined;
-      selectAnnotations.push({ cb });
-    } else if (node.type === "textarea") {
-      const cb = isCallbackHandle(node.props.onChange) ? node.props.onChange.$cb : undefined;
-      textareaAnnotations.push({ cb });
-    } else if (node.type === "pressable") {
-      const cb = isCallbackHandle(node.props.onClick) ? node.props.onClick.$cb : undefined;
-      const action = parseDeclarativeAction(node.props.action) ?? undefined;
-      pressableAnnotations.push({ cb, action });
-    } else if (node.type === "collapsible") {
-      const cb = isCallbackHandle(node.props.onOpenChange) ? node.props.onOpenChange.$cb : undefined;
-      collapsibleAnnotations.push({ cb });
-    }
-    for (const cid of node.children) walk(cid);
-  };
-  for (const rid of store.rootIds) walk(rid);
-
-  let btnIdx = 0;
-  let inpIdx = 0;
-  let selIdx = 0;
-  let taIdx = 0;
-  let pressIdx = 0;
-  let colIdx = 0;
-  return baseHtml
-    .replace(/<button\b([^>]*)>/g, (match, attrs) => {
-      const meta = buttonAnnotations[btnIdx++];
-      if (!meta) return match;
-      let extra = "";
-      if (meta.cb !== undefined) {
-        extra += ` data-iui-cb="${meta.cb}"`;
-        if (meta.args) extra += ` data-iui-args="${escapeHtml(JSON.stringify(meta.args))}"`;
-      } else if (meta.action) {
-        extra += ` data-iui-action="${escapeHtml(JSON.stringify(meta.action))}"`;
-      }
-      return `<button${attrs}${extra}>`;
-    })
-    .replace(/<input\b/g, (match) => {
-      const meta = inputAnnotations[inpIdx++];
-      if (!meta || meta.cb === undefined) return match;
-      return `${match} data-iui-cb="${meta.cb}"`;
-    })
-    .replace(/<select\b/g, (match) => {
-      const meta = selectAnnotations[selIdx++];
-      if (!meta || meta.cb === undefined) return match;
-      return `${match} data-iui-cb="${meta.cb}"`;
-    })
-    .replace(/<textarea\b/g, (match) => {
-      const meta = textareaAnnotations[taIdx++];
-      if (!meta || meta.cb === undefined) return match;
-      return `${match} data-iui-cb="${meta.cb}"`;
-    })
-    .replace(/<div\b([^>]*data-iui="pressable"[^>]*)>/g, (match, attrs) => {
-      const meta = pressableAnnotations[pressIdx++];
-      if (!meta) return match;
-      let extra = "";
-      if (meta.cb !== undefined) extra += ` data-iui-cb="${meta.cb}"`;
-      else if (meta.action) extra += ` data-iui-action="${escapeHtml(JSON.stringify(meta.action))}"`;
-      return `<div${attrs}${extra}>`;
-    })
-    .replace(/<details\b([^>]*data-iui="collapsible"[^>]*)>/g, (match, attrs) => {
-      const meta = collapsibleAnnotations[colIdx++];
-      if (!meta || meta.cb === undefined) return match;
-      return `<details${attrs} data-iui-cb="${meta.cb}">`;
-    });
 }
 
 async function readJsonBody(request, maxBytes = 512 * 1024) {
@@ -384,6 +223,7 @@ export function createAgentServer(options = {}) {
     messages,
     execution,
     session,
+    userId = DEFAULT_USER_ID,
     assistantMessageId,
   }) {
     response.writeHead(200, {
@@ -407,9 +247,15 @@ export function createAgentServer(options = {}) {
     }
 
     const programId = assistantMessageId || `chat-${randomUUID().slice(0, 8)}`;
+    // Layer 3 (Stateless Lazy Hydration): seed this single-turn UISession from persisted
+    // `tool_artifacts` so Turn 2+ works across server restarts and multiple pods with ZERO RAM state.
+    const persistedArtifacts = session ? sessionStore.getArtifacts(session.id, { userId }) : undefined;
     const uiSession = createUISession({
       programId,
       composites: AGENT_COMPOSITES,
+      ...(persistedArtifacts && Object.keys(persistedArtifacts).length > 0
+        ? { componentResults: persistedArtifacts }
+        : {}),
       throttleMs,
       stripDisallowedProps: true,
       validateInitialRender: true,
@@ -417,7 +263,7 @@ export function createAgentServer(options = {}) {
       autoGenerateFallbackMarkdown: true,
       onlyWhenRichUI: true,
       fallbackOnError: false,
-      pruneConstants: pruneConstantsByReferencedIds,
+      pruneComponentResults: pruneComponentResultsByReferencedIds,
     });
     let accumulated = "";
     const toolEvents = [];
@@ -453,8 +299,15 @@ export function createAgentServer(options = {}) {
             sendEvent({ type: "tool_end", ...record });
           }
         }
-        if (scenario.toolEnvelope) {
-          uiSession.bindToolResult("demo_tool", scenario.toolEnvelope);
+        if (scenario.componentResults && Object.keys(scenario.componentResults).length > 0) {
+          uiSession.setComponentResults(scenario.componentResults);
+          if (session) {
+            sessionStore.putArtifacts(session.id, scenario.componentResults, {
+              userId,
+              toolCallId: "demo_tool",
+              toolName: "demo_tool",
+            });
+          }
         }
         if (!abortController.signal.aborted) {
           sendEvent({ type: "status", text: scenario.status });
@@ -469,10 +322,14 @@ export function createAgentServer(options = {}) {
         }
       } else {
         const systemContent = flyai.enabled
-          ? `${SYSTEM_PROMPT}\n\nFlyAI travel tools (${flyai.toolNames.join(", ")}) are enabled for real-time hotels, attractions, flights, and domestic trains. Pass the returned short item id directly to <ProductCard id="h1" reason="..." /> or <TransportCard id="t1" /> — verified photos and booking URLs are hydrated automatically from hidden tool metadata; use crs="gcj02" for FlyAI coordinates and never fabricate URLs.`
+          ? `${SYSTEM_PROMPT}\n\nFlyAI travel tools (${flyai.toolNames.join(", ")}) are enabled; use crs="gcj02" when plotting FlyAI coordinates on <Map>.`
           : SYSTEM_PROMPT;
         const conversation = [{ role: "system", content: systemContent }, ...messages];
         liveConversation = conversation;
+        const localAllocator = createLocalIdAllocator();
+        const allocateIds = session
+          ? (prefix, count) => sessionStore.allocateEntityIds(session.id, prefix, count, userId)
+          : localAllocator;
         let toolPreambleFallback = "";
         for (let round = 0; round < 5; round++) {
           if (abortController.signal.aborted) break;
@@ -512,6 +369,8 @@ export function createAgentServer(options = {}) {
             content: turn.content || null,
             tool_calls: turn.toolCalls,
           });
+          const roundToolCalls = [];
+          const roundToolMessages = [];
           for (const tc of turn.toolCalls) {
             if (abortController.signal.aborted) break;
             let parsedArgs = {};
@@ -538,12 +397,40 @@ export function createAgentServer(options = {}) {
             };
             toolEvents.push(record);
             sendEvent({ type: "tool_end", ...record });
-            const envelope = toToolUIEnvelope(tc.function.name, result, toolEvents.length);
-            const bound = uiSession.bindToolResult(`${tc.function.name}_${toolEvents.length}`, envelope);
+
+            // Layer 2 (Tool Gateway): split raw tool result into model-safe `forModel` and
+            // out-of-band `entityResults`, persist trusted snapshots in `tool_artifacts`, and
+            // feed ONLY `forModel` to the LLM.
+            const { forModel, entityResults } = adaptToolResult(tc.function.name, result, { allocateIds });
+            if (Object.keys(entityResults).length > 0) {
+              uiSession.setComponentResults(entityResults);
+              if (session) {
+                sessionStore.putArtifacts(session.id, entityResults, {
+                  userId,
+                  toolCallId: toolId,
+                  toolName: tc.function.name,
+                });
+              }
+            }
+            const serializedForModel = JSON.stringify(forModel);
+            roundToolCalls.push(tc);
+            roundToolMessages.push({
+              toolCallId: tc.id,
+              toolName: tc.function.name,
+              content: serializedForModel,
+            });
             conversation.push({
               role: "tool",
               tool_call_id: tc.id,
-              content: JSON.stringify(bound.forModel),
+              content: serializedForModel,
+            });
+          }
+          if (session && roundToolCalls.length > 0 && roundToolMessages.length > 0) {
+            sessionStore.appendToolRound(session.id, {
+              userId,
+              assistantContent: turn.content || "",
+              toolCalls: roundToolCalls,
+              toolMessages: roundToolMessages,
             });
           }
         }
@@ -587,15 +474,19 @@ export function createAgentServer(options = {}) {
       }
 
       if (session && accumulated.trim()) {
-        await sessionStore.appendMessage(session, {
-          id: programId,
-          role: "assistant",
-          content: accumulated,
-          createdAt: new Date().toISOString(),
-          mode: execution.mode,
-          ...(finalPayload ? { uiProgram: finalPayload } : {}),
-          ...(toolEvents.length > 0 ? { toolEvents } : {}),
-        });
+        await sessionStore.appendMessage(
+          session,
+          {
+            id: programId,
+            role: "assistant",
+            content: accumulated,
+            createdAt: new Date().toISOString(),
+            mode: execution.mode,
+            ...(finalPayload ? { uiProgram: finalPayload } : {}),
+            ...(toolEvents.length > 0 ? { toolEvents } : {}),
+          },
+          userId
+        );
       }
 
       if (!abortController.signal.aborted) {
@@ -620,15 +511,19 @@ export function createAgentServer(options = {}) {
       if (abortController.signal.aborted) {
         if (session && accumulated.trim()) {
           const partialPayload = uiSession.lastPayload;
-          await sessionStore.appendMessage(session, {
-            id: programId,
-            role: "assistant",
-            content: accumulated,
-            createdAt: new Date().toISOString(),
-            mode: execution.mode,
-            ...(partialPayload ? { uiProgram: partialPayload } : {}),
-            ...(toolEvents.length > 0 ? { toolEvents } : {}),
-          });
+          await sessionStore.appendMessage(
+            session,
+            {
+              id: programId,
+              role: "assistant",
+              content: accumulated,
+              createdAt: new Date().toISOString(),
+              mode: execution.mode,
+              ...(partialPayload ? { uiProgram: partialPayload } : {}),
+              ...(toolEvents.length > 0 ? { toolEvents } : {}),
+            },
+            userId
+          );
         }
       } else {
         sendEvent({
@@ -646,7 +541,7 @@ export function createAgentServer(options = {}) {
     if (allowedCorsOrigin) {
       response.setHeader("access-control-allow-origin", allowedCorsOrigin);
       response.setHeader("access-control-allow-methods", "GET, POST, DELETE, OPTIONS");
-      response.setHeader("access-control-allow-headers", "content-type");
+      response.setHeader("access-control-allow-headers", "content-type, x-user-id");
     }
 
     if (request.method === "OPTIONS") {
@@ -657,6 +552,7 @@ export function createAgentServer(options = {}) {
 
     await storeReady;
     const url = new URL(request.url || "/", "http://127.0.0.1");
+    const userId = sanitizeUserId(request.headers["x-user-id"]);
 
     if (request.method === "GET" && url.pathname === "/") {
       response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
@@ -683,7 +579,7 @@ export function createAgentServer(options = {}) {
     }
 
     if (request.method === "GET" && url.pathname === "/api/sessions") {
-      return sendJson(response, 200, { sessions: sessionStore.listSummaries() });
+      return sendJson(response, 200, { sessions: sessionStore.listSummaries(userId) });
     }
 
     if (request.method === "POST" && url.pathname === "/api/sessions") {
@@ -693,7 +589,7 @@ export function createAgentServer(options = {}) {
           ? body.modelId
           : catalog.defaultModelId;
         const title = typeof body?.title === "string" ? body.title : undefined;
-        const session = await sessionStore.create({ modelId: requestedModel, title });
+        const session = await sessionStore.create({ modelId: requestedModel, title, userId });
         return sendJson(response, 201, { session });
       } catch (error) {
         return sendJson(response, 400, { error: error instanceof Error ? error.message : "Invalid JSON" });
@@ -704,7 +600,7 @@ export function createAgentServer(options = {}) {
     if (sessionMatch) {
       const sessionId = sessionMatch[1];
       const isMessages = Boolean(sessionMatch[2]);
-      const session = sessionStore.get(sessionId);
+      const session = sessionStore.get(sessionId, userId);
       if (!session) {
         return sendJson(response, 404, { error: "Session not found" });
       }
@@ -714,7 +610,7 @@ export function createAgentServer(options = {}) {
       }
 
       if (request.method === "DELETE" && !isMessages) {
-        await sessionStore.remove(sessionId);
+        await sessionStore.remove(sessionId, userId);
         return sendJson(response, 200, { ok: true, id: sessionId });
       }
 
@@ -751,6 +647,7 @@ export function createAgentServer(options = {}) {
 
         if (catalog.entriesById.has(effectiveModelId)) {
           session.modelId = effectiveModelId;
+          sessionStore.updateModelId(session.id, effectiveModelId, userId);
         }
         const userMessage = {
           id: randomUUID(),
@@ -759,12 +656,11 @@ export function createAgentServer(options = {}) {
           ...(clientContext ? { context: clientContext } : {}),
           createdAt: new Date().toISOString(),
         };
-        await sessionStore.appendMessage(session, userMessage);
+        await sessionStore.appendMessage(session, userMessage, userId);
 
-        const history = session.messages.map((m) => ({
-          role: m.role,
-          content: m.role === "user" && m.context ? formatContextForModel(m.content, m.context) : m.content,
-        }));
+        // Layer 1 (Context Builder): reconstruct valid multi-turn LLM context including
+        // recent sanitized tool turns (`forModel` only; never `_meta`).
+        const history = buildModelContext(sessionStore.getTrajectory(session.id, userId));
         const assistantMessageId = randomUUID();
         await runAssistantTurn({
           request,
@@ -772,6 +668,7 @@ export function createAgentServer(options = {}) {
           messages: history,
           execution,
           session,
+          userId,
           assistantMessageId,
         });
         return;
@@ -864,14 +761,27 @@ export function createAgentServer(options = {}) {
     return sendJson(response, 404, { error: "Not found" });
   });
 
+  server.on("close", () => {
+    sessionStore.close();
+  });
+
   const resolvedPort = Number(env.PORT ?? 8787) || 8787;
   const resolvedHost = String(env.HOST || "127.0.0.1").trim();
 
-  return { server, buildHealth, buildModelsResponse, sessionStore, ready: storeReady, port: resolvedPort, host: resolvedHost };
+  return {
+    server,
+    buildHealth,
+    buildModelsResponse,
+    sessionStore,
+    ready: storeReady,
+    close: () => sessionStore.close(),
+    port: resolvedPort,
+    host: resolvedHost,
+  };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const { server, buildHealth, ready, port, host } = createAgentServer();
+  const { server, buildHealth, ready, close, port, host } = createAgentServer();
   await ready;
   server.listen(port, host, () => {
     const h = buildHealth();
@@ -879,4 +789,13 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       `[intelligent-ui/chat-agent] Listening on http://${host}:${port} (mode=${h.mode}, defaultModel=${h.defaultModelId}, tools=${h.toolCount}, macros=${h.macros.length}, sessions=${h.sessionsCount})`
     );
   });
+  const shutdown = () => {
+    server.closeAllConnections?.();
+    server.close(() => {
+      close();
+      process.exit(0);
+    });
+  };
+  process.on("SIGINT", shutdown);
+  process.on("SIGTERM", shutdown);
 }

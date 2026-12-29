@@ -313,6 +313,38 @@ test("P0-2 & P1-1/P1-3/P1-4/P1-6/P1-7/P1-10: hardened intrinsics, action TOCTOU,
   const badUrlRes = call({ method: "dispatchCallback", contextId: "ctx-bad-url", callbackId: badUrlCb, args: [] });
   assert.equal(badUrlRes.error?.code, "ACTION_UNSAFE_URL");
 
+  const lightboxAction = call({
+    method: "mount",
+    contextId: "ctx-lightbox",
+    code: `
+      const dispatch = DIL.useAction();
+      DIL.render(() => DIL.jsx("col", null,
+        DIL.jsx("button", {
+          label: "Preview",
+          onClick: () => dispatch({
+            type: "open_image_lightbox",
+            payload: { src: "https://cdn.example.com/a.jpg", alt: "Photo", images: [{ src: "/media/b.jpg" }] }
+          })
+        }),
+        DIL.jsx("button", {
+          label: "BadPreview",
+          onClick: () => dispatch({
+            type: "open_image_lightbox",
+            payload: { src: "https://cdn.example.com/a.jpg", images: [{ src: "javascript:alert(1)" }] }
+          })
+        })
+      ));
+    `,
+  });
+  const lightboxCbs = lightboxAction.ops
+    .filter((op: unknown[]) => op[0] === 5 && op[2] === "onClick")
+    .map((op: unknown[]) => (op[3] as { $cb: number }).$cb);
+  const okLightbox = call({ method: "dispatchCallback", contextId: "ctx-lightbox", callbackId: lightboxCbs[0], args: [] });
+  assert.equal(okLightbox.error, undefined);
+  assert.equal(okLightbox.emittedActions?.[0]?.type, "open_image_lightbox");
+  const badLightbox = call({ method: "dispatchCallback", contextId: "ctx-lightbox", callbackId: lightboxCbs[1], args: [] });
+  assert.equal(badLightbox.error?.code, "ACTION_UNSAFE_URL");
+
   const rawMalformed = vm.runInContext(`globalThis.__IUI_SANDBOX__.handleMessage("{bad json")`, realm);
   assert.equal(JSON.parse(rawMalformed).error?.code, "SANDBOX_RPC_ERROR");
 
@@ -436,10 +468,10 @@ test("P0-2 & P1-1/P1-3/P1-4/P1-6/P1-7/P1-10: hardened intrinsics, action TOCTOU,
   const forgedProp = cbForge.ops.find((op: unknown[]) => op[0] === 5 && op[2] === "onClick");
   assert.equal(forgedProp?.[3]?.$cb, undefined, "Forged $cb handle from constants must be stripped");
 
-  // Data separation: updateGeneration preserves constants when omitted, updates when provided, and exposes frozen useAppData().meta
+  // Data separation: updateGeneration preserves constants when omitted, updates when provided, and exposes frozen useComponentResult().meta
   const sepCode1 = `
     DIL.render(() => {
-      const d = DIL.useAppData("hotels");
+      const d = DIL.useComponentResult("hotels");
       return DIL.jsx("text", null, String(DIL.constants.hotelName) + "|" + String(d.meta && d.meta.bookUrl));
     });
   `;
@@ -448,7 +480,7 @@ test("P0-2 & P1-1/P1-3/P1-4/P1-6/P1-7/P1-10: hardened intrinsics, action TOCTOU,
     contextId: "ctx-data-sep",
     code: sepCode1,
     constants: { hotelName: "West Lake Inn" },
-    asyncData: { hotels: { status: "resolved", state: { count: 1 }, meta: { bookUrl: "https://book.example/h1" } } },
+    componentResults: { hotels: { status: "resolved", state: { count: 1 }, meta: { bookUrl: "https://book.example/h1" } } },
   });
   assert.equal(sepMount.error, undefined);
   assert.equal(sepMount.ops.find((op: unknown[]) => op[0] === 2)[2], "West Lake Inn|https://book.example/h1");
@@ -456,7 +488,7 @@ test("P0-2 & P1-1/P1-3/P1-4/P1-6/P1-7/P1-10: hardened intrinsics, action TOCTOU,
   // Streaming updateGeneration OMITS constants -> must preserve "West Lake Inn" (NOT wipe with {})
   const sepCode2 = `
     DIL.render(() => {
-      const d = DIL.useAppData("hotels");
+      const d = DIL.useComponentResult("hotels");
       return DIL.jsx("text", null, "v2:" + String(DIL.constants.hotelName) + "|" + String(d.meta && d.meta.bookUrl));
     });
   `;
@@ -474,4 +506,65 @@ test("P0-2 & P1-1/P1-3/P1-4/P1-6/P1-7/P1-10: hardened intrinsics, action TOCTOU,
   });
   assert.equal(sepGen3.error, undefined);
   assert.equal(sepGen3.ops.find((op: unknown[]) => op[0] === 6)[2], "v2:Kyoto Ryokan|https://book.example/h1");
+
+  // Single-channel useComponentResult(id): pending -> resolved (with hidden meta) -> failed, and fail-closed unknown ID
+  const resolvedCode = `
+    DIL.render(() => {
+      const a = DIL.useComponentResult("async-item");
+      const s = DIL.useComponentResult("sync-item");
+      const u = DIL.useComponentResult("hallucinated-id");
+      const aLabel = a.status === "pending"
+        ? "A:pending"
+        : a.status === "resolved"
+          ? "A:resolved:" + String(a.state.title) + ":" + String(a.meta && a.meta.bookingUrl)
+          : "A:failed:" + String(a.code);
+      const sLabel = s.status === "resolved" ? "S:" + String(s.state.title) : "S:" + s.status;
+      const uLabel = "U:" + u.status + ":" + String(u.code);
+      return DIL.jsx("text", null, aLabel + "|" + sLabel + "|" + uLabel);
+    });
+  `;
+  const rMount = call({
+    method: "mount",
+    contextId: "ctx-use-app-data",
+    code: resolvedCode,
+    componentResults: {
+      "async-item": { status: "pending" },
+      "sync-item": { status: "resolved", state: { title: "West Lake" } },
+    },
+  });
+  assert.equal(rMount.error, undefined);
+  const t1 = rMount.ops.find((op: unknown[]) => op[0] === 2)[2];
+  assert.equal(t1, "A:pending|S:West Lake|U:failed:unavailable");
+
+  // Async resolution updates in-place with zero recompilation and delivers hidden meta
+  const rResolved = call({
+    method: "updateComponentResults",
+    contextId: "ctx-use-app-data",
+    componentResults: {
+      "async-item": {
+        status: "resolved",
+        state: { title: "Kyoto Inn" },
+        meta: { bookingUrl: "https://book.example/kyoto" },
+      },
+    },
+  });
+  assert.equal(rResolved.error, undefined);
+  assert.equal(
+    rResolved.ops.find((op: unknown[]) => op[0] === 6)[2],
+    "A:resolved:Kyoto Inn:https://book.example/kyoto|S:West Lake|U:failed:unavailable"
+  );
+
+  // Async failure resolves to failed cleanly
+  const rFailed = call({
+    method: "updateComponentResults",
+    contextId: "ctx-use-app-data",
+    componentResults: {
+      "async-item": { status: "failed", code: "tool_failed", retryable: true },
+    },
+  });
+  assert.equal(rFailed.error, undefined);
+  assert.equal(
+    rFailed.ops.find((op: unknown[]) => op[0] === 6)[2],
+    "A:failed:tool_failed|S:West Lake|U:failed:unavailable"
+  );
 });

@@ -98,7 +98,7 @@ func fixture03AsyncHydrationInJSC() async throws {
     #expect(store.exportMarkdown() == "## Live Quotes")
 
     // Stage 2: resolved
-    store = await controller.updateAsyncData([
+    store = await controller.updateComponentResults([
         "quotes": .resolved(state: [
             "rows": .array([
                 .object(["provider": .string("Direct"), "price": .string("420")]),
@@ -114,7 +114,7 @@ func fixture03AsyncHydrationInJSC() async throws {
     #expect(resolvedMd.contains("| Flex | 490 |"))
 
     // Stage 3: failed
-    store = await controller.updateAsyncData([
+    store = await controller.updateComponentResults([
         "quotes": .failed(code: .toolFailed, retryable: true)
     ])
     #expect(store.findElements(ofType: "table").isEmpty)
@@ -311,7 +311,7 @@ func exportStateSnapshotAndAnomaliesInJSC() async throws {
     #expect(await controller.shouldRenderFallbackMarkdown == false)
 }
 
-@Test("P0-2 & P1-8/P1-9: JSC freezes iterator/TypedArray/Intl prototypes, serializes concurrent load+asyncData, and auto-remounts after LRU eviction")
+@Test("P0-2 & P1-8/P1-9: JSC freezes iterator/TypedArray/Intl prototypes, serializes concurrent load+componentResults, and auto-remounts after LRU eviction")
 func sandboxHardeningAndRecoveryRegressions() async throws {
     let sandbox = JavaScriptCoreSandbox(queueLabel: "test.p0p1.hardening")
 
@@ -330,10 +330,10 @@ func sandboxHardeningAndRecoveryRegressions() async throws {
     )
     #expect(mutateProbe.succeeded == false)
 
-    // P1-8: Concurrent load + updateAsyncData must not drop asyncData or duplicate roots
+    // P1-8: Concurrent load + updateComponentResults must not drop componentResults or duplicate roots
     let asyncCode = """
     DIL.render(() => {
-      const d = DIL.useAppData("weather");
+      const d = DIL.useComponentResult("weather");
       return DIL.jsx("text", null, d.status === "resolved" ? "Temp=" + d.state.temp : "Loading");
     });
     """
@@ -341,12 +341,12 @@ func sandboxHardeningAndRecoveryRegressions() async throws {
         programId: "concurrent-async",
         generation: 1,
         code: asyncCode,
-        asyncData: ["weather": .pending],
+        componentResults: ["weather": .pending],
         fallbackMarkdown: "Loading"
     )
     let concurrentCtrl = ProgramSessionController(contextId: "concurrent-1", sandbox: sandbox)
     async let firstLoad = concurrentCtrl.load(payload: asyncPayload)
-    async let secondAsync = concurrentCtrl.updateAsyncData([
+    async let secondAsync = concurrentCtrl.updateComponentResults([
         "weather": .resolved(state: ["temp": .number(22)])
     ])
     _ = await (firstLoad, secondAsync)
@@ -387,28 +387,21 @@ func sandboxHardeningAndRecoveryRegressions() async throws {
     store = await victim.dispatchCallback(callbackId: remountedCbId, args: [])
     #expect(store.exportMarkdown().contains("C=3|T=dark"))
 
-    // Data separation: streaming Gen 2 omitting constants preserves mounted constants + asyncData meta, and survives LRU eviction
+    // Data separation: streaming Gen 2 omitting constants/componentResults preserves mounted data & meta, and survives LRU eviction
     let sepGen1 = UIProgramPayload(
         programId: "swift-data-sep",
         generation: 1,
         code: """
         DIL.render(() => {
-          const d = DIL.useAppData("hotels");
-          const h = DIL.constants.__byId && DIL.constants.__byId.h1;
-          return DIL.jsx("text", null, (h ? h.title : "missing") + "|" + (d.meta ? d.meta.bookUrl : "nometa"));
+          const d = DIL.useComponentResult("h1");
+          const cur = DIL.constants.currency || "";
+          return DIL.jsx("text", null, String(d.state && d.state.title) + "|" + String(d.meta && d.meta.bookUrl) + "|" + String(cur));
         });
         """,
-        constants: [
-            "__byId": .object([
-                "h1": .object([
-                    "title": .string("West Lake Villa"),
-                    "imageUrl": .string("https://cdn.example/h1.jpg"),
-                ])
-            ])
-        ],
-        asyncData: [
-            "hotels": .resolved(
-                state: ["count": .number(1)],
+        constants: ["currency": .string("CNY")],
+        componentResults: [
+            "h1": .resolved(
+                state: ["title": .string("West Lake Villa")],
                 meta: ["bookUrl": .string("https://book.example/h1")]
             )
         ],
@@ -416,30 +409,71 @@ func sandboxHardeningAndRecoveryRegressions() async throws {
     )
     let sepCtrl = ProgramSessionController(contextId: "swift-sep-ctx", sandbox: sandbox)
     var sepStore = await sepCtrl.load(payload: sepGen1)
-    #expect(sepStore.exportMarkdown() == "West Lake Villa|https://book.example/h1")
+    #expect(sepStore.exportMarkdown() == "West Lake Villa|https://book.example/h1|CNY")
 
-    // Streaming Gen 2 omits constants (nil) & asyncData (nil) -> JSC must preserve mounted constants & meta
+    // Streaming Gen 2 omits constants (nil) & componentResults (nil) -> JSC must preserve mounted constants & componentResults meta
     let sepGen2 = UIProgramPayload(
         programId: "swift-data-sep",
         generation: 2,
         code: """
         DIL.render(() => {
-          const d = DIL.useAppData("hotels");
-          const h = DIL.constants.__byId && DIL.constants.__byId.h1;
-          return DIL.jsx("text", null, "v2:" + (h ? h.title : "missing") + "|" + (d.meta ? d.meta.bookUrl : "nometa") + "|" + DIL.theme);
+          const d = DIL.useComponentResult("h1");
+          return DIL.jsx("text", null, "v2:" + String(d.state && d.state.title) + "|" + String(d.meta && d.meta.bookUrl) + "|" + String(DIL.constants.currency) + "|" + DIL.theme);
         });
         """,
         constants: nil,
-        asyncData: nil,
+        componentResults: nil,
         fallbackMarkdown: "West Lake Villa"
     )
     sepStore = await sepCtrl.load(payload: sepGen2, hostContext: HostContext(theme: .light))
-    #expect(sepStore.exportMarkdown() == "v2:West Lake Villa|https://book.example/h1|light")
+    #expect(sepStore.exportMarkdown() == "v2:West Lake Villa|https://book.example/h1|CNY|light")
 
-    // Force LRU eviction -> remountFromCachedPayload must restore lastConstants + lastAsyncData (including meta)
+    // Force LRU eviction -> remountFromCachedPayload must restore lastConstants + lastComponentResults (including meta)
     for i in 0..<34 {
         _ = await sandbox.mount(contextId: "sep-flood-\(i)", code: filler)
     }
     sepStore = await sepCtrl.updateHostContext(HostContext(theme: .dark))
-    #expect(sepStore.exportMarkdown() == "v2:West Lake Villa|https://book.example/h1|dark")
+    #expect(sepStore.exportMarkdown() == "v2:West Lake Villa|https://book.example/h1|CNY|dark")
+
+    // Single-channel useComponentResult(id) in Apple JSC: pending -> resolved (with hidden meta) -> failed + fail-closed unknown ID
+    let resolvedPayload = UIProgramPayload(
+        programId: "swift-use-app-data",
+        generation: 1,
+        code: """
+        DIL.render(() => {
+          const a = DIL.useComponentResult("p-async");
+          const s = DIL.useComponentResult("h1");
+          const u = DIL.useComponentResult("unknown-id");
+          const aStr = a.status === "pending"
+            ? "P"
+            : a.status === "resolved"
+              ? "R:" + String(a.state.title) + ":" + String(a.meta && a.meta.url)
+              : "F:" + String(a.code);
+          const sStr = s.status === "resolved" ? String(s.state.title) : s.status;
+          const uStr = u.status + ":" + String(u.code);
+          return DIL.jsx("text", null, aStr + "|" + sStr + "|" + uStr);
+        });
+        """,
+        componentResults: [
+            "p-async": .pending,
+            "h1": .resolved(state: ["title": .string("Sync Hotel")])
+        ],
+        fallbackMarkdown: "loading"
+    )
+    let resCtrl = ProgramSessionController(contextId: "swift-resolved-ctx", sandbox: sandbox)
+    var resStore = await resCtrl.load(payload: resolvedPayload)
+    #expect(resStore.exportMarkdown() == "P|Sync Hotel|failed:unavailable")
+
+    resStore = await resCtrl.updateComponentResults([
+        "p-async": .resolved(
+            state: ["title": .string("West Lake")],
+            meta: ["url": .string("https://guide.example/wl")]
+        )
+    ])
+    #expect(resStore.exportMarkdown() == "R:West Lake:https://guide.example/wl|Sync Hotel|failed:unavailable")
+
+    resStore = await resCtrl.updateComponentResults([
+        "p-async": .failed(code: .toolFailed, retryable: true)
+    ])
+    #expect(resStore.exportMarkdown() == "F:tool_failed|Sync Hotel|failed:unavailable")
 }

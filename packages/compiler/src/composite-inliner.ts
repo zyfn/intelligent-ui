@@ -12,28 +12,14 @@ export interface CompositeDefinition {
   readonly source: string;
   /** Optional concise human/LLM description for prompt schema generation. */
   readonly description?: string;
-  /** Optional structured prop metadata used for compile-time required-prop validation and prompt generation. */
+  /** Optional structured prop metadata used for compile-time prop allowlist and prompt generation. */
   readonly props?: Readonly<Record<string, CompositePropSpec>>;
   /** Optional concise prop signature summary for LLM schema generation (auto-generated from `props` if omitted). */
   readonly propsSummary?: string;
-  /** Optional minimal usage example shown to the LLM. */
-  readonly example?: string;
   /** Optional semantic version of this host macro. */
   readonly version?: string;
-  /** Declarative semantic routing priority (1 = highest preference, 3 = lowest). */
+  /** Declarative display ordering priority in prompts (1 = highest preference, 3 = lowest). */
   readonly priority?: 1 | 2 | 3;
-  /** Concise guidance describing when the LLM should choose this macro. */
-  readonly whenToUse?: string;
-  /** Concise anti-pattern guidance describing when NOT to use this macro. */
-  readonly whenNotToUse?: string;
-  /** Key domain fields required before rendering this macro meaningfully. */
-  readonly requiredDecisionFields?: readonly string[];
-  /** Fallback guidance when required decision fields are missing. */
-  readonly fallbackGuidance?: string;
-  /** Optional positive routing examples. */
-  readonly positiveExamples?: readonly string[];
-  /** Optional negative routing examples. */
-  readonly negativeExamples?: readonly string[];
 }
 
 export function defineComposite(def: CompositeDefinition): CompositeDefinition {

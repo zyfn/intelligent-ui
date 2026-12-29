@@ -61,7 +61,7 @@ export const FLYAI_OPERATIONS = {
 };
 
 const USAGE_BOUNDARY =
-  'Reference returned items by their short id in <ProductCard id="..." reason="..." /> or <TransportCard id="..." />; verified photos and booking URLs hydrate out-of-band from tool metadata. Never fabricate IDs or URLs, and never claim a booking is completed.';
+  'Reference returned items by short id only: <ProductCard id="h1" /> (hotels/attractions) or <TransportCard id="t1" /> (flights/trains). Never fabricate IDs or URLs, and never claim a booking is completed.';
 
 export const FLYAI_TOOL_DEFINITIONS = [
   {

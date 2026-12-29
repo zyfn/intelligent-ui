@@ -1,4 +1,4 @@
-import type { PatchOp, RenderAnomaly, RenderAnomalyPattern } from "@intelligent-ui/protocol";
+import { PRIMITIVES, type PatchOp, type RenderAnomaly, type RenderAnomalyPattern } from "@intelligent-ui/protocol";
 
 const STANDALONE_NAN_RE = /(?:^|[^A-Za-z])NaN(?![A-Za-z])/;
 const NEGATIVE_INFINITY_RE = /(?:^|[^A-Za-z0-9])-Infinity(?![A-Za-z])/;
@@ -11,55 +11,13 @@ const FENCED_CODE_RE = /```[\s\S]*?```|~~~[\s\S]*?~~~/g;
 const INLINE_CODE_RE = /`[^`\n]*`/g;
 const RAW_PASCAL_JSX_RE = /<([A-Z][A-Za-z0-9]*)(?=[\s/>])/g;
 
-const KNOWN_JSX_TAG_NAMES = new Set([
-  "Row",
-  "Col",
-  "Stack",
-  "StackItem",
-  "Spacer",
-  "Card",
-  "Grid",
-  "Carousel",
-  "Table",
-  "Divider",
-  "Title",
-  "Text",
-  "Badge",
-  "Markdown",
-  "Image",
-  "Icon",
-  "Loading",
-  "Popover",
-  "PopoverTrigger",
-  "PopoverContent",
-  "Button",
-  "Pressable",
-  "Input",
-  "Textarea",
-  "Checkbox",
-  "RadioGroup",
-  "Tabs",
-  "Select",
-  "Slider",
-  "DatePicker",
-  "Collapsible",
-  "Chart",
-  "Map",
-  "Svg",
-  "Math",
-  "Progress",
-  "Timeline",
-  "ProductCard",
-  "TransportCard",
-  "Price",
-  "WeatherCard",
-  "FollowUpBar",
-]);
+const KNOWN_JSX_TAG_NAMES: ReadonlySet<string> = new Set(
+  PRIMITIVES.map((p) => p.jsxName)
+);
 
 const IGNORED_PROP_KEYS = new Set([
   "onClick",
   "onChange",
-  "onOpenChange",
   "onMarkerClick",
   "action",
   "src",

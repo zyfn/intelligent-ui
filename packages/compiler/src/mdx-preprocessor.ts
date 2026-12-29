@@ -4,14 +4,14 @@
  * 1. Extracts genuine top-level JS/ESM declarations (`export const x = signal(...)`, `const data = [...]`,
  *    helper functions, and explicit security-sensitive statements) without misidentifying math equations
  *    like `p(h) = p_0 \exp(...)` as JS calls.
- * 2. Replaces embedded JSX elements (`<ProductCard />`, `<FollowUpBar />`, `<Badge>`, etc.),
+ * 2. Replaces embedded JSX elements (`<Card />`, `<HostWidget />`, `<Badge>`, etc.),
  *    LaTeX math (`$$...$$`, `\[...\]`, `\(...\)`, unambiguous `$...$`), and reactive `{expr}` / `{{expr}}`
  *    interpolations with private-use Unicode sentinels (`\uE000DIL<id>\uE001`).
  * 3. Parses the sentinel-protected Markdown prose with standard `mdast-util-from-markdown` + GFM
  *    (`micromark-extension-gfm` + `mdast-util-gfm`) into a real `mdast` tree (`heading`, `paragraph`,
  *    `blockquote`, `thematicBreak`, `code`, `list`, `table`).
  * 4. Fuses sentinels back into their exact positions, automatically splitting paragraphs around
- *    block-level JSX components so adjacent `<FollowUpBar />` / `<TransportCard />` tags are never
+ *    block-level JSX components so adjacent `<Card />` / `<HostWidget />` tags are never
  *    swallowed as plain text, and compiling GFM pipe tables into `<Table>` with clean rich cells.
  */
 import { fromMarkdown } from "mdast-util-from-markdown";
@@ -218,7 +218,7 @@ function tokenizeMarkdownWithSentinels(
       }
     }
 
-    // 5. Embedded JSX element (`<ProductCard ... />`, `<FollowUpBar ... />`, `<Badge>...</Badge>`, `<br/>`)
+    // 5. Embedded JSX element (`<Card ... />`, `<HostWidget ... />`, `<Badge>...</Badge>`, `<br/>`)
     if (ch === "<") {
       const htmlScan = scanMalformedHtmlInMarkdown(src, i);
       if (htmlScan) {
@@ -760,8 +760,8 @@ export function preprocessRestrictedMdx(source: string): MdxPreprocessResult {
       continue;
     }
 
-    // 3c. Top-level `{ ... }` JSX expression block (e.g. `{stays.filter(...).map((s, idx) => (\n <ProductCard ... />\n))}`)
-    // Must be consumed atomically so inner `<ProductCard />` lines are never split out of `.map()` scope!
+    // 3c. Top-level `{ ... }` JSX expression block (e.g. `{items.filter(...).map((item, idx) => (\n <Card ... />\n))}`)
+    // Must be consumed atomically so inner `<Card />` lines are never split out of `.map()` scope!
     if (trimmed.startsWith("{") && !trimmed.startsWith("{{")) {
       const remaining = lines.slice(i).join("\n");
       const leadWs = rawLine.length - rawLine.trimStart().length;

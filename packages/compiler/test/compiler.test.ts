@@ -34,7 +34,7 @@ function bootIsolatedSandbox() {
 
 function renderPayloadToStore(
   call: (req: Record<string, unknown>) => Record<string, unknown>,
-  payload: { programId: string; generation: number; code: string; constants?: Record<string, unknown>; asyncData?: Record<string, unknown> },
+  payload: { programId: string; generation: number; code: string; constants?: Record<string, unknown>; componentResults?: Record<string, unknown> },
   contextId = payload.programId
 ): { store: VirtualNodeStore; ops: unknown[]; res: Record<string, unknown> } {
   const res = call({
@@ -42,7 +42,7 @@ function renderPayloadToStore(
     contextId,
     code: payload.code,
     ...(payload.constants ? { constants: payload.constants } : {}),
-    ...(payload.asyncData ? { asyncData: payload.asyncData } : {}),
+    ...(payload.componentResults ? { componentResults: payload.componentResults } : {}),
   });
   assert.equal(res.error, undefined, `Sandbox mount failed for ${contextId}: ${JSON.stringify(res.error)}`);
   const store = new VirtualNodeStore();
@@ -159,7 +159,8 @@ test("Fixture 03 (async hydration): pending -> resolved -> failed without JS rec
     programId: scenario.programId,
     generation: scenario.generation,
     fallbackMarkdown: scenario.fallbackMarkdown,
-    asyncData: scenario.phases[0].asyncData,
+    composites: scenario.composites,
+    componentResults: scenario.phases[0].componentResults,
   });
   assert.ok(payload.code.length > 0);
 
@@ -174,12 +175,12 @@ test("Fixture 03 (async hydration): pending -> resolved -> failed without JS rec
             method: "mount",
             contextId: scenario.programId,
             code: payload.code,
-            asyncData: phase.asyncData,
+            componentResults: phase.componentResults,
           })
         : call({
-            method: "updateAsyncData",
+            method: "updateComponentResults",
             contextId: scenario.programId,
-            asyncData: phase.asyncData,
+            componentResults: phase.componentResults,
           });
     assert.equal(res.error, undefined);
     store.apply(res.ops, 1);
@@ -336,9 +337,10 @@ test("composite inlining and prompt generator work cleanly without product coupl
 
   const prompt = generateSystemPromptSchema();
   assert.ok(prompt.includes("<StackItem>"));
-  assert.ok(prompt.includes("<PopoverTrigger>"));
+  assert.ok(!prompt.includes("<PopoverTrigger>"));
+  assert.ok(!prompt.includes("<Collapsible>"));
   assert.ok(prompt.includes("FORBIDDEN props"));
-  assert.ok(prompt.includes("<Progress>"));
+  assert.ok(!prompt.includes("<Progress>"));
   assert.ok(prompt.includes("<Timeline>"));
 });
 
@@ -360,7 +362,8 @@ test("compiled cross-language fixtures stay 100% synced with live compiler outpu
     programId: sc3.programId,
     generation: sc3.generation,
     fallbackMarkdown: sc3.fallbackMarkdown,
-    asyncData: sc3.phases[0].asyncData,
+    composites: sc3.composites,
+    componentResults: sc3.phases[0].componentResults,
   }).payload;
   assert.deepEqual(live3, disk3);
 });

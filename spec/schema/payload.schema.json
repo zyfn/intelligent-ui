@@ -33,10 +33,10 @@
       "type": "object",
       "additionalProperties": true
     },
-    "asyncData": {
+    "componentResults": {
       "type": "object",
       "additionalProperties": {
-        "$ref": "#/$defs/AsyncDataEnvelope"
+        "$ref": "#/$defs/ComponentResultEnvelope"
       }
     },
     "requiredPrimitives": {
@@ -52,7 +52,7 @@
     }
   },
   "$defs": {
-    "AsyncDataEnvelope": {
+    "ComponentResultEnvelope": {
       "oneOf": [
         {
           "type": "object",

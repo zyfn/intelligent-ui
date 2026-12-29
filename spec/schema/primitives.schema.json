@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "coreCount": 32,
-  "extendedCount": 6,
-  "totalCount": 38,
+  "coreCount": 28,
+  "extendedCount": 5,
+  "totalCount": 33,
   "forbiddenProps": [
     "gap",
     "padding",
@@ -534,20 +534,6 @@
       }
     },
     {
-      "tag": "collapsible",
-      "jsxName": "Collapsible",
-      "tier": "core",
-      "category": "interactive",
-      "copySemantics": "collapsible",
-      "props": {
-        "title": { "type": "string" },
-        "subtitle": { "type": "string" },
-        "open": { "type": "boolean" },
-        "defaultOpen": { "type": "boolean" },
-        "onOpenChange": { "type": "callback", "payload": "boolean" }
-      }
-    },
-    {
       "tag": "image",
       "jsxName": "Image",
       "tier": "core",
@@ -587,37 +573,6 @@
       "props": {
         "variant": { "type": "enum", "values": ["skeleton", "spinner"] },
         "label": { "type": "string" }
-      }
-    },
-    {
-      "tag": "popover",
-      "jsxName": "Popover",
-      "tier": "core",
-      "category": "media_overlay",
-      "copySemantics": "transparent",
-      "props": {
-        "open": { "type": "boolean" },
-        "onOpenChange": { "type": "callback", "payload": "boolean" }
-      }
-    },
-    {
-      "tag": "popover-trigger",
-      "jsxName": "PopoverTrigger",
-      "tier": "core",
-      "category": "media_overlay",
-      "copySemantics": "transparent",
-      "props": {
-        "ariaLabel": { "type": "string" }
-      }
-    },
-    {
-      "tag": "popover-content",
-      "jsxName": "PopoverContent",
-      "tier": "core",
-      "category": "media_overlay",
-      "copySemantics": "block_join",
-      "props": {
-        "side": { "type": "enum", "values": ["top", "right", "bottom", "left"] }
       }
     },
     {
@@ -734,19 +689,6 @@
       "props": {
         "value": { "type": "string" },
         "block": { "type": "boolean" }
-      }
-    },
-    {
-      "tag": "progress",
-      "jsxName": "Progress",
-      "tier": "extended",
-      "category": "extended",
-      "copySemantics": "progress_summary",
-      "props": {
-        "value": { "type": "number" },
-        "max": { "type": "number" },
-        "label": { "type": "string" },
-        "subtext": { "type": "string" }
       }
     },
     {

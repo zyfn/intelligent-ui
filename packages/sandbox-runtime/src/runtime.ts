@@ -1,7 +1,7 @@
 import {
   isAllowedActionUrl,
   type ActionEnvelope,
-  type AsyncDataEnvelope,
+  type ComponentResultEnvelope,
   type HostContext,
   type PartialHostContext,
   type PropValue,
@@ -44,7 +44,7 @@ interface MountedContext {
   generation: number;
   code: string;
   constants: Record<string, unknown>;
-  asyncData: Record<string, AsyncDataEnvelope>;
+  componentResults: Record<string, ComponentResultEnvelope>;
   hostContext: HostContext;
   signals: SignalContext;
   reconciler: Reconciler;
@@ -168,6 +168,29 @@ function validateAndCloneActionChain(
           message: "open_url action requires an http://, https://, or single-slash relative URL",
         };
       }
+    } else if (actionType === "open_image_lightbox") {
+      const images = clonedPayload?.images;
+      const imagesValid =
+        images === undefined ||
+        images === null ||
+        (Array.isArray(images) &&
+          images.every((item) =>
+            typeof item === "string"
+              ? isAllowedActionUrl(item)
+              : Boolean(
+                  item &&
+                    typeof item === "object" &&
+                    !Array.isArray(item) &&
+                    isAllowedActionUrl((item as Record<string, unknown>).src)
+                )
+          ));
+      if (!isAllowedActionUrl(clonedPayload?.src) || !imagesValid) {
+        return {
+          ok: false,
+          code: "ACTION_UNSAFE_URL",
+          message: "open_image_lightbox action requires http://, https://, or single-slash relative image URLs",
+        };
+      }
     } else if (
       (actionType === "share" || actionType === "open_citation") &&
       clonedPayload?.url !== undefined &&
@@ -195,7 +218,7 @@ export interface SandboxHost {
     contextId: string,
     code: string,
     constants?: Record<string, unknown>,
-    asyncData?: Record<string, AsyncDataEnvelope>,
+    componentResults?: Record<string, ComponentResultEnvelope>,
     savedState?: Record<string, unknown>,
     hostContext?: HostContext
   ): SandboxStepResult;
@@ -205,9 +228,9 @@ export interface SandboxHost {
     code: string,
     constants?: Record<string, unknown>,
     hostContext?: HostContext,
-    asyncData?: Record<string, AsyncDataEnvelope>
+    componentResults?: Record<string, ComponentResultEnvelope>
   ): SandboxStepResult;
-  updateAsyncData(contextId: string, asyncData: Record<string, AsyncDataEnvelope>): SandboxStepResult;
+  updateComponentResults(contextId: string, componentResults: Record<string, ComponentResultEnvelope>): SandboxStepResult;
   updateHostContext(contextId: string, hostContext: PartialHostContext): SandboxStepResult;
   dispatchCallback(
     contextId: string,
@@ -286,13 +309,28 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
       breakpoint: ctx.signals.breakpoint,
       locale: ctx.signals.locale,
       constants: frozenConstants,
-      useAppData(key: string): AsyncDataEnvelope {
+      useComponentResult(key: string): ComponentResultEnvelope {
         const safe = safeKey(key);
-        const raw = Object.prototype.hasOwnProperty.call(ctx.asyncData, safe)
-          ? ctx.asyncData[String(safe)]
-          : undefined;
-        if (!raw) return Object.freeze({ status: "pending" }) as AsyncDataEnvelope;
-        return deepFreezeValue(clonePlainJsonValue(raw)) as AsyncDataEnvelope;
+        const trimmed = String(safe).trim();
+        if (!trimmed) {
+          return Object.freeze({
+            status: "failed",
+            code: "unavailable",
+            retryable: false,
+          }) as ComponentResultEnvelope;
+        }
+        if (Object.prototype.hasOwnProperty.call(ctx.componentResults, trimmed)) {
+          const raw = ctx.componentResults[trimmed];
+          if (raw) return deepFreezeValue(clonePlainJsonValue(raw)) as ComponentResultEnvelope;
+        }
+        if (Object.keys(ctx.componentResults).length > 0) {
+          return Object.freeze({
+            status: "failed",
+            code: "unavailable",
+            retryable: false,
+          }) as ComponentResultEnvelope;
+        }
+        return Object.freeze({ status: "pending" }) as ComponentResultEnvelope;
       },
       useAction() {
         return (action: ActionEnvelope): { ok: boolean; code?: string; message?: string } => {
@@ -407,7 +445,7 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
       contextId,
       code,
       constants = {},
-      asyncData = {},
+      componentResults = {},
       savedState,
       hostContext = { theme: "light", breakpoint: "compact" }
     ) {
@@ -426,7 +464,7 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
         generation: 0,
         code,
         constants,
-        asyncData: { ...asyncData },
+        componentResults: { ...componentResults },
         hostContext: resolvedHostContext,
         signals: createSignalContext(savedState, resolvedHostContext),
         reconciler: new Reconciler(),
@@ -440,7 +478,7 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
       return evaluateAndCommit(ctx, true);
     },
 
-    updateGeneration(contextId, generation, code, constants, hostContext, asyncData) {
+    updateGeneration(contextId, generation, code, constants, hostContext, componentResults) {
       const ctx = contexts.get(contextId);
       if (!ctx) {
         return {
@@ -457,8 +495,8 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
       if (constants !== undefined) {
         ctx.constants = constants;
       }
-      if (asyncData !== undefined) {
-        ctx.asyncData = { ...ctx.asyncData, ...asyncData };
+      if (componentResults !== undefined) {
+        ctx.componentResults = { ...ctx.componentResults, ...componentResults };
       }
       if (hostContext) {
         ctx.hostContext = hostContext;
@@ -467,7 +505,7 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
       return evaluateAndCommit(ctx, true);
     },
 
-    updateAsyncData(contextId, asyncData) {
+    updateComponentResults(contextId, componentResults) {
       const ctx = contexts.get(contextId);
       if (!ctx) {
         return {
@@ -476,7 +514,7 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
         };
       }
       touchLru(ctx);
-      ctx.asyncData = { ...ctx.asyncData, ...asyncData };
+      ctx.componentResults = { ...ctx.componentResults, ...componentResults };
       return evaluateAndCommit(ctx, false);
     },
 

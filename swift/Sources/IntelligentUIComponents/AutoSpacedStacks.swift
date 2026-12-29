@@ -46,8 +46,7 @@ struct AutoSpacedVStack: View {
     ) -> CGFloat {
         let spacing = config.tokens.spacing
         if (isGhostLinkRow(prevId) && (nextType == "divider" || isGhostLinkRow(currId)))
-            || (isGhostLinkRow(currId) && prevType == "divider")
-            || (prevType == "collapsible" && nextType == "collapsible") {
+            || (isGhostLinkRow(currId) && prevType == "divider") {
             return 0
         }
         if insideScrollableRow {

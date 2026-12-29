@@ -1,6 +1,6 @@
 /**
- * Single Source of Truth for the 5 canonical Tier-2 Composite Extension Macros
- * (`Price`, `ProductCard`, `TransportCard`, `WeatherCard`, `FollowUpBar`)
+ * Single Source of Truth for the 4 canonical Tier-2 Composite Extension Macros
+ * (`ProductCard`, `TransportCard`, `WeatherCard`, `FollowUp`)
  * shared across `examples/gallery/` (esbuild -> Apple JavaScriptCore) and
  * `examples/chat-agent/` (Node ESM server).
  *
@@ -9,154 +9,141 @@
  * reuse the exact same macro definitions with zero drift.
  */
 
-export function createCanonicalMacros(defineComposite) {
-  return {
-    Price: defineComposite({
-      version: "1.1.0",
-      priority: 2,
-      description:
-        "Standalone formatted currency readout with optional original price, unit, promotion, and subtext.",
-      props: {
-        amount: { type: "number | string", required: true },
-        currency: { type: "string" },
-        unit: { type: "string" },
-        original: { type: "number | string" },
-        promotion: { type: "string" },
-        subtext: { type: "string" },
-      },
-      propsSummary:
-        'amount: number | string, currency?: "$"|"USD"|"EUR"|"GBP"|"JPY"|"CNY"|"¥", unit?, original?: number | string, promotion?, subtext?',
-      example: '<Price amount={189} currency="$" original={239} unit="/night" subtext="Taxes included" />',
-      source: `(props) => {
-        const normalizeCurrency = (raw) => {
-          const trimmed = String(raw || "").trim();
-          if (!trimmed) return "";
-          const upper = trimmed.toUpperCase();
-          if (upper === "USD" || trimmed === "$") return "$";
-          if (upper === "EUR" || trimmed === "€") return "€";
-          if (upper === "GBP" || trimmed === "£") return "£";
-          if (upper === "CNY" || upper === "RMB" || upper === "JPY" || trimmed === "¥" || trimmed === "￥") return "¥";
-          if (upper === "HKD" || upper === "HK$") return "HK$";
-          if (upper === "TWD" || upper === "NT$") return "NT$";
-          if (upper === "KRW" || trimmed === "₩") return "₩";
-          if (upper === "INR" || trimmed === "₹") return "₹";
-          if (/^[A-Z]{2,4}$/.test(upper)) return upper + "\\u00A0";
-          return trimmed;
-        };
+const RENDER_PRICE_HELPER = `
+        const renderPrice = (p) => {
+          const normalizeCurrency = (raw) => {
+            const trimmed = String(raw || "").trim();
+            if (!trimmed) return "";
+            const upper = trimmed.toUpperCase();
+            if (upper === "USD" || trimmed === "$") return "$";
+            if (upper === "EUR" || trimmed === "€") return "€";
+            if (upper === "GBP" || trimmed === "£") return "£";
+            if (upper === "CNY" || upper === "RMB" || upper === "JPY" || trimmed === "¥" || trimmed === "￥") return "¥";
+            if (upper === "HKD" || upper === "HK$") return "HK$";
+            if (upper === "TWD" || upper === "NT$") return "NT$";
+            if (upper === "KRW" || trimmed === "₩") return "₩";
+            if (upper === "INR" || trimmed === "₹") return "₹";
+            if (/^[A-Z]{2,4}$/.test(upper)) return upper + "\\u00A0";
+            return trimmed;
+          };
 
-        const parseSinglePrice = (raw) => {
-          if (typeof raw === "number") {
-            return Number.isFinite(raw) ? { num: raw, embeddedCurrency: "" } : null;
+          const parseSinglePrice = (raw) => {
+            if (typeof raw === "number") {
+              return Number.isFinite(raw) ? { num: raw, embeddedCurrency: "" } : null;
+            }
+            const s = String(raw ?? "").trim();
+            if (!s) return null;
+            const m = /^(?:([¥￥$€£₩₹]|(?:USD|EUR|GBP|CNY|RMB|JPY|HK\\$|NT\\$))\\s*)?(-?\\d[\\d,]*(?:\\.\\d+)?)$/.exec(s);
+            if (!m) return null;
+            const n = Number(m[2].replace(/,/g, ""));
+            return Number.isFinite(n) ? { num: n, embeddedCurrency: m[1] || "" } : null;
+          };
+
+          const explicitEmptyCurrency = p.currency === "";
+          const hasExplicitCurrency = p.currency !== undefined && p.currency !== null && String(p.currency).trim() !== "";
+          const parsedAmount = parseSinglePrice(p.amount);
+          const currency = explicitEmptyCurrency
+            ? ""
+            : hasExplicitCurrency
+              ? normalizeCurrency(p.currency)
+              : (parsedAmount && parsedAmount.embeddedCurrency ? normalizeCurrency(parsedAmount.embeddedCurrency) : "");
+          const unit = p.unit ? String(p.unit).trim() : "";
+          const promotion = p.promotion ? String(p.promotion).trim() : "";
+          const subtext = (p.subtext || p.priceNote) ? String(p.subtext || p.priceNote).trim() : "";
+
+          const cleanedAmount = typeof p.amount === "number" ? String(p.amount) : String(p.amount ?? "").trim();
+          const isNumeric = Boolean(parsedAmount && Number.isFinite(parsedAmount.num));
+
+          if (!isNumeric) {
+            const amountStr = cleanedAmount;
+            const displayPrice = (!explicitEmptyCurrency && currency && /^[0-9-]/.test(amountStr)) ? (currency + amountStr) : amountStr;
+            return (
+              <Col align="start" gap="none">
+                <Row align="baseline" gap="xs">
+                  <Text variant="number-md" tabularNums={true}>
+                    <Text variant="number-md" weight="bold">{displayPrice}</Text>
+                    {unit ? <Text variant="micro" weight="normal" color="secondary">{unit}</Text> : null}
+                  </Text>
+                </Row>
+                {promotion ? <Text variant="caption" color="warning">{promotion}</Text> : null}
+                {subtext ? <Text variant="caption" color="secondary">{subtext}</Text> : null}
+              </Col>
+            );
           }
-          const s = String(raw ?? "").trim();
-          if (!s) return null;
-          const m = /^(?:([¥￥$€£₩₹]|(?:USD|EUR|GBP|CNY|RMB|JPY|HK\$|NT\$))\s*)?(-?\d[\d,]*(?:\.\d+)?)$/.exec(s);
-          if (!m) return null;
-          const n = Number(m[2].replace(/,/g, ""));
-          return Number.isFinite(n) ? { num: n, embeddedCurrency: m[1] || "" } : null;
-        };
 
-        const explicitEmptyCurrency = props.currency === "";
-        const hasExplicitCurrency = props.currency !== undefined && props.currency !== null && String(props.currency).trim() !== "";
-        const parsedAmount = parseSinglePrice(props.amount);
-        const currency = explicitEmptyCurrency
-          ? ""
-          : hasExplicitCurrency
-            ? normalizeCurrency(props.currency)
-            : (parsedAmount && parsedAmount.embeddedCurrency ? normalizeCurrency(parsedAmount.embeddedCurrency) : "");
-        const unit = props.unit ? String(props.unit).trim() : "";
-        const promotion = props.promotion ? String(props.promotion).trim() : "";
-        const subtext = (props.subtext || props.priceNote) ? String(props.subtext || props.priceNote).trim() : "";
+          const rawAmount = parsedAmount.num;
+          const isNegative = rawAmount < 0;
+          const absCents = Math.round(Math.abs(rawAmount) * 100);
+          const whole = String(Math.floor(absCents / 100));
+          const rem = absCents % 100;
+          const fraction = rem === 0 ? "" : ("." + (rem < 10 ? "0" + String(rem) : String(rem)));
 
-        const cleanedAmount = typeof props.amount === "number" ? String(props.amount) : String(props.amount ?? "").trim();
-        const isNumeric = Boolean(parsedAmount && Number.isFinite(parsedAmount.num));
+          const parsedOriginal = parseSinglePrice(p.original);
+          const origCents = parsedOriginal && parsedOriginal.num >= 0 ? Math.round(parsedOriginal.num * 100) : 0;
+          const showOriginal = !isNegative && origCents > absCents;
+          const origWhole = String(Math.floor(origCents / 100));
+          const origRem = origCents % 100;
+          const origFrac = origRem === 0 ? "" : ("." + (origRem < 10 ? "0" + String(origRem) : String(origRem)));
+          const origCurrency = currency || (parsedOriginal && parsedOriginal.embeddedCurrency ? normalizeCurrency(parsedOriginal.embeddedCurrency) : "");
+          const origText = showOriginal ? (origCurrency + origWhole + origFrac) : "";
 
-        if (!isNumeric) {
-          const amountStr = cleanedAmount;
-          const displayPrice = (!explicitEmptyCurrency && currency && /^[0-9-]/.test(amountStr)) ? (currency + amountStr) : amountStr;
           return (
             <Col align="start" gap="none">
               <Row align="baseline" gap="xs">
                 <Text variant="number-md" tabularNums={true}>
-                  <Text variant="number-md" weight="bold">{displayPrice}</Text>
+                  {isNegative ? <Text variant="number-md" weight="bold">{"-"}</Text> : null}
+                  {currency ? <Text variant="micro" weight="bold">{currency}</Text> : null}
+                  <Text variant="number-md" weight="bold">{whole}</Text>
+                  {fraction ? <Text variant="number-sm" weight="bold">{fraction}</Text> : null}
                   {unit ? <Text variant="micro" weight="normal" color="secondary">{unit}</Text> : null}
                 </Text>
+                {origText ? (
+                  <Text variant="micro" color="tertiary" strikethrough={true} tabularNums={true}>{origText}</Text>
+                ) : null}
               </Row>
               {promotion ? <Text variant="caption" color="warning">{promotion}</Text> : null}
               {subtext ? <Text variant="caption" color="secondary">{subtext}</Text> : null}
             </Col>
           );
-        }
+        };
+`;
 
-        const rawAmount = parsedAmount.num;
-        const isNegative = rawAmount < 0;
-        const absCents = Math.round(Math.abs(rawAmount) * 100);
-        const whole = String(Math.floor(absCents / 100));
-        const rem = absCents % 100;
-        const fraction = rem === 0 ? "" : ("." + (rem < 10 ? "0" + String(rem) : String(rem)));
-
-        const parsedOriginal = parseSinglePrice(props.original);
-        const origCents = parsedOriginal && parsedOriginal.num >= 0 ? Math.round(parsedOriginal.num * 100) : 0;
-        const showOriginal = !isNegative && origCents > absCents;
-        const origWhole = String(Math.floor(origCents / 100));
-        const origRem = origCents % 100;
-        const origFrac = origRem === 0 ? "" : ("." + (origRem < 10 ? "0" + String(origRem) : String(origRem)));
-        const origCurrency = currency || (parsedOriginal && parsedOriginal.embeddedCurrency ? normalizeCurrency(parsedOriginal.embeddedCurrency) : "");
-        const origText = showOriginal ? (origCurrency + origWhole + origFrac) : "";
-
-        return (
-          <Col align="start" gap="none">
-            <Row align="baseline" gap="xs">
-              <Text variant="number-md" tabularNums={true}>
-                {isNegative ? <Text variant="number-md" weight="bold">{"-"}</Text> : null}
-                {currency ? <Text variant="micro" weight="bold">{currency}</Text> : null}
-                <Text variant="number-md" weight="bold">{whole}</Text>
-                {fraction ? <Text variant="number-sm" weight="bold">{fraction}</Text> : null}
-                {unit ? <Text variant="micro" weight="normal" color="secondary">{unit}</Text> : null}
-              </Text>
-              {origText ? (
-                <Text variant="micro" color="tertiary" strikethrough={true} tabularNums={true}>{origText}</Text>
-              ) : null}
-            </Row>
-            {promotion ? <Text variant="caption" color="warning">{promotion}</Text> : null}
-            {subtext ? <Text variant="caption" color="secondary">{subtext}</Text> : null}
-          </Col>
-        );
-      }`,
-    }),
-
+export function createCanonicalMacros(defineComposite) {
+  return {
     ProductCard: defineComposite({
-      version: "2.0.0",
+      version: "2.1.0",
       priority: 1,
       description:
-        "Data-separated entity card for hotels, venues, or products. Pass only the tool-returned short `id` plus optional `reason`, `badge`, or `imagePosition`; verified photos, tags, pricing, and booking URLs hydrate out-of-band from `constants.__byId`.",
+        "Commerce card for hotels, attractions/tickets, and retail products. Pass only the tool-returned short `id`; media, pricing, tags, and booking link fill in automatically.",
       props: {
         id: { type: "string", required: true },
-        reason: { type: "string" },
-        badge: { type: "string" },
-        imagePosition: { type: "string" },
       },
-      propsSummary:
-        'id: string (required, tool item id), reason?: string, badge?: string, imagePosition?: "top"|"leading"',
-      example:
-        '<ProductCard id="h1" badge="Editor\'s Pick" reason="Quiet lakeside view with breakfast included" />',
-      source: `(props) => {
-        const lookupById = (rawId) => {
-          if (!rawId || typeof constants !== "object" || !constants) return null;
-          const byId = constants.__byId && typeof constants.__byId === "object" ? constants.__byId : null;
-          if (byId && Object.keys(byId).includes(rawId)) return byId[rawId];
-          return null;
-        };
+      propsSummary: "id: string",
+      source: `(props) => {${RENDER_PRICE_HELPER}
         const rawId = props.id !== undefined && props.id !== null ? String(props.id).trim() : "";
-        const ref = lookupById(rawId);
+        const resolved = useComponentResult(rawId);
+        const localeIsZh = Boolean(locale && locale.value && String(locale.value).toLowerCase().startsWith("zh"));
+        if (resolved.status === "pending") {
+          return (
+            <Card variant="default">
+              <Loading variant="skeleton" label={localeIsZh ? "正在加载商品信息..." : "Loading product..."} />
+            </Card>
+          );
+        }
+        if (resolved.status !== "resolved") return null;
+        const baseState = resolved.state && typeof resolved.state === "object" && !Array.isArray(resolved.state) ? resolved.state : null;
+        const baseMeta = resolved.meta && typeof resolved.meta === "object" && !Array.isArray(resolved.meta) ? resolved.meta : null;
+        const ref = baseState && baseMeta ? { ...baseState, ...baseMeta } : (baseMeta || baseState);
         if (!ref || typeof ref !== "object") return null;
 
-        const resolvedTitle = ref.title !== undefined && ref.title !== null ? String(ref.title).trim() : "";
-        const resolvedSubtitle = ref.subtitle;
-        const explicitReason = props.reason !== undefined && props.reason !== null ? String(props.reason).trim() : "";
-        const resolvedDescription = explicitReason || ref.description;
-        const explicitBadge = props.badge !== undefined && props.badge !== null ? String(props.badge).trim() : "";
-        const badgeText = explicitBadge || (ref.badge ? String(ref.badge).trim() : "");
+        const resolvedTitle = ref.title !== undefined && ref.title !== null
+          ? String(ref.title).trim()
+          : (ref.name !== undefined && ref.name !== null ? String(ref.name).trim() : "");
+        const resolvedSubtitle = ref.subtitle !== undefined
+          ? ref.subtitle
+          : (ref.merchant !== undefined ? ref.merchant : (ref.brand !== undefined ? ref.brand : ref.address));
+        const resolvedDescription = ref.commentary !== undefined ? ref.commentary : ref.description;
+        const badgeText = ref.badge ? String(ref.badge).trim() : "";
 
         const rawImg = ref.image !== undefined ? ref.image : ref.imageUrl;
         const imgObj = typeof rawImg === "string"
@@ -166,14 +153,8 @@ export function createCanonicalMacros(defineComposite) {
               : null);
         const imgSrc = imgObj && typeof imgObj.src === "string" ? imgObj.src.trim() : "";
         const hasImg = imgSrc.startsWith("https://") || imgSrc.startsWith("http://") || (imgSrc.startsWith("/") && !imgSrc.startsWith("//") && !imgSrc.startsWith("/\\\\"));
-        const explicitPos = props.imagePosition ? String(props.imagePosition).trim().toLowerCase() : "";
-        const isLeading = hasImg && (
-          explicitPos === "leading"
-            ? true
-            : explicitPos === "top"
-              ? false
-              : (ref.imagePosition === "leading" || Boolean(imgObj && imgObj.position === "leading"))
-        );
+        const renderAs = String(ref.renderAs || ref.render_as || ref.imagePosition || (imgObj && imgObj.position) || "").trim().toLowerCase();
+        const isLeading = hasImg && renderAs === "leading";
         const isZh = /[\\u4e00-\\u9fff]/.test(String(resolvedTitle || "") + String(resolvedSubtitle || "") + String(resolvedDescription || ""));
 
         const rawPrice = ref.price;
@@ -246,16 +227,7 @@ export function createCanonicalMacros(defineComposite) {
 
         const footerRow = hasFooter ? (
           <Row justify="between" align="center" gap="sm">
-            {hasPrice ? (
-              <Price
-                amount={priceObj.amount}
-                currency={priceObj.currency}
-                unit={priceObj.unit}
-                original={priceObj.original}
-                promotion={priceObj.promotion}
-                subtext={priceObj.subtext}
-              />
-            ) : <Spacer />}
+            {hasPrice ? renderPrice(priceObj) : <Spacer />}
             {hasAction ? (
               <Button
                 variant="solid"
@@ -314,33 +286,43 @@ export function createCanonicalMacros(defineComposite) {
     }),
 
     TransportCard: defineComposite({
-      version: "2.0.0",
+      version: "2.1.0",
       priority: 1,
       description:
-        "Data-separated flight, rail, bus, taxi, or ferry itinerary card. Pass only the tool-returned short `id`; route segments, times, fares, tags, and booking links hydrate out-of-band from `constants.__byId`.",
+        "Flight, train, bus, or ferry itinerary card. Pass only the tool-returned short `id`; route segments, times, fare, and booking link fill in automatically.",
       props: {
         id: { type: "string", required: true },
       },
-      propsSummary: "id: string (required, tool itinerary id)",
-      example: '<TransportCard id="t1" />',
-      source: `(props) => {
-        const lookupById = (rawId) => {
-          if (!rawId || typeof constants !== "object" || !constants) return null;
-          const byId = constants.__byId && typeof constants.__byId === "object" ? constants.__byId : null;
-          if (byId && Object.keys(byId).includes(rawId)) return byId[rawId];
-          return null;
-        };
+      propsSummary: "id: string",
+      source: `(props) => {${RENDER_PRICE_HELPER}
         const rawId = props.id !== undefined && props.id !== null ? String(props.id).trim() : "";
-        const ref = lookupById(rawId);
+        const resolved = useComponentResult(rawId);
+        const localeIsZh = Boolean(locale && locale.value && String(locale.value).toLowerCase().startsWith("zh"));
+        if (resolved.status === "pending") {
+          return (
+            <Card variant="default">
+              <Loading variant="skeleton" label={localeIsZh ? "正在加载班次信息..." : "Loading itinerary..."} />
+            </Card>
+          );
+        }
+        if (resolved.status !== "resolved") return null;
+        const baseState = resolved.state && typeof resolved.state === "object" && !Array.isArray(resolved.state) ? resolved.state : null;
+        const baseMeta = resolved.meta && typeof resolved.meta === "object" && !Array.isArray(resolved.meta) ? resolved.meta : null;
+        const ref = baseState && baseMeta ? { ...baseState, ...baseMeta } : (baseMeta || baseState);
         if (!ref || typeof ref !== "object") return null;
 
         const rawSegs = Array.isArray(ref.segments) ? ref.segments : [];
         const segments = rawSegs.filter((s) => s && typeof s === "object");
         if (segments.length === 0) return null;
+        const carrierName = (ref.carrierName || ref.airlineName) ? String(ref.carrierName || ref.airlineName).trim() : "";
+        const operatingCarrier = ref.operatingCarrier ? String(ref.operatingCarrier).trim() : "";
+        const bookingDetails = Array.isArray(ref.bookingDetails)
+          ? ref.bookingDetails.map((d) => String(d ?? "").trim()).filter(Boolean).slice(0, 3)
+          : [];
         const cardIsZh = segments.some((s) => {
           const fn = s.from && typeof s.from === "object" ? String(s.from.name || "") : String(s.from || "");
           const tn = s.to && typeof s.to === "object" ? String(s.to.name || "") : String(s.to || "");
-          return /[\\u4e00-\\u9fff]/.test(fn + tn + String(s.details || ""));
+          return /[\\u4e00-\\u9fff]/.test(fn + tn + String(s.details || "") + carrierName);
         });
         const iconForMode = (rawMode) => {
           const mode = String(rawMode || "flight").trim().toLowerCase();
@@ -412,6 +394,12 @@ export function createCanonicalMacros(defineComposite) {
 
         return (
           <Card variant="default">
+            {carrierName ? (
+              <Col gap="none">
+                <Text variant="caption" weight="semibold" maxLines={1} truncate={true}>{carrierName}</Text>
+                {operatingCarrier ? <Text variant="micro" color="tertiary" maxLines={1} truncate={true}>{operatingCarrier}</Text> : null}
+              </Col>
+            ) : null}
             {segments.map((seg, idx) => {
               const from = seg.from && typeof seg.from === "object" ? seg.from : { name: String(seg.from || "") };
               const to = seg.to && typeof seg.to === "object" ? seg.to : { name: String(seg.to || "") };
@@ -490,6 +478,13 @@ export function createCanonicalMacros(defineComposite) {
                 </Col>
               );
             })}
+            {bookingDetails.length > 0 ? (
+              <Col gap="xs">
+                {bookingDetails.map((detail, idx) => (
+                  <Text key={String(idx)} variant="caption" color="secondary">{detail}</Text>
+                ))}
+              </Col>
+            ) : null}
             {cardTags.length > 0 ? (
               <Row wrap="wrap" gap="xs">
                 {cardTags.map((tag, idx) => (
@@ -500,16 +495,7 @@ export function createCanonicalMacros(defineComposite) {
             {hasFooter ? <Divider variant="dashed" /> : null}
             {hasFooter ? (
               <Row justify="between" align="center">
-                {hasPrice ? (
-                  <Price
-                    amount={priceObj.amount}
-                    currency={priceObj.currency}
-                    unit={priceObj.unit}
-                    original={priceObj.original}
-                    promotion={priceObj.promotion}
-                    subtext={priceObj.subtext}
-                  />
-                ) : <Spacer />}
+                {hasPrice ? renderPrice(priceObj) : <Spacer />}
                 {hasAction ? (
                   <Button
                     variant="solid"
@@ -531,32 +517,46 @@ export function createCanonicalMacros(defineComposite) {
     }),
 
     WeatherCard: defineComposite({
-      version: "2.2.0",
+      version: "3.0.0",
       priority: 1,
       description:
-        "Current weather with optional hourly (>= 2 slots) or daily (>= 2 days) forecast strip; pass short sky labels in condition.",
+        "Weather forecast card with current conditions and hourly/daily strip. Pass only the tool-returned short `id`.",
       props: {
-        city: { type: "string", required: true },
-        date: { type: "string" },
-        condition: { type: "string", required: true },
-        temp: { type: "number | string", required: true },
-        tempRange: { type: "string" },
-        humidity: { type: "string" },
-        wind: { type: "string" },
-        tip: { type: "string" },
-        hourly: { type: "array" },
-        daily: { type: "array" },
+        id: { type: "string", required: true },
       },
-      propsSummary:
-        "city: string, date?, condition: string, temp: number | string, tempRange?, humidity?, wind?, hourly?: [{ time, condition, temp, rainProb? }], daily?: [{ day, condition, low, high, rainProb? }]",
-      example:
-        '<WeatherCard city="Tokyo" date="Today" condition="Clear" temp="10°C" tempRange="2°–12°" humidity="45%" wind="6 km/h" hourly={[{ time: "09:00", condition: "Clear", temp: 6, rainProb: "0%" }, { time: "12:00", condition: "Clear", temp: 10, rainProb: "0%" }, { time: "15:00", condition: "Partly Cloudy", temp: 12, rainProb: "10%" }, { time: "18:00", condition: "Light Rain", temp: 8, rainProb: "45%" }]} />',
+      propsSummary: "id: string",
       source: `(props) => {
-        const hourly = Array.isArray(props.hourly) ? props.hourly : [];
-        const daily = Array.isArray(props.daily) ? props.daily : [];
+        const rawId = props.id !== undefined && props.id !== null ? String(props.id).trim() : "";
+        const resolved = useComponentResult(rawId);
+        const localeIsZh = Boolean(locale && locale.value && String(locale.value).toLowerCase().startsWith("zh"));
+        if (resolved.status === "pending") {
+          return (
+            <Card variant="default">
+              <Loading variant="skeleton" label={localeIsZh ? "正在加载天气信息..." : "Loading weather..."} />
+            </Card>
+          );
+        }
+        if (resolved.status !== "resolved") return null;
+        const baseState = resolved.state && typeof resolved.state === "object" && !Array.isArray(resolved.state) ? resolved.state : null;
+        const baseMeta = resolved.meta && typeof resolved.meta === "object" && !Array.isArray(resolved.meta) ? resolved.meta : null;
+        const ref = baseState && baseMeta ? { ...baseState, ...baseMeta } : (baseMeta || baseState);
+        if (!ref || typeof ref !== "object") return null;
+
+        const cur = ref.current && typeof ref.current === "object" ? ref.current : {};
+        const city = ref.city !== undefined && ref.city !== null ? String(ref.city).trim() : "";
+        const rawDate = ref.date !== undefined ? ref.date : "";
+        const rawCondition = ref.condition !== undefined ? ref.condition : (cur.condition !== undefined ? cur.condition : "");
+        const rawTemp = ref.temp !== undefined ? ref.temp : (cur.tempC !== undefined ? (String(cur.tempC) + "°C") : undefined);
+        const rawTempRange = ref.tempRange;
+        const rawHumidity = ref.humidity !== undefined ? ref.humidity : cur.humidity;
+        const rawWind = ref.wind !== undefined ? ref.wind : cur.windKmh;
+        const rawTip = ref.tip;
+
+        const hourly = Array.isArray(ref.hourly) ? ref.hourly : [];
+        const daily = Array.isArray(ref.daily) ? ref.daily : [];
         const showHourly = hourly.length >= 2 && daily.length <= 1;
         const showDaily = !showHourly && daily.length >= 2;
-        const isZh = /[\\u4e00-\\u9fff]/.test(String(props.city || "") + String(props.condition || "") + String(props.date || ""));
+        const isZh = /[\\u4e00-\\u9fff]/.test(city + String(rawCondition || "") + String(rawDate || ""));
 
         const formatTempValue = (raw, keepUnit) => {
           if (raw === undefined || raw === null) return "";
@@ -587,13 +587,14 @@ export function createCanonicalMacros(defineComposite) {
 
         const isTempRangeText = (s) => /-?\\d+°?\\s*[–—~～-]\\s*-?\\d+/.test(String(s || ""));
         const singleDay = daily.length === 1 ? daily[0] : null;
-        let shownTemp = formatTempValue(props.temp, true);
+        let shownTemp = formatTempValue(rawTemp, true);
         if (!shownTemp && singleDay && singleDay.low !== undefined && singleDay.high !== undefined) {
           const lo = formatTempValue(singleDay.low, false);
           const hi = formatTempValue(singleDay.high, false);
           if (lo && hi) shownTemp = lo + "–" + hi;
         }
-        const shownRange = formatTempValue(props.tempRange, false);
+        if (!city && !shownTemp && !rawCondition) return null;
+        const shownRange = formatTempValue(rawTempRange, false);
 
         const matchWeatherIcon = (raw) => {
           const s = String(raw || "").toLowerCase();
@@ -629,7 +630,7 @@ export function createCanonicalMacros(defineComposite) {
           || (daily.length > 0 && daily[0] && daily[0].condition)
           || (hourly.length > 0 && hourly[0] && hourly[0].condition)
           || "";
-        const displayCondition = cleanCondition(props.condition, fallbackCond);
+        const displayCondition = cleanCondition(rawCondition, fallbackCond);
 
         const formatHeaderDate = (raw) => {
           const s = String(raw || "").trim();
@@ -671,11 +672,11 @@ export function createCanonicalMacros(defineComposite) {
         const summaryParts = [];
         if (displayCondition) summaryParts.push(displayCondition);
         if (includeRange) summaryParts.push(shownRange);
-        if (props.humidity && String(props.humidity).trim()) summaryParts.push(String(props.humidity).trim());
-        if (props.wind && String(props.wind).trim()) summaryParts.push(String(props.wind).trim());
+        if (rawHumidity && String(rawHumidity).trim()) summaryParts.push(String(rawHumidity).trim());
+        if (rawWind && String(rawWind).trim()) summaryParts.push(String(rawWind).trim());
         const summaryLine = summaryParts.join(" · ");
-        const headerDate = formatHeaderDate(props.date);
-        const heroIcon = weatherIcon(displayCondition || props.condition, fallbackCond);
+        const headerDate = formatHeaderDate(rawDate);
+        const heroIcon = weatherIcon(displayCondition || rawCondition, fallbackCond);
 
         return (
           <Card variant="default">
@@ -683,7 +684,7 @@ export function createCanonicalMacros(defineComposite) {
               <Row justify="between" align="center" gap="md">
                 <Col grow={true} gap="xs">
                   <Row align="baseline" gap="xs">
-                    <Text variant="caption" weight="semibold">{String(props.city || "")}</Text>
+                    <Text variant="caption" weight="semibold">{city}</Text>
                     {headerDate ? <Text variant="micro" color="tertiary">{headerDate}</Text> : null}
                   </Row>
                   {shownTemp ? <Text variant="number-lg" tabularNums={true}>{shownTemp}</Text> : null}
@@ -702,8 +703,6 @@ export function createCanonicalMacros(defineComposite) {
                       key={String(idx)}
                       align="center"
                       gap="xs"
-                      surface={idx === 0 ? "subtle" : "clear"}
-                      radius="lg"
                     >
                       <Text variant="micro" weight="medium" maxLines={1}>{shortHour(h.time)}</Text>
                       <Icon name={weatherIcon(h.condition, heroIcon)} size="md" color="default" />
@@ -724,8 +723,6 @@ export function createCanonicalMacros(defineComposite) {
                       key={String(idx)}
                       align="center"
                       gap="xs"
-                      surface={idx === 0 ? "subtle" : "clear"}
-                      radius="lg"
                     >
                       <Text variant="micro" weight="medium" maxLines={1}>{shortDay(d.day)}</Text>
                       <Icon name={weatherIcon(d.condition, heroIcon)} size="md" color="default" />
@@ -737,51 +734,36 @@ export function createCanonicalMacros(defineComposite) {
                 })}
               </Row>
             ) : null}
-            {props.tip ? <Text variant="micro" color="tertiary">{String(props.tip)}</Text> : null}
+            {rawTip ? <Text variant="micro" color="tertiary">{String(rawTip)}</Text> : null}
           </Card>
         );
       }`,
     }),
 
-    FollowUpBar: defineComposite({
+    FollowUp: defineComposite({
       version: "1.0.0",
       priority: 3,
-      description: "Optional follow-up prompt rows (omit on direct answers; use only in multi-step planning).",
+      description:
+        "Clickable follow-up suggestion row. Emit 1–3 sibling `<FollowUp />` tags only when logical next steps genuinely help.",
       props: {
-        items: { type: "array", required: true },
+        value: { type: "string", required: true },
+        query: { type: "string" },
       },
-      propsSummary: "items: (string | { label, message? })[]",
-      example: '<FollowUpBar items={["Compare under $200", "Show map & walking times"]} />',
+      propsSummary: "value: string, query?: string",
       source: `(props) => {
-        const rawItems = Array.isArray(props.items) ? props.items : [];
-        const rows = rawItems
-          .map((item) => {
-            const label = typeof item === "string"
-              ? item
-              : String(item && (item.label || item.text || item.title) ? (item.label || item.text || item.title) : "");
-            const message = typeof item === "string"
-              ? item
-              : String(item && (item.message || item.prompt) ? (item.message || item.prompt) : label);
-            return { label: label.trim(), message: message.trim() };
-          })
-          .filter((row) => row.label.length > 0);
-        if (rows.length === 0) return null;
+        const label = props.value !== undefined && props.value !== null ? String(props.value).trim() : "";
+        if (!label) return null;
+        const rawQuery = props.query !== undefined && props.query !== null ? String(props.query).trim() : "";
+        const message = rawQuery || label;
         return (
-          <Col align="stretch">
-            {rows.map((row, idx) => (
-              <Col key={String(idx)} align="stretch">
-                {idx > 0 ? <Divider /> : null}
-                <Button
-                  variant="ghost"
-                  color="secondary"
-                  block={true}
-                  iconEnd="arrow-right"
-                  label={row.label}
-                  action={{ type: "continue_conversation", payload: { message: row.message } }}
-                />
-              </Col>
-            ))}
-          </Col>
+          <Button
+            variant="ghost"
+            color="secondary"
+            block={true}
+            iconEnd="arrow-right"
+            label={label}
+            action={{ type: "continue_conversation", payload: { message } }}
+          />
         );
       }`,
     }),

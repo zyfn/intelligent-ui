@@ -178,7 +178,7 @@ const FORM_CONTROL_TAGS = new Set([
   "date-picker",
 ]);
 
-const MAJOR_VISUAL_TAGS = new Set(["card", "table", "chart", "map", "carousel", "progress", "timeline"]);
+const MAJOR_VISUAL_TAGS = new Set(["card", "table", "chart", "map", "carousel", "timeline"]);
 
 /**
  * Pure deterministic auto-spacing resolver mapping to the 5-step linear ruler,
@@ -237,7 +237,6 @@ export function parseDeclarativeAction(
   }
   const envelope: ActionEnvelope = {
     type: obj.type,
-    ...(typeof obj.handler === "string" ? { handler: obj.handler } : {}),
     ...(obj.payload && typeof obj.payload === "object" && !Array.isArray(obj.payload)
       ? { payload: obj.payload as Record<string, PropValue> }
       : {}),

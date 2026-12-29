@@ -3,13 +3,13 @@ import GalleryShared
 import IntelligentUICore
 import Testing
 
-@Test("GalleryCatalogLoader decodes real Schema v2 catalog with 38 primitives, 5 macros, and 18 scenes")
+@Test("GalleryCatalogLoader decodes real Schema v2 catalog with 33 primitives, 4 macros, and 18 scenes")
 func galleryCatalogDecodesRealSchemaV2() throws {
     let catalog = try GalleryCatalogLoader.load()
     #expect(catalog.schemaVersion == 2)
-    #expect(catalog.coveredPrimitives.count == 38)
-    #expect(catalog.components.count == 38)
-    #expect(catalog.macros.count == 5)
+    #expect(catalog.coveredPrimitives.count == 33)
+    #expect(catalog.components.count == 33)
+    #expect(catalog.macros.count == 4)
     #expect(catalog.items.count == 18)
     #expect(catalog.componentGroups().count == 4)
     #expect(!catalog.macroGroups().isEmpty)
@@ -19,7 +19,7 @@ func galleryCatalogDecodesRealSchemaV2() throws {
     #expect(colDoc.presets.count >= 2)
     #expect(colDoc.macroOnlyProps.contains("grow"))
 
-    let expectedMacros = Set(["ProductCard", "TransportCard", "Price", "WeatherCard", "FollowUpBar"])
+    let expectedMacros = Set(["ProductCard", "TransportCard", "WeatherCard", "FollowUp"])
     let actualMacros = Set(catalog.macros.map(\.jsxName))
     #expect(actualMacros == expectedMacros)
     for macro in catalog.macros {
@@ -93,24 +93,26 @@ func galleryDemoImageLoaderOfflineArtworks() async throws {
 @Test("GalleryLiveCompiler compiles canonical Tier-2 extension macros in-process via JavaScriptCore")
 func galleryLiveCompilerCompilesCanonicalMacros() async throws {
     let catalog = try GalleryCatalogLoader.load()
-    #expect(catalog.macros.count == 5)
+    #expect(catalog.macros.count == 4)
 
+    let dataSeparatedMacros = Set(["ProductCard", "TransportCard", "WeatherCard"])
     for macro in catalog.macros {
         let firstPreset = try #require(macro.presets.first)
-        if macro.jsxName == "ProductCard" || macro.jsxName == "TransportCard" {
-            #expect(firstPreset.payload.constants != nil, "Data-separated macro \(macro.jsxName) preset must carry out-of-band constants")
+        if dataSeparatedMacros.contains(macro.jsxName) {
+            #expect(firstPreset.payload.componentResults != nil, "Data-separated macro \(macro.jsxName) preset must carry out-of-band componentResults")
         }
         let compiled = await GalleryLiveCompiler.shared.compile(
             mdx: firstPreset.mdx,
             programId: "test-macro-\(macro.tag)",
             generation: 1,
-            constants: firstPreset.payload.constants
+            constants: firstPreset.payload.constants,
+            componentResults: firstPreset.payload.componentResults
         )
         switch compiled {
         case let .success(ok):
             #expect(!ok.payload.code.isEmpty, "Expected compiled JS code for macro \(macro.jsxName)")
-            if macro.jsxName == "ProductCard" || macro.jsxName == "TransportCard" {
-                #expect(ok.payload.constants == firstPreset.payload.constants, "Live compiler must preserve constants for \(macro.jsxName)")
+            if dataSeparatedMacros.contains(macro.jsxName) {
+                #expect(ok.payload.componentResults == firstPreset.payload.componentResults, "Live compiler must preserve componentResults for \(macro.jsxName)")
             }
         case let .failure(err):
             Issue.record("Failed to live-compile macro \(macro.jsxName): \(err.formattedDiagnostic)")

@@ -230,6 +230,7 @@ private struct GalleryiOSDetailView: View {
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @StateObject private var engine = GallerySceneEngine()
+    @State private var lightboxItem: GalleryiOSLightboxItem?
 
     var body: some View {
         ScrollView {
@@ -244,12 +245,23 @@ private struct GalleryiOSDetailView: View {
                         Task { @MainActor in engine?.dispatchCallback(callbackId: cbId, args: args) }
                     },
                     onAction: { [weak engine] action in
-                        Task { @MainActor in engine?.recordAction(action) }
+                        Task { @MainActor in
+                            engine?.recordAction(action)
+                            if action.type == "open_image_lightbox",
+                               let src = action.payload?["src"]?.stringValue,
+                               let url = URL(string: src) {
+                                lightboxItem = GalleryiOSLightboxItem(url: url, alt: action.payload?["alt"]?.stringValue ?? "")
+                            }
+                        }
                     }
                 )
                 IntelligentUISurfaceView(store: engine.store, fallbackMarkdown: engine.fallbackMarkdown, config: config)
             }
             .padding(16)
+        }
+        .sheet(item: $lightboxItem) { item in
+            GalleryiOSLightboxSheet(item: item)
+                .preferredColorScheme(.dark)
         }
         .background(
             (preferences.isDarkMode
@@ -286,6 +298,7 @@ private struct GalleryiOSComponentDetailView: View {
 
     @StateObject private var engine = GallerySceneEngine()
     @State private var presetIndex = 0
+    @State private var lightboxItem: GalleryiOSLightboxItem?
 
     var body: some View {
         ScrollView {
@@ -313,12 +326,23 @@ private struct GalleryiOSComponentDetailView: View {
                         Task { @MainActor in engine?.dispatchCallback(callbackId: cbId, args: args) }
                     },
                     onAction: { [weak engine] action in
-                        Task { @MainActor in engine?.recordAction(action) }
+                        Task { @MainActor in
+                            engine?.recordAction(action)
+                            if action.type == "open_image_lightbox",
+                               let src = action.payload?["src"]?.stringValue,
+                               let url = URL(string: src) {
+                                lightboxItem = GalleryiOSLightboxItem(url: url, alt: action.payload?["alt"]?.stringValue ?? "")
+                            }
+                        }
                     }
                 )
                 IntelligentUISurfaceView(store: engine.store, fallbackMarkdown: engine.fallbackMarkdown, config: config)
             }
             .padding(16)
+        }
+        .sheet(item: $lightboxItem) { item in
+            GalleryiOSLightboxSheet(item: item)
+                .preferredColorScheme(.dark)
         }
         .background(
             (preferences.isDarkMode
@@ -349,6 +373,64 @@ private struct GalleryiOSComponentDetailView: View {
 
     private func updateContext() {
         engine.updateHostContextIfNeeded(preferences.hostContext(breakpointOverride: .compact))
+    }
+}
+
+private struct GalleryiOSLightboxItem: Identifiable {
+    let id: String
+    let url: URL
+    let alt: String
+
+    init(url: URL, alt: String) {
+        self.id = url.absoluteString
+        self.url = url
+        self.alt = alt
+    }
+}
+
+private struct GalleryiOSLightboxSheet: View {
+    let item: GalleryiOSLightboxItem
+    @Environment(\.dismiss) private var dismiss
+    @State private var loaded: UIImage?
+    @State private var failed = false
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                Color.black.ignoresSafeArea()
+                if let loaded {
+                    SwiftUI.Image(uiImage: loaded)
+                        .resizable()
+                        .scaledToFit()
+                        .padding(16)
+                } else if failed {
+                    SwiftUI.Image(systemName: "photo")
+                        .font(.largeTitle)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ProgressView().tint(.white)
+                }
+            }
+            .navigationTitle(item.alt.isEmpty ? "Preview" : item.alt)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+            .task(id: item.url) {
+                do {
+                    let data = try await GalleryDemoImageLoader.shared.loadImageData(from: item.url)
+                    if let decoded = UIImage(data: data) {
+                        loaded = decoded
+                    } else {
+                        failed = true
+                    }
+                } catch {
+                    failed = true
+                }
+            }
+        }
     }
 }
 #endif

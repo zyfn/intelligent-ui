@@ -213,7 +213,7 @@
 
   // packages/protocol/dist-ts/primitives.js
   var PRIMITIVES = [
-    // Core: Layout (10)
+    // Core: Layout (11)
     {
       tag: "row",
       jsxName: "Row",
@@ -411,7 +411,7 @@
       copySemantics: "markdown_raw",
       allowedProps: ["children", "key"]
     },
-    // Core: Interactive (11)
+    // Core: Interactive (10)
     {
       tag: "button",
       jsxName: "Button",
@@ -524,15 +524,7 @@
       copySemantics: "input_value",
       allowedProps: ["value", "defaultValue", "min", "max", "placeholder", "clearable", "disabled", "onChange", "key"]
     },
-    {
-      tag: "collapsible",
-      jsxName: "Collapsible",
-      tier: "core",
-      category: "interactive",
-      copySemantics: "collapsible",
-      allowedProps: ["title", "subtitle", "open", "defaultOpen", "onOpenChange", "key"]
-    },
-    // Core: Media & Overlay (6)
+    // Core: Media (3)
     {
       tag: "image",
       jsxName: "Image",
@@ -571,34 +563,7 @@
         variant: ["skeleton", "spinner"]
       }
     },
-    {
-      tag: "popover",
-      jsxName: "Popover",
-      tier: "core",
-      category: "media_overlay",
-      copySemantics: "transparent",
-      allowedProps: ["open", "onOpenChange", "key"]
-    },
-    {
-      tag: "popover-trigger",
-      jsxName: "PopoverTrigger",
-      tier: "core",
-      category: "media_overlay",
-      copySemantics: "transparent",
-      allowedProps: ["ariaLabel", "key"]
-    },
-    {
-      tag: "popover-content",
-      jsxName: "PopoverContent",
-      tier: "core",
-      category: "media_overlay",
-      copySemantics: "block_join",
-      allowedProps: ["side", "key"],
-      enumProps: {
-        side: ["top", "right", "bottom", "left"]
-      }
-    },
-    // Extended (7)
+    // Extended (5)
     {
       tag: "chart",
       jsxName: "Chart",
@@ -648,14 +613,6 @@
       allowedProps: ["value", "block", "key"]
     },
     {
-      tag: "progress",
-      jsxName: "Progress",
-      tier: "extended",
-      category: "extended",
-      copySemantics: "progress_summary",
-      allowedProps: ["value", "max", "label", "subtext", "key"]
-    },
-    {
       tag: "timeline",
       jsxName: "Timeline",
       tier: "extended",
@@ -689,19 +646,7 @@
   }
 
   // packages/protocol/dist-ts/anomalies.js
-  var STANDARD_MACRO_TAGS = [
-    "ProductCard",
-    "TransportCard",
-    "Price",
-    "Timeline",
-    "WeatherCard",
-    "Progress",
-    "FollowUpBar"
-  ];
-  var DEFAULT_KNOWN_JSX_TAGS = /* @__PURE__ */ new Set([
-    ...PRIMITIVES.map((p) => p.jsxName),
-    ...STANDARD_MACRO_TAGS
-  ]);
+  var DEFAULT_KNOWN_JSX_TAGS = new Set(PRIMITIVES.map((p) => p.jsxName));
 
   // packages/sandbox-runtime/src/anomaly-scan.ts
   var STANDALONE_NAN_RE = /(?:^|[^A-Za-z])NaN(?![A-Za-z])/;
@@ -712,54 +657,12 @@
   var FENCED_CODE_RE = /```[\s\S]*?```|~~~[\s\S]*?~~~/g;
   var INLINE_CODE_RE = /`[^`\n]*`/g;
   var RAW_PASCAL_JSX_RE = /<([A-Z][A-Za-z0-9]*)(?=[\s/>])/g;
-  var KNOWN_JSX_TAG_NAMES = /* @__PURE__ */ new Set([
-    "Row",
-    "Col",
-    "Stack",
-    "StackItem",
-    "Spacer",
-    "Card",
-    "Grid",
-    "Carousel",
-    "Table",
-    "Divider",
-    "Title",
-    "Text",
-    "Badge",
-    "Markdown",
-    "Image",
-    "Icon",
-    "Loading",
-    "Popover",
-    "PopoverTrigger",
-    "PopoverContent",
-    "Button",
-    "Pressable",
-    "Input",
-    "Textarea",
-    "Checkbox",
-    "RadioGroup",
-    "Tabs",
-    "Select",
-    "Slider",
-    "DatePicker",
-    "Collapsible",
-    "Chart",
-    "Map",
-    "Svg",
-    "Math",
-    "Progress",
-    "Timeline",
-    "ProductCard",
-    "TransportCard",
-    "Price",
-    "WeatherCard",
-    "FollowUpBar"
-  ]);
+  var KNOWN_JSX_TAG_NAMES = new Set(
+    PRIMITIVES.map((p) => p.jsxName)
+  );
   var IGNORED_PROP_KEYS = /* @__PURE__ */ new Set([
     "onClick",
     "onChange",
-    "onOpenChange",
     "onMarkerClick",
     "action",
     "src",
@@ -1728,6 +1631,20 @@
             message: "open_url action requires an http://, https://, or single-slash relative URL"
           };
         }
+      } else if (actionType === "open_image_lightbox") {
+        const images = clonedPayload?.images;
+        const imagesValid = images === void 0 || images === null || Array.isArray(images) && images.every(
+          (item) => typeof item === "string" ? isAllowedActionUrl(item) : Boolean(
+            item && typeof item === "object" && !Array.isArray(item) && isAllowedActionUrl(item.src)
+          )
+        );
+        if (!isAllowedActionUrl(clonedPayload?.src) || !imagesValid) {
+          return {
+            ok: false,
+            code: "ACTION_UNSAFE_URL",
+            message: "open_image_lightbox action requires http://, https://, or single-slash relative image URLs"
+          };
+        }
       } else if ((actionType === "share" || actionType === "open_citation") && clonedPayload?.url !== void 0 && !isAllowedActionUrl(clonedPayload.url)) {
         return {
           ok: false,
@@ -1801,11 +1718,28 @@
         breakpoint: ctx.signals.breakpoint,
         locale: ctx.signals.locale,
         constants: frozenConstants,
-        useAppData(key) {
+        useComponentResult(key) {
           const safe = safeKey(key);
-          const raw = Object.prototype.hasOwnProperty.call(ctx.asyncData, safe) ? ctx.asyncData[String(safe)] : void 0;
-          if (!raw) return Object.freeze({ status: "pending" });
-          return deepFreezeValue(clonePlainJsonValue(raw));
+          const trimmed = String(safe).trim();
+          if (!trimmed) {
+            return Object.freeze({
+              status: "failed",
+              code: "unavailable",
+              retryable: false
+            });
+          }
+          if (Object.prototype.hasOwnProperty.call(ctx.componentResults, trimmed)) {
+            const raw = ctx.componentResults[trimmed];
+            if (raw) return deepFreezeValue(clonePlainJsonValue(raw));
+          }
+          if (Object.keys(ctx.componentResults).length > 0) {
+            return Object.freeze({
+              status: "failed",
+              code: "unavailable",
+              retryable: false
+            });
+          }
+          return Object.freeze({ status: "pending" });
         },
         useAction() {
           return (action) => {
@@ -1904,7 +1838,7 @@ ${ctx.code}`
       registerPrecompiledRunner(runner) {
         stagedPrecompiledRunner = runner;
       },
-      mount(contextId, code, constants = {}, asyncData = {}, savedState, hostContext = { theme: "light", breakpoint: "compact" }) {
+      mount(contextId, code, constants = {}, componentResults = {}, savedState, hostContext = { theme: "light", breakpoint: "compact" }) {
         const existing = contexts.get(contextId);
         if (existing) {
           existing.reconciler.clear();
@@ -1919,7 +1853,7 @@ ${ctx.code}`
           generation: 0,
           code,
           constants,
-          asyncData: { ...asyncData },
+          componentResults: { ...componentResults },
           hostContext: resolvedHostContext,
           signals: createSignalContext(savedState, resolvedHostContext),
           reconciler: new Reconciler(),
@@ -1931,7 +1865,7 @@ ${ctx.code}`
         touchLru(ctx);
         return evaluateAndCommit(ctx, true);
       },
-      updateGeneration(contextId, generation, code, constants, hostContext, asyncData) {
+      updateGeneration(contextId, generation, code, constants, hostContext, componentResults) {
         const ctx = contexts.get(contextId);
         if (!ctx) {
           return {
@@ -1948,8 +1882,8 @@ ${ctx.code}`
         if (constants !== void 0) {
           ctx.constants = constants;
         }
-        if (asyncData !== void 0) {
-          ctx.asyncData = { ...ctx.asyncData, ...asyncData };
+        if (componentResults !== void 0) {
+          ctx.componentResults = { ...ctx.componentResults, ...componentResults };
         }
         if (hostContext) {
           ctx.hostContext = hostContext;
@@ -1957,7 +1891,7 @@ ${ctx.code}`
         }
         return evaluateAndCommit(ctx, true);
       },
-      updateAsyncData(contextId, asyncData) {
+      updateComponentResults(contextId, componentResults) {
         const ctx = contexts.get(contextId);
         if (!ctx) {
           return {
@@ -1966,7 +1900,7 @@ ${ctx.code}`
           };
         }
         touchLru(ctx);
-        ctx.asyncData = { ...ctx.asyncData, ...asyncData };
+        ctx.componentResults = { ...ctx.componentResults, ...componentResults };
         return evaluateAndCommit(ctx, false);
       },
       updateHostContext(contextId, hostContext) {
@@ -2071,7 +2005,7 @@ ${ctx.code}`
   var bridge = Object.freeze({
     mount: host.mount,
     updateGeneration: host.updateGeneration,
-    updateAsyncData: host.updateAsyncData,
+    updateComponentResults: host.updateComponentResults,
     updateHostContext: host.updateHostContext,
     dispatchCallback: host.dispatchCallback,
     unmount: host.unmount,
@@ -2099,7 +2033,7 @@ ${ctx.code}`
               req.contextId ?? "",
               req.code ?? "",
               req.constants,
-              req.asyncData,
+              req.componentResults,
               req.savedState,
               req.hostContext ? {
                 theme: req.hostContext.theme ?? "light",
@@ -2119,11 +2053,11 @@ ${ctx.code}`
                 breakpoint: req.hostContext.breakpoint ?? "compact",
                 locale: req.hostContext.locale ?? "en-US"
               } : void 0,
-              req.asyncData
+              req.componentResults
             );
             break;
-          case "updateAsyncData":
-            result = host.updateAsyncData(req.contextId ?? "", req.asyncData ?? {});
+          case "updateComponentResults":
+            result = host.updateComponentResults(req.contextId ?? "", req.componentResults ?? {});
             break;
           case "updateHostContext":
             result = host.updateHostContext(req.contextId ?? "", req.hostContext ?? {});
