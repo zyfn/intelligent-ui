@@ -20,7 +20,11 @@ import {
 } from "../core/index.js";
 import { renderChartElement, renderTableElement } from "./chart-table.js";
 import { htmlCreateElement, renderSvgElement, resolveUrl } from "./html-serializer.js";
+import { renderIconElement, renderIconSvg, WEB_ICON_NAMES } from "./icons.js";
+import { parseMathLatex, renderMapElement, renderMathElement } from "./math-map.js";
 import { renderTimelineElement } from "./timeline.js";
+
+export { parseMathLatex, WEB_ICON_NAMES };
 
 export type CreateElementFn<TNode = unknown> = (
   tag: string,
@@ -35,6 +39,7 @@ export interface WebRenderConfig {
   readonly onCallback?: (callbackId: number, args: readonly PropValue[]) => void;
   readonly onAction?: (action: ActionEnvelope) => void;
   readonly onImagePreview?: (url: string, alt: string) => void;
+  readonly iconResolver?: (name: string) => unknown;
 }
 
 export interface WebRendererContract {
@@ -407,11 +412,11 @@ export function renderStoreToVNode<TNode>(
                 ? resolvedCaptionLineHeight(tokens)
                 : undefined,
         };
-        const hasInlineText = el.children.some((cid) => {
+        const hasInlineElements = el.children.some((cid) => {
           const c = store.getNode(cid);
-          return c?.kind === "element" && c.type === "text";
+          return c?.kind === "element" && (c.type === "text" || c.type === "math");
         });
-        if (hasInlineText) {
+        if (hasInlineElements) {
           return h("span", { key, "data-iui": "text", style }, ...el.children.map((cid) => renderNode(cid, true, false)));
         }
         return h("span", { key, "data-iui": "text", style }, store.collectPlainText(el.id));
@@ -463,7 +468,9 @@ export function renderStoreToVNode<TNode>(
         const isBlockGhost = variant === "ghost" && bool(el.props.block);
         const cb = isCallbackHandle(el.props.onClick) ? el.props.onClick.$cb : undefined;
         const declAction = parseDeclarativeAction(el.props.action);
-        const endGlyph = iconEnd === "arrow-right" ? "→" : iconEnd === "chevron-right" ? "›" : iconEnd ? "•" : "";
+        const iconColor = isBlockGhost ? tokens.textTertiary : variant === "solid" ? tokens.onAccentColor : tint;
+        const startIconNode = iconStart ? renderIconSvg(iconStart, 14, iconColor, h, { "data-iui-icon": iconStart }) : null;
+        const endIconNode = iconEnd ? renderIconSvg(iconEnd, 14, iconColor, h, { "data-iui-icon": iconEnd }) : null;
         return h(
           "button",
           {
@@ -495,9 +502,9 @@ export function renderStoreToVNode<TNode>(
               cursor: "pointer",
             },
           },
-          iconStart ? h("span", { "aria-hidden": "true", "data-iui-icon": iconStart }, "•") : null,
+          startIconNode,
           label,
-          endGlyph ? h("span", { "aria-hidden": "true", style: isBlockGhost ? { color: tokens.textTertiary } : undefined }, endGlyph) : null
+          endIconNode
         );
       }
       case "pressable": {
@@ -689,53 +696,90 @@ export function renderStoreToVNode<TNode>(
           },
         });
       }
-      case "icon": {
-        const iconSizeMap: Record<string, string> = { xs: "8px", sm: "12px", md: "16px", lg: "22px" };
-        const iconSize = str(el.props.size, "md");
-        const iconName = str(el.props.name);
-        const weatherGlyphs: Record<string, string> = {
-          sun: "☀",
-          cloud: "☁",
-          "cloud-sun": "⛅",
-          "cloud-rain": "☂",
-          "cloud-snow": "❄",
-          "cloud-bolt": "⚡",
-          wind: "≋",
-          droplets: "💧",
-        };
-        const glyph = weatherGlyphs[iconName] ?? (iconName === "circle" ? "○" : "•");
-        return h(
-          "span",
-          {
-            key,
-            "data-iui": "icon",
-            "data-icon": iconName,
-            "data-size": iconSize,
-            "aria-hidden": "true",
-            style: {
-              fontSize: iconSizeMap[iconSize] ?? "16px",
-              color: resolveSemanticColor(str(el.props.color) || undefined, tokens),
-            },
-          },
-          glyph
+      case "icon":
+        return renderIconElement(
+          el,
+          key,
+          h,
+          tokens,
+          config.iconResolver as ((name: string) => TNode | null | undefined) | undefined
         );
-      }
-      case "loading":
-        return h("div", { key, "data-iui": "loading", role: "status", style: { color: tokens.textSecondary, fontSize: `${tokens.captionSize}px` } }, str(el.props.label, "Loading..."));
-      case "chart":
-        return renderChartElement(el, key, h, tokens);
-      case "map": {
-        const markers = Array.isArray(el.props.markers) ? (el.props.markers as Record<string, PropValue>[]) : [];
+      case "loading": {
+        const variant = str(el.props.variant, "skeleton");
+        const label = str(el.props.label);
+        if (variant === "spinner") {
+          return h(
+            "div",
+            {
+              key,
+              "data-iui": "loading",
+              "data-variant": "spinner",
+              role: "status",
+              style: { display: "inline-flex", alignItems: "center", gap: "8px", color: tokens.textSecondary, fontSize: `${tokens.captionSize}px` },
+            },
+            h("span", {
+              "aria-hidden": "true",
+              style: {
+                width: "14px",
+                height: "14px",
+                borderRadius: "999px",
+                border: `2px solid ${tokens.cardBorder}`,
+                borderTopColor: tokens.textSecondary,
+                display: "inline-block",
+              },
+            }),
+            label || "Loading..."
+          );
+        }
+        const rawLines = num(el.props.lines, 2);
+        const lineCount = Math.min(6, Math.max(1, Math.round(rawLines)));
+        const rawRatio = el.props.aspectRatio !== undefined ? num(el.props.aspectRatio, NaN) : NaN;
+        const mediaRatio = Number.isFinite(rawRatio) && rawRatio > 0 ? Math.min(3.5, Math.max(0.4, rawRatio)) : undefined;
+        const lineWidths = ["100%", "72%", "56%", "84%", "64%", "44%"];
         return h(
           "div",
-          { key, "data-iui": "map", "data-crs": str(el.props.crs, "gcj02"), style: { borderRadius: `${tokens.radiusCard}px`, padding: "12px", background: tokens.cardSoftSurface } },
-          ...markers.map((m, i) => h("span", { key: `pin-${i}`, style: { marginRight: "8px", fontSize: `${tokens.captionSize}px` } }, str(m.title, str(m.id))))
+          {
+            key,
+            "data-iui": "loading",
+            "data-variant": "skeleton",
+            "data-lines": String(lineCount),
+            role: "status",
+            "aria-label": label || "Loading",
+            style: { width: "100%", display: "flex", flexDirection: "column", gap: "8px" },
+          },
+          mediaRatio !== undefined
+            ? h("div", {
+                "data-iui": "skeleton-media",
+                style: {
+                  width: "100%",
+                  aspectRatio: String(mediaRatio),
+                  borderRadius: `${tokens.radiusMedia}px`,
+                  background: tokens.cardSoftSurface,
+                },
+              })
+            : null,
+          ...Array.from({ length: lineCount }, (_, i) =>
+            h("div", {
+              key: `sk-${i}`,
+              style: {
+                width: lineWidths[i % lineWidths.length],
+                height: i === 0 ? "16px" : "13px",
+                borderRadius: `${tokens.radiusSmall}px`,
+                background: tokens.cardSoftSurface,
+              },
+            })
+          ),
+          label ? h("span", { style: { fontSize: `${tokens.microSize + 1}px`, color: tokens.textSecondary } }, label) : null
         );
       }
+      case "chart":
+        return renderChartElement(el, key, h, tokens);
+      case "map":
+        return renderMapElement(el, key, h, tokens, config.onCallback);
       case "svg":
         return renderSvgElement(el, key, store, h);
       case "math":
-        return h("code", { key, "data-iui": "math", style: { fontFamily: "serif", fontStyle: "italic" } }, str(el.props.value));
+        return renderMathElement(el, key, h, tokens);
       case "timeline":
         return renderTimelineElement(el, key, h, tokens);
       default:

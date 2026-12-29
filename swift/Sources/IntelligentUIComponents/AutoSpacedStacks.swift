@@ -12,6 +12,7 @@ struct AutoSpacedVStack: View {
     @Environment(\.iuiInsideGrid) private var insideGrid
     @Environment(\.iuiCardDepth) private var cardDepth
     @Environment(\.iuiInsideScrollableRow) private var insideScrollableRow
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let activeStretchBetween = stretchBetween && childIds.count >= 2
@@ -29,12 +30,15 @@ struct AutoSpacedVStack: View {
                 if activeStretchBetween && idx == childIds.count - 1 {
                     Spacer(minLength: max(8, topGap))
                     PrimitiveNodeView(store: store, nodeId: childId, config: config)
+                        .transition(.opacity)
                 } else {
                     PrimitiveNodeView(store: store, nodeId: childId, config: config)
                         .padding(.top, topGap)
+                        .transition(.opacity)
                 }
             }
         }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: childIds)
         .frame(maxHeight: activeStretchBetween ? .infinity : nil, alignment: Alignment(horizontal: alignment, vertical: .top))
     }
 

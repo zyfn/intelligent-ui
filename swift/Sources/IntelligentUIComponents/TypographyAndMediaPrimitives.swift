@@ -351,6 +351,7 @@ private struct CachedRemoteImageView: View {
     let imageLoader: any IntelligentUIImageLoader
     let onPreview: (() -> Void)?
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var loaded: IUIPlatformImage?
     @State private var failed = false
     @State private var shimmerPhase: CGFloat = -1
@@ -364,9 +365,11 @@ private struct CachedRemoteImageView: View {
                     loadedImageView(image: image, shape: shape)
                         .onTapGesture { onPreview() }
                         .accessibilityLabel(alt)
+                        .transition(.opacity)
                 } else {
                     loadedImageView(image: image, shape: shape)
                         .accessibilityLabel(alt)
+                        .transition(.opacity)
                 }
             } else if failed {
                 if !hideOnFailure {
@@ -408,8 +411,12 @@ private struct CachedRemoteImageView: View {
                 let data = try await imageLoader.loadImageData(from: url)
                 if let decoded = IUIImageCache.decode(from: data) {
                     IUIImageCache.shared.store(decoded, for: url, byteCount: data.count)
-                    withAnimation(.easeInOut(duration: 0.2)) {
+                    if reduceMotion {
                         loaded = decoded
+                    } else {
+                        withAnimation(.easeOut(duration: 0.22)) {
+                            loaded = decoded
+                        }
                     }
                 } else {
                     failed = true
@@ -502,6 +509,7 @@ private struct CachedRemoteImageView: View {
         .clipped()
         .clipShape(shape)
         .onAppear {
+            guard !reduceMotion else { return }
             withAnimation(.linear(duration: 1.25).repeatForever(autoreverses: false)) { shimmerPhase = 1.4 }
         }
     }
@@ -514,7 +522,7 @@ struct ImagePrimitiveView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.iuiInsidePressable) private var insidePressable
 
-    static func makeLightboxAction(url: URL, alt: String) -> ActionEnvelope {
+    nonisolated static func makeLightboxAction(url: URL, alt: String) -> ActionEnvelope {
         var payload: [String: PropValue] = ["src": .string(url.absoluteString)]
         if !alt.isEmpty {
             payload["alt"] = .string(alt)
@@ -652,6 +660,21 @@ struct LoadingPrimitiveView: View {
     let element: VirtualElementNode
     let config: IntelligentUIRenderConfig
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var shimmerPhase: CGFloat = -1
+
+    private static let lineWidthRatios: [CGFloat] = [1.0, 0.72, 0.56, 0.84, 0.64, 0.44]
+
+    static func resolvedLineCount(_ raw: Double?) -> Int {
+        guard let raw, raw.isFinite else { return 2 }
+        return min(6, max(1, Int(raw.rounded())))
+    }
+
+    static func resolvedAspectRatio(_ raw: Double?) -> CGFloat? {
+        guard let raw, raw.isFinite, raw > 0 else { return nil }
+        return CGFloat(min(3.5, max(0.4, raw)))
+    }
+
     var body: some View {
         let variant = element.props["variant"]?.stringValue ?? "skeleton"
         let label = element.props["label"]?.stringValue
@@ -666,14 +689,60 @@ struct LoadingPrimitiveView: View {
                 }
             }
         } else {
-            VStack(alignment: .leading, spacing: 8) {
-                RoundedRectangle(cornerRadius: CGFloat(config.tokens.radiusSmall))
-                    .fill(Color.secondary.opacity(0.14))
-                    .frame(height: 16)
-                RoundedRectangle(cornerRadius: CGFloat(config.tokens.radiusSmall))
-                    .fill(Color.secondary.opacity(0.10))
-                    .frame(height: 16)
-                    .frame(maxWidth: 220, alignment: .leading)
+            let lineCount = Self.resolvedLineCount(element.props["lines"]?.numberValue)
+            let mediaRatio = Self.resolvedAspectRatio(element.props["aspectRatio"]?.numberValue)
+            let baseFill = Color.primary.opacity(0.08)
+            let shimmerHighlight = LinearGradient(
+                colors: [.clear, Color.primary.opacity(0.06), .clear],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+
+            VStack(alignment: .leading, spacing: 10) {
+                if let mediaRatio {
+                    let mediaShape = RoundedRectangle(cornerRadius: CGFloat(config.tokens.radiusMedia), style: .continuous)
+                    Color.clear
+                        .frame(maxWidth: .infinity)
+                        .aspectRatio(mediaRatio, contentMode: .fit)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .overlay {
+                            Rectangle()
+                                .fill(baseFill)
+                                .overlay {
+                                    if !reduceMotion {
+                                        shimmerHighlight.offset(x: shimmerPhase * 220)
+                                    }
+                                }
+                        }
+                        .clipped()
+                        .clipShape(mediaShape)
+                }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(0..<lineCount, id: \.self) { idx in
+                        let ratio = Self.lineWidthRatios[idx % Self.lineWidthRatios.count]
+                        let barHeight: CGFloat = idx == 0 ? 16 : 13
+                        let barShape = RoundedRectangle(cornerRadius: CGFloat(config.tokens.radiusSmall), style: .continuous)
+                        Color.clear
+                            .frame(maxWidth: .infinity)
+                            .frame(height: barHeight)
+                            .overlay(alignment: .leading) {
+                                GeometryReader { geo in
+                                    Rectangle()
+                                        .fill(baseFill.opacity(idx == 0 ? 1.15 : 0.85))
+                                        .overlay {
+                                            if !reduceMotion {
+                                                shimmerHighlight.offset(x: shimmerPhase * 200)
+                                            }
+                                        }
+                                        .frame(width: max(48, geo.size.width * ratio), height: barHeight)
+                                        .clipped()
+                                        .clipShape(barShape)
+                                }
+                            }
+                    }
+                }
+
                 if let label, !label.isEmpty {
                     SwiftUI.Text(label)
                         .font(.caption)
@@ -681,6 +750,12 @@ struct LoadingPrimitiveView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .onAppear {
+                guard !reduceMotion else { return }
+                withAnimation(.linear(duration: 1.35).repeatForever(autoreverses: false)) {
+                    shimmerPhase = 1.4
+                }
+            }
         }
     }
 }

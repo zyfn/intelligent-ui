@@ -18,6 +18,7 @@
   },
   "dependencies": {
     "@intelligent-ui/protocol": "^0.1.0",
-    "@intelligent-ui/sandbox-runtime": "^0.1.0"
+    "@intelligent-ui/sandbox-runtime": "^0.1.0",
+    "lucide": "^1.96.0"
   }
 }

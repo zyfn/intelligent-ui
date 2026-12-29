@@ -23,6 +23,17 @@ function escapeHtml(raw) {
 
 const SAFE_ATTR_NAME_RE = /^[A-Za-z][A-Za-z0-9:-]*$/;
 const SAFE_CSS_KEY_RE = /^[a-zA-Z-]+$/;
+const SVG_CAMEL_TO_KEBAB = {
+  strokeWidth: "stroke-width",
+  strokeLinecap: "stroke-linecap",
+  strokeLinejoin: "stroke-linejoin",
+  strokeDasharray: "stroke-dasharray",
+  fillOpacity: "fill-opacity",
+  textAnchor: "text-anchor",
+  dominantBaseline: "dominant-baseline",
+  fontSize: "font-size",
+  fontWeight: "font-weight",
+};
 
 function isSafeStyleValue(raw) {
   return !/[;{}]|url\s*\(|expression\s*\(|javascript:/i.test(String(raw));
@@ -45,6 +56,7 @@ export function renderInteractivePlaygroundHtml(store, isDark = false) {
         ) {
           continue;
         }
+        const attrName = SVG_CAMEL_TO_KEBAB[key] ?? key;
         if (lowerKey === "style" && typeof val === "object") {
           const css = Object.entries(val)
             .filter(([k, v]) => v !== undefined && v !== null && SAFE_CSS_KEY_RE.test(k) && isSafeStyleValue(v))
@@ -55,9 +67,9 @@ export function renderInteractivePlaygroundHtml(store, isDark = false) {
           const rewritten = val.replace(/^https:\/\/gallery\.intelligent-ui\.local\/media\/([a-z0-9-]+)$/i, "/media/$1.svg");
           attrs.push(`src="${escapeHtml(rewritten)}"`);
         } else if (val === true) {
-          attrs.push(escapeHtml(key));
+          attrs.push(escapeHtml(attrName));
         } else {
-          attrs.push(`${escapeHtml(key)}="${escapeHtml(String(val))}"`);
+          attrs.push(`${escapeHtml(attrName)}="${escapeHtml(String(val))}"`);
         }
       }
     }
@@ -96,6 +108,14 @@ export function renderInteractivePlaygroundHtml(store, isDark = false) {
       const opts = Array.isArray(node.props.options) ? node.props.options : [];
       for (const opt of opts) {
         buttonAnnotations.push({ cb, args: [String(opt?.value ?? "")] });
+      }
+    } else if (node.type === "map") {
+      const cb = isCallbackHandle(node.props.onMarkerClick) ? node.props.onMarkerClick.$cb : undefined;
+      const markers = Array.isArray(node.props.markers) ? node.props.markers : [];
+      for (let i = 0; i < markers.length; i++) {
+        const m = markers[i];
+        if (!m || typeof m !== "object" || !Number.isFinite(Number(m.lat)) || !Number.isFinite(Number(m.lng))) continue;
+        buttonAnnotations.push({ cb, args: [String(m.id ?? `pin-${i + 1}`)] });
       }
     } else if (
       node.type === "slider" ||

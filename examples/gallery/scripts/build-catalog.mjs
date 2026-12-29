@@ -175,8 +175,8 @@ const SCENE_SPECS = [
     sectionId: "typography-media",
     titleZh: "排版阶梯、徽章与图标集",
     titleEn: "Typography, Badges & Icons",
-    subtitleZh: "Title L1–L3、Text 全变体与语义色、tabularNums、Badge 与 Icon 白名单",
-    subtitleEn: "Flat type scale (Title L1–L3, Text & tabular numerals), semantic badges, and allowlisted SF Symbols",
+    subtitleZh: "Title L1–L3、Text 全变体与语义色、tabularNums、Badge 与全量 Lucide 图标",
+    subtitleEn: "Flat type scale (Title L1–L3, Text & tabular numerals), semantic badges, and full Lucide vector icons",
     mdx: `
 <Col>
   <Title level={1}>Heading Level 1</Title>
@@ -1197,6 +1197,10 @@ function buildDesignSpec() {
     button: {
       purposeZh: "尾部引导图标（iconEnd），用于追问建议行与导向操作",
       purposeEn: "Trailing directional icon (`iconEnd`) for follow-up rows and guided CTAs",
+    },
+    loading: {
+      purposeZh: "骨架屏防跳动占位比例（aspectRatio）与行数（lines），仅在宏的 pending 态使用",
+      purposeEn: "CLS-safe skeleton media aspectRatio and line count inside macro pending states",
     },
   };
 

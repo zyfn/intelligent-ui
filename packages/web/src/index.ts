@@ -23,7 +23,9 @@ export {
   type WebSandboxStepResult,
 } from "./sandbox/index.js";
 export {
+  WEB_ICON_NAMES,
   WEB_SUPPORTED_PRIMITIVES,
+  parseMathLatex,
   renderStoreToHtml,
   renderStoreToVNode,
   type CreateElementFn,

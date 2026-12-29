@@ -16,21 +16,19 @@ struct ButtonPrimitiveView: View {
         let block = element.props["block"]?.boolValue ?? false
         let label = element.props["label"]?.stringValue ?? store.collectPlainText(nodeId: element.id)
         let trimmedLabel = label.trimmingCharacters(in: .whitespacesAndNewlines)
-        let iconStartName = element.props["iconStart"]?.stringValue
-        let iconStartSymbol: String? = iconStartName.flatMap { name in
-            PrimitiveRegistry.iconAllowlist.contains(name) ? IconPrimitiveView.sfSymbolName(for: name) : nil
+        let iconStartName = element.props["iconStart"]?.stringValue.flatMap { name in
+            IconPrimitiveView.canRenderGlyph(named: name, config: config) ? name : nil
         }
-        let iconEndName = element.props["iconEnd"]?.stringValue
-        let iconEndSymbol: String? = iconEndName.flatMap { name in
-            PrimitiveRegistry.iconAllowlist.contains(name) ? IconPrimitiveView.sfSymbolName(for: name) : nil
+        let iconEndName = element.props["iconEnd"]?.stringValue.flatMap { name in
+            IconPrimitiveView.canRenderGlyph(named: name, config: config) ? name : nil
         }
         let isDisabled = element.props["disabled"]?.boolValue ?? false
         let loading = element.props["loading"]?.boolValue ?? false
         let interactionDisabled = isDisabled || loading
         let onClickCb = element.props["onClick"]?.callbackId
         let declarativeAction = ActionEnvelope.from(propValue: element.props["action"])
-        let iconOnlySymbol = iconStartSymbol ?? iconEndSymbol
-        let isIconOnly = !block && trimmedLabel.isEmpty && iconOnlySymbol != nil
+        let iconOnlyName = iconStartName ?? iconEndName
+        let isIconOnly = !block && trimmedLabel.isEmpty && iconOnlyName != nil
 
         let baseSolidFill: Color = switch colorName {
         case "danger": config.tokens.dangerColor.swiftUIColor
@@ -63,7 +61,7 @@ struct ButtonPrimitiveView: View {
                 config.onAction(declarativeAction)
             }
         } label: {
-            if isIconOnly, let iconOnlySymbol {
+            if isIconOnly, let iconOnlyName {
                 Group {
                     if loading {
                         ProgressView()
@@ -71,8 +69,7 @@ struct ButtonPrimitiveView: View {
                             .tint(variant == "solid" ? solidForeground : nonSolidForeground)
                             .colorScheme(spinnerScheme)
                     } else {
-                        Image(systemName: iconOnlySymbol)
-                            .font(.system(size: 15, weight: .semibold))
+                        ButtonIconGlyphView(name: iconOnlyName, size: 16, lineWidth: 1.9, config: config)
                     }
                 }
                 .frame(width: 36, height: 36)
@@ -86,15 +83,14 @@ struct ButtonPrimitiveView: View {
                     }
                 }
                 .contentShape(shape)
-            } else if variant == "ghost" && block && iconEndSymbol != nil {
+            } else if variant == "ghost" && block && iconEndName != nil {
                 HStack(spacing: 10) {
                     if loading {
                         ProgressView()
                             .controlSize(.small)
                             .tint(nonSolidForeground)
-                    } else if let iconStartSymbol {
-                        Image(systemName: iconStartSymbol)
-                            .font(.system(size: 13.5, weight: .medium))
+                    } else if let iconStartName {
+                        ButtonIconGlyphView(name: iconStartName, size: 14, lineWidth: 1.75, config: config)
                             .foregroundStyle(config.tokens.semanticForegroundColor(for: "secondary"))
                     }
                     SwiftUI.Text(label)
@@ -106,9 +102,8 @@ struct ButtonPrimitiveView: View {
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 8)
-                    if let iconEndSymbol {
-                        Image(systemName: iconEndSymbol)
-                            .font(.system(size: 12.5, weight: .medium))
+                    if let iconEndName {
+                        ButtonIconGlyphView(name: iconEndName, size: 13, lineWidth: 1.75, config: config)
                             .foregroundStyle(config.tokens.semanticForegroundColor(for: "tertiary"))
                     }
                 }
@@ -124,9 +119,8 @@ struct ButtonPrimitiveView: View {
                             .controlSize(.small)
                             .tint(variant == "solid" ? solidForeground : nonSolidForeground)
                             .colorScheme(spinnerScheme)
-                    } else if let iconStartSymbol {
-                        Image(systemName: iconStartSymbol)
-                            .font(.system(size: 13, weight: .semibold))
+                    } else if let iconStartName {
+                        ButtonIconGlyphView(name: iconStartName, size: 14, lineWidth: 1.85, config: config)
                     }
                     SwiftUI.Text(label)
                         .font(.system(
@@ -134,9 +128,8 @@ struct ButtonPrimitiveView: View {
                             weight: variant == "solid" ? .semibold : .medium
                         ))
                         .lineLimit(block ? 2 : 1)
-                    if let iconEndSymbol {
-                        Image(systemName: iconEndSymbol)
-                            .font(.system(size: 13, weight: .semibold))
+                    if let iconEndName {
+                        ButtonIconGlyphView(name: iconEndName, size: 14, lineWidth: 1.85, config: config)
                     }
                 }
                 .fixedSize(horizontal: !block, vertical: false)

@@ -142,6 +142,18 @@ export function renderSvgElement<TNode>(
   );
 }
 
+const SVG_CAMEL_TO_KEBAB: Readonly<Record<string, string>> = {
+  strokeWidth: "stroke-width",
+  strokeLinecap: "stroke-linecap",
+  strokeLinejoin: "stroke-linejoin",
+  strokeDasharray: "stroke-dasharray",
+  fillOpacity: "fill-opacity",
+  textAnchor: "text-anchor",
+  dominantBaseline: "dominant-baseline",
+  fontSize: "font-size",
+  fontWeight: "font-weight",
+};
+
 export function htmlCreateElement(
   tag: string,
   props: Record<string, unknown> | null,
@@ -162,6 +174,7 @@ export function htmlCreateElement(
       ) {
         continue;
       }
+      const attrName = SVG_CAMEL_TO_KEBAB[k] ?? k;
       if (lowerKey === "style" && typeof v === "object") {
         const css = Object.entries(v as Record<string, unknown>)
           .filter(([sk, sv]) => sv !== undefined && sv !== null && SAFE_CSS_PROP_NAME_RE.test(sk) && isSafeCssValue(String(sv)))
@@ -169,9 +182,9 @@ export function htmlCreateElement(
           .join(";");
         if (css) attrParts.push(`style="${escapeHtml(css)}"`);
       } else if (v === true) {
-        attrParts.push(escapeHtml(k));
+        attrParts.push(escapeHtml(attrName));
       } else {
-        attrParts.push(`${escapeHtml(k)}="${escapeHtml(String(v))}"`);
+        attrParts.push(`${escapeHtml(attrName)}="${escapeHtml(String(v))}"`);
       }
     }
   }

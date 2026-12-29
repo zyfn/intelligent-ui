@@ -8,8 +8,10 @@ import {
   EmbeddedWebSandboxHost,
   RELAXED_WEB_SPACING,
   STANDARD_WEB_SPACING,
+  WEB_ICON_NAMES,
   WEB_SUPPORTED_PRIMITIVES,
   WebProgramSessionController,
+  parseMathLatex,
   renderStoreToHtml,
   renderStoreToVNode,
   resolvedBodyLineHeight,
@@ -403,4 +405,138 @@ test("P0-4 & P1-12: Web SVG/HTML XSS sanitization, CSS injection guard, protocol
   await sepCtrl.updateHostContext({ theme: "dark" });
   assert.ok(renderStoreToHtml(sepCtrl.store).includes("Stream:BoundOnce"));
   await sepCtrl.unmount();
+});
+
+test("Production Web Icon (full Lucide library), LaTeX Math typesetter, Vector Map + onMarkerClick, and Loading skeleton sizing", async () => {
+  // 1. Full open-source Lucide library (2,200+ icons + aliases) renders real <svg viewBox="0 0 24 24">
+  assert.ok(WEB_ICON_NAMES.length > 2000, `Expected >2000 Lucide icons, got ${WEB_ICON_NAMES.length}`);
+  const iconStore = new VirtualNodeStore();
+  iconStore.apply(
+    [
+      [1, 1, "row"],
+      [1, 2, "icon"],
+      [5, 2, "name", "utensils"],
+      [5, 2, "size", "lg"],
+      [1, 3, "icon"],
+      [5, 3, "name", "sun"],
+      [1, 4, "button"],
+      [5, 4, "label", "Reserve"],
+      [5, 4, "iconStart", "coffee"],
+      [5, 4, "iconEnd", "arrow-right"],
+      [1, 5, "icon"],
+      [5, 5, "name", "warning"],
+      [1, 6, "icon"],
+      [5, 6, "name", "not-a-real-icon-xyz"],
+      [4, 2, 1, 0],
+      [4, 3, 1, 1],
+      [4, 4, 1, 2],
+      [4, 5, 1, 3],
+      [4, 6, 1, 4],
+      [4, 1, 0, 0],
+    ],
+    1
+  );
+  const iconHtml = renderStoreToHtml(iconStore);
+  assert.ok(iconHtml.includes('viewBox="0 0 24 24"'));
+  assert.ok(iconHtml.includes('stroke-width="1.9"') || iconHtml.includes('stroke-width="2.1"'));
+  assert.ok(iconHtml.includes('data-icon="utensils"'));
+  assert.ok(iconHtml.includes('data-icon="warning"') && !iconHtml.includes('data-icon="warning" aria-hidden="true" style="display:none"'));
+  assert.ok(iconHtml.includes("#F59E0B"), "Weather sun icon should use warm amber accent");
+  assert.ok(iconHtml.includes('data-iui-icon="coffee"') && iconHtml.includes('data-iui-icon="arrow-right"'));
+  assert.ok(iconHtml.includes('data-icon="not-a-real-icon-xyz" aria-hidden="true" style="display:none"'));
+  assert.ok(!iconHtml.includes(">•<"), "Lucide icons must render real SVG paths, never bullet placeholders");
+
+  // Verify broad Lucide coverage beyond legacy 55 + collision/alias safety
+  for (const name of [
+    "bed", "wifi", "ticket", "camera", "shopping-bag", "credit-card", "umbrella",
+    "close", "cloud-bolt", "location", "more", "refresh", "train",
+    "arrow-down-0-1", "arrow-down-01", "axis-3d", "letter-s", "letters", "bike",
+  ]) {
+    const s = new VirtualNodeStore();
+    s.apply([[1, 1, "icon"], [5, 1, "name", name], [4, 1, 0, 0]], 1);
+    const h = renderStoreToHtml(s);
+    assert.ok(h.includes('viewBox="0 0 24 24"'), `Expected Lucide SVG for "${name}", got: ${h}`);
+  }
+
+  // 2. LaTeX Math parser & typesetter renders fractions, roots, superscripts, and Greek symbols safely
+  const parsed = parseMathLatex("\\frac{a^2 + b^2}{\\sqrt{\\pi}}");
+  assert.equal(parsed.kind, "frac");
+  const { payload: mathPayload } = compileMdx(
+    '<Col><Math value="\\frac{a^2 + b^2}{\\sqrt{\\pi}}" block={true} /><Math value="E = mc^2" block={false} /></Col>',
+    { programId: "web-math-prod", fallbackMarkdown: "Math" }
+  );
+  const mathCtrl = new WebProgramSessionController("web-math-prod");
+  await mathCtrl.load(mathPayload);
+  const mathHtml = renderStoreToHtml(mathCtrl.store);
+  assert.ok(mathHtml.includes('data-math-node="frac"'));
+  assert.ok(mathHtml.includes('data-math-node="sqrt"'));
+  assert.match(mathHtml, /<sup\b[^>]*>2<\/sup>/);
+  assert.ok(mathHtml.includes("π"));
+  assert.ok(mathHtml.includes('data-block="true"') && mathHtml.includes('data-block="false"'));
+  await mathCtrl.unmount();
+
+  // 3. Vector Map renders SVG canvas, dashed walking polyline, numbered pins, and dispatches onMarkerClick
+  const { payload: mapPayload } = compileMdx(
+    `export const active = signal("none");
+<Col>
+  <Map
+    crs="wgs84"
+    markers={[
+      { id: "kiyomizu", lat: 34.9949, lng: 135.7850, title: "Kiyomizu-dera", subtitle: "08:00" },
+      { id: "pontocho", lat: 35.0063, lng: 135.7711, title: "Pontocho", subtitle: "18:00" },
+    ]}
+    routes={[{ mode: "walking", points: [[34.9949, 135.7850], [35.0063, 135.7711]] }]}
+    onMarkerClick={(id) => active.set(id)}
+  />
+  <Text>{"Selected:" + active.value}</Text>
+</Col>`,
+    { programId: "web-map-prod", fallbackMarkdown: "Kyoto Map" }
+  );
+  const mapCtrl = new WebProgramSessionController("web-map-prod");
+  await mapCtrl.load(mapPayload);
+  const mapHtml = renderStoreToHtml(mapCtrl.store);
+  assert.ok(mapHtml.includes('data-iui="map"') && mapHtml.includes('data-markers="2"') && mapHtml.includes('data-routes="1"'));
+  assert.ok(mapHtml.includes("<polyline") && mapHtml.includes('stroke-dasharray="5 5"'));
+  assert.ok(mapHtml.includes('data-iui="map-poi"') && mapHtml.includes("Kiyomizu-dera"));
+
+  // Click second POI button in VNode renderer -> dispatches onMarkerClick("pontocho")
+  const poiClicks: Array<() => void> = [];
+  const cbLog: Array<[number, readonly unknown[]]> = [];
+  renderStoreToVNode(
+    mapCtrl.store,
+    (tag, props, ...children) => {
+      if (tag === "button" && props?.["data-iui"] === "map-poi" && typeof props.onClick === "function") {
+        poiClicks.push(props.onClick as () => void);
+      }
+      return { tag, props, children };
+    },
+    { onCallback: (id, args) => cbLog.push([id, args]) }
+  );
+  assert.equal(poiClicks.length, 2);
+  poiClicks[1]!();
+  assert.equal(cbLog.length, 1);
+  await mapCtrl.dispatchCallback(cbLog[0]![0], cbLog[0]![1] as string[]);
+  assert.ok(renderStoreToHtml(mapCtrl.store).includes("Selected:pontocho"));
+  await mapCtrl.unmount();
+
+  // 4. Macro-only Loading skeleton aspectRatio + lines render cleanly on Web (and stay blocked in raw LLM MDX)
+  assert.throws(
+    () => compileMdx('<Loading variant="skeleton" aspectRatio={1.77} lines={3} />', { programId: "llm-bad-load", fallbackMarkdown: "" }),
+    { code: "MACRO_ONLY_PROP" }
+  );
+  const { payload: skelPayload } = compileMdx("<SkelCard />", {
+    programId: "web-skel-card",
+    fallbackMarkdown: "Loading",
+    composites: {
+      SkelCard: {
+        source: '() => <Card><Loading variant="skeleton" aspectRatio={16 / 9} lines={3} label="Fetching..." /></Card>',
+      },
+    },
+  });
+  const skelCtrl = new WebProgramSessionController("web-skel-card");
+  await skelCtrl.load(skelPayload);
+  const skelHtml = renderStoreToHtml(skelCtrl.store);
+  assert.ok(skelHtml.includes('data-variant="skeleton"') && skelHtml.includes('data-lines="3"'));
+  assert.ok(skelHtml.includes('data-iui="skeleton-media"') && skelHtml.includes("Fetching..."));
+  await skelCtrl.unmount();
 });

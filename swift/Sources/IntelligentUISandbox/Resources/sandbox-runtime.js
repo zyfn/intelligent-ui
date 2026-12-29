@@ -558,7 +558,8 @@
       tier: "core",
       category: "media_overlay",
       copySemantics: "omit",
-      allowedProps: ["variant", "label", "key"],
+      allowedProps: ["variant", "label", "aspectRatio", "lines", "key"],
+      macroOnlyProps: ["aspectRatio", "lines"],
       enumProps: {
         variant: ["skeleton", "spinner"]
       }

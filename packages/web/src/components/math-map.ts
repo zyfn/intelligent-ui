@@ -1,0 +1,527 @@
+import { isCallbackHandle, type PropValue, type VirtualElementNode } from "@intelligent-ui/protocol";
+import type { WebThemeTokens } from "../core/index.js";
+import type { VNodeCreateElement } from "./chart-table.js";
+
+function str(v: PropValue | undefined, fallback = ""): string {
+  if (typeof v === "string") return v;
+  if (typeof v === "number" || typeof v === "boolean") return String(v);
+  return fallback;
+}
+
+function num(v: PropValue | undefined, fallback: number): number {
+  return typeof v === "number" && Number.isFinite(v) ? v : fallback;
+}
+
+function bool(v: PropValue | undefined, fallback = false): boolean {
+  return typeof v === "boolean" ? v : fallback;
+}
+
+// ---------------------------------------------------------------------------
+// 1. Native Web LaTeX Math Parser & Typesetter (1:1 parity with Swift MathParser)
+// ---------------------------------------------------------------------------
+
+export type WebMathNode =
+  | { readonly kind: "text"; readonly value: string }
+  | { readonly kind: "seq"; readonly children: readonly WebMathNode[] }
+  | { readonly kind: "frac"; readonly num: WebMathNode; readonly den: WebMathNode }
+  | { readonly kind: "sqrt"; readonly inner: WebMathNode }
+  | { readonly kind: "script"; readonly base: WebMathNode; readonly sup?: WebMathNode; readonly sub?: WebMathNode };
+
+const LATEX_SYMBOLS: Readonly<Record<string, string>> = {
+  alpha: "α", beta: "β", gamma: "γ", delta: "δ", epsilon: "ε", varepsilon: "ε",
+  zeta: "ζ", eta: "η", theta: "θ", iota: "ι", kappa: "κ", lambda: "λ",
+  mu: "μ", nu: "ν", xi: "ξ", pi: "π", rho: "ρ", sigma: "σ", tau: "τ",
+  upsilon: "υ", phi: "φ", varphi: "φ", chi: "χ", psi: "ψ", omega: "ω",
+  Gamma: "Γ", Delta: "Δ", Theta: "Θ", Lambda: "Λ", Xi: "Ξ", Pi: "Π",
+  Sigma: "Σ", Phi: "Φ", Psi: "Ψ", Omega: "Ω",
+  pm: "±", mp: "∓", times: "×", div: "÷", cdot: "·",
+  le: "≤", leq: "≤", ge: "≥", geq: "≥", ne: "≠", neq: "≠", approx: "≈", equiv: "≡",
+  infty: "∞", sum: "∑", prod: "∏", int: "∫", partial: "∂", nabla: "∇",
+  to: "→", rightarrow: "→", leftarrow: "←", Rightarrow: "⇒", Leftarrow: "⇐", iff: "⇔",
+  in: "∈", notin: "∉", subset: "⊂", subseteq: "⊆", cup: "∪", cap: "∩",
+  forall: "∀", exists: "∃", neg: "¬", land: "∧", lor: "∨",
+  dots: "…", ldots: "…", cdots: "⋯", deg: "°", percent: "%",
+  quad: "\u2001", qquad: "\u2001\u2001", ",": "\u2009", ";": "\u2005", " ": " ",
+};
+
+export function parseMathLatex(raw: string): WebMathNode {
+  const input = raw.trim();
+  let pos = 0;
+
+  const skipSpaces = () => {
+    while (pos < input.length && /\s/.test(input[pos]!)) pos++;
+  };
+
+  const parseGroup = (): WebMathNode => {
+    skipSpaces();
+    if (pos >= input.length) return { kind: "text", value: "" };
+    if (input[pos] === "{") {
+      pos++;
+      const node = parseSequence("}");
+      if (pos < input.length && input[pos] === "}") pos++;
+      return node;
+    }
+    return parseAtom();
+  };
+
+  const parseCommand = (): WebMathNode => {
+    pos++; // skip '\'
+    if (pos >= input.length) return { kind: "text", value: "" };
+    if (!/[A-Za-z]/.test(input[pos]!)) {
+      const ch = input[pos++]!;
+      return { kind: "text", value: LATEX_SYMBOLS[ch] ?? ch };
+    }
+    const start = pos;
+    while (pos < input.length && /[A-Za-z]/.test(input[pos]!)) pos++;
+    const cmd = input.slice(start, pos);
+
+    if (cmd === "frac" || cmd === "dfrac" || cmd === "tfrac") {
+      const numerator = parseGroup();
+      const denominator = parseGroup();
+      return { kind: "frac", num: numerator, den: denominator };
+    }
+    if (cmd === "sqrt") {
+      skipSpaces();
+      if (input[pos] === "[") {
+        while (pos < input.length && input[pos] !== "]") pos++;
+        if (input[pos] === "]") pos++;
+      }
+      return { kind: "sqrt", inner: parseGroup() };
+    }
+    if (cmd === "text" || cmd === "mathrm" || cmd === "mathbf" || cmd === "operatorname") {
+      return parseGroup();
+    }
+    if (cmd === "left" || cmd === "right") {
+      skipSpaces();
+      const delim = input[pos];
+      if (!delim) return { kind: "text", value: "" };
+      pos++;
+      return { kind: "text", value: delim === "." ? "" : delim };
+    }
+    if (Object.prototype.hasOwnProperty.call(LATEX_SYMBOLS, cmd)) {
+      return { kind: "text", value: LATEX_SYMBOLS[cmd]! };
+    }
+    return { kind: "text", value: cmd };
+  };
+
+  const parseAtom = (): WebMathNode => {
+    skipSpaces();
+    if (pos >= input.length) return { kind: "text", value: "" };
+    const ch = input[pos]!;
+    if (ch === "{") return parseGroup();
+    if (ch === "\\") return parseCommand();
+    pos++;
+    return { kind: "text", value: ch === "-" ? "−" : ch };
+  };
+
+  const parseSequence = (stopChar?: string): WebMathNode => {
+    const items: WebMathNode[] = [];
+    let guard = 0;
+    while (pos < input.length && guard++ < 2048) {
+      if (stopChar && input[pos] === stopChar) break;
+      if (/\s/.test(input[pos]!)) {
+        pos++;
+        continue;
+      }
+      let base = parseAtom();
+      let sup: WebMathNode | undefined;
+      let sub: WebMathNode | undefined;
+      while (pos < input.length) {
+        skipSpaces();
+        if (input[pos] === "^" && !sup) {
+          pos++;
+          sup = parseGroup();
+        } else if (input[pos] === "_" && !sub) {
+          pos++;
+          sub = parseGroup();
+        } else {
+          break;
+        }
+      }
+      if (sup || sub) {
+        base = { kind: "script", base, ...(sup ? { sup } : {}), ...(sub ? { sub } : {}) };
+      }
+      items.push(base);
+    }
+    if (items.length === 0) return { kind: "text", value: "" };
+    if (items.length === 1) return items[0]!;
+    return { kind: "seq", children: items };
+  };
+
+  return parseSequence();
+}
+
+function renderMathAst<TNode>(
+  node: WebMathNode,
+  isBlock: boolean,
+  h: VNodeCreateElement<TNode>,
+  tokens: WebThemeTokens,
+  path: string
+): TNode | string {
+  switch (node.kind) {
+    case "text":
+      return node.value;
+    case "seq":
+      return h(
+        "span",
+        { key: path, style: { display: "inline-flex", alignItems: "center", flexWrap: "wrap", gap: "1px" } },
+        ...node.children.map((c, i) => renderMathAst(c, isBlock, h, tokens, `${path}-${i}`))
+      );
+    case "frac":
+      return h(
+        "span",
+        {
+          key: path,
+          "data-math-node": "frac",
+          style: {
+            display: "inline-flex",
+            flexDirection: "column",
+            alignItems: "center",
+            verticalAlign: "middle",
+            margin: "0 3px",
+            lineHeight: 1.15,
+            fontSize: isBlock ? "0.92em" : "0.85em",
+          },
+        },
+        h("span", { style: { padding: "0 4px 2px", borderBottom: `1px solid ${tokens.textPrimary}` } }, renderMathAst(node.num, false, h, tokens, `${path}-n`)),
+        h("span", { style: { padding: "2px 4px 0" } }, renderMathAst(node.den, false, h, tokens, `${path}-d`))
+      );
+    case "sqrt":
+      return h(
+        "span",
+        {
+          key: path,
+          "data-math-node": "sqrt",
+          style: { display: "inline-flex", alignItems: "stretch", verticalAlign: "middle" },
+        },
+        h("span", { style: { marginRight: "1px" } }, "√"),
+        h("span", { style: { borderTop: `1px solid ${tokens.textPrimary}`, padding: "0 2px" } }, renderMathAst(node.inner, false, h, tokens, `${path}-r`))
+      );
+    case "script":
+      return h(
+        "span",
+        { key: path, style: { display: "inline-flex", alignItems: "baseline" } },
+        renderMathAst(node.base, isBlock, h, tokens, `${path}-b`),
+        node.sub
+          ? h("sub", { style: { fontSize: "0.72em", lineHeight: 0 } }, renderMathAst(node.sub, false, h, tokens, `${path}-sub`))
+          : null,
+        node.sup
+          ? h("sup", { style: { fontSize: "0.72em", lineHeight: 0 } }, renderMathAst(node.sup, false, h, tokens, `${path}-sup`))
+          : null
+      );
+  }
+}
+
+export function renderMathElement<TNode>(
+  el: VirtualElementNode,
+  key: string,
+  h: VNodeCreateElement<TNode>,
+  tokens: WebThemeTokens
+): TNode {
+  const raw = str(el.props.value).trim();
+  const isBlock = bool(el.props.block, true);
+  const ast = parseMathLatex(raw);
+  const rendered = renderMathAst(ast, isBlock, h, tokens, `${key}-m`);
+  const mathFont = '"KaTeX_Main", "STIX Two Math", "Cambria Math", Georgia, serif';
+
+  if (isBlock) {
+    return h(
+      "div",
+      {
+        key,
+        "data-iui": "math",
+        "data-block": "true",
+        role: "math",
+        "aria-label": raw,
+        style: {
+          width: "100%",
+          boxSizing: "border-box",
+          overflowX: "auto",
+          padding: `${tokens.spacing.md}px ${tokens.spacing.lg}px`,
+          borderRadius: `${tokens.radiusMedium}px`,
+          background: tokens.cardSoftSurface,
+          textAlign: "center",
+          fontFamily: mathFont,
+          fontSize: `${Math.round(tokens.bodySize * 1.15)}px`,
+          color: tokens.textPrimary,
+        },
+      },
+      rendered
+    );
+  }
+
+  return h(
+    "span",
+    {
+      key,
+      "data-iui": "math",
+      "data-block": "false",
+      role: "math",
+      "aria-label": raw,
+      style: {
+        fontFamily: mathFont,
+        fontSize: `${tokens.bodySize}px`,
+        color: tokens.textPrimary,
+      },
+    },
+    rendered
+  );
+}
+
+// ---------------------------------------------------------------------------
+// 2. Production-Grade Vector Map Canvas & POI Strip (Zero External Tile Keys)
+// ---------------------------------------------------------------------------
+
+interface MapMarkerSpec {
+  readonly id: string;
+  readonly lat: number;
+  readonly lng: number;
+  readonly title: string;
+  readonly subtitle: string;
+}
+
+interface MapRouteSpec {
+  readonly mode: string;
+  readonly color: string;
+  readonly points: readonly (readonly [number, number])[];
+}
+
+export function renderMapElement<TNode>(
+  el: VirtualElementNode,
+  key: string,
+  h: VNodeCreateElement<TNode>,
+  tokens: WebThemeTokens,
+  onCallback?: (callbackId: number, args: readonly PropValue[]) => void
+): TNode {
+  const crs = str(el.props.crs, "gcj02");
+  const markerClickCb = isCallbackHandle(el.props.onMarkerClick) ? el.props.onMarkerClick.$cb : undefined;
+  const rawMarkers = Array.isArray(el.props.markers) ? (el.props.markers as Record<string, PropValue>[]) : [];
+  const markers: MapMarkerSpec[] = rawMarkers
+    .map((m, idx) => ({
+      id: str(m.id, `pin-${idx + 1}`),
+      lat: num(m.lat, NaN),
+      lng: num(m.lng, NaN),
+      title: str(m.title, str(m.id, `Pin ${idx + 1}`)),
+      subtitle: str(m.subtitle),
+    }))
+    .filter((m) => Number.isFinite(m.lat) && Number.isFinite(m.lng));
+
+  const rawRoutes = Array.isArray(el.props.routes) ? (el.props.routes as Record<string, PropValue>[]) : [];
+  const routes: MapRouteSpec[] = rawRoutes
+    .map((r, idx) => {
+      const rawPts = Array.isArray(r.points) ? r.points : [];
+      const pts: Array<[number, number]> = [];
+      for (const p of rawPts) {
+        if (Array.isArray(p) && p.length >= 2) {
+          const la = num(p[0], NaN);
+          const ln = num(p[1], NaN);
+          if (Number.isFinite(la) && Number.isFinite(ln)) pts.push([la, ln]);
+        }
+      }
+      const mode = str(r.mode, "walking");
+      const color = str(r.color) || tokens.chartPalette[idx % tokens.chartPalette.length] || tokens.accentColor;
+      return { mode, color, points: pts };
+    })
+    .filter((r) => r.points.length >= 2);
+
+  const allPts: Array<[number, number]> = [
+    ...markers.map((m): [number, number] => [m.lat, m.lng]),
+    ...routes.flatMap((r) => r.points.map((p): [number, number] => [p[0], p[1]])),
+  ];
+
+  const W = 360;
+  const H = 200;
+  const PAD = 34;
+
+  let project = (_lat: number, _lng: number): [number, number] => [W / 2, H / 2];
+  if (allPts.length > 0) {
+    const lats = allPts.map((p) => p[0]);
+    const lngs = allPts.map((p) => p[1]);
+    const minLat = Math.min(...lats);
+    const maxLat = Math.max(...lats);
+    const minLng = Math.min(...lngs);
+    const maxLng = Math.max(...lngs);
+    const midLatRad = (((minLat + maxLat) / 2) * Math.PI) / 180;
+    const cosLat = Math.max(0.25, Math.cos(midLatRad));
+    const spanLng = Math.max(0.004, (maxLng - minLng) * cosLat);
+    const spanLat = Math.max(0.004, maxLat - minLat);
+    const scale = Math.min((W - PAD * 2) / spanLng, (H - PAD * 2) / spanLat);
+    const cx = ((minLng + maxLng) / 2) * cosLat;
+    const cy = (minLat + maxLat) / 2;
+    project = (lat: number, lng: number) => [
+      W / 2 + (lng * cosLat - cx) * scale,
+      H / 2 - (lat - cy) * scale,
+    ];
+  }
+
+  const gridLines: TNode[] = [];
+  for (let gx = 45; gx < W; gx += 45) {
+    gridLines.push(h("line", { key: `gx-${gx}`, x1: gx, y1: 0, x2: gx, y2: H, stroke: tokens.separatorColor, strokeWidth: 0.75, opacity: 0.55 }));
+  }
+  for (let gy = 40; gy < H; gy += 40) {
+    gridLines.push(h("line", { key: `gy-${gy}`, x1: 0, y1: gy, x2: W, y2: gy, stroke: tokens.separatorColor, strokeWidth: 0.75, opacity: 0.55 }));
+  }
+
+  const routeNodes = routes.map((r, rIdx) => {
+    const ptsAttr = r.points
+      .map(([la, ln]) => {
+        const [x, y] = project(la, ln);
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      })
+      .join(" ");
+    return h("polyline", {
+      key: `rt-${rIdx}`,
+      points: ptsAttr,
+      fill: "none",
+      stroke: r.color,
+      strokeWidth: 2.6,
+      strokeLinecap: "round",
+      strokeLinejoin: "round",
+      strokeDasharray: r.mode === "walking" ? "5 5" : undefined,
+      opacity: 0.9,
+    });
+  });
+
+  const pinNodes = markers.map((m, idx) => {
+    const [x, y] = project(m.lat, m.lng);
+    const isPrimary = idx === 0;
+    const fill = isPrimary ? tokens.accentColor : tokens.cardSurface;
+    const stroke = tokens.accentColor;
+    const numColor = isPrimary ? tokens.onAccentColor : tokens.textPrimary;
+    return h(
+      "g",
+      { key: `pin-${m.id}-${idx}`, "data-marker-id": m.id },
+      h("circle", { cx: x.toFixed(1), cy: y.toFixed(1), r: 11, fill, stroke, strokeWidth: 2 }),
+      h(
+        "text",
+        {
+          x: x.toFixed(1),
+          y: (y + 3.5).toFixed(1),
+          textAnchor: "middle",
+          fill: numColor,
+          fontSize: 10,
+          fontWeight: 700,
+        },
+        String(idx + 1)
+      ),
+      h(
+        "text",
+        {
+          x: x.toFixed(1),
+          y: (y + 23).toFixed(1),
+          textAnchor: "middle",
+          fill: tokens.textPrimary,
+          fontSize: 9.5,
+          fontWeight: 600,
+        },
+        m.title.length > 16 ? `${m.title.slice(0, 15)}…` : m.title
+      )
+    );
+  });
+
+  const mapSvg = h(
+    "svg",
+    {
+      viewBox: `0 0 ${W} ${H}`,
+      role: "img",
+      "aria-label": markers.length > 0 ? `Map showing ${markers.map((m) => m.title).join(", ")}` : "Map",
+      style: { width: "100%", height: "200px", display: "block", background: tokens.cardSoftSurface },
+    },
+    ...gridLines,
+    ...routeNodes,
+    ...pinNodes
+  );
+
+  const poiStrip =
+    markers.length > 0
+      ? h(
+          "div",
+          {
+            style: {
+              display: "flex",
+              flexDirection: "row",
+              overflowX: "auto",
+              gap: `${tokens.spacing.sm}px`,
+              padding: `${tokens.spacing.sm}px ${tokens.spacing.md}px`,
+              borderTop: `0.5px solid ${tokens.cardBorder}`,
+              background: tokens.cardSurface,
+            },
+          },
+          ...markers.map((m, idx) =>
+            h(
+              "button",
+              {
+                key: `poi-${m.id}-${idx}`,
+                type: "button",
+                "data-iui": "map-poi",
+                "data-marker-id": m.id,
+                onClick: () => {
+                  if (markerClickCb !== undefined) onCallback?.(markerClickCb, [m.id]);
+                },
+                style: {
+                  flex: "0 0 auto",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "6px",
+                  padding: "6px 10px",
+                  borderRadius: `${tokens.radiusMedium}px`,
+                  border: `0.5px solid ${tokens.cardBorder}`,
+                  background: tokens.cardSoftSurface,
+                  color: tokens.textPrimary,
+                  cursor: markerClickCb !== undefined ? "pointer" : "default",
+                  textAlign: "left",
+                },
+              },
+              h(
+                "span",
+                {
+                  style: {
+                    width: "18px",
+                    height: "18px",
+                    borderRadius: "999px",
+                    background: tokens.accentColor,
+                    color: tokens.onAccentColor,
+                    fontSize: "10px",
+                    fontWeight: 700,
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    flexShrink: 0,
+                  },
+                },
+                String(idx + 1)
+              ),
+              h(
+                "span",
+                { style: { display: "flex", flexDirection: "column", lineHeight: 1.25 } },
+                h("span", { style: { fontSize: `${tokens.microSize + 1}px`, fontWeight: 600 } }, m.title),
+                m.subtitle
+                  ? h("span", { style: { fontSize: `${tokens.microSize}px`, color: tokens.textSecondary } }, m.subtitle)
+                  : null
+              )
+            )
+          )
+        )
+      : null;
+
+  return h(
+    "div",
+    {
+      key,
+      "data-iui": "map",
+      "data-crs": crs,
+      "data-markers": String(markers.length),
+      "data-routes": String(routes.length),
+      style: {
+        width: "100%",
+        boxSizing: "border-box",
+        borderRadius: `${tokens.radiusCard}px`,
+        border: `0.5px solid ${tokens.cardBorder}`,
+        overflow: "hidden",
+        background: tokens.cardSurface,
+      },
+    },
+    mapSvg,
+    poiStrip
+  );
+}

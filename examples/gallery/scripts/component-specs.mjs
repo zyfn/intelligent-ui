@@ -789,33 +789,33 @@ const { payload } = compileMdx(source, { programId: "demo-1", fallbackMarkdown: 
     groupId: "content-media",
     titleZh: "语义图标",
     titleEn: "Semantic icon",
-    signature: '<Icon name="sparkles|star|plane|train|map-pin|..." color="default|secondary|tertiary|success|warning|danger|info" />',
-    summaryZh: "严格 47 个白名单图标名直接映射至原生 SF Symbols，零外部图标字体依赖。在 Tier-2 宏内额外支持 size (xs/sm/md/lg)。",
-    summaryEn: "47-icon allowlisted symbol vocabulary mapped directly to native SF Symbols with zero icon-font bundles. Unlocks `size` (`xs|sm|md|lg`) inside Tier-2 macros.",
+    signature: '<Icon name="sparkles|utensils|coffee|bed|wifi|plane|..." color="default|secondary|tertiary|success|warning|danger|info" />',
+    summaryZh: "完整内置开源 Lucide 图标库（2,200+ 矢量图标，原生 SwiftUI Path / Web SVG 渲染），天气图标默认覆盖为 3D 彩色图标，并支持宿主 iconResolver 覆盖；Tier-2 宏内支持 size (xs/sm/md/lg)。",
+    summaryEn: "Full bundled open-source Lucide icon library (2,200+ vector icons rendered natively via SwiftUI Path / Web SVG), with bundled 3D weather icon overrides and host `iconResolver` support. Unlocks `size` (`xs|sm|md|lg`) inside Tier-2 macros.",
     presets: [
       {
         id: "palette",
-        labelZh: "常用图标矩阵",
-        labelEn: "Allowlisted symbol grid",
+        labelZh: "Lucide 图标矩阵",
+        labelEn: "Lucide vector icon grid",
         mdx: `<Col>
-  <Title level={3}>Allowlisted SF Symbols</Title>
+  <Title level={3}>Lucide Icon Library (2,200+ Icons)</Title>
   <Row wrap="wrap" align="center">
     <Icon name="sparkles" color="default" />
-    <Icon name="star" color="default" />
-    <Icon name="check-circle" color="default" />
-    <Icon name="warning" color="secondary" />
+    <Icon name="utensils" color="default" />
+    <Icon name="coffee" color="default" />
+    <Icon name="bed" color="default" />
+    <Icon name="wifi" color="default" />
+    <Icon name="ticket" color="default" />
+    <Icon name="camera" color="default" />
+    <Icon name="shopping-bag" color="default" />
+    <Icon name="credit-card" color="default" />
+    <Icon name="umbrella" color="default" />
     <Icon name="plane" color="default" />
     <Icon name="train" color="default" />
-    <Icon name="car" color="secondary" />
     <Icon name="map-pin" color="secondary" />
     <Icon name="calendar" color="secondary" />
-    <Icon name="clock" color="secondary" />
-    <Icon name="globe" color="secondary" />
-    <Icon name="trending-up" color="default" />
-    <Icon name="search" color="secondary" />
-    <Icon name="filter" color="secondary" />
-    <Icon name="share" color="secondary" />
-    <Icon name="heart" color="secondary" />
+    <Icon name="sun" color="default" />
+    <Icon name="cloud-rain" color="default" />
   </Row>
 </Col>`,
       },
