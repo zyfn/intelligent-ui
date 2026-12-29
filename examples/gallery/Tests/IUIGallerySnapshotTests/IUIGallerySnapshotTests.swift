@@ -202,7 +202,9 @@ final class IUIGallerySnapshotTests: XCTestCase {
             guard measured.isFinite, measured > 32, measured <= maxHeight else {
                 throw NSError(domain: "CapabilityCapture", code: 3, userInfo: [NSLocalizedDescriptionKey: "Invalid or clipped capture height \(measured) for \(outputURL.lastPathComponent)"])
             }
-            let height = max(measured, 280)
+            // Capture just the reply, including its 16 pt insets. The Gallery's
+            // minimum canvas height artificially centers short one-line answers.
+            let height = measured
             window.frame = CGRect(x: 0, y: 0, width: width, height: min(height, maxTileHeight))
             container.view.frame = window.bounds
             hosting.view.frame = CGRect(x: 0, y: 0, width: width, height: height)
