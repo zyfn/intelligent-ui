@@ -130,6 +130,28 @@ final class IUIChatUITests: XCTestCase {
         keep("PackingFinished")
     }
 
+    func testChartDetail() throws {
+        let app = try launch("Build an interactive weekend trip budget estimator with sliders, breakdown table, and chart",
+                             theme: "light")
+        let values = app.buttons["查看图表数据"]
+        XCTAssertTrue(values.waitForExistence(timeout: 30), app.debugDescription)
+        if !values.isHittable { app.swipeUp() }
+        XCTAssertTrue(values.isHittable, app.debugDescription)
+        XCTAssertGreaterThanOrEqual(values.frame.height, 44 - values.frame.maxY.ulp * 2)
+        keep("BudgetChart")
+        values.tap()
+        expectText("数据明细", in: app)
+        let close = app.buttons["关闭图表"]
+        XCTAssertTrue(close.exists, app.debugDescription)
+        for label in ["Lodging", "Dining", "Transit", "630", "390", "290"] {
+            XCTAssertTrue(app.staticTexts[label].exists, "\(label)\n\(app.debugDescription)")
+        }
+        keep("BudgetValues")
+        close.tap()
+        XCTAssertTrue(values.waitForExistence(timeout: 4))
+        XCTAssertFalse(close.exists)
+    }
+
     func testReadingStudy() throws {
         let app = try launch("同一张桌子，白天和晚上看起来为什么不一样？让我自己切换看看。", theme: "dark")
         expectText("两幅示意图", in: app, timeout: 25)

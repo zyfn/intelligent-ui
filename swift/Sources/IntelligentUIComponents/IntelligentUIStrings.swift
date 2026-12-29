@@ -122,6 +122,35 @@ public struct IntelligentUIStrings: Sendable, Equatable {
             value: usesChineseHints ? "请检查输入的内容" : "Check this entry", table: nil)
     }
 
+    var chartValues: String {
+        Bundle.main.localizedString(forKey: "IntelligentUI.chart.values",
+            value: usesChineseHints ? "查看图表数据" : "Inspect chart data", table: nil)
+    }
+
+    var chartDataHeading: String {
+        Bundle.main.localizedString(forKey: "IntelligentUI.chart.dataHeading",
+            value: usesChineseHints ? "数据明细" : "Values", table: nil)
+    }
+
+    var chartCategory: String {
+        Bundle.main.localizedString(forKey: "IntelligentUI.chart.category",
+            value: usesChineseHints ? "项目" : "Category", table: nil)
+    }
+
+    var chartMissing: String {
+        Bundle.main.localizedString(forKey: "IntelligentUI.chart.missing",
+            value: usesChineseHints ? "横线表示没有数值，零会单独列出。" : "A dash means no value. Zeros are shown explicitly.", table: nil)
+    }
+
+    func chartPageLabel(next: Bool) -> String {
+        if next {
+            return Bundle.main.localizedString(forKey: "IntelligentUI.chart.next",
+                value: usesChineseHints ? "下一页数据" : "Next rows", table: nil)
+        }
+        return Bundle.main.localizedString(forKey: "IntelligentUI.chart.previous",
+            value: usesChineseHints ? "上一页数据" : "Previous rows", table: nil)
+    }
+
     var mapSketch: String {
         Bundle.main.localizedString(forKey: "IntelligentUI.map.schematic",
             value: usesChineseHints ? "虚线为示意" : "Schematic route", table: nil)

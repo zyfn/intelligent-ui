@@ -47,7 +47,8 @@ struct ChartPrimitiveView: View {
 
     @ViewBuilder
     private var fullscreenSheet: some View {
-        let seriesList = datasetCache.resolve(self).series
+        let model = datasetCache.resolve(self)
+        let seriesList = model.series
         let titleText = seriesList.map(\.label).joined(separator: " · ")
 
         VStack(spacing: 0) {
@@ -65,20 +66,28 @@ struct ChartPrimitiveView: View {
                         .foregroundStyle(config.tokens.semanticForegroundColor(for: "secondary"))
                         .frame(width: 30, height: 30)
                         .background(config.tokens.cardSoftSurface.swiftUIColor, in: Circle())
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(config.strings.chartClose)
             }
             .padding(.horizontal, 18)
-            .padding(.vertical, 14)
+            .padding(.vertical, 8)
 
             Rectangle()
                 .fill(config.tokens.separatorColor.swiftUIColor)
                 .frame(height: 0.5)
 
             ScrollView {
-                chartCore(fullscreen: true)
-                    .padding(18)
+                VStack(alignment: .leading, spacing: 26) {
+                    chartCore(fullscreen: true)
+                    if !model.series.isEmpty && !model.rows.isEmpty {
+                        ChartValuesTable(model: model, prefix: element.props["valuePrefix"]?.stringValue ?? "",
+                                         suffix: element.props["valueSuffix"]?.stringValue ?? "", config: config)
+                    }
+                }
+                .padding(18)
             }
         }
         .background(config.tokens.cardSurface.swiftUIColor.ignoresSafeArea())
@@ -133,13 +142,16 @@ struct ChartPrimitiveView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
         } else if isPieOnly {
-            pieDonutView(
-                points: points,
-                paletteColors: paletteColors,
-                valuePrefix: valuePrefix,
-                valueSuffix: valueSuffix,
-                fullscreen: fullscreen
-            )
+            VStack(alignment: .leading, spacing: 10) {
+                if !fullscreen { chartDataHeader { legendRow(seriesList: seriesList) } }
+                pieDonutView(
+                    points: points,
+                    paletteColors: paletteColors,
+                    valuePrefix: valuePrefix,
+                    valueSuffix: valueSuffix,
+                    fullscreen: fullscreen
+                )
+            }
             .accessibilityElement(children: .contain)
             .accessibilityLabel(chartAccessibilitySummary(seriesList: seriesList, pointCount: orderedX.count))
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { w in
@@ -288,16 +300,41 @@ struct ChartPrimitiveView: View {
         fullscreen: Bool,
         forceShowLegend: Bool
     ) -> some View {
-        let _ = fullscreen
         let selection = selectedX.map { model.selected(at: $0) } ?? []
-        if let selectedX, !selection.isEmpty {
-            selectionSummaryBadge(
-                x: selectedX, points: selection,
-                prefix: valuePrefix, suffix: valueSuffix
-            )
-        } else if forceShowLegend {
-            legendRow(seriesList: seriesList)
+        let labels = Group {
+            if let selectedX, !selection.isEmpty {
+                selectionSummaryBadge(
+                    x: selectedX, points: selection,
+                    prefix: valuePrefix, suffix: valueSuffix
+                )
+            } else if forceShowLegend || !fullscreen {
+                legendRow(seriesList: seriesList)
+            }
         }
+        if fullscreen {
+            labels
+        } else {
+            chartDataHeader { labels }
+        }
+    }
+
+    private func chartDataHeader<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        HStack(alignment: .center, spacing: 6) {
+            content().frame(maxWidth: .infinity, alignment: .leading)
+            Button { isExpanded = true } label: {
+                Image(systemName: "tablecells")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(config.tokens.semanticForegroundColor(for: "secondary"))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(config.strings.chartValues)
+        }
+        // Let the target occupy the existing top and trailing card inset.
+        .padding(.top, -9)
+        .padding(.trailing, -8)
+        .padding(.bottom, -6)
     }
 
     @ViewBuilder

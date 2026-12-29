@@ -88,3 +88,27 @@ func measureChartScrubbing() {
         print("chart-lookup-us strategy=\(strategy) count=\(times.count) p50=\(p50) p95=\(p95) sum=\(total)")
     }
 }
+
+@Test("The native chart sheet preserves missing periods, zero, signs and the original source precision")
+@MainActor
+func inspectChartRows() {
+    let model = ChartPrimitiveView.Dataset(ChartPrimitiveView(element: observations(43), config: .init()))
+    func page(_ i: Int) -> ChartValuesTable.Page {
+        ChartValuesTable.makePage(model, page: i, strings: .english, prefix: "¥", suffix: "")
+    }
+    let first = page(-1)
+    #expect(first.range == 0..<20)
+    #expect(first.hasMissing)
+    let rows = first.element.props["rows"]?.arrayValue ?? []
+    #expect(rows[0].objectValue?["y0"] == .string("¥0"))
+    #expect(rows[0].objectValue?["y1"] == .string("—"))
+    #expect(rows[3].objectValue?["y1"] == .string("−¥0.75"))
+    #expect(page(1).range == 20..<40)
+    let last = page(Int.max)
+    #expect(last.range == 40..<43)
+    #expect(last.element.props["rows"]?.arrayValue?.last?.objectValue?["x"] == .string("day-42"))
+    #expect(ChartValuesTable.format(.number(-74.5), prefix: "¥", suffix: "") == "−¥74.50")
+    #expect(ChartValuesTable.format(.number(1.000025), prefix: "", suffix: "%") == "1.000025%")
+    #expect(ChartValuesTable.format(.number(2e15), prefix: "", suffix: "") == "2000000000000000")
+    #expect(ChartValuesTable.format(.number(.infinity), prefix: "", suffix: "") == nil)
+}
