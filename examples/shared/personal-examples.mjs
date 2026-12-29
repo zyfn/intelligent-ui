@@ -46,22 +46,30 @@ const duplicate = computed(() => items.value.some(entry=>entry.name===next.value
   example("rooms","两家客房一起算","我偏爱湖景。两家选一家，住两晚算上押金，¥2,700 够吗？三晚呢？",`export const stay = signal("2");
 export const budget = signal(2700);
 export const reserve = signal(true);
-const a = computed(()=>1080*Number(stay.value)+80+(reserve.value?200:0));
-const b = computed(()=>790*Number(stay.value)+110+(reserve.value?100:0));
+export const receipt = signal(false);
+const nights = computed(()=>Number(stay.value));
+const a = computed(()=>1080*nights.value+80+(reserve.value?200:0));
+const b = computed(()=>790*nights.value+110+(reserve.value?100:0));
 const available = computed(()=>a.value<=budget.value?2:b.value<=budget.value?1:0);
+const balance = cost => (cost<=budget.value?"余 ¥":"超出 ¥")+Math.abs(budget.value-cost);
 
-<Title level={2}>{available.value===2?"两家都够，优先选湖景":available.value===1?"只有庭院房在预算内":"两家都超出预算"}</Title>
+<Col>
+  <Title level={2}>{available.value===2?"两家都够，优先选湖景":available.value===1?"只有庭院房在预算内":"两家都超出预算"}</Title>
+  <Text variant="caption" color="secondary">{stay.value+" 晚合计 · "+(reserve.value?"含清洁费和可退押金":"含清洁费，到店另备押金")}</Text>
+</Col>
 
 <Grid columns="sm">
   <Col>
     <Image src="${photo("lakeside")}" alt="湖景大床房，窗外可见湖面" aspectRatio={1.45} />
     <Text>湖景大床房</Text>
     <Text variant="number-md" tabularNums>{"¥"+a.value}</Text>
+    <Text variant="caption" color={a.value<=budget.value?"success":"danger"} tabularNums>{balance(a.value)}</Text>
   </Col>
   <Col>
     <Image src="${photo("courtyard")}" alt="竹影庭院房与露台" aspectRatio={1.45} />
     <Text>竹影庭院房</Text>
     <Text variant="number-md" tabularNums>{"¥"+b.value}</Text>
+    <Text variant="caption" color={b.value<=budget.value?"success":"danger"} tabularNums>{balance(b.value)}</Text>
   </Col>
 </Grid>
 
@@ -69,19 +77,27 @@ const available = computed(()=>a.value<=budget.value?2:b.value<=budget.value?1:0
 
 <Row justify="between" align="baseline"><Text>预算上限</Text><Text weight="semibold" tabularNums>{"¥"+budget.value}</Text></Row>
 <Slider min={1000} max={5000} step={100} value={budget.value} onChange={v=>budget.set(v)} />
-<Checkbox label="预留可退押金" checked={reserve.value} onChange={v=>reserve.set(v)} />
+<Row justify="between" align="center">
+  <Checkbox label="预留可退押金" checked={reserve.value} onChange={v=>reserve.set(v)} />
+  <Button variant="outline" label={receipt.value?"收起明细":"费用明细"} onClick={()=>receipt.set(!receipt.value)} />
+</Row>
 
-| 收费项目 | 湖景房 | 庭院房 |
-|---|---:|---:|
-| 每晚房费 | ¥1,080 | ¥790 |
-| 一次清洁费 | ¥80 | ¥110 |
-| 可退押金 | ¥200 | ¥100 |
-
-<Text variant="caption" color="secondary">{reserve.value?"示例报价，含一次清洁费和可退押金。":"示例报价，含一次清洁费。到店另备押金。"}</Text>`,[
+{receipt.value ? <Table columns={[
+    {key:"fee",label:"示例报价"},{key:"a",label:"湖景房",align:"end"},{key:"b",label:"庭院房",align:"end"}
+  ]} rows={[
+    {fee:"每晚单价",a:"¥1,080",b:"¥790"},
+    {fee:"房价 × "+stay.value+" 晚",a:"¥"+1080*nights.value,b:"¥"+790*nights.value},
+    {fee:"一次清洁费",a:"¥80",b:"¥110"},
+    reserve.value?{fee:"含可退押金",a:"¥200",b:"¥100"}:{fee:"住宿合计",a:"¥"+a.value,b:"¥"+b.value},
+    reserve.value?{fee:"到店需备",a:"¥"+a.value,b:"¥"+b.value}:{fee:"另备押金",a:"¥200",b:"¥100"}
+  ]} /> : null}
+<Text variant="caption" color="secondary">{reserve.value?"示例报价，清洁费只收一次。":"示例报价，到店另备押金。湖景 ¥200，庭院 ¥100。"}</Text>`,[
     ["tabs","onChange","3","只有庭院房在预算内"],
     ["checkbox","onChange",false,"到店另备押金"],
+    ["button","onClick",null,"收起明细"],
     ["slider","onChange",2000,"两家都超出预算"],
     ["tabs","onChange","1","两家都够"],
+    ["button","onClick",null,"费用明细"],
   ]),
   example("supper","两个人的晚餐","两个人吃晚饭，一共 100 元。清汤面每人 36 元，另外一家每人 52 元。选哪家？",`## 两个人吃面，还能留 ¥28
 

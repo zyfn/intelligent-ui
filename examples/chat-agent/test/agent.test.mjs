@@ -1514,7 +1514,17 @@ test("Personal examples recalculate real local edits and preserve results across
       assert.equal(step.emittedActions?.length??0,0);
       store.apply(step.ops,1);
       assert.ok(store.exportMarkdown().includes(copy),sample.id+" "+copy);
+      if (sample.id === "rooms" && copy === "收起明细") {
+        const rows = store.findElementsByType("table")[0].props.rows;
+        assert.deepEqual([...rows.map(item=>item.b)],["¥790","¥2370","¥110","¥2480","¥100"]);
+        assert.equal(rows.at(-2).fee, "住宿合计");
+        assert.ok(store.exportMarkdown().includes("余 ¥220"));
+      }
       updates++;
+    }
+    if (sample.id === "rooms") {
+      assert.equal(store.findElementsByType("table").length,0);
+      assert.ok(store.exportMarkdown().includes("1 晚合计 · 含清洁费，到店另备押金"));
     }
     if(sample.id==="packing"){
       assert.equal(store.findElementsByType("checkbox").length,4);
@@ -1529,7 +1539,7 @@ test("Personal examples recalculate real local edits and preserve results across
     assert.equal(cold.exportMarkdown(),store.exportMarkdown());
     host.unmount(sample.id);
   }
-  assert.equal(updates,13);
+  assert.equal(updates,15);
 });
 
 

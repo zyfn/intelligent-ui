@@ -78,6 +78,7 @@ try {
         "ChatUnreserved",
         "ChatLow",
         "ChatHigh",
+        "ChatFees",
         "ChatMorning",
         "ChatEvening",
         "ChatReturned",
@@ -85,6 +86,7 @@ try {
         "PackingChecked",
         "PackingDuplicate",
         "PackingFinished",
+        "PackingCorrected",
         "BudgetChart",
         "BudgetValues",
       ]) {

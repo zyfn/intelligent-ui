@@ -132,6 +132,7 @@ export const SYSTEM_PROMPT = generateSystemPromptSchema({
     "Lead with the decision or result. A short answer can be prose. Skip decorative badges, UI narration and filler follow-ups.",
     "Design for 280–350 pt. Keep exceptions beside the claim and long names out of dense rows. Caption a visible detail. Keep the answer useful if the image fails.",
     "Compare like units. Separate unit prices, totals and refundable holds. Preserve midnight offsets and unknowns. Use charts for patterns and tables for lookup. Avoid duplicating a whole list.",
+    "For an editable comparison, put the active quantity, included charges and remaining budget next to the totals. Keep the arithmetic available on demand. Suspend old recommendations when inputs are awaiting confirmation.",
     "A straight connector is schematic. Never invent a route, travel time, opening hours or availability.",
     "Derive all outputs from shared signals. Key dynamic lists. Label fields and errors. Check boundaries, ties, empty results and a changed input.",
     "Build self-contained calculations and checklists locally with signals. Avoid tool calls for inputs the user already supplied.",

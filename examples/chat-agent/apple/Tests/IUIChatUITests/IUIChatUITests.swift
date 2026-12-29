@@ -49,6 +49,10 @@ final class IUIChatUITests: XCTestCase {
         expectText("只有庭院房在预算内", in: app)
         expectText("¥3,520", in: app)
         expectText("¥2,580", in: app)
+        expectText("3 晚合计", in: app)
+        expectText("含清洁费和可退押金", in: app)
+        expectText("余 ¥120", in: app)
+        expectText("超出 ¥820", in: app)
         keep("ChatThree")
         let hold = app.buttons["预留可退押金"]
         XCTAssertTrue(hold.exists, app.debugDescription)
@@ -56,6 +60,7 @@ final class IUIChatUITests: XCTestCase {
         expectText("到店另备押金", in: app)
         expectText("¥3,320", in: app)
         expectText("¥2,480", in: app)
+        expectText("余 ¥220", in: app)
         keep("ChatUnreserved")
         let slider = app.descendants(matching: .any).matching(
             NSPredicate(
@@ -76,6 +81,18 @@ final class IUIChatUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(Int(slider.value as? String ?? "") ?? 0, 3320)
         expectText("¥3,320", in: app)
         keep("ChatHigh")
+        let reveal = app.buttons["费用明细"]
+        XCTAssertTrue(reveal.exists, app.debugDescription)
+        reveal.tap()
+        expectText("住宿合计", in: app)
+        expectText("一次清洁费", in: app)
+        let contract = app.buttons["收起明细"]
+        XCTAssertTrue(contract.exists)
+        if !app.staticTexts["另备押金"].isHittable { app.swipeUp() }
+        XCTAssertTrue(app.staticTexts["另备押金"].isHittable, app.debugDescription)
+        keep("ChatFees")
+        contract.tap()
+        XCTAssertFalse(app.staticTexts["住宿合计"].exists)
     }
 
     func testAddingAndCheckingAnItem() throws {
@@ -128,6 +145,12 @@ final class IUIChatUITests: XCTestCase {
         XCTAssertEqual(composer.value as? String, "BRB")
         expectText("清单里已经有这一项", in: app)
         keep("PackingFinished")
+        input.tap()
+        input.typeText(XCUIKeyboardKey.delete.rawValue)
+        XCTAssertTrue(add.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        XCTAssertFalse(warning.exists)
+        XCTAssertEqual(input.value as? String, "US")
+        keep("PackingCorrected")
     }
 
     func testChartDetail() throws {
