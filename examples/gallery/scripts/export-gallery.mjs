@@ -15,7 +15,8 @@
  *  --destination    Override xcodebuild -destination (default: auto-selected iPhone Simulator)
  */
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -114,6 +115,18 @@ function runCommand(cmd, args, options = {}) {
   if (result.status !== 0) {
     throw new Error(`Command failed (${result.status}): ${cmd} ${args.join(" ")}`);
   }
+}
+
+// A package used by both the app and a test bundle can switch between
+// static modules and dynamic package frameworks. The old .swiftmodule can
+// shadow the new framework even after Xcode has built the new sources.
+function derivedDataFor(outputDir) {
+  const variant = createHash("sha256")
+    .update(execFileSync("xcodebuild", ["-version"]))
+    .update(readFileSync(join(REPO_ROOT, "Package.swift")))
+    .update(readFileSync(join(PROJECT_PATH, "project.pbxproj")))
+    .digest("hex").slice(0, 16);
+  return join(outputDir, "DerivedData", variant);
 }
 
 function expectedScreenshotFiles(catalog) {
@@ -653,6 +666,7 @@ function main() {
   const opts = parseArgs(process.argv.slice(2));
   const screenshotsDir = join(opts.outputDir, "screenshots");
   const htmlPath = join(opts.outputDir, "gallery.html");
+  let captured = screenshotsDir;
 
   if (!opts.htmlOnly) {
     console.log("[gallery:export] Step 1/4: Building JSC compiler-bundle.js...");
@@ -677,10 +691,15 @@ function main() {
       : selectIosSimulatorDestination();
     console.log(`[gallery:export] Step 3/4: Capturing Light & Dark snapshots on ${sim.label}...`);
 
+    const derivedData = derivedDataFor(opts.outputDir);
+    // Only a fresh, complete run can replace the previous review. Retain
+    // failed captures in this run's private directory for diagnosis.
+    captured = mkdtempSync(join(opts.outputDir, ".capture-"));
+    console.log("[gallery:export] Capturing into " + captured);
     const env = {
       ...process.env,
-      GALLERY_SNAPSHOT_DIR: screenshotsDir,
-      TEST_RUNNER_GALLERY_SNAPSHOT_DIR: screenshotsDir,
+      GALLERY_SNAPSHOT_DIR: captured,
+      TEST_RUNNER_GALLERY_SNAPSHOT_DIR: captured,
     };
 
     runCommand(
@@ -694,7 +713,7 @@ function main() {
         "-destination",
         sim.destination,
         "-derivedDataPath",
-        join(opts.outputDir, "DerivedData"),
+        derivedData,
         "-parallel-testing-enabled", "NO",
         "-only-testing:IUIGallerySnapshotTests/IUIGallerySnapshotTests/testExportAllGallerySnapshots",
       ],
@@ -706,7 +725,7 @@ function main() {
   const screenshotStatus = {};
   const missing = [];
   for (const filename of expectedFiles) {
-    const file = statSync(join(screenshotsDir, filename), { throwIfNoEntry: false });
+    const file = statSync(join(captured, filename), { throwIfNoEntry: false });
     const ok = Boolean(file?.isFile() && file.size > 0);
     screenshotStatus[filename] = ok;
     if (!ok) missing.push(filename);
@@ -714,12 +733,15 @@ function main() {
 
   if (missing.length > 0 && !opts.allowMissing) {
     throw new Error(
-      `Snapshot export incomplete: ${missing.length}/${expectedFiles.length} PNG(s) missing in ${screenshotsDir}:\n  - ${missing.join("\n  - ")}`
+      `Snapshot export incomplete: ${missing.length}/${expectedFiles.length} PNG(s) missing in ${captured}:\n  - ${missing.join("\n  - ")}`
     );
   }
 
   console.log("[gallery:export] Generating review HTML...");
-  const manifest = join(screenshotsDir, "manifest.json");
+  const manifest = join(captured, "manifest.json");
+  if (!opts.htmlOnly && !opts.allowMissing && !existsSync(manifest)) {
+    throw new Error("New capture did not write its snapshot manifest " + manifest);
+  }
   const evidence = new Map();
   if (existsSync(manifest)) {
     const { entries } = JSON.parse(readFileSync(manifest, "utf8"));
@@ -736,7 +758,17 @@ function main() {
   }
   const html = renderGalleryHtml(catalog, screenshotStatus, evidence);
   mkdirSync(opts.outputDir, { recursive: true });
-  writeFileSync(htmlPath, html, "utf8");
+  if (opts.htmlOnly) {
+    writeFileSync(htmlPath, html, "utf8");
+  } else {
+    writeFileSync(join(captured, "gallery.html"), html, "utf8");
+    for (const name of expectedFiles) {
+      if (screenshotStatus[name]) renameSync(join(captured, name), join(screenshotsDir, name));
+    }
+    if (existsSync(manifest)) renameSync(manifest, join(screenshotsDir, "manifest.json"));
+    renameSync(join(captured, "gallery.html"), htmlPath);
+    rmSync(captured, { recursive: true, force: true });
+  }
 
   const capturedCount = expectedFiles.length - missing.length;
   console.log(
