@@ -15,7 +15,7 @@ struct TablePrimitiveView: View {
     @Environment(\.iuiCardDepth) private var cardDepth
     @Environment(\.layoutDirection) private var direction
     @Namespace private var viewport
-    @State private var moreColumns = true
+    @StateObject private var navigation = TableNavigation()
     @State private var isExpanded = false
     @State private var measuredContainerWidth: CGFloat = 0
 
@@ -64,6 +64,9 @@ struct TablePrimitiveView: View {
 
         VStack(alignment: .leading, spacing: 0) {
             if plan.needsHorizontalScroll {
+                let sizes = columns.map { plan.scrollWidths[$0.id] ?? 0 }
+                let pin = Self.shouldPinFirstColumn(columnCount: columns.count, width: sizes.first ?? 0,
+                    inset: plan.horizontalPadding + plan.colSpacing / 2, container: effectiveWidth)
                 ScrollView(.horizontal, showsIndicators: true) {
                     scrollableTableContent(
                         columns: columns,
@@ -75,46 +78,24 @@ struct TablePrimitiveView: View {
                         colSpacing: plan.colSpacing,
                         hPad: plan.horizontalPadding
                     )
-                    .onGeometryChange(for: Bool.self) { [viewport] geometry in
+                    .onGeometryChange(for: TableWindow.self) { [viewport] geometry in
                         let frame = geometry.frame(in: .named(viewport))
                         let width = geometry.bounds(of: .named(viewport))?.width ?? effectiveWidth
-                        return rtl ? frame.minX < -1 : frame.maxX > width + 1
-                    } action: { moreColumns = $0 }
+                        return TableWindow.visible(widths: sizes, gap: plan.colSpacing, inset: plan.horizontalPadding,
+                            viewport: width, offset: rtl ? frame.maxX - width : -frame.minX, pinned: pin)
+                    } action: { navigation.page = $0 }
                 }
                 .coordinateSpace(name: viewport)
                 .overlay(alignment: .trailing) {
-                    if moreColumns {
-                        LinearGradient(colors: [.clear, config.tokens.cardSurface.swiftUIColor],
-                                       startPoint: .leading, endPoint: .trailing)
-                            .frame(width: 18)
-                            .allowsHitTesting(false)
-                    }
+                    TableEdgeFade(navigation: navigation, surface: config.tokens.cardSurface.swiftUIColor)
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 Rectangle()
                     .fill(config.tokens.tableGridColor.swiftUIColor)
                     .frame(height: 0.5)
-                Button {
+                TableNavigator(navigation: navigation, count: columns.count, config: config) {
                     isExpanded = true
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "arrow.left.and.right")
-                        SwiftUI.Text(config.strings.tableScrollHint(columns: columns.count))
-                            .multilineTextAlignment(.leading)
-                        Spacer(minLength: 0)
-                        Image(systemName: "arrow.up.left.and.arrow.down.right")
-                    }
-                    .font(.system(size: max(11.5, CGFloat(config.tokens.microSize)), weight: .medium))
-                    .foregroundStyle(config.tokens.semanticForegroundColor(for: "secondary"))
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 4)
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
                 }
-                .accessibilityLabel(config.strings.tableExpand)
-                .accessibilityHint(config.strings.tableScrollHint(columns: columns.count))
-                .buttonStyle(.plain)
-                .background(config.tokens.tableHeaderSurface.swiftUIColor.opacity(0.7))
             } else {
                 proportionalTableContent(
                     columns: columns,

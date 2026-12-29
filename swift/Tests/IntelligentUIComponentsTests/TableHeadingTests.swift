@@ -44,3 +44,16 @@ func fullWidthColumnEdges() {
     let wide: [CGFloat] = [260,80,80,80]
     #expect(TablePrimitiveView.alignedEdges(preferred: wide, floors: wide, span: 200, spacing: 8)[0] == 260)
 }
+
+@Test("The navigation label follows actual leading, middle and trailing column groups")
+func pageNavigation() {
+    func page(_ offset: CGFloat) -> TableWindow {
+        TableWindow.visible(widths: [42, 94, 94, 48, 70, 62], gap: 8, inset: 9,
+                            viewport: 280, offset: offset, pinned: true)
+    }
+    #expect(page(0).label == "1–3")
+    #expect(!page(0).preceding && page(0).following)
+    #expect(page(92).preceding && page(92).following)
+    #expect(page(188).label == "1, 4–6")
+    #expect(!page(188).following)
+}
