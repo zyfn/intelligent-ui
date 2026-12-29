@@ -50,7 +50,7 @@ if (values.pack) {
   if (!existsSync(join(dir, "submission.json"))) throw Error("Use a sealed generation pack");
   const pack = loadPack(dir, { seal: false });
   extra = pack.cases;
-  results.generated = { meta: pack.meta, checks: [] };
+  results.drafts = { meta: pack.meta, checks: [] };
   // Keep a separate denominator. Only the official public contract may be
   // used for generated drafts. Do not substitute a host macro or edit a draft.
   for (const item of extra) {
@@ -66,7 +66,7 @@ if (values.pack) {
     const { stats } = stream(item);
     const film = stream(item, 5);
     if (stats.finalText !== film.stats.finalText) throw Error("Unstable final " + item.id);
-    results.generated.checks.push({ ...stats, draftHash: item.draftHash });
+    results.drafts.checks.push({ ...stats, draftHash: item.draftHash });
     input.film.push({ id: item.id, characters: stats.characters, frames: film.frames });
   }
   input.focus = extra.map((item) => item.id);
@@ -105,9 +105,9 @@ console.table(
     sameCode,
   })),
 );
-if (results.generated) {
+if (results.drafts) {
   console.table(
-    results.generated.checks.map(({ id, characters, emitted, first, errors, events, empty }) => ({
+    results.drafts.checks.map(({ id, characters, emitted, first, errors, events, empty }) => ({
       id,
       characters,
       emitted,

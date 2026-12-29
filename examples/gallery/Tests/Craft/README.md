@@ -31,9 +31,9 @@ On the host run `IUI_MEASURE_STORE=1 swift test -c release --filter patchSnapsho
 
 ## Replaying generated work
 
-After evaluating a pack, run `npm run gallery:lab -- --pack <directory-with-submission.json> --out <fresh-directory>`. This reads the sealed submissions with the evaluation runner's own contract, byte locks and public primitive checks. It uses the per-brief local media. One-scalar measurements go to `trace.json → generated.checks`, separate from the fourteen standard streams. The default native focus becomes the submitted IDs. Each draft gets the four light-mode keyframes, with no second design score. A missing early frame, for example a leading image whose source has yet to close, means the renderer is still waiting. It is distinct from an emitted empty subtree. Use `--focus G14-01,G20-03` to narrow native capture while retaining all trace samples.
+After evaluating a pack, run `npm run gallery:lab -- --pack <directory-with-submission.json> --out <fresh-directory>`. This reads the sealed submissions with the evaluation runner's own contract, byte locks and public primitive checks. It uses the per-brief local media. One-scalar measurements go to `trace.json → drafts.checks`, separate from the fourteen standard streams. The default native focus becomes the submitted IDs. Each draft gets the four light-mode keyframes, with no second design score. A missing early frame, for example a leading image whose source has yet to close, means the renderer is still waiting. It is distinct from an emitted empty subtree. Use `--focus G14-01,G20-03` to narrow native capture while retaining all trace samples.
 
-The workload hashes serve different purposes. `fingerprint` includes the original static fixtures and stream probes. `streamFingerprint` covers just the fourteen ordered streamed sources with their associated data. `generated.checks[].draftHash` identifies an unedited submitted answer. No saved MDX is imported as a module.
+The workload hashes serve different purposes. `fingerprint` includes the original static fixtures and stream probes. `streamFingerprint` covers just the fourteen ordered streamed sources with their associated data. `drafts.checks[].draftHash` identifies an unedited submitted answer. No saved MDX is imported as a module.
 
 ## Chart selection
 
