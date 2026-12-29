@@ -104,7 +104,8 @@ public struct ChatMessageSurfaceView: View, Equatable {
                 if message.uiProgram != nil {
                     AssistantRuntimeSurface(
                         runtime: viewModel.presentationRuntime(for: message.id),
-                        preview: message.uiProgram?.fallbackMarkdown ?? "",
+                        preview: message.uiProgram?.fallbackMarkdown.isEmpty == false
+                            ? (message.uiProgram?.fallbackMarkdown ?? "") : message.content,
                         strings: activeStrings,
                         baseURL: baseURL,
                         onAction: { action in
@@ -433,12 +434,14 @@ public struct ChatMessageSurfaceView: View, Equatable {
 /// Raw text_delta events can precede the first ui_program. Preserve prose that
 /// was already readable while the compiler is waiting for a safe boundary.
 enum ChatStreamPreview {
+    private static let declarations = ["export const ", "const ", "function ", "let ", "var "]
+
     static func prefix(_ source: String) -> String {
-        let text = source.trimmingCharacters(in: .whitespacesAndNewlines)
-        let declarations = ["export ", "const ", "function ", "let ", "var "]
+        let lines = source.trimmingCharacters(in: .whitespacesAndNewlines)
+            .components(separatedBy: "\n")
         var visible = [String]()
         var fence: String?
-        for raw in text.components(separatedBy: "\n") {
+        for (index, raw) in lines.enumerated() {
             let line = raw.trimmingCharacters(in: .whitespaces)
             if let marker = fence {
                 visible.append(raw)
@@ -446,25 +449,74 @@ enum ChatStreamPreview {
                 continue
             }
             if line.hasPrefix("```") || line.hasPrefix("~~~") {
-                let language = String(line.dropFirst(3)).lowercased()
-                if ["mdx","jsx","tsx"].contains(where: { $0.hasPrefix(language) }) { break }
-                fence = String(line.prefix(3))
+                let marker = line.prefix { $0 == line.first }
+                let language = line.dropFirst(marker.count).lowercased().trimmingCharacters(in: .whitespaces)
+                if ["mdx", "jsx", "tsx"].contains(where: {
+                    $0 == language || (index == lines.count - 1 && $0.hasPrefix(language))
+                }) { break }
+                fence = String(marker)
                 visible.append(raw)
                 continue
             }
             if !line.isEmpty && declarations.contains(where: { line.hasPrefix($0) || $0.hasPrefix(line) }) { break }
             if line.hasPrefix("|") { break }
-            if let start = raw.range(of: #"<(?:/?[A-Z]|/?$|message[_-]break)|\$\$|\\[\[(]|\{(?:[\w{]|$)"#, options: .regularExpression) {
-                visible.append(String(raw[..<start.lowerBound]))
+            if let end = boundary(in: raw) {
+                visible.append(String(raw[..<end]))
                 break
             }
             visible.append(raw)
         }
         var body = visible.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
-        if let pending = body.range(of: #"\$(?:[A-Za-z\\][^$\n]{0,239}|)$"#, options: .regularExpression) {
-            body.removeSubrange(pending.lowerBound...)
+        if fence != nil { return body }
+        body = body.replacingOccurrences(of: #"!?\[([^\]\n]*)\]\([^)\n]*$"#, with: "$1", options: .regularExpression)
+        body = body.replacingOccurrences(of: #"(?:^|\n)\s*(?:#+|[*+\-]|\d+[.)])\s*$"#, with: "", options: .regularExpression)
+        if !body.contains("`") {
+            if body.components(separatedBy: "**").count.isMultiple(of: 2),
+               let start = body.range(of: "**", options: .backwards) {
+                body.removeSubrange(start)
+            }
+            if body.last == "*", !body.filter({ $0 == "*" }).count.isMultiple(of: 2) { body.removeLast() }
         }
         return body.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func boundary(in raw: String) -> String.Index? {
+        var at = raw.startIndex
+        while at < raw.endIndex {
+            let ch = raw[at]
+            let next = raw.index(after: at)
+            switch ch {
+            case "`":
+                let ticks = raw[at...].prefix { $0 == "`" }
+                let after = raw.index(at, offsetBy: ticks.count)
+                guard let end = raw.range(of: String(ticks), range: after..<raw.endIndex) else { return at }
+                at = end.upperBound
+                continue
+            case "<":
+                if next == raw.endIndex || raw[next].isLetter || raw[next] == "/" { return at }
+            case "{": return at
+            case "\\":
+                guard next < raw.endIndex, raw[next] != "(", raw[next] != "[" else { return at }
+                at = raw.index(after: next)
+                continue
+            case "$":
+                guard next < raw.endIndex, raw[next] != "$" else { return at }
+                if raw[next].isWhitespace { break }
+                let tail = raw[next...]
+                // Dollar amounts are allowed to arrive one digit at a time.
+                // Keep both delimiters of a completed inline expression.
+                if let close = tail.firstIndex(of: "$"), close != next,
+                   raw[..<close].last?.isWhitespace != true {
+                    at = raw.index(after: close)
+                    continue
+                }
+                if raw[next].isLetter || raw[next] == "\\" ||
+                    tail.prefix(240).contains(where: { "\\^_=".contains($0) }) { return at }
+            default: break
+            }
+            at = next
+        }
+        return nil
     }
 }
 

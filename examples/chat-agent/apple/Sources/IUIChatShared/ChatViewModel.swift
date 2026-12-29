@@ -205,6 +205,7 @@ public final class ChatViewModel: ObservableObject {
     @Published public var activeSession: ChatSession? {
         didSet {
             guard oldValue?.id != activeSession?.id else { return }
+            heldSource.removeAll()
             let retired = runtimes
             runtimes.removeAll()
             for runtime in retired.values { runtime.teardown() }
@@ -218,6 +219,10 @@ public final class ChatViewModel: ObservableObject {
 
     private let api = ChatAPIClient()
     private var runtimes: [String: ChatMessageRuntime] = [:]
+    // After the first program arrives, deltas feed only the source sheet.
+    // Publishing them would invalidate every visible chat container, even
+    // when the compiler intentionally withheld a partial expression.
+    private var heldSource: [String: String] = [:]
     private var activeStreamTask: Task<Void, Never>?
     private var turn: UInt64 = 0
     private var selection: UInt64 = 0
@@ -339,10 +344,23 @@ public final class ChatViewModel: ObservableObject {
         activeStreamTask?.cancel()
         activeStreamTask = nil
         isStreaming = false
-        if let idx = activeSession?.messages.indices.last, activeSession?.messages[idx].isUser == false {
-            activeSession?.messages[idx].isStreaming = false
-            activeSession?.messages[idx].statusText = nil
+        settleInterruptedReply()
+    }
+
+    private func settleInterruptedReply() {
+        guard var session = activeSession, let idx = session.messages.indices.last,
+              !session.messages[idx].isUser, session.messages[idx].isStreaming else { return }
+        var message = session.messages[idx]
+        let raw = message.content + (heldSource.removeValue(forKey: message.id) ?? "")
+        message.content = ChatStreamPreview.prefix(raw)
+        message.isStreaming = false
+        message.statusText = nil
+        if message.uiProgram == nil && message.content.isEmpty && message.toolEvents.isEmpty {
+            session.messages.remove(at: idx)
+        } else {
+            session.messages[idx] = message
         }
+        activeSession = session
     }
 
     public func updateHostContext(_ hostContext: HostContext) {
@@ -435,11 +453,7 @@ public final class ChatViewModel: ObservableObject {
             } catch {
                 guard self.turn == currentTurn else { return }
                 self.errorMessage = error.localizedDescription
-                if let idx = self.activeSession?.messages.indices.last,
-                   self.activeSession?.messages[idx].isUser == false {
-                    self.activeSession?.messages[idx].isStreaming = false
-                    self.activeSession?.messages[idx].statusText = nil
-                }
+                self.settleInterruptedReply()
             }
         }
     }
@@ -540,10 +554,16 @@ public final class ChatViewModel: ObservableObject {
             activeSession = session
 
         case let .textDelta(delta):
+            if session.messages[idx].uiProgram != nil {
+                heldSource[activeAssistantId, default: ""] += delta
+                return
+            }
             session.messages[idx].content += delta
             activeSession = session
 
         case let .uiProgram(serverMessageId, program):
+            if let displayed = session.messages[idx].uiProgram,
+               displayed.programId == program.programId, displayed.generation > program.generation { return }
             if let serverMessageId, !serverMessageId.isEmpty, activeAssistantId != serverMessageId {
                 rekeyRuntime(from: activeAssistantId, to: serverMessageId)
                 let old = session.messages[idx]
@@ -567,13 +587,16 @@ public final class ChatViewModel: ObservableObject {
             _ = runtime(for: session.messages[idx], hostContext: hostContext)
 
         case let .done(_, serverMessageId, content, uiProgram, toolEvents, mode):
+            let buffered = heldSource.removeValue(forKey: activeAssistantId) ?? ""
+            let finalContent = content.flatMap { $0.isEmpty ? nil : $0 }
+                ?? (session.messages[idx].content + buffered)
             if let serverMessageId, !serverMessageId.isEmpty, activeAssistantId != serverMessageId {
                 rekeyRuntime(from: activeAssistantId, to: serverMessageId)
                 let old = session.messages[idx]
                 session.messages[idx] = ChatMessage(
                     id: serverMessageId,
                     role: old.role,
-                    content: (content?.isEmpty == false ? content! : old.content),
+                    content: finalContent,
                     createdAt: old.createdAt,
                     uiProgram: uiProgram,
                     toolEvents: toolEvents ?? old.toolEvents,
@@ -583,7 +606,7 @@ public final class ChatViewModel: ObservableObject {
                 )
                 activeAssistantId = serverMessageId
             } else {
-                if let content, !content.isEmpty { session.messages[idx].content = content }
+                session.messages[idx].content = finalContent
                 session.messages[idx].uiProgram = uiProgram
                 if let toolEvents, !toolEvents.isEmpty { session.messages[idx].toolEvents = toolEvents }
                 session.messages[idx].mode = mode ?? session.messages[idx].mode
@@ -600,13 +623,12 @@ public final class ChatViewModel: ObservableObject {
 
         case let .error(message):
             errorMessage = message
-            session.messages[idx].isStreaming = false
-            session.messages[idx].statusText = nil
-            activeSession = session
+            settleInterruptedReply()
         }
     }
 
     private func rekeyRuntime(from oldId: String, to newId: String) {
+        if oldId != newId, let pending = heldSource.removeValue(forKey: oldId) { heldSource[newId] = pending }
         guard oldId != newId, let existing = runtimes.removeValue(forKey: oldId) else { return }
         runtimes[newId] = existing
     }

@@ -145,7 +145,54 @@ extension IUIGallerySnapshotTests {
         }
         XCTAssertEqual(ChatStreamPreview.prefix("Price $100 or $105"), "Price $100 or $105")
         XCTAssertEqual(ChatStreamPreview.prefix("Text < 10"), "Text < 10")
+        XCTAssertEqual(ChatStreamPreview.prefix("Cost $100.50"), "Cost $100.50")
+        XCTAssertEqual(ChatStreamPreview.prefix("Value $x^2$"), "Value $x^2$")
+        XCTAssertEqual(ChatStreamPreview.prefix("Value $x^"), "Value")
+        XCTAssertEqual(ChatStreamPreview.prefix("Value **bold*"), "Value bold")
+        XCTAssertEqual(ChatStreamPreview.prefix("See [explanation](https://ex"), "See explanation")
+        XCTAssertEqual(ChatStreamPreview.prefix("Example `<Card />`"), "Example `<Card />`")
+        XCTAssertEqual(ChatStreamPreview.prefix("Safe\n\n<message_b"), "Safe")
         XCTAssertEqual(ChatStreamPreview.prefix("Try it\n```swift\nlet x = 2\n```"), "Try it\n```swift\nlet x = 2\n```")
+    }
+
+    func testInterruptedPresentation() {
+        let model = ChatViewModel()
+        var id = "partial"
+        func start(_ source: String) {
+            model.activeSession = ChatSession(id: "chat", title: "", createdAt: "", updatedAt: "", messages: [
+                ChatMessage(id: id, role: "assistant", content: source, isStreaming: true)
+            ])
+        }
+        start("Ready\n\n<Card><Title")
+        model.applyStreamEvent(.error("offline"), activeAssistantId: &id, hostContext: HostContext())
+        XCTAssertEqual(model.activeSession?.messages.first?.content, "Ready")
+        XCTAssertFalse(model.activeSession?.messages.first?.isStreaming ?? true)
+        start("export const count = sig")
+        model.applyStreamEvent(.error("offline"), activeAssistantId: &id, hostContext: HostContext())
+        XCTAssertTrue(model.activeSession?.messages.isEmpty == true)
+        model.newChat()
+    }
+
+    func testProgramTextCoalescing() {
+        let model = ChatViewModel()
+        var id = "answer"
+        let payload = UIProgramPayload(programId: id, generation: 1,
+            code: "__iui.render(()=>__iui.jsx('text',null,'ready'));", fallbackMarkdown: "ready")
+        let message = ChatMessage(id: id, role: "assistant", content: "ready", uiProgram: payload, isStreaming: true)
+        model.activeSession = ChatSession(id: "chat", title: "", createdAt: "", updatedAt: "", messages: [message])
+        var changes = 0
+        let observation = model.$activeSession.dropFirst().sink { _ in changes += 1 }
+        defer { observation.cancel(); model.newChat() }
+        let part = " follow-up"
+        for _ in 0..<400 {
+            model.applyStreamEvent(.textDelta(part), activeAssistantId: &id, hostContext: HostContext())
+        }
+        print("paired-events raw=400 sessionWrites=\(changes)")
+        XCTAssertEqual(changes, 0, "Program source is buffered while the visible surface is driven by UI programs")
+        model.applyStreamEvent(.done(sessionId: "chat", messageId: id, content: nil, uiProgram: payload,
+                                     toolEvents: nil, mode: nil), activeAssistantId: &id, hostContext: HostContext())
+        XCTAssertEqual(model.activeSession?.messages.first?.content, "ready" + String(repeating: part, count: 400))
+        XCTAssertFalse(model.activeSession?.messages.first?.isStreaming ?? true)
     }
 
     func testTranscriptOwnership() async throws {
