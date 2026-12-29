@@ -81,4 +81,4 @@ open .eval-runs/explore/run-01/index.html
 - 保持可复算的硬事实和开放式设计观察分离。用户未要求的装饰、指定组件或可选素材不能变成硬门槛。新题至少有一个能区分好坏的反例，追问会改变一个选择、约束或读者动作。更新相应的[校准测试](test/quality.test.mjs)。
 - 单个可用的滑块、复选框、分段或选择控件和本地按钮可自动回放。短区间遍历可选值，大区间抽样后回到初值。Web 在隔离环境里记录可达树，iOS 重新解析本机回调，保存变化后的原生帧。若题目要求交互而所有采样输入都未改变树，就不能凭回调存在给通过。多控件、输入、依赖宿主或无法复现的路径需另行实操留证。原生回调不证明真实手势体验。追问是独立回复，不验证跨消息状态恢复。
 - authoring.json 留存题面与契约，instructions.json 留存评审指令，run.json 保存 MDX、回放轨迹与诊断，scores.json 保存逐稿结论和指纹。对比同题查 taskHash、promptHash、contractHash、checkHash、rubricHash、draftHash 与设备条件。比较提示词需重发题，验证 SDK 改动则在相同契约下重播相同稿件。旧题包契约或版本变化时重新发题。旧版运行目录仍以 v1 规则重建，不与新分数混算。
-- [首次探索](baselines/exploration-01/README.md)和旧静态结果仅供提交后复盘。历史命令 eval:explore、eval:ui -- --drafts、eval:report -- --run 分别兼容 prepare、run、report。
+- 交稿后再查[本轮 32 题设计复盘与最小复现](baselines/design-02/README.md)、[首次探索](baselines/exploration-01/README.md)和旧静态结果。历史命令 eval:explore、eval:ui -- --drafts、eval:report -- --run 分别兼容 prepare、run、report。

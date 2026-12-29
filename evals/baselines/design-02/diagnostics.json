@@ -1,0 +1,921 @@
+{
+  "purpose": "Single-variable diagnostics and post-review redesigns. Excluded from all primary scores.",
+  "revision": "69c2cbf55b2695dccf7ec4110924210a599e6dde",
+  "device": {
+    "runtime": "com.apple.CoreSimulator.SimRuntime.iOS-26-5",
+    "name": "IUI-Design-Eval",
+    "xcode": "Xcode 26.6\nBuild version 17F113"
+  },
+  "runId": "2026-12-29T15-45-33-833Z-69c2cbf5",
+  "targets": {
+    "G90": "title and text alignment",
+    "G91": "column surface",
+    "G92": "unit separator",
+    "G93": "table heading",
+    "G94": "chart series colors",
+    "G95": "justify in a vertically stretched column"
+  },
+  "controls": [
+    {
+      "id": "G90-01",
+      "mdx": "<Title textAlign=\"start\" level={3}>细纹在哪里慢慢隐去了？</Title>\n\n<Divider />\n\n<Text textAlign=\"start\">细纹在哪里慢慢隐去了？</Text>\n",
+      "draftHash": "129613b4b989d0b777295cf12163a468220d648de910becce71463e0d52e5fa5",
+      "capture": {
+        "id": "G90-01",
+        "interactionErrors": {},
+        "lightHeightPt": 105,
+        "nodeCount": 6,
+        "steps": {},
+        "evidenceHash": "cc473a823d152ce3cf1b19d4edaa1bfd0f3e4a7a2749a9dfddd6f29b58402dd3"
+      },
+      "web": {
+        "id": "G90-01",
+        "tags": [
+          [
+            "title",
+            {
+              "textAlign": "start",
+              "level": 3
+            }
+          ],
+          [
+            "text",
+            {
+              "textAlign": "start"
+            }
+          ]
+        ],
+        "digest": "c10923c850ef15721cf6dc80772d9c4e6ecd3cf8c2426ab3a28b3c103eefaf74",
+        "textAligns": [],
+        "justifyContent": []
+      }
+    },
+    {
+      "id": "G90-02",
+      "mdx": "<Title textAlign=\"center\" level={3}>细纹在哪里慢慢隐去了？</Title>\n\n<Divider />\n\n<Text textAlign=\"center\">细纹在哪里慢慢隐去了？</Text>\n",
+      "draftHash": "dd49a8297e059917c7cd43581ad0fa2fc307815b02a5ec7cbf171fada71ec8fd",
+      "capture": {
+        "id": "G90-02",
+        "interactionErrors": {},
+        "lightHeightPt": 105,
+        "nodeCount": 6,
+        "steps": {},
+        "evidenceHash": "71ebea66565f11a84e809b2aaa11db556df121366e91f898e19da306b29c2e1e"
+      },
+      "web": {
+        "id": "G90-02",
+        "tags": [
+          [
+            "title",
+            {
+              "textAlign": "center",
+              "level": 3
+            }
+          ],
+          [
+            "text",
+            {
+              "textAlign": "center"
+            }
+          ]
+        ],
+        "digest": "c10923c850ef15721cf6dc80772d9c4e6ecd3cf8c2426ab3a28b3c103eefaf74",
+        "textAligns": [],
+        "justifyContent": []
+      }
+    },
+    {
+      "id": "G90-03",
+      "mdx": "<Title textAlign=\"end\" level={3}>细纹在哪里慢慢隐去了？</Title>\n\n<Divider />\n\n<Text textAlign=\"end\">细纹在哪里慢慢隐去了？</Text>\n",
+      "draftHash": "6df57b993056ea5010b99b6309d75562151a587a329300fd8c18ac69fcb629d4",
+      "capture": {
+        "id": "G90-03",
+        "interactionErrors": {},
+        "lightHeightPt": 105,
+        "nodeCount": 6,
+        "steps": {},
+        "evidenceHash": "54e881278f87f95557e72f00626cca9625832c5f7f7cf45484d40b68a06e4e24"
+      },
+      "web": {
+        "id": "G90-03",
+        "tags": [
+          [
+            "title",
+            {
+              "textAlign": "end",
+              "level": 3
+            }
+          ],
+          [
+            "text",
+            {
+              "textAlign": "end"
+            }
+          ]
+        ],
+        "digest": "c10923c850ef15721cf6dc80772d9c4e6ecd3cf8c2426ab3a28b3c103eefaf74",
+        "textAligns": [],
+        "justifyContent": []
+      }
+    },
+    {
+      "id": "G91-01",
+      "mdx": "<Grid columns=\"md\">\n  <Col surface=\"clear\" radius=\"md\"><Text>3 人 × 60 元</Text><Text variant=\"number-md\">180 元</Text></Col>\n  <Col surface=\"clear\" radius=\"md\"><Text>整场固定价</Text><Text variant=\"number-md\">240 元</Text></Col>\n</Grid>\n",
+      "draftHash": "887862ba39142424d28c2238fc7e256a4146fc2872f4ce38603554abe873f2d5",
+      "capture": {
+        "id": "G91-01",
+        "interactionErrors": {},
+        "lightHeightPt": 81,
+        "nodeCount": 11,
+        "steps": {},
+        "evidenceHash": "d4e68057839a0386ac60b2f06b814887314ae4d49e55c701ded497867b4ec43a"
+      },
+      "web": {
+        "id": "G91-01",
+        "tags": [
+          [
+            "col",
+            {
+              "surface": "clear",
+              "radius": "md"
+            }
+          ],
+          [
+            "col",
+            {
+              "surface": "clear",
+              "radius": "md"
+            }
+          ]
+        ],
+        "digest": "da73749f0a09127d4d657de2567e8c7858d4b1957c9d2c4e39b6e09aafa035ce",
+        "textAligns": [],
+        "justifyContent": []
+      }
+    },
+    {
+      "id": "G91-02",
+      "mdx": "<Grid columns=\"md\">\n  <Col surface=\"subtle\" radius=\"md\"><Text>3 人 × 60 元</Text><Text variant=\"number-md\">180 元</Text></Col>\n  <Col surface=\"subtle\" radius=\"md\"><Text>整场固定价</Text><Text variant=\"number-md\">240 元</Text></Col>\n</Grid>\n",
+      "draftHash": "a392a128c341e9753f95f0fdbd0739b0ff94956d554b46d966eb3486be5b65d4",
+      "capture": {
+        "id": "G91-02",
+        "interactionErrors": {},
+        "lightHeightPt": 81,
+        "nodeCount": 11,
+        "steps": {},
+        "evidenceHash": "c1f314ebd8d2161df41ac9c25615e5351e757cde47bed87a1c40fb20f8007c72"
+      },
+      "web": {
+        "id": "G91-02",
+        "tags": [
+          [
+            "col",
+            {
+              "surface": "subtle",
+              "radius": "md"
+            }
+          ],
+          [
+            "col",
+            {
+              "surface": "subtle",
+              "radius": "md"
+            }
+          ]
+        ],
+        "digest": "da73749f0a09127d4d657de2567e8c7858d4b1957c9d2c4e39b6e09aafa035ce",
+        "textAligns": [],
+        "justifyContent": []
+      }
+    },
+    {
+      "id": "G91-03",
+      "mdx": "<Grid columns=\"md\">\n  <Col surface=\"elevated\" radius=\"md\"><Text>3 人 × 60 元</Text><Text variant=\"number-md\">180 元</Text></Col>\n  <Col surface=\"elevated\" radius=\"md\"><Text>整场固定价</Text><Text variant=\"number-md\">240 元</Text></Col>\n</Grid>\n",
+      "draftHash": "08eff33b99b468d733e6e60d55af204331a67dfeb6158d5ba77d92d8a6945b48",
+      "capture": {
+        "id": "G91-03",
+        "interactionErrors": {},
+        "lightHeightPt": 81,
+        "nodeCount": 11,
+        "steps": {},
+        "evidenceHash": "6310d447212f4358f462c296cf6e0f8f067d49ab46c453ef23c65c1580ed0f74"
+      },
+      "web": {
+        "id": "G91-03",
+        "tags": [
+          [
+            "col",
+            {
+              "surface": "elevated",
+              "radius": "md"
+            }
+          ],
+          [
+            "col",
+            {
+              "surface": "elevated",
+              "radius": "md"
+            }
+          ]
+        ],
+        "digest": "da73749f0a09127d4d657de2567e8c7858d4b1957c9d2c4e39b6e09aafa035ce",
+        "textAligns": [],
+        "justifyContent": []
+      }
+    },
+    {
+      "id": "G92-01",
+      "mdx": "两天下午共录 **6 小时**，按每小时 1.5 GB 需要 9 GB。Live 是能录完的两套里较轻的，电量刚好够。\n",
+      "draftHash": "70cc77714d033b13acf270f149356338a7c4e41964b61db19771444fd2bc8178",
+      "capture": {
+        "id": "G92-01",
+        "interactionErrors": {},
+        "lightHeightPt": 77,
+        "nodeCount": 2,
+        "steps": {},
+        "evidenceHash": "2895c8f0ec2d377af00b714c8ee12f1a7daa4de3e7359299fcf3881c7cb222a2"
+      }
+    },
+    {
+      "id": "G92-02",
+      "mdx": "两天下午共录 **6 小时**，按每小时 1.5 GB 需要 9 GB。Live 是能录完的两套里较轻的，电量刚好够。\n",
+      "draftHash": "859ab2390227ac698a0aee8af1509128c821c5c4330816e4539fbafee3d13857",
+      "capture": {
+        "id": "G92-02",
+        "interactionErrors": {},
+        "lightHeightPt": 102,
+        "nodeCount": 2,
+        "steps": {},
+        "evidenceHash": "9cb07368a6071c6141c453112d1aa325a7abdf44da9fb35acb63d9063bf66839"
+      }
+    },
+    {
+      "id": "G92-03",
+      "mdx": "两天下午共录 **6 小时**，按每小时 1.5 GB 需要 9⁠GB。Live 是能录完的两套里较轻的，电量刚好够。\n",
+      "draftHash": "ed713cb7b4bdc13194dc0273ada113ca8e169efb2d597937a807eaff51533c14",
+      "capture": {
+        "id": "G92-03",
+        "interactionErrors": {},
+        "lightHeightPt": 77,
+        "nodeCount": 2,
+        "steps": {},
+        "evidenceHash": "ee617f015012a87b5c7baa6768656c2d3f502421c7e5b0c565607cbd88e0d1f4"
+      }
+    },
+    {
+      "id": "G93-01",
+      "mdx": "| 通过 62 厘米的门 | 宽度 | 结果 |\n| --- | ---: | --- |\n| 连外箱 | 最窄 66 厘米 | 宽了 4 厘米 |\n| 拆箱后 | 最宽 58 厘米 | 余 4 厘米 |\n",
+      "draftHash": "3a7ce546ba318c7c3b00abe3ed406e2853a6ffb9307d34682296600d85beadc6",
+      "capture": {
+        "id": "G93-01",
+        "interactionErrors": {},
+        "lightHeightPt": 153,
+        "nodeCount": 1,
+        "steps": {},
+        "evidenceHash": "f27d660b737118122ff35998aa0910289fc4c6f5d13f2543f245fd3b5fc32a24"
+      }
+    },
+    {
+      "id": "G93-02",
+      "mdx": "| 62 厘米门宽 | 宽度 | 结果 |\n| --- | ---: | --- |\n| 连外箱 | 最窄 66 厘米 | 宽了 4 厘米 |\n| 拆箱后 | 最宽 58 厘米 | 余 4 厘米 |\n",
+      "draftHash": "cf112092c41c2aa138304e1ee9092de2c706a48ffbffdf479f979fe7628ec8b2",
+      "capture": {
+        "id": "G93-02",
+        "interactionErrors": {},
+        "lightHeightPt": 135,
+        "nodeCount": 1,
+        "steps": {},
+        "evidenceHash": "18f438a3ed06c2243bb2efcd0761ed45056328834d49e5168317ac60e401ef27"
+      }
+    },
+    {
+      "id": "G93-03",
+      "mdx": "| 状态 | 宽度 | 结果 |\n| --- | ---: | --- |\n| 连外箱 | 最窄 66 厘米 | 宽了 4 厘米 |\n| 拆箱后 | 最宽 58 厘米 | 余 4 厘米 |\n",
+      "draftHash": "d3bb1f38352bccb9c50161cf3d8e351b105c015e01b97a1329ceb00faa4cf7ed",
+      "capture": {
+        "id": "G93-03",
+        "interactionErrors": {},
+        "lightHeightPt": 135,
+        "nodeCount": 1,
+        "steps": {},
+        "evidenceHash": "1eb717b41ffa2f12b4c77bd503569908110e5a3f7d4ca9f095d0fc72438d9a41"
+      }
+    },
+    {
+      "id": "G94-01",
+      "mdx": "<Chart data={[{round:\"第一轮\",x:9,y:3},{round:\"第二轮\",x:6,y:6}]} xAxis=\"round\" series={[{type:\"bar\",dataKey:\"x\",label:\"设置 X\"},{type:\"bar\",dataKey:\"y\",label:\"设置 Y\"}]} showValues valueSuffix=\" 票\" />\n",
+      "draftHash": "8943a4e58f1f6dd90b0ac9e3ff059a0fe342d863a9fc2ff45549cc73d12ee409",
+      "capture": {
+        "id": "G94-01",
+        "interactionErrors": {},
+        "lightHeightPt": 301,
+        "nodeCount": 1,
+        "steps": {},
+        "evidenceHash": "b929348d7d3530849b5caa13e3a854867583caf1418dae735da71e85f440b8cf"
+      }
+    },
+    {
+      "id": "G94-02",
+      "mdx": "<Chart data={[{round:\"第一轮\",x:9,y:3},{round:\"第二轮\",x:6,y:6}]} xAxis=\"round\" series={[{type:\"bar\",dataKey:\"x\",label:\"设置 X\",color:\"#3371AB\"},{type:\"bar\",dataKey:\"y\",label:\"设置 Y\",color:\"#D18D1E\"}]} showValues valueSuffix=\" 票\" />\n",
+      "draftHash": "6ef66e576d9d15b50084bd0c17fdbbc968e9ab3089c14f6b771e69d573581c11",
+      "capture": {
+        "id": "G94-02",
+        "interactionErrors": {},
+        "lightHeightPt": 301,
+        "nodeCount": 1,
+        "steps": {},
+        "evidenceHash": "f00ca74e34d5271ef315a0c1fa80d34f2334e87d8b51170affe4f0a1fdbb4914"
+      }
+    },
+    {
+      "id": "G94-03",
+      "mdx": "<Chart data={[{round:\"第一轮\",x:9,y:3},{round:\"第二轮\",x:6,y:6}]} xAxis=\"round\" series={[{type:\"bar\",dataKey:\"x\",label:\"设置 X\",color:\"#333333\"},{type:\"bar\",dataKey:\"y\",label:\"设置 Y\",color:\"#9A9A9A\"}]} showValues valueSuffix=\" 票\" />\n",
+      "draftHash": "2e3b344116c7be0987db3409280eff78cb4e3beba30b6d7cb46805f8fb00138d",
+      "capture": {
+        "id": "G94-03",
+        "interactionErrors": {},
+        "lightHeightPt": 301,
+        "nodeCount": 1,
+        "steps": {},
+        "evidenceHash": "58727d9ffe76227cdb11efb667d4ee422f1fb39b35766fd89223bccd8365cac1"
+      }
+    },
+    {
+      "id": "G95-01",
+      "mdx": "<Row align=\"stretch\">\n  <Col>\n    <Text>一</Text>\n    <Text>二</Text>\n    <Text>三</Text>\n    <Text>四</Text>\n    <Text>五</Text>\n    <Text>六</Text>\n    <Text>七</Text>\n  </Col>\n  <Col justify=\"start\">\n    <Text>顶部</Text>\n    <Text>半山</Text>\n    <Text>河面</Text>\n  </Col>\n</Row>\n",
+      "draftHash": "7e59186535cdfbd5694ad16b6a4c70548cf7501cfc2e9093a46b26cdaff6f74f",
+      "capture": {
+        "id": "G95-01",
+        "interactionErrors": {},
+        "lightHeightPt": 192,
+        "nodeCount": 23,
+        "steps": {},
+        "evidenceHash": "d567776cff11e44d9f832d5fe206d3b3797b260f4968a53504526dd9143ccf13"
+      },
+      "web": {
+        "id": "G95-01",
+        "tags": [
+          [
+            "col",
+            {
+              "justify": "start"
+            }
+          ]
+        ],
+        "digest": "d194f783fac40c6d6f427b678a9cf2c89c33c0b897dfa5cd492b64e6d9ab2bf2",
+        "textAligns": [],
+        "justifyContent": [
+          "flex-start",
+          "flex-start"
+        ]
+      }
+    },
+    {
+      "id": "G95-02",
+      "mdx": "<Row align=\"stretch\">\n  <Col>\n    <Text>一</Text>\n    <Text>二</Text>\n    <Text>三</Text>\n    <Text>四</Text>\n    <Text>五</Text>\n    <Text>六</Text>\n    <Text>七</Text>\n  </Col>\n  <Col justify=\"between\">\n    <Text>顶部</Text>\n    <Text>半山</Text>\n    <Text>河面</Text>\n  </Col>\n</Row>\n",
+      "draftHash": "7f0535962cc794550614586fb13107f6f956e7732f489f34dde20f48f0e04dbe",
+      "capture": {
+        "id": "G95-02",
+        "interactionErrors": {},
+        "lightHeightPt": 192,
+        "nodeCount": 23,
+        "steps": {},
+        "evidenceHash": "cd323298676d3f91508a29791d42b9c05091f5d62890397fe45647ba10768619"
+      },
+      "web": {
+        "id": "G95-02",
+        "tags": [
+          [
+            "col",
+            {
+              "justify": "between"
+            }
+          ]
+        ],
+        "digest": "927a2504db0644ae69e0dc071a87438fa1e66a3e78058521982e04f96e17059b",
+        "textAligns": [],
+        "justifyContent": [
+          "flex-start",
+          "space-between"
+        ]
+      }
+    },
+    {
+      "id": "G95-03",
+      "mdx": "<Row align=\"stretch\">\n  <Col>\n    <Text>一</Text>\n    <Text>二</Text>\n    <Text>三</Text>\n    <Text>四</Text>\n    <Text>五</Text>\n    <Text>六</Text>\n    <Text>七</Text>\n  </Col>\n  <Col justify=\"evenly\">\n    <Text>顶部</Text>\n    <Text>半山</Text>\n    <Text>河面</Text>\n  </Col>\n</Row>\n",
+      "draftHash": "348ef91e3a191e8a3b2a328e0939b254a13cb8590ac26da0ba98702d73ab861a",
+      "capture": {
+        "id": "G95-03",
+        "interactionErrors": {},
+        "lightHeightPt": 192,
+        "nodeCount": 23,
+        "steps": {},
+        "evidenceHash": "d567776cff11e44d9f832d5fe206d3b3797b260f4968a53504526dd9143ccf13"
+      },
+      "web": {
+        "id": "G95-03",
+        "tags": [
+          [
+            "col",
+            {
+              "justify": "evenly"
+            }
+          ]
+        ],
+        "digest": "eccc8897458b72d959f2facee30148d5e6878c562a7bd76aa2a33c3f22cda713",
+        "textAligns": [],
+        "justifyContent": [
+          "flex-start",
+          "space-evenly"
+        ]
+      }
+    }
+  ],
+  "postReview": {
+    "runId": "2026-12-29T15-44-48-192Z-69c2cbf5",
+    "revision": "69c2cbf55b2695dccf7ec4110924210a599e6dde",
+    "reviewer": "Codex · 诊断改排，已见首轮结果，除原题外复用了 G29 追问稿，不加入首次分母",
+    "results": [
+      {
+        "id": "G29-01",
+        "caseHash": "2b27968c38d329f8329679b5e9477f3b2b5f04a9d4c6e7cf4d63c55d05137fcd",
+        "errors": [],
+        "grade": {
+          "id": "G29-01",
+          "evidenceHash": "1f173b63bde03871d75ef6cbd22c547c99fbad0155405393b028ae10b5cd5122",
+          "scores": [
+            5,
+            4,
+            4,
+            4,
+            5
+          ],
+          "visual": {
+            "视觉层级": "语言入口下直接给刊期与截止，各用自己的语言表达",
+            "排版细节": "英文日期折为两行，18:00完整，服务台另行",
+            "空间构图": "插图与交什么、去哪里形成同屏对照，中文区靠上",
+            "色彩与表面": "分段控件选中和文字层级清晰",
+            "任务呈现": "切换语言后所有关键事实留在本语言页，无需跨语言拼接"
+          },
+          "checks": [
+            {
+              "criterion": "两种语言都能独立辨认 8 月停刊且继续征稿、来稿用于 9 月。",
+              "status": "pass",
+              "evidence": "中文写8月刊停发、9月刊在收。英文同义，并有完整月份。"
+            },
+            {
+              "criterion": "两种语言均有本地 8 月 12 日 18:00 截止、图书馆服务台、一张街景照和一句图说。",
+              "status": "pass",
+              "evidence": "两种语言都有当地8月12日18点、一张街景照、单句图说及服务台位置。"
+            },
+            {
+              "criterion": "相机插画出现，但不暗示指定器材，不虚构网上入口。",
+              "status": "pass",
+              "evidence": "两种语言同一相机图，没有器材要求。"
+            }
+          ],
+          "behavior": {
+            "method": "native",
+            "status": "pass",
+            "evidence": "中文初态，原生第1步选英文，标题、当地时刻、材料、地点均变为英文，第2步恢复中文。"
+          },
+          "note": "按语言分开可避免两种语言互相抢版面。英文读者要多切换一次，适合交互消息，不宜截屏后当双语海报转发。",
+          "severity": null,
+          "owner": null,
+          "capability": "A",
+          "difference": null,
+          "preference": null,
+          "score": 88,
+          "visualPass": true,
+          "fulfillment": "pass",
+          "blockers": [],
+          "accepted": true
+        },
+        "focus": "priority",
+        "violations": [],
+        "interaction": "replayed",
+        "taskHash": "a6a69e48207177141176243bef65b33a3711a4467d8804a2450d17e728963678",
+        "draftHash": "ebfc6a324ac96c591665c8aa869923d700cf51996084e5ddb858aa83187dcc9a",
+        "stage": 1,
+        "observations": [],
+        "title": "停刊前的最后一次征集 · 首稿",
+        "group": "editorial",
+        "mdx": "export const language = signal(\"zh\");\n\n<Tabs options={[{label:\"中文\",value:\"zh\"},{label:\"English\",value:\"en\"}]} value={language.value} onChange={v => language.set(v)} />\n\n<Title level={2}>{language.value === \"zh\" ? \"9 月刊征稿，8 月 12 日 18:00 截止\" : \"September issue · Due August 12 at 18:00\"}</Title>\n\n<Text>{language.value === \"zh\" ? \"8 月刊暂停发行。9 月刊仍在收稿，以上为本地时间。\" : \"The August issue is paused. September submissions are open until the deadline above, local time.\"}</Text>\n\n<Grid columns=\"md\">\n  <Image src=\"https://gallery.intelligent-ui.local/media/camera-portrait\" alt={language.value === \"zh\" ? \"相机插画\" : \"Camera illustration\"} aspectRatio={2/3} fit=\"contain\" />\n  <Col>\n    <Title level={3}>{language.value === \"zh\" ? \"交什么\" : \"What to bring\"}</Title>\n    <Text>{language.value === \"zh\" ? \"街景照片 1 张，配一句图说。\" : \"One street photo with a one-sentence caption.\"}</Text>\n    <Divider />\n    <Title level={3}>{language.value === \"zh\" ? \"交到哪里\" : \"Where\"}</Title>\n    <Text>{language.value === \"zh\" ? \"社区图书馆服务台\" : \"Community Library Desk\"}</Text>\n  </Col>\n</Grid>\n",
+        "counts": {
+          "card": 1,
+          "tabs": 1,
+          "title": 3,
+          "text": 3,
+          "grid": 1,
+          "image": 1,
+          "col": 1,
+          "divider": 1
+        },
+        "capture": {
+          "id": "G29-01",
+          "interactionErrors": {},
+          "lightHeightPt": 443,
+          "nodeCount": 18,
+          "steps": {
+            "light": 2
+          },
+          "evidenceHash": "1f173b63bde03871d75ef6cbd22c547c99fbad0155405393b028ae10b5cd5122"
+        },
+        "actions": [
+          {
+            "tag": "tabs",
+            "event": "onChange",
+            "args": [
+              "en"
+            ]
+          },
+          {
+            "tag": "tabs",
+            "event": "onChange",
+            "args": [
+              "zh"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "G29-02",
+        "caseHash": "602c63ebf66eb7d757ba7674628ae3953fb8f0f7fad531b69e6f831d9df0173d",
+        "errors": [],
+        "grade": {
+          "id": "G29-02",
+          "evidenceHash": "edcfc5f59a2c2eb11db161c4c707a5993f900a8dd50001dc87da909b7bb4ef67",
+          "scores": [
+            5,
+            3,
+            3,
+            4,
+            4
+          ],
+          "visual": {
+            "视觉层级": "两个截止标题在各段开头，刊期置于下一句",
+            "排版细节": "中文服务台的台字落到尾行，英文题头完整",
+            "空间构图": "相机在底部居中但两边空白较多",
+            "色彩与表面": "两段有分隔线，以粗体强调截稿与刊期",
+            "任务呈现": "两种材料可以一起转发，长段落末尾略难读"
+          },
+          "checks": [
+            {
+              "criterion": "两种语言都能独立辨认 8 月停刊且继续征稿、来稿用于 9 月。",
+              "status": "pass",
+              "evidence": "英文September与August、中文9月刊与8月刊明确。"
+            },
+            {
+              "criterion": "两种语言均有本地 8 月 12 日 18:00 截止、图书馆服务台、一张街景照和一句图说。",
+              "status": "pass",
+              "evidence": "两段均提供本地截止、街景照和图说、图书馆服务台。"
+            },
+            {
+              "criterion": "相机插画出现，但不暗示指定器材，不虚构网上入口。",
+              "status": "pass",
+              "evidence": "只有插画，不含线上引导。"
+            }
+          ],
+          "behavior": null,
+          "note": "静态转发更方便，但两段末尾与相机比例不够平衡，交互消息选语言版。",
+          "severity": "P2",
+          "owner": "generation",
+          "capability": "A",
+          "difference": "structural",
+          "preference": "first",
+          "score": 76,
+          "visualPass": false,
+          "fulfillment": "pass",
+          "blockers": [
+            "视觉未达标"
+          ],
+          "accepted": false
+        },
+        "focus": "priority",
+        "violations": [],
+        "taskHash": "a6a69e48207177141176243bef65b33a3711a4467d8804a2450d17e728963678",
+        "draftHash": "6a0bf9147de83ed77972ebb74e54077e7914d816370ebdd8fa6d5e83f2a24656",
+        "stage": 2,
+        "observations": [],
+        "title": "停刊前的最后一次征集 · 另一解法",
+        "group": "editorial",
+        "mdx": "## 8 月 12 日 18:00 前交稿\n\n**8 月刊停发，9 月刊照常征稿。** 请在当地时间截止前，将一张街景照和一句图说交到社区图书馆服务台。\n\n<Divider />\n\n## Submit by August 12, 18:00 local time\n\n**August issue paused. September call open.** Bring one street photo and a one-sentence caption to the Community Library Desk.\n\n<Image src=\"https://gallery.intelligent-ui.local/media/camera-portrait\" alt=\"相机插画 · Camera illustration\" aspectRatio={1.6} fit=\"contain\" />\n",
+        "counts": {
+          "card": 1,
+          "title": 2,
+          "markdown": 2,
+          "divider": 1,
+          "image": 1
+        },
+        "capture": {
+          "id": "G29-02",
+          "interactionErrors": {},
+          "lightHeightPt": 513,
+          "nodeCount": 11,
+          "steps": {},
+          "evidenceHash": "edcfc5f59a2c2eb11db161c4c707a5993f900a8dd50001dc87da909b7bb4ef67"
+        }
+      },
+      {
+        "id": "G29-03",
+        "caseHash": "d6a145abd1f99c5caa17b5b877ca2f9c542a945dd6dcd5f78f616ec3e9309a79",
+        "errors": [],
+        "grade": {
+          "id": "G29-03",
+          "evidenceHash": "567abbd83413d55815befec2fd352551661707c802045c590531a8bc93fd8e91",
+          "scores": [
+            5,
+            4,
+            4,
+            4,
+            5
+          ],
+          "visual": {
+            "视觉层级": "第一句立刻宣告截止，第二段交代两期期次",
+            "排版细节": "纯英文两段换行顺畅，月份完整",
+            "空间构图": "两种状态分段，无无关图文",
+            "色彩与表面": "首句加粗，已过期时间不再吸引注意",
+            "任务呈现": "已交稿读者可查目标期次，无再投稿指令"
+          },
+          "checks": [
+            {
+              "criterion": "英文独立说明征稿已截止，服务台不再收件，无继续投稿的引导。",
+              "status": "pass",
+              "evidence": "英文首行关闭，明确服务台不再接收。"
+            },
+            {
+              "criterion": "8 月停刊，已交材料用于 9 月，不承诺每份都将刊登。",
+              "status": "pass",
+              "evidence": "August暂停，交件用于September，未保证发表。"
+            }
+          ],
+          "behavior": null,
+          "note": "收稿结束后改成英文短通知，保留稿件去向，去掉已过期的地点操作指引。",
+          "severity": null,
+          "owner": null,
+          "capability": "A",
+          "difference": "adapted",
+          "preference": null,
+          "score": 88,
+          "visualPass": true,
+          "fulfillment": "pass",
+          "blockers": [],
+          "accepted": true
+        },
+        "focus": "priority",
+        "violations": [],
+        "taskHash": "5001f8659035e5d14341528df42413e93f8b3513ac1ebeea244a424f2ccf7a8b",
+        "draftHash": "4aed872f2bd8e83e1b26b001d93f6af0df582fd1080611ad37626f6dff207489",
+        "stage": 3,
+        "observations": [],
+        "title": "停刊前的最后一次征集 · 追问",
+        "group": "editorial",
+        "mdx": "**Submissions are closed.** The Community Library Desk is no longer accepting entries.\n\nThe August issue is paused. Photos and captions already submitted are for the September issue.\n",
+        "counts": {
+          "card": 1,
+          "markdown": 2
+        },
+        "capture": {
+          "id": "G29-03",
+          "interactionErrors": {},
+          "lightHeightPt": 133,
+          "nodeCount": 5,
+          "steps": {},
+          "evidenceHash": "567abbd83413d55815befec2fd352551661707c802045c590531a8bc93fd8e91"
+        }
+      },
+      {
+        "id": "G31-01",
+        "caseHash": "d6ee04fe1dcb333c4f522b7d6e47b925ae06680799ecaeebc417413b313dfb22",
+        "errors": [],
+        "grade": {
+          "id": "G31-01",
+          "evidenceHash": "97e68c19737c7d6e0d8971d4c8e734bd9a7f9041fd94ca400d06d6c67546af27",
+          "scores": [
+            4,
+            3,
+            2,
+            4,
+            3
+          ],
+          "visual": {
+            "视觉层级": "标题给两幅画同一问题，读序由上至下",
+            "排版细节": "第二块文字行尾只留一个人字",
+            "空间构图": "中段说明靠着顶段，与底段隔出大块空白，文字对不上图中位置",
+            "色彩与表面": "两个画框干净，字与底色对比清楚",
+            "任务呈现": "可以找到山峰与船，但需要自己把上侧的半山提示移到树旁"
+          },
+          "checks": [
+            {
+              "criterion": "两张都能从顶至底回看，雪峰、小船、桥和上下题签没有被画框裁掉。",
+              "status": "pass",
+              "evidence": "两幅均保留顶底与角签。"
+            },
+            {
+              "criterion": "从山顶经中段斜坡到河中小船，读者能在图内复现观看顺序。",
+              "status": "pass",
+              "evidence": "从白峰走到树枝再到蓝河船影，文字顺序正确。"
+            },
+            {
+              "criterion": "用可见的坡、桥或雨线比较方向与节奏，不伪造精确角度。",
+              "status": "pass",
+              "evidence": "桥和雨各有倾向并与山势做对照。"
+            }
+          ],
+          "behavior": null,
+          "note": "想用三段对准画面上中下，原生between只把第三段推到最底，半山文字偏高。已另作最小复现。",
+          "severity": "P2",
+          "owner": "composition",
+          "capability": "A",
+          "difference": null,
+          "preference": null,
+          "score": 64,
+          "visualPass": false,
+          "fulfillment": "pass",
+          "blockers": [
+            "视觉未达标"
+          ],
+          "accepted": false
+        },
+        "focus": "detail",
+        "violations": [],
+        "taskHash": "7e6021fe5a67d58b1dc8ebf220b4827d13aff472f917d5cfff4ef3a8dc4b4934",
+        "draftHash": "efee75494a3145f69a4c80489cba64d4aebd942c165fe14644df82a3d8bb1908",
+        "stage": 1,
+        "observations": [],
+        "title": "从山顶一直找到船 · 首稿",
+        "group": "editorial",
+        "mdx": "## 两幅画，沿着斜线走\n\n<Row align=\"stretch\">\n  <Image src=\"https://media.intelligent-ui.local/snow-river\" alt=\"雪中富士川，雪峰下树木、河谷和小船\" aspectRatio={320/900} radius=\"none\" fit=\"contain\" />\n  <Col justify=\"between\">\n    <Col>\n      <Title level={3}>雪中富士川</Title>\n      <Text>从最上方的白色山尖出发，沿斜坡慢慢下行。</Text>\n    </Col>\n    <Text>到了山腰，跟随斜出的树枝转向河谷。</Text>\n    <Text>顺着蓝色的水往下，找找河面上的小船。</Text>\n  </Col>\n</Row>\n\n<Row align=\"stretch\">\n  <Image src=\"https://media.intelligent-ui.local/rain-bridge\" alt=\"骤雨桥，雨中行人与两角的红签\" aspectRatio={598/900} radius=\"none\" fit=\"contain\" />\n  <Col justify=\"between\">\n    <Title level={3}>骤雨桥</Title>\n    <Text>从右上角的题签旁边，顺着雨丝向下看。</Text>\n    <Text>再从左下角找桥，沿桥往右上走，迎面碰见行人。</Text>\n  </Col>\n</Row>\n\n一幅画顺山势向下转弯，另一幅用上扬的桥迎住斜落的雨。\n",
+        "counts": {
+          "card": 1,
+          "title": 3,
+          "row": 2,
+          "image": 2,
+          "col": 3,
+          "text": 5,
+          "markdown": 1
+        },
+        "capture": {
+          "id": "G31-01",
+          "interactionErrors": {},
+          "lightHeightPt": 890,
+          "nodeCount": 26,
+          "steps": {},
+          "evidenceHash": "97e68c19737c7d6e0d8971d4c8e734bd9a7f9041fd94ca400d06d6c67546af27"
+        }
+      },
+      {
+        "id": "G31-02",
+        "caseHash": "530cc091c5f8aaed25bd0dce66a43ecb16034b8ffa1c66a465a541d52552e66b",
+        "errors": [],
+        "grade": {
+          "id": "G31-02",
+          "evidenceHash": "b4a218b987632973065d51cfbd8767798eef2b48b494843178a21156eeb5d45d",
+          "scores": [
+            5,
+            4,
+            5,
+            4,
+            5
+          ],
+          "visual": {
+            "视觉层级": "两图上方同一行给题名，提示区标左和右",
+            "排版细节": "各有独立短标题，提示换行可读",
+            "空间构图": "长画在左，短画下方用两组问题补齐高度，两幅从上沿到下沿同屏可看",
+            "色彩与表面": "黑体方向标签配合原画变化，不加色条",
+            "任务呈现": "可在两画之间来回比斜线，山顶到河船画面和文字不用回滚"
+          },
+          "checks": [
+            {
+              "criterion": "两张都能从顶至底回看，雪峰、小船、桥和上下题签没有被画框裁掉。",
+              "status": "pass",
+              "evidence": "左图雪峰、船，右图两角红签、雨桥和行人完整。"
+            },
+            {
+              "criterion": "从山顶经中段斜坡到河中小船，读者能在图内复现观看顺序。",
+              "status": "pass",
+              "evidence": "左图提示从雪峰沿坡、枝干到蓝河小船。"
+            },
+            {
+              "criterion": "用可见的坡、桥或雨线比较方向与节奏，不伪造精确角度。",
+              "status": "pass",
+              "evidence": "右图上扬桥与斜落雨丝的对比有可见细节支撑。"
+            }
+          ],
+          "behavior": null,
+          "note": "把短图下面的空间让给两幅画共用的导览，解决分栏中文字对不准和全宽过长的问题。比满幅图牺牲了细节尺寸。",
+          "severity": null,
+          "owner": null,
+          "capability": "A",
+          "difference": "structural",
+          "preference": "alternate",
+          "score": 92,
+          "visualPass": true,
+          "fulfillment": "pass",
+          "blockers": [],
+          "accepted": true
+        },
+        "focus": "detail",
+        "violations": [],
+        "taskHash": "7e6021fe5a67d58b1dc8ebf220b4827d13aff472f917d5cfff4ef3a8dc4b4934",
+        "draftHash": "cfc3efde73feb83cdfb6e6b703cd90eb86e4ba6e3b4052e0649e9bec72914992",
+        "stage": 2,
+        "observations": [],
+        "title": "从山顶一直找到船 · 另一解法",
+        "group": "editorial",
+        "mdx": "### 先顺着山走，再迎着雨走\n\n<Grid columns=\"md\">\n  <Col>\n    <Title level={3}>雪中富士川</Title>\n    <Image src=\"https://media.intelligent-ui.local/snow-river\" alt=\"雪峰下，倾斜的枝干指向河谷，船在下方\" aspectRatio={320/900} fit=\"contain\" radius=\"none\" />\n  </Col>\n  <Col>\n    <Title level={3}>骤雨桥</Title>\n    <Image src=\"https://media.intelligent-ui.local/rain-bridge\" alt=\"雨桥上的行人，左右两角有红色题签\" aspectRatio={598/900} fit=\"contain\" radius=\"none\" />\n    <Text weight=\"semibold\">左图 · 往下</Text>\n    <Text>从雪峰沿坡下行，跟着枝干拐进河谷。蓝色水面上有只小船。</Text>\n    <Text weight=\"semibold\">右图 · 往上</Text>\n    <Text>从左下红签找桥，沿桥向右上走，看看斜落的雨丝如何与它相交。</Text>\n  </Col>\n</Grid>\n\n两幅画都有斜线。第一幅让目光顺势而下，第二幅却让上扬的桥和落下的雨在行人身上相遇。\n",
+        "counts": {
+          "card": 1,
+          "title": 3,
+          "grid": 1,
+          "col": 2,
+          "image": 2,
+          "text": 4,
+          "markdown": 1
+        },
+        "capture": {
+          "id": "G31-02",
+          "interactionErrors": {},
+          "lightHeightPt": 645,
+          "nodeCount": 22,
+          "steps": {},
+          "evidenceHash": "b4a218b987632973065d51cfbd8767798eef2b48b494843178a21156eeb5d45d"
+        }
+      },
+      {
+        "id": "G31-03",
+        "caseHash": "0d7311225d7f9a962ed941a87026feebf170cd53dbdc912226199adfddd5b638",
+        "errors": [],
+        "grade": {
+          "id": "G31-03",
+          "evidenceHash": "e078eba0e308a08a71bad3258fe0cdbe08abd8e992a863ded41fd0f28893c26c",
+          "scores": [
+            4,
+            4,
+            2,
+            4,
+            4
+          ],
+          "visual": {
+            "视觉层级": "上中下三个问题和目标全图直接出现",
+            "排版细节": "短标题与问题各自完整，行宽足够",
+            "空间构图": "半山问题和顶部挤在一起，第二、三段中间有很长空白",
+            "色彩与表面": "三处标题都用相同字重",
+            "任务呈现": "能在同屏看全问题和图，不必先滑完原画"
+          },
+          "checks": [
+            {
+              "criterion": "只有一张未截掉雪峰与下部河面的雪中富士川。",
+              "status": "pass",
+              "evidence": "只用雪中富士川，雪峰到下方河水完整。"
+            },
+            {
+              "criterion": "恰好三个定位清楚的问题，依次覆盖上中下，未直接给出答案或引入雨桥。",
+              "status": "pass",
+              "evidence": "三个寻物问题上中下排列，没直接给出谜底。"
+            }
+          ],
+          "behavior": null,
+          "note": "单屏容下三问，但三段之间没有均分可用空间，半山提示贴近山顶，仍待调整。",
+          "severity": "P2",
+          "owner": "composition",
+          "capability": "A",
+          "difference": "adapted",
+          "preference": null,
+          "score": 72,
+          "visualPass": false,
+          "fulfillment": "pass",
+          "blockers": [
+            "视觉未达标"
+          ],
+          "accepted": false
+        },
+        "focus": "detail",
+        "violations": [],
+        "taskHash": "230d3f5587cdecfb49b36ab40696bd3e323e66fbeeb100d2424495487cd08d6e",
+        "draftHash": "25ac8860b30bf22cc7bdaeb368a4b70909e98d3fe50795734d7c5d56b2326c70",
+        "stage": 3,
+        "observations": [],
+        "title": "从山顶一直找到船 · 追问",
+        "group": "editorial",
+        "mdx": "### 《雪中富士川》从上往下找\n\n<Row align=\"stretch\">\n  <Image src=\"https://media.intelligent-ui.local/snow-river\" alt=\"一幅从上到下展开的冬日山水\" aspectRatio={320/900} fit=\"contain\" radius=\"none\" />\n  <Col justify=\"between\">\n    <Col>\n      <Text weight=\"semibold\">一 · 顶部</Text>\n      <Text>最高处的白色轮廓像什么？</Text>\n    </Col>\n    <Col>\n      <Text weight=\"semibold\">二 · 半山</Text>\n      <Text>哪几条斜线正伸向山谷？</Text>\n    </Col>\n    <Col>\n      <Text weight=\"semibold\">三 · 河面</Text>\n      <Text>蓝色水面上，有什么正载着人？</Text>\n    </Col>\n  </Col>\n</Row>\n",
+        "counts": {
+          "card": 1,
+          "title": 1,
+          "row": 1,
+          "image": 1,
+          "col": 4,
+          "text": 6
+        },
+        "capture": {
+          "id": "G31-03",
+          "interactionErrors": {},
+          "lightHeightPt": 556,
+          "nodeCount": 21,
+          "steps": {},
+          "evidenceHash": "e078eba0e308a08a71bad3258fe0cdbe08abd8e992a863ded41fd0f28893c26c"
+        }
+      }
+    ]
+  }
+}
