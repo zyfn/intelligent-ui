@@ -1,0 +1,272 @@
+import Combine
+import Darwin
+import IntelligentUICore
+import IntelligentUIComponents
+import IntelligentUISandbox
+import QuartzCore
+import SwiftUI
+import UIKit
+import XCTest
+
+@MainActor
+enum CraftCounters {
+    static var history = 0
+    static var live = 0
+    static func record(_ id: String) {
+        if id == "live" { live += 1 } else { history += 1 }
+    }
+}
+
+struct CraftSamples: Encodable {
+    let count: Int
+    let p50: Double
+    let p95: Double
+    let p99: Double
+    let max: Double
+
+    init(_ values: [Double]) {
+        let sorted = values.sorted()
+        func q(_ fraction: Double) -> Double {
+            guard !sorted.isEmpty else { return 0 }
+            let i = Int(ceil(Double(sorted.count) * fraction)) - 1
+            return (sorted[i] * 1000).rounded() / 1000
+        }
+        count = values.count
+        p50 = q(0.5)
+        p95 = q(0.95)
+        p99 = q(0.99)
+        max = q(1)
+    }
+}
+
+struct CraftBenchmark: Encodable {
+    let sessionMS: CraftSamples
+    let renderMS: CraftSamples
+    let elapsedMS: Double
+    let frameMS: CraftSamples
+    let displayPeriodMS: Double
+    let delayedFrames: Int
+    let gapsOver33ms: Int
+    let maxFramesPerSecond: Int
+    let transcriptCount: Int
+    let streamFrames: Int
+    let inputEvents: Int
+    let controlPublications: Int
+    let historyBody: Int
+    let liveBody: Int
+    let historyPublishes: Int
+    let terminalValue: Double?
+    let terminalGeneration: Int
+    let expectedGeneration: Int
+    let startRSSMiB: Double
+    let peakRSSMiB: Double
+    let finishRSSMiB: Double
+    let scrollDistance: Double
+    let frameIntervals: [Double]
+}
+
+// The production transcript stack, message rows, session model and stream-event
+// handler are shared with IUIChat. There is no network, composer or toolbar.
+@MainActor
+private struct Transcript: View {
+    @ObservedObject var model: ChatViewModel
+    let context: HostContext
+    var body: some View {
+        ScrollView {
+            ChatTranscriptStack(alignment: .leading, spacing: 28) {
+                ForEach(model.activeSession?.messages ?? []) { message in
+                    ChatMessageSurfaceView(message: message, assistantUsesBubbles: true,
+                                           viewModel: model, hostContext: context)
+                        .id(message.id)
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 24)
+        }
+    }
+}
+
+@MainActor
+private final class DisplaySampler: NSObject {
+    var intervals: [Double] = []
+    var periods: [Double] = []
+    private var last: CFTimeInterval?
+    @objc func tick(_ link: CADisplayLink) {
+        // Current display timestamps measure missed main-runloop ticks, not GPU presentation.
+        if let last { intervals.append((link.timestamp - last) * 1000) }
+        periods.append((link.targetTimestamp - link.timestamp) * 1000)
+        last = link.timestamp
+    }
+}
+
+@MainActor
+private func scrollView(in view: UIView) -> UIScrollView? {
+    if let scroll = view as? UIScrollView, scroll.contentSize.height > scroll.bounds.height { return scroll }
+    for child in view.subviews {
+        if let found = scrollView(in: child) { return found }
+    }
+    return nil
+}
+
+private func residentMiB() -> Double {
+    var data = mach_task_basic_info()
+    let size = MemoryLayout<mach_task_basic_info>.size / MemoryLayout<integer_t>.size
+    var count = mach_msg_type_number_t(size)
+    let status = withUnsafeMutablePointer(to: &data) { pointer in
+        pointer.withMemoryRebound(to: integer_t.self, capacity: size) {
+            task_info(mach_task_self_, task_flavor_t(MACH_TASK_BASIC_INFO), $0, &count)
+        }
+    }
+    return status == KERN_SUCCESS ? Double(data.resident_size) / 1048576 : 0
+}
+
+private func control(_ type: String, in tree: VirtualNodeStore) -> VirtualElementNode? {
+    func walk(_ id: Int) -> VirtualElementNode? {
+        guard let element = tree.element(for: id) else { return nil }
+        if element.type == type { return element }
+        for child in element.children {
+            if let result = walk(child) { return result }
+        }
+        return nil
+    }
+    for root in tree.rootIds {
+        if let result = walk(root) { return result }
+    }
+    return nil
+}
+
+extension IUIGallerySnapshotTests {
+    private func benchmarkOneSurface(_ payload: UIProgramPayload, window: UIWindow) async throws -> (CraftSamples, CraftSamples) {
+        let controller = ProgramSessionController(contextId: "isolated-benchmark", enabledExtended: PrimitiveRegistry.extendedTags)
+        var tree = await controller.load(payload: payload, hostContext: .init(locale: "zh-CN"))
+        XCTAssertTrue(tree.hasValidTree)
+        let config = IntelligentUIRenderConfig(strings: .chinese, enabledExtendedPrimitives: PrimitiveRegistry.extendedTags)
+        let host = UIHostingController(rootView: IntelligentUISurfaceView(store: tree, fallbackMarkdown: "", config: config))
+        window.rootViewController = host
+        var updates = [Double]()
+        var layouts = [Double]()
+        for i in 0..<140 {
+            let isTab = i % 6 == 5
+            let tag = isTab ? "tabs" : "slider"
+            let callback = try XCTUnwrap(control(tag, in: tree)?.props["onChange"]?.callbackId)
+            let input: PropValue = isTab ? .string(["single","room","all"][i / 6 % 3]) : .number(Double(1 + i * 5 % 12))
+            let start = CACurrentMediaTime()
+            tree = await controller.dispatchCallback(callbackId: callback, args: [input])
+            let mounted = CACurrentMediaTime()
+            guard tree.surfaceState.lastError == nil, control(tag, in: tree)?.props["value"] == input else {
+                throw NSError(domain: "CraftCallback", code: i)
+            }
+            host.rootView = IntelligentUISurfaceView(store: tree, fallbackMarkdown: "", config: config)
+            let height = host.sizeThatFits(in: CGSize(width: 320, height: CGFloat.greatestFiniteMagnitude)).height
+            host.view.frame = CGRect(x: 0, y: 0, width: 320, height: height)
+            host.view.setNeedsLayout()
+            host.view.layoutIfNeeded()
+            if i >= 20 {
+                updates.append((mounted-start)*1000)
+                layouts.append((CACurrentMediaTime()-mounted)*1000)
+            }
+        }
+        await controller.unmount()
+        window.rootViewController = nil
+        return (CraftSamples(updates), CraftSamples(layouts))
+    }
+
+    func measureCraft(_ input: CraftInput, window: UIWindow, directory: URL) async throws -> CraftBenchmark {
+        let (update, render) = try await benchmarkOneSurface(input.payload("stress"), window: window)
+        let context = HostContext(theme: .light, breakpoint: .compact, locale: "zh-CN")
+        let model = ChatViewModel()
+        let firstRSS = residentMiB()
+        let history = try (0..<48).map { index -> ChatMessage in
+            let kind = ["feed","reader","feed","math","feed","chart"][index % 6]
+            return ChatMessage(id:"row-\(index)", role:"assistant", content:"", uiProgram:try input.payload(kind))
+        }
+        let tool = ChatMessage(id:"controls", role:"assistant", content:"", uiProgram:try input.payload("tool"))
+        var activeId = "live"
+        let live = ChatMessage(id:activeId, role:"assistant", content:"", isStreaming:true)
+        model.activeSession = ChatSession(id:"craft", title:"Craft", createdAt:"", updatedAt:"", messages:history+[tool,live])
+        let controlRuntime = model.runtime(for: tool, hostContext: context)
+        let liveRuntime = model.runtime(for: live, hostContext: context)
+        let host = UIHostingController(rootView: Transcript(model:model, context:context))
+        window.overrideUserInterfaceStyle = .light
+        window.frame = CGRect(x:0, y:0, width:393, height:852)
+        window.rootViewController = host
+        host.view.frame = window.bounds
+        host.view.layoutIfNeeded()
+        try await Task.sleep(for:.milliseconds(1250))
+        let scroll = try XCTUnwrap(scrollView(in: host.view))
+        scroll.setContentOffset(CGPoint(x:0, y:max(0,scroll.contentSize.height-scroll.bounds.height)), animated:false)
+        try await Task.sleep(for:.milliseconds(400))
+        let still = model.runtime(for: history[0], hostContext:context)
+        var publishes = 0
+        var outcomes = 0
+        let updates = controlRuntime.$store.dropFirst().sink { _ in outcomes += 1 }
+        let observation = still.objectWillChange.sink { publishes += 1 }
+        defer { observation.cancel(); updates.cancel() }
+        let sampler = DisplaySampler()
+        let link = CADisplayLink(target:sampler, selector:#selector(DisplaySampler.tick(_:)))
+        link.add(to:.main, forMode:.common)
+        defer { link.invalidate() }
+        CraftCounters.history = 0
+        CraftCounters.live = 0
+        var peak = residentMiB()
+        let start = CACurrentMediaTime()
+        var distance: CGFloat = 0
+        let frames = Array(input.feed.prefix(120))
+        XCTAssertEqual(frames.count,120)
+        var dispatched = 0
+        for (i, frame) in frames.enumerated() {
+            // Fixed work, paced at up to 60 updates/s. Do not discard late samples.
+            let wait = start + Double(i) / 60 - CACurrentMediaTime()
+            if wait > 0 { try await Task.sleep(for:.seconds(wait)) }
+            let progress = Double(i) / Double(frames.count-1)
+            let fraction = 0.5 + 0.5 * cos(2 * Double.pi * progress)
+            let y = max(0,scroll.contentSize.height-scroll.bounds.height)*fraction
+            distance += abs(y-scroll.contentOffset.y)
+            scroll.setContentOffset(CGPoint(x:0,y:y), animated:false)
+            model.applyStreamEvent(.uiProgram(messageId:activeId,uiProgram:frame.payload),
+                                   activeAssistantId:&activeId,hostContext:context)
+            let isTab = i % 6 == 5
+            if let cb = control(isTab ? "tabs":"slider", in:controlRuntime.store)?.props["onChange"]?.callbackId {
+                let value: PropValue = isTab ? .string(["single","room","all"][i / 6 % 3]) : .number(Double(1 + i * 5 % 12))
+                controlRuntime.dispatchCallback(callbackId:cb,args:[value])
+                dispatched += 1
+            }
+            if i % 5 == 0 { peak = max(peak,residentMiB()) }
+            await Task.yield()
+        }
+        let expected = try XCTUnwrap(frames.last?.payload.generation)
+        for _ in 0..<200 {
+            if liveRuntime.store.generation >= expected && outcomes >= dispatched &&
+                control("tabs",in:controlRuntime.store)?.props["value"] == .string("room") { break }
+            try await Task.sleep(for:.milliseconds(10))
+        }
+        let elapsed = (CACurrentMediaTime()-start)*1000
+        link.invalidate()
+        XCTAssertEqual(dispatched, 120)
+        XCTAssertEqual(liveRuntime.store.generation, expected)
+        XCTAssertEqual(control("slider",in:controlRuntime.store)?.props["value"], .number(3))
+        XCTAssertEqual(control("tabs",in:controlRuntime.store)?.props["value"], .string("room"))
+        XCTAssertGreaterThan(distance, 1000)
+        XCTAssertFalse(sampler.intervals.isEmpty)
+        let period = CraftSamples(sampler.periods).p50
+        let result = CraftBenchmark(
+            sessionMS:update, renderMS:render, elapsedMS:elapsed, frameMS:CraftSamples(sampler.intervals),
+            displayPeriodMS:period, delayedFrames:sampler.intervals.filter { $0 > period * 1.5 }.count,
+            gapsOver33ms:sampler.intervals.filter { $0 > 33.34 }.count, maxFramesPerSecond:window.screen.maximumFramesPerSecond,
+            transcriptCount:history.count+2,streamFrames:frames.count,inputEvents:dispatched,
+            controlPublications:outcomes,
+            historyBody:CraftCounters.history,liveBody:CraftCounters.live,historyPublishes:publishes,
+            terminalValue:control("slider",in:controlRuntime.store)?.props["value"]?.numberValue,
+            terminalGeneration:liveRuntime.store.generation,expectedGeneration:expected,
+            startRSSMiB:firstRSS,peakRSSMiB:max(peak,residentMiB()),finishRSSMiB:residentMiB(),
+            scrollDistance:distance,frameIntervals:sampler.intervals
+        )
+        let image = UIGraphicsImageRenderer(bounds:window.bounds).image { _ in
+            window.drawHierarchy(in:window.bounds,afterScreenUpdates:true)
+        }
+        try image.pngData()?.write(to:directory.appendingPathComponent("transcript.png"))
+        window.rootViewController = nil
+        model.newChat()
+        return result
+    }
+}

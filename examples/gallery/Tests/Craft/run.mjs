@@ -1,0 +1,46 @@
+import {mkdirSync,readFileSync,writeFileSync,existsSync} from "node:fs";
+import {execFileSync} from "node:child_process";
+import {fileURLToPath} from "node:url";
+import {join,resolve} from "node:path";
+import {parseArgs} from "node:util";
+import {buildInput} from "./trace.mjs";
+import {art,offlineMedia} from "../../../../evals/runner/briefs.mjs";
+
+const root=fileURLToPath(new URL("../../../../",import.meta.url));
+const {values}=parseArgs({options:{out:{type:"string"},simulator:{type:"string"},node:{type:"boolean"},perf:{type:"boolean"},workload:{type:"string"}}});
+if (!values.out) throw Error("Use --out <fresh-directory> [--simulator <UDID>] [--perf] [--node]");
+const dir=resolve(values.out);
+const sim=values.simulator??process.env.GALLERY_SIMULATOR_UDID;
+if (!values.node && !sim) throw Error("Specify --simulator or GALLERY_SIMULATOR_UDID");
+if (existsSync(dir)) throw Error("Use a new directory to keep old evidence intact.");
+mkdirSync(dir,{recursive:true});
+const {input,results}=buildInput();
+// For a controlled comparison pin the native scrolling workload, even if
+// the new compiler emits fewer generations. Filmstrips always use the new build.
+if (values.workload) {
+  const prior = JSON.parse(readFileSync(join(values.workload,"input.json"),"utf8"));
+  input.feed = prior.feed;
+  for (const id of ["feed","reader","math","chart","tool","stress"]) {
+    const sample = prior.cases.find(c=>c.id===id);
+    if (!sample) throw Error("Missing reference workload "+id);
+    input.cases.find(c=>c.id===id).payload = sample.payload;
+  }
+}
+const save=(name,obj)=>writeFileSync(join(dir,name+".json"),JSON.stringify(obj,null,2)+"\n");
+save("input",{...input,perfOnly:!!values.perf,media:offlineMedia([{assets:["jade-bowl","snow-valley"].map(art)}])});
+const git=(...args)=>execFileSync("git",args,{cwd:root,encoding:"utf8"}).trim();
+save("trace",{revision:git("rev-parse","HEAD"),dirty:!!git("status","--porcelain"),node:process.version,workload:values.workload,
+  generated:new Date().toISOString(),...results});
+console.table(results.checks.map(({id,characters,emitted,errors,events,empty,sameCode})=>
+  ({id,characters,emitted,errors,events:events.length,empty,sameCode})));
+console.log("Node interaction",results.actions);
+if (!values.node) {
+  execFileSync("xcodebuild",["test","-quiet","-project","examples/gallery/IUIGallery.xcodeproj","-scheme","IUIGalleryiOS",
+    "-destination","platform=iOS Simulator,id="+sim,"-derivedDataPath",join(root,".derived-iui-craft"),
+    "-parallel-testing-enabled","NO","-only-testing:IUIGallerySnapshotTests/IUIGallerySnapshotTests/testCraftLab"],
+    {cwd:root,stdio:"inherit",env:{...process.env,TEST_RUNNER_IUI_CRAFT_DIR:dir}});
+  const report=JSON.parse(readFileSync(join(dir,"native.json"),"utf8"));
+  const {frameIntervals,...summary}=report.benchmark;
+  console.log("iOS",summary);
+}
+console.log("Evidence",dir);

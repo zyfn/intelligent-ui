@@ -2,6 +2,9 @@ import IntelligentUIComponents
 import IntelligentUICore
 import SwiftUI
 
+// Shared by the chat screen and its scroll/stream workload in the iOS test target.
+typealias ChatTranscriptStack<Content: View> = VStack<Content>
+
 public struct ChatMessageSurfaceView: View {
     public let message: ChatMessage
     public let assistantUsesBubbles: Bool
@@ -33,6 +36,9 @@ public struct ChatMessageSurfaceView: View {
     }
 
     public var body: some View {
+        #if IUI_CRAFT_LAB
+        let _ = CraftCounters.record(message.id)
+        #endif
         if message.isUser {
             userBubble
         } else {

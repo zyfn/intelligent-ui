@@ -21,6 +21,7 @@
     "gallery:build": "npm run typecheck && node examples/gallery/scripts/build-compiler-bundle.mjs && node examples/gallery/scripts/build-catalog.mjs",
     "gallery": "npm run gallery:build && swift run --package-path examples/gallery IUIGallery",
     "gallery:export": "npm run typecheck && node examples/gallery/scripts/export-gallery.mjs",
+    "gallery:lab": "npm run typecheck && node examples/gallery/Tests/Craft/run.mjs",
     "agent": "node examples/chat-agent/server.mjs",
     "agent:ios": "xcodebuild -project examples/chat-agent/apple/IUIChat.xcodeproj -scheme IUIChat -configuration Debug -destination \"generic/platform=iOS Simulator\" -derivedDataPath examples/chat-agent/apple/.derived ARCHS=arm64 ONLY_ACTIVE_ARCH=YES build",
     "test:agent": "node --test examples/chat-agent/test/agent.test.mjs",

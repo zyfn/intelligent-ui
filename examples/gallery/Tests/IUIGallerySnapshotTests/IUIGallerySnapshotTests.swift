@@ -7,7 +7,7 @@ import UIKit
 import XCTest
 @testable import IUIGalleryiOS
 
-private struct EvaluationImageLoader: IntelligentUIImageLoader {
+struct EvaluationImageLoader: IntelligentUIImageLoader {
     let media: [String: Data]
 
     func loadImageData(from url: URL) async throws -> Data {
@@ -165,9 +165,8 @@ final class IUIGallerySnapshotTests: XCTestCase {
         return handle
     }
 
-    private func captureCapabilityScene(store: VirtualNodeStore, fallback: String, dark: Bool, window: UIWindow,
-                                        loader: EvaluationImageLoader, outputURL: URL) async throws -> CGFloat {
-        let width: CGFloat = 393
+    func captureCapabilityScene(store: VirtualNodeStore, fallback: String, dark: Bool, window: UIWindow,
+                                loader: EvaluationImageLoader, outputURL: URL, width: CGFloat = 393) async throws -> CGFloat {
         let maxHeight: CGFloat = 6800
         let maxTileHeight: CGFloat = 2400
         let bg = dark ? UIColor(red: 0.067, green: 0.067, blue: 0.075, alpha: 1) : UIColor.white
@@ -389,7 +388,7 @@ final class IUIGallerySnapshotTests: XCTestCase {
         for (theme, result) in [("light", lightResult), ("dark", darkResult)] {
             let store = result.store
             let fallback = store.surfaceState.shouldFallbackToMarkdown(hasValidTree: store.hasValidTree)
-            XCTAssertEqual(fallback, expectsFallback, "\(item.id) in \(theme)")
+            XCTAssertEqual(fallback, expectsFallback, "\(item.id) in \(theme) · \(store.surfaceState.lastError?.message ?? "no error")")
             if expectsFallback {
                 XCTAssertFalse(result.fallbackMarkdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             } else {

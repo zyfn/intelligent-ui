@@ -253,7 +253,7 @@ public struct ChatRootView: View {
         VStack(spacing: 0) {
             ScrollViewReader { proxy in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 28) {
+                    ChatTranscriptStack(alignment: .leading, spacing: 28) {
                         if !viewModel.isServerOnline {
                             offlineBanner
                         }

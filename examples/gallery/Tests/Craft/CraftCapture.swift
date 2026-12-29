@@ -1,0 +1,156 @@
+import Foundation
+import IntelligentUICore
+import IntelligentUIComponents
+import IntelligentUISandbox
+import SwiftUI
+import UIKit
+import XCTest
+@testable import IUIGalleryiOS
+
+struct CraftInput: Decodable {
+    struct Sample: Decodable {
+        let id: String
+        let payload: UIProgramPayload
+    }
+    struct Step: Decodable {
+        let read: Int
+        let final: Bool
+        let payload: UIProgramPayload
+    }
+    struct Sequence: Decodable {
+        let id: String
+        let characters: Int
+        let frames: [Step]
+    }
+    let cases: [Sample]
+    let film: [Sequence]
+    let feed: [Step]
+    let media: [String: Data]
+    let perfOnly: Bool
+
+    func payload(_ id: String) throws -> UIProgramPayload {
+        try XCTUnwrap(cases.first { $0.id == id }?.payload, "Missing \(id)")
+    }
+}
+
+struct CraftCapture: Encodable {
+    let key: String
+    let width: Int
+    let height: Int?
+    let file: String?
+    let generation: Int
+    let segments: Int
+    let nodes: Int
+    let error: String?
+    let fallback: Bool
+}
+
+private struct CraftRun: Encodable {
+    let captures: [CraftCapture]
+    let benchmark: CraftBenchmark
+    let system: String
+    let scale: Int
+}
+
+extension IUIGallerySnapshotTests {
+    func testCraftLab() async throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let dir = env["IUI_CRAFT_DIR"] ?? env["TEST_RUNNER_IUI_CRAFT_DIR"] else {
+            throw XCTSkip("Run via examples/gallery/Tests/Craft/run.mjs")
+        }
+        let root = URL(fileURLWithPath: dir, isDirectory: true)
+        let input = try JSONDecoder().decode(CraftInput.self, from: Data(contentsOf: root.appendingPathComponent("input.json")))
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.windowLevel = .normal + 1
+        window.frame = CGRect(x: 0, y: 0, width: 393, height: 852)
+        window.makeKeyAndVisible()
+        defer { window.rootViewController = nil; window.isHidden = true }
+        let destination = root.appendingPathComponent("screenshots", isDirectory: true)
+        try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+        let benchmark = try await measureCraft(input, window: window, directory: destination)
+        let captures = input.perfOnly ? [] : try await recordCraft(input, window: window, directory: destination)
+        let report = CraftRun(captures: captures, benchmark: benchmark, system: UIDevice.current.systemVersion, scale: 2)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try encoder.encode(report).write(to: root.appendingPathComponent("native.json"), options: .atomic)
+    }
+
+    private func recordCraft(_ input: CraftInput, window: UIWindow, directory: URL) async throws -> [CraftCapture] {
+        var results: [CraftCapture] = []
+        let loader = EvaluationImageLoader(media: input.media)
+        func save(_ key: String, store: VirtualNodeStore, fallback: String, width: Int = 320, dark: Bool = false) async throws {
+            let fileName = key + ".png"
+            let showFallback = store.surfaceState.shouldFallbackToMarkdown(hasValidTree: store.hasValidTree)
+            var height: CGFloat?
+            let error = store.surfaceState.lastError
+            if (store.hasValidTree && !store.messageSegments.isEmpty) || (showFallback && !fallback.isEmpty) {
+                do {
+                    height = try await captureCapabilityScene(store: store, fallback: fallback, dark: dark,
+                        window: window, loader: loader, outputURL: directory.appendingPathComponent(fileName),
+                        width: CGFloat(width + 32))
+                } catch let e as NSError where e.domain == "CapabilityCapture" && e.code == 3 && key.hasPrefix("stream-") {
+                    // Keep empty samples in the timeline. Never fabricate an intermediate frame.
+                    print("Unmeasurable frame \(key) \(e.localizedDescription)")
+                }
+            }
+            results.append(CraftCapture(
+                key: key, width: width, height: height.map { Int($0) }, file: height != nil ? fileName : nil,
+                generation: store.generation, segments: store.messageSegments.count, nodes: store.nodeCount,
+                error: error.map { "\($0.code) \($0.message)" }, fallback: showFallback
+            ))
+        }
+        func makeSession(_ id: String) -> ProgramSessionController {
+            ProgramSessionController(contextId: "craft-" + id, sandbox: .shared, enabledExtended: PrimitiveRegistry.extendedTags)
+        }
+        let light = HostContext(theme: .light, breakpoint: .compact, locale: "zh-CN")
+        for sample in input.cases {
+            let id = sample.id
+            let session = makeSession(id)
+            var store = await session.load(payload: sample.payload, hostContext: light)
+            let widths = ["stay","product","train","ledger","chart","math","tool","reader","itinerary"].contains(id)
+                ? [280,320,350] : [320]
+            for width in widths {
+                try await save("\(id)-\(width)-light", store: store, fallback: sample.payload.fallbackMarkdown, width: width)
+            }
+            store = await session.updateHostContext(HostContext(theme: .dark, breakpoint: .compact, locale: "zh-CN"))
+            try await save("\(id)-320-dark", store: store, fallback: sample.payload.fallbackMarkdown, dark: true)
+            await session.unmount()
+        }
+
+        for sequence in input.film {
+            let session = makeSession("stream-" + sequence.id)
+            var store = VirtualNodeStore()
+            var fallback = ""
+            var cursor = 0
+            for percent in [15,40,70,100] {
+                let limit = (sequence.characters * percent + 99) / 100
+                while cursor < sequence.frames.count && sequence.frames[cursor].read <= limit {
+                    let payload = sequence.frames[cursor].payload
+                    store = await session.load(payload: payload, hostContext: light)
+                    fallback = payload.fallbackMarkdown
+                    cursor += 1
+                }
+                try await save("stream-\(sequence.id)-\(percent)", store: store, fallback: fallback)
+            }
+            await session.unmount()
+        }
+
+        for id in ["stay","train","weather"] {
+            let full = try input.payload(id)
+            let data = try XCTUnwrap(full.componentResults)
+            let pending = UIProgramPayload(
+                programId: full.programId, generation: full.generation,
+                code: full.code, definitions: full.definitions, componentResults: data.mapValues { _ in .pending },
+                requiredPrimitives: full.requiredPrimitives, fallbackMarkdown: full.fallbackMarkdown
+            )
+            let session = makeSession("pending-" + id)
+            let before = await session.load(payload: pending, hostContext: light)
+            try await save("pending-" + id, store: before, fallback: full.fallbackMarkdown)
+            let after = await session.updateComponentResults(data)
+            try await save("resolved-" + id, store: after, fallback: full.fallbackMarkdown)
+            await session.unmount()
+        }
+        return results
+    }
+}

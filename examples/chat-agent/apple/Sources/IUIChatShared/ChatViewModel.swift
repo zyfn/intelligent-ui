@@ -471,7 +471,7 @@ public final class ChatViewModel: ObservableObject {
         #endif
     }
 
-    private func applyStreamEvent(
+    func applyStreamEvent(
         _ event: ChatStreamEvent,
         activeAssistantId: inout String,
         hostContext: HostContext

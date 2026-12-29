@@ -1,0 +1,16 @@
+# Gallery craft lab
+
+Use this in addition to the ordinary Gallery snapshot test. This workload checks reproducible input, layout and interaction behavior. Keep open-ended evaluation in [evals](../../../../evals/README.md).
+
+```sh
+export GALLERY_SIMULATOR_UDID="<available iPhone simulator>"
+npm run gallery:lab -- --out examples/gallery/.output/run-a
+npm run gallery:lab -- --out examples/gallery/.output/run-b --workload examples/gallery/.output/run-a
+```
+
+Each run needs a fresh directory. Use `--node` for the compiler and sandbox only, or `--perf` to skip the expensive iOS stills. The optional workload directory pins the native feed and six benchmark payloads to the earlier run. The streaming film is recompiled each time. Compare at least three launches on the same simulator and build configuration, with no concurrent build or benchmark. Use the median of per-run statistics and report the range.
+
+- `trace.json` records one Unicode scalar per call to createUISession with throttling off, isolation of incomplete prefixes, real emitted patches, repeated program bodies, targeted checks for source-like text and 600 measured control changes. A prefix can safely wait for more input. The source detector is corpus-specific and is not a general Markdown validator.
+- `input.json` pins the native workload, allowed offline media and sequential partial payloads. Filmstrips use at most five scalars per push, with exact 15/40/70/100 percent boundaries and a final compilation. Only the actual retained frame at each boundary is eligible for capture. Test inputs are fixed replays, not an external model request.
+- `native.json` records the iOS Simulator Debug run, screenshots, layout height including 16 pt insets, runtime errors and DisplayLink timestamps. Message content widths are 280/320/350 pt. The live feed includes 48 history rows, an interactive row and one streaming row. The test target builds the real IUIChat message surface, model, event handling and stack. Navigation and networking are excluded. The script scrolls via content offset while delivering 120 programs and 120 slider/tab callbacks, paced up to 60 updates per second. It does not synthesize physical finger events.
+- The isolated single-surface workload excludes 20 warmups, measures 120 JSC callback round trips including store application, and forces a SwiftUI update and layout. The 50-message test separately counts main-runloop display intervals and history-row body evaluations. A delayed tick exceeds 1.5 times the observed display period. This is not a GPU frame counter. RSS is a sample of the whole simulator app process, not allocation attribution. Do not extrapolate simulator timings to a physical 120 Hz device.

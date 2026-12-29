@@ -1,0 +1,147 @@
+// Local, deterministic scenario data. A streaming run never interpolates a
+// finished layout into earlier frames. All frames come from createUISession.
+const local = name => "https://gallery.intelligent-ui.local/media/" + name;
+const museum = name => "https://media.intelligent-ui.local/" + name;
+const resolved = (state, meta = {}) => ({status:"resolved",state,meta});
+
+export const stay = resolved({
+  title:"杭州西湖湖滨步行街音乐喷泉店 · 湖景家庭房",
+}, {
+  image:{src:local("coastal-wide"),alt:"沿湖落日与远处的灯塔"},
+  subtitle:"步行至湖边 6 分钟 · 38 m²",
+  tags:["双早","可免费取消","近地铁"],
+  price:{amount:"1,280.00",currency:"CNY",unit:"/晚",original:1599,subtext:"含税及服务费"},
+  action:{label:"查看房型",message:"查看这间房的取消条款"},
+});
+const rail = resolved({carrierName:"城际列车 · G106",segments:[{
+  mode:"train",tag:"direct",from:{name:"杭州东",time:"06:08",date:"周六 10 月 17 日"},
+  to:{name:"上海虹桥",time:"07:38",date:"周六 10 月 17 日"},duration:"1 小时 30 分",details:"二等座 · 余票 6 张",
+}]},{price:{amount:74.50,currency:"CNY",unit:"/人"},action:{label:"看座位",message:"看看可选座位"}});
+const weather = resolved({city:"杭州",date:"周六，10 月 17 日",condition:"阵雨",temp:19,tempRange:"16–22°C",
+  tip:"傍晚有阵雨，沿湖散步尽量安排在午后。",
+  hourly:[["现在",19,"阴"],["14:00",21,"多云"],["16:00",22,"多云"],["18:00",19,"阵雨"],["20:00",17,"雨"]]
+    .map(([time,temp,condition])=>({label:time,time,temp,condition}))});
+
+const chart = '<Chart data={[{month:"一月",a:86,b:105},{month:"二月",a:114,b:97},{month:"三月",a:128,b:122}]} xAxis="month" series={[{type:"bar",dataKey:"a",label:"计划"},{type:"bar",dataKey:"b",label:"实际"}]} showValues valuePrefix="¥" />';
+const table = [
+  "| 类目 | 十月 | 十一月 | 环比 | 年累计 | 备注 |",
+  "| --- | ---: | ---: | ---: | ---: | --- |",
+  "| 餐饮 | ¥1,380.50 | ¥1,265.00 | −8.4% | ¥14,230 | 含工作餐 |",
+  "| 交通 | ¥540.00 | ¥742.50 | +37.5% | ¥6,175 | 两次跨城 |",
+  "| 学习 | ¥289.00 | ¥289.00 | 0% | ¥3,179 | 月度订阅 |",
+].join("\n");
+const editorial = `## 视线为什么沿山谷走？
+
+先看山脚。**连在一起的白色**本来没有方向，弯曲的蓝色水面却能把目光引到远处。
+
+<Image src="${museum("snow-valley")}" alt="河水穿过雪山" aspectRatio={900/449} radius="none" fit="contain" />
+
+> 从河道拐弯的地方开始，试着找一找两张纸的接缝。
+
+把手指移开，再看一遍。你第一眼看到的是水，还是山？`;
+const math = String.raw`## 一次看懂加权平均
+
+两段路各走了 1 小时，速度分别是 4 km/h 和 6 km/h。用**总距离除以总时间**，就能得到平均时速。
+
+$$
+\bar{v} = \frac{4\times 1 + 6\times 1}{1+1}=5
+$$
+
+如果改成**两段距离相同**，慢的一段耗时更多。
+
+$$
+\frac{2}{\frac{1}{4}+\frac{1}{6}}=4.8
+$$
+
+- 等时长取算术平均
+- 等距离时先算各段时间`;
+const tool = `export const people = signal(3);
+export const mode = signal("all");
+
+<Title level={2}>周末练习室</Title>
+
+<Tabs value={mode.value} options={[{value:"all",label:"全部"},{value:"single",label:"按人付"},{value:"room",label:"包场"}]} onChange={m=>mode.set(m)} />
+
+<Row justify="between" align="baseline">
+  <Text>参加人数</Text><Text variant="number-md" tabularNums>{people.value + " 人"}</Text>
+</Row>
+
+<Slider min={1} max={12} step={1} value={people.value} onChange={n=>people.set(n)} />
+
+{mode.value !== "room" && <Row justify="between"><Text>按人付</Text><Text weight="semibold" tabularNums>{"¥" + people.value * 60}</Text></Row>}
+
+{mode.value !== "single" && <Row justify="between"><Text>整场固定价</Text><Text weight="semibold" tabularNums>¥240</Text></Row>}
+
+<Text weight="semibold">{people.value === 4 ? "两种价格相同" : people.value > 4 ? "包场省 " + (people.value * 60 - 240) + " 元" : "按人付省 " + (240 - people.value * 60) + " 元"}</Text>`;
+
+export const fixtures = [
+  {id:"stay",label:"长酒店名与含税房价",mdx:'<ProductCard id="room" />',componentResults:{room:stay}},
+  {id:"train",label:"早班高铁",mdx:'<TransportCard id="rail" />',componentResults:{rail}},
+  {id:"weather",label:"出行天气",mdx:'<WeatherCard id="today" />',componentResults:{today:weather}},
+  {id:"product",label:"选品与促销",mdx:'<ProductCard id="cup" />',componentResults:{cup:resolved(
+    {title:"手作青釉茶碗 · 微开片薄胎小圈足礼盒装 180 mL"},
+    {image:{src:museum("jade-bowl"),alt:"浅青釉碗"},renderAs:"leading",subtitle:"一只装 · 附礼袋",
+     price:{amount:74.5,currency:"CNY",original:109,unit:"/只",promotion:"已减 ¥34.50"},
+     action:{label:"查看规格",message:"查看茶碗尺寸"}}
+  )}},
+  {id:"broken",label:"断图退化",mdx:'<ProductCard id="book" />',componentResults:{book:resolved(
+    {title:"城市漫步手册 · 增订本"},{image:{src:local("missing"),alt:"书的封面"},subtitle:"附折页地图",price:{amount:58,currency:"CNY"}}
+  )}},
+  {id:"article",label:"图文与精读",mdx:editorial,stream:true},
+  {id:"math",label:"公式与段落",mdx:math,stream:true},
+  {id:"ledger",label:"宽表与跨月分析",mdx:"## 十一月开支\n\n本月交通支出增加了 **¥202.50**。餐饮少了 ¥115.50，学习支出不变。\n\n"+table+"\n\n三项合计比上月多 ¥87.00。",stream:true},
+  {id:"chart",label:"图例与数值",mdx:"## 一季度预算\n\n一月高于计划，二、三月都有结余。\n\n"+chart+"\n\n**三个月合计**，实际花费为 ¥324，计划 ¥328。",stream:true},
+  {id:"tool",label:"实时人数与筛选",mdx:tool,stream:true},
+  {id:"tasks",label:"行前清单",mdx:`export const packed = signal(false);
+
+<Title level={2}>出发前的最后十分钟</Title>
+
+<Col>
+  <Checkbox label="证件和充电线放进随身包" checked={packed.value} onChange={v=>packed.set(v)} />
+  <Checkbox label="保温杯倒空" defaultChecked={false} />
+  <Checkbox label="确认车次和检票口" defaultChecked={true} />
+</Col>
+
+<Input placeholder="再记一件事" />
+
+<Button label="继续整理" block action={{type:"continue_conversation",payload:{message:"帮我复核出发清单"}}} />`},
+  {id:"itinerary",label:"一条消息，两段计划",stream:true,mdx:`## 早起，但不用赶
+
+**06:08 → 07:38** 这班车留出了充裕的早餐时间。二等座 ¥74.50，建议提前到站。
+
+<MessageBreak />
+
+<Timeline items={[{time:"08:20",title:"先吃早餐",description:"出南口后沿小路步行 6 分钟。"},{time:"09:10",title:"逛旧书店",description:"把第一站安排在室内。"},{time:"10:30",title:"去河边",description:"天晴再走到沿江步道。"}]} />
+
+天气有变时，第二站可以多停半小时。`},
+  {id:"trip",label:"酒店与往返时刻",stream:true,mdx:`## 把早晨留给湖边
+
+住在步道入口附近更方便。这个周末两位成人入住，房价 ¥1,280/晚，含两份早餐。
+
+<ProductCard id="room" />
+
+<MessageBreak />
+
+回程选 **06:08 → 07:38**，两张票共 ¥149。
+
+<TransportCard id="rail" />`,componentResults:{room:stay,rail}},
+  {id:"route",label:"城市步行路线",mdx:`## 两公里的湖边散步
+
+<Map markers={[{id:"a",lat:30.259,lng:120.154,title:"湖滨广场"},{id:"b",lat:30.254,lng:120.147,title:"岸边长椅"},{id:"c",lat:30.245,lng:120.146,title:"南岸入口"}]} routes={[{points:[[30.259,120.154],[30.254,120.147],[30.245,120.146]],mode:"line"}]} />
+
+沿湖向南，经过长椅后再走到南岸。路线示意，实际以步道标志为准。`},
+  {id:"reader",label:"混排与引用",mdx:"## 为什么需要检验对照组\n\n第一次有 **9 人**选了 X，第二次有 **6 人**选了 X。两轮的听众都是同样的 12 人。\n\n> 一次改变三个条件，无法判断是哪一项造成了差别。\n\n### 下次可以怎么做\n\n1. 先把试听音量调到一致。\n2. 保持次序，分别比较有无标签。\n3. 记录每位听众的选择。\n\n保留 `sample_id`，同一记录只计一次。",stream:true},
+  {id:"feed",label:"聊天图文",mdx:`<Image src="${local("lamp-top")}" alt="台灯" aspectRatio={16/9} />
+
+**灯罩的高光**和桌面的反光并不一样。灯下书页更亮，选择时留意光照范围。`},
+  {id:"stress",label:"局部交互与静态内容",mdx:tool+"\n\n"+math+"\n\n"+table+"\n\n"+chart+'\n\n<Svg viewBox="0 0 240 56" alt="曲线" elements={[{tag:"path",d:"M 2 50 C 60 10 80 48 128 22 S 205 2 238 10",stroke:"#478A83",strokeWidth:3,fill:"none"}]} />'},
+];
+
+export const probes = [
+  ["nested", "把两种选择分开看。\n\n<Card><Title>早一班</Title><Row><Text>车次</Text><Text>06:08 → 07:38</Text></Row></Card>"],
+  ["breaks","<MessageBreak />\n\n正文 A\n\n<MessageBreak />\n\n<MessageBreak />\n\n正文 B\n\n<MessageBreak />"],
+  ["fence","可以照着这个例子做。\n\n```mdx\n<Card><Title>试算</Title><Text>每天 3 杯</Text></Card>\n```"],
+  ["inline", "节省 **¥74.50**，折后总价为 ¥1,280/晚。\n\n路程 $d=v\\times t$，记得统一单位。"],
+  ["mixed", "先看两组数字。\n\n| 分组 | 参加 |\n| --- | ---: |\n| 甲 | 12 |\n| 乙 | 14 |\n\n<MessageBreak />\n\n<Title>变化</Title>"],
+  ["declaration","export const n = signal(2);\n\n<Title>两人出行</Title>\n\n<Text>{n.value + ' 张票'}</Text>"],
+].map(([id,mdx])=>({id,mdx,stream:true}));
