@@ -42,6 +42,7 @@ function radiusFor(value: PropValue | undefined, tokens: WebThemeTokens): number
 export function stretchGapWrapper(node: VirtualNode | undefined): boolean {
   if (node?.kind !== "element") return false;
   if (node.type === "text" || node.type === "title") return node.props.textAlign !== undefined;
+  if (["table", "chart", "map", "grid", "carousel", "card", "timeline"].includes(node.type)) return true;
   return (node.type === "row" || node.type === "col") &&
     (node.props.surface === "subtle" || node.props.surface === "elevated");
 }

@@ -13,10 +13,6 @@ function str(v: PropValue | undefined, fallback = ""): string {
   return fallback;
 }
 
-function num(v: PropValue | undefined, fallback = 0): number {
-  return typeof v === "number" && Number.isFinite(v) ? v : fallback;
-}
-
 function bool(v: PropValue | undefined, fallback = false): boolean {
   return typeof v === "boolean" ? v : fallback;
 }
@@ -46,7 +42,7 @@ export function renderTableElement<TNode>(
   el: VirtualElementNode,
   key: string,
   h: VNodeCreateElement<TNode>,
-  tokens: WebThemeTokens
+  tokens: WebThemeTokens,
 ): TNode {
   const cols = Array.isArray(el.props.columns) ? (el.props.columns as Record<string, PropValue>[]) : [];
   const rows = Array.isArray(el.props.rows) ? (el.props.rows as Record<string, PropValue>[]) : [];
@@ -84,10 +80,10 @@ export function renderTableElement<TNode>(
                   fontWeight: 600,
                 },
               },
-              str(c.label, str(c.key))
-            )
-          )
-        )
+              str(c.label, str(c.key)),
+            ),
+          ),
+        ),
       ),
       h(
         "tbody",
@@ -107,13 +103,13 @@ export function renderTableElement<TNode>(
                     fontVariantNumeric: "tabular-nums",
                   },
                 },
-                str(r[str(c.key)])
-              )
-            )
-          )
-        )
-      )
-    )
+                str(r[str(c.key)]),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
   );
 }
 
@@ -124,11 +120,47 @@ interface ChartSeriesDef {
   readonly color: string;
 }
 
+function scalar(value: PropValue | undefined): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+// Positive and negative stacks have independent baselines. A missing sample
+// is a hole, never a zero or a connecting line across an unknown interval.
+function domain(data: Record<string, PropValue>[], series: ChartSeriesDef[], stacked: boolean) {
+  // Scale geometry before summing or subtracting. Even two individually
+  // finite values of opposite sign may overflow a raw max - min.
+  let unit = 0;
+  for (const row of data) for (const s of series) unit = Math.max(unit, Math.abs(scalar(row[s.dataKey]) ?? 0));
+  unit ||= 1;
+  let high = 0,
+    low = 0;
+  for (const row of data) {
+    let pos = 0,
+      neg = 0;
+    for (const s of series) {
+      const raw = scalar(row[s.dataKey]);
+      if (raw === undefined) continue;
+      const v = raw / unit;
+      if (s.type === "bar" && stacked) {
+        if (v < 0) neg += v;
+        else pos += v;
+      } else {
+        low = Math.min(low, v);
+        high = Math.max(high, v);
+      }
+    }
+    low = Math.min(low, neg);
+    high = Math.max(high, pos);
+  }
+  if (high === low) high = low + 1;
+  return { low, high, unit };
+}
+
 export function renderChartElement<TNode>(
   el: VirtualElementNode,
   key: string,
   h: VNodeCreateElement<TNode>,
-  tokens: WebThemeTokens
+  tokens: WebThemeTokens,
 ): TNode {
   const data = Array.isArray(el.props.data) ? (el.props.data as Record<string, PropValue>[]) : [];
   const xAxis = str(el.props.xAxis, "x");
@@ -147,91 +179,242 @@ export function renderChartElement<TNode>(
   }));
 
   const types = series.map((s) => s.type);
-  const fmt = (v: number): string => `${prefix}${Number.isInteger(v) ? v : Number(v.toFixed(2))}${suffix}`;
+  const isCurrency = /^\p{Sc}$/u.test(prefix);
+  const fmt = (v: number): string => {
+    if (!Number.isFinite(v)) return "—";
+    const abs = Math.abs(v);
+    const number =
+      abs !== 0 && (abs < 0.001 || abs >= 1e12)
+        ? abs.toExponential(3)
+        : isCurrency && !Number.isInteger(abs)
+          ? abs.toFixed(abs === Number(abs.toFixed(2)) ? 2 : 4)
+          : String(Number(abs.toPrecision(12)));
+    return (v < 0 ? "−" : "") + prefix + number + suffix;
+  };
 
   const contentNodes: TNode[] = [];
 
-  if (orientation === "horizontal" && series.some((s) => s.type === "bar")) {
-    const barSeries = series.filter((s) => s.type === "bar");
-    const maxTotal = Math.max(
-      1,
-      ...data.map((row) =>
-        stacked
-          ? barSeries.reduce((sum, s) => sum + Math.max(0, num(row[s.dataKey], 0)), 0)
-          : Math.max(...barSeries.map((s) => Math.max(0, num(row[s.dataKey], 0))), 0)
-      )
+  const bars = series.filter((s) => s.type === "bar");
+  const { low, high, unit } = domain(data, series, stacked);
+  const span = high - low;
+  const zero = -low / span;
+  const axis = {
+    position: "absolute",
+    insetBlock: 0,
+    left: zero * 100 + "%",
+    width: "1px",
+    background: tokens.textTertiary,
+  };
+  const slice = series.find((s) => s.type === "pie");
+  if (slice && series.length === 1) {
+    const entries = data.flatMap((row, i) => {
+      const n = scalar(row[slice.dataKey]);
+      return n !== undefined && n > 0
+        ? [{ value: n, label: str(row[xAxis], String(i + 1)), color: palette[i % palette.length]! }]
+        : [];
+    });
+    const scaledTotal = entries.reduce((sum, d) => sum + d.value / unit, 0);
+    const total = entries.reduce((sum, d) => sum + d.value, 0);
+    const ratios = entries.map(
+      ({ value }) => (Number.isFinite(total) ? value / total : value / unit / scaledTotal) * 100,
     );
-    const barRows = data.map((row, rIdx) => {
-      const cat = str(row[xAxis], String(rIdx + 1));
-      if (stacked) {
-        const total = barSeries.reduce((sum, s) => sum + Math.max(0, num(row[s.dataKey], 0)), 0);
-        return h(
-          "div",
-          {
-            key: `hr-${rIdx}`,
-            style: { display: "grid", gridTemplateColumns: "minmax(72px, 120px) 1fr auto", alignItems: "center", gap: "8px" },
-          },
-          h("span", { style: { fontSize: `${tokens.captionSize}px`, color: tokens.textPrimary, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, cat),
-          h(
-            "div",
-            { style: { display: "flex", height: "14px", borderRadius: "4px", overflow: "hidden", background: tokens.cardSoftSurface } },
-            ...barSeries.map((s, sIdx) => {
-              const v = Math.max(0, num(row[s.dataKey], 0));
-              return h("div", {
-                key: `seg-${sIdx}`,
-                title: `${s.label}: ${fmt(v)}`,
-                style: { width: `${(v / maxTotal) * 100}%`, background: s.color, height: "100%" },
-              });
-            })
-          ),
-          h("span", { style: { fontSize: `${tokens.microSize}px`, color: tokens.textSecondary, fontVariantNumeric: "tabular-nums" } }, fmt(total))
-        );
-      }
-      return h(
+    // Largest remainders give a total of exactly 100 across rounded labels.
+    const percents = ratios.map(Math.floor);
+    const remainders = ratios
+      .map((value, i) => ({ i, fraction: value - percents[i]! }))
+      .sort((a, b) => b.fraction - a.fraction);
+    for (const { i } of remainders.slice(0, Math.max(0, 100 - percents.reduce((a, b) => a + b, 0))))
+      percents[i] = percents[i]! + 1;
+    let offset = 0;
+    const ring = entries.map((d, i) => {
+      const pct = ratios[i]!;
+      const part = h(
+        "circle",
+        {
+          key: "part-" + i,
+          cx: 60,
+          cy: 60,
+          r: 47,
+          fill: "none",
+          pathLength: 100,
+          stroke: d.color,
+          strokeWidth: 21,
+          strokeDasharray: pct + " " + (100 - pct),
+          strokeDashoffset: -offset,
+          transform: "rotate(-90 60 60)",
+        },
+        h("title", {}, d.label + " " + fmt(d.value)),
+      );
+      offset += pct;
+      return part;
+    });
+    contentNodes.push(
+      h(
         "div",
-        { key: `hr-${rIdx}`, style: { display: "flex", flexDirection: "column", gap: "4px" } },
-        h("span", { style: { fontSize: `${tokens.captionSize}px`, color: tokens.textPrimary } }, cat),
-        ...barSeries.map((s, sIdx) => {
-          const v = Math.max(0, num(row[s.dataKey], 0));
-          return h(
-            "div",
-            { key: `hb-${sIdx}`, style: { display: "flex", alignItems: "center", gap: "8px" } },
+        { key: "pie", style: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "16px" } },
+        h(
+          "svg",
+          {
+            viewBox: "0 0 120 120",
+            role: "img",
+            "aria-label": slice.label + " " + fmt(total),
+            style: { width: "min(100%,140px)", margin: "auto" },
+          },
+          ...ring,
+          h(
+            "text",
+            {
+              x: 60,
+              y: 64,
+              textAnchor: "middle",
+              fill: tokens.textPrimary,
+              fontSize: Math.min(12, 94 / Math.max(1, fmt(total).length)),
+            },
+            fmt(total),
+          ),
+        ),
+        h(
+          "div",
+          { style: { display: "grid", gap: "8px", flex: "1 1 144px", fontVariantNumeric: "tabular-nums" } },
+          ...entries.map((d, i) =>
             h(
               "div",
-              { style: { flex: "1", height: "10px", borderRadius: "4px", background: tokens.cardSoftSurface, overflow: "hidden" } },
-              h("div", { style: { width: `${(v / maxTotal) * 100}%`, height: "100%", background: s.color, borderRadius: "4px" } })
+              {
+                key: "key-" + i,
+                style: { display: "flex", alignItems: "baseline", gap: "6px", fontSize: tokens.captionSize + "px" },
+              },
+              h("span", { style: { background: d.color, width: "9px", height: "9px", borderRadius: "2px" } }),
+              d.label,
+              h("strong", { style: { marginInlineStart: "auto" } }, fmt(d.value)),
+              h("span", { style: { color: tokens.textSecondary } }, (percents[i] || "<1") + "%"),
             ),
-            h("span", { style: { fontSize: `${tokens.microSize}px`, color: tokens.textSecondary, fontVariantNumeric: "tabular-nums" } }, fmt(v))
+          ),
+        ),
+      ),
+    );
+  } else if (orientation === "horizontal" && bars.length) {
+    const lanes = data.map((row, i) => {
+      const group = str(row[xAxis], String(i + 1));
+      let pos = 0,
+        neg = 0,
+        total = 0;
+      const pieces: TNode[] = [];
+      const individual: TNode[] = [];
+      for (const s of bars) {
+        const raw = scalar(row[s.dataKey]);
+        if (raw === undefined) continue;
+        const v = raw / unit;
+        total += raw;
+        const start = stacked ? (v < 0 ? neg : pos) : 0;
+        if (v < 0) neg += v;
+        else pos += v;
+        const name = group + " · " + s.label + " " + fmt(raw);
+        const mark = h("div", {
+          key: "bar-" + s.dataKey,
+          title: name,
+          role: "img",
+          "aria-label": name,
+          style: {
+            position: "absolute",
+            left: ((Math.min(start, start + v) - low) / span) * 100 + "%",
+            width: (Math.abs(v) / span) * 100 + "%",
+            insetBlock: 0,
+            background: s.color,
+            borderRadius: stacked ? "0" : "3px",
+          },
+        });
+        if (stacked) pieces.push(mark);
+        else
+          individual.push(
+            h(
+              "div",
+              { key: s.dataKey, style: { display: "flex", gap: "10px", alignItems: "center" } },
+              h(
+                "div",
+                { style: { flex: 1, height: "12px", position: "relative", background: tokens.cardSoftSurface } },
+                mark,
+                h("span", { style: axis }),
+              ),
+              h(
+                "span",
+                { style: { fontVariantNumeric: "tabular-nums", minWidth: "4em", textAlign: "end" } },
+                fmt(raw),
+              ),
+            ),
           );
-        })
+      }
+      const stack = stacked
+        ? h(
+            "div",
+            { style: { height: "16px", position: "relative", background: tokens.cardSoftSurface } },
+            ...pieces,
+            h("span", { style: axis }),
+          )
+        : null;
+      return h(
+        "div",
+        { key: "lane-" + i, style: { display: "grid", gap: "6px", fontSize: tokens.captionSize + "px" } },
+        h(
+          "div",
+          { style: { display: "flex", justifyContent: "space-between", gap: "8px" } },
+          group,
+          stacked
+            ? h("strong", { style: { fontVariantNumeric: "tabular-nums" } }, pieces.length ? fmt(total) : "—")
+            : null,
+        ),
+        stack,
+        ...individual,
+        stacked && showValues
+          ? h(
+              "div",
+              { style: { color: tokens.textSecondary, fontSize: tokens.microSize + 1 + "px" } },
+              bars
+                .map((s) => {
+                  const v = scalar(row[s.dataKey]);
+                  return s.label + " " + (v === undefined ? "—" : fmt(v));
+                })
+                .join(" · "),
+            )
+          : null,
       );
     });
-    contentNodes.push(h("div", { key: "hbar", style: { display: "flex", flexDirection: "column", gap: "8px" } }, ...barRows));
+    contentNodes.push(h("div", { key: "hbar", style: { display: "grid", gap: "12px" } }, ...lanes));
   } else if (series.some((s) => s.type === "scatter")) {
     const scatterSeries = series.filter((s) => s.type === "scatter");
-    const xs = data.map((r, i) => (typeof r[xAxis] === "number" ? (r[xAxis] as number) : i));
-    const ys = data.flatMap((r) => scatterSeries.map((s) => num(r[s.dataKey], 0)));
-    const minX = Math.min(0, ...xs);
-    const maxX = Math.max(1, ...xs);
-    const minY = Math.min(0, ...ys);
-    const maxY = Math.max(1, ...ys);
-    const spanX = maxX - minX || 1;
-    const spanY = maxY - minY || 1;
+    const xs = data.map((r, i) => scalar(r[xAxis]) ?? i);
+    const ys = data.flatMap((r) => scatterSeries.flatMap((s) => scalar(r[s.dataKey]) ?? []));
+    const norm = (numbers: number[]) => {
+      const scale = numbers.reduce((u, v) => Math.max(u, Math.abs(v)), 0) || 1;
+      const l = numbers.reduce((m, v) => Math.min(m, v / scale), 0);
+      const r = numbers.reduce((m, v) => Math.max(m, v / scale), 0);
+      return (v: number) => (v / scale - l) / (r - l || 1);
+    };
+    const nx = norm(xs),
+      ny = norm(ys);
     const dots: TNode[] = [];
     for (let sIdx = 0; sIdx < scatterSeries.length; sIdx++) {
       const s = scatterSeries[sIdx]!;
       for (let i = 0; i < data.length; i++) {
-        const cx = 24 + ((xs[i]! - minX) / spanX) * 260;
-        const cy = 128 - ((num(data[i]![s.dataKey], 0) - minY) / spanY) * 110;
+        const value = scalar(data[i]![s.dataKey]);
+        if (value === undefined) continue;
+        const cx = 24 + nx(xs[i]!) * 260;
+        const cy = 128 - ny(value) * 110;
+        const label = str(data[i]![xAxis], String(i + 1)) + " · " + s.label + " " + fmt(value);
         dots.push(
-          h("circle", {
-            key: `pt-${sIdx}-${i}`,
-            cx: cx.toFixed(1),
-            cy: cy.toFixed(1),
-            r: 4.5,
-            fill: s.color,
-            opacity: 0.85,
-          })
+          h(
+            "circle",
+            {
+              key: `pt-${sIdx}-${i}`,
+              cx: cx.toFixed(1),
+              cy: cy.toFixed(1),
+              r: 4.5,
+              fill: s.color,
+              opacity: 0.85,
+              role: "img",
+              "aria-label": label,
+            },
+            h("title", {}, label),
+          ),
         );
       }
     }
@@ -239,68 +422,272 @@ export function renderChartElement<TNode>(
       h(
         "svg",
         { key: "scatter", viewBox: "0 0 300 144", style: { width: "100%", height: "160px", display: "block" } },
-        h("line", { x1: 20, y1: 128, x2: 290, y2: 128, stroke: tokens.separatorColor, strokeWidth: 1 }),
-        h("line", { x1: 20, y1: 14, x2: 20, y2: 128, stroke: tokens.separatorColor, strokeWidth: 1 }),
-        ...dots
-      )
+        h("line", {
+          x1: 20,
+          y1: 128 - ny(0) * 110,
+          x2: 290,
+          y2: 128 - ny(0) * 110,
+          stroke: tokens.separatorColor,
+          strokeWidth: 1,
+        }),
+        h("line", {
+          x1: 24 + nx(0) * 260,
+          y1: 14,
+          x2: 24 + nx(0) * 260,
+          y2: 128,
+          stroke: tokens.separatorColor,
+          strokeWidth: 1,
+        }),
+        ...dots,
+      ),
     );
   } else {
-    const activeSeries = series.length > 0 ? series : [];
-    const maxVal = Math.max(
-      1,
-      ...data.map((row) =>
-        stacked
-          ? activeSeries.reduce((sum, s) => sum + Math.max(0, num(row[s.dataKey], 0)), 0)
-          : Math.max(...activeSeries.map((s) => Math.max(0, num(row[s.dataKey], 0))), 0)
-      )
+    const numeric = (i: number, s: ChartSeriesDef) => scalar(data[i]?.[s.dataKey]);
+    const longestValue = data.reduce(
+      (width, r) =>
+        bars.reduce((w, s) => {
+          const value = scalar(r[s.dataKey]);
+          return value === undefined ? w : Math.max(w, fmt(value).length * 6 + 6);
+        }, width),
+      0,
     );
-    const colW = data.length > 0 ? 260 / data.length : 40;
-    const svgShapes: TNode[] = [
-      h("line", { key: "ax", x1: 20, y1: 122, x2: 290, y2: 122, stroke: tokens.separatorColor, strokeWidth: 1 }),
-    ];
+    const slot = Math.max(
+      52,
+      248 / Math.max(1, data.length),
+      (stacked ? 1 : bars.length) * (showValues ? Math.max(41, longestValue) : 16),
+    );
+    const axisLabels = [high, (high + low) / 2, low].map((v) => fmt(v * unit));
+    const gutter = Math.max(30, ...axisLabels.map((label) => label.length * 6 + 8));
+    const width = Math.max(280, data.length * slot + 15 + gutter);
+    const y = (v: number) => 18 + ((high - v) / span) * 126;
+    const x = (i: number) => gutter + (i + 0.5) * slot;
+    const baseline = y(0);
+    const marks: TNode[] = [];
+    const valueLabel = (i: number, s: ChartSeriesDef, v: number) =>
+      str(data[i]?.[xAxis], String(i + 1)) + " · " + s.label + " " + fmt(v);
+    for (const fraction of [0, 0.5, 1]) {
+      const lineY = 18 + fraction * 126;
+      marks.push(
+        h(
+          "text",
+          {
+            key: "y-" + fraction,
+            x: gutter - 6,
+            y: lineY + 3,
+            fontSize: 10,
+            textAnchor: "end",
+            fill: tokens.textSecondary,
+          },
+          axisLabels[fraction * 2],
+        ),
+      );
+      if (Math.abs(lineY - baseline) > 1)
+        marks.push(
+          h("line", {
+            key: "grid-" + fraction,
+            x1: gutter,
+            x2: width - 10,
+            y1: lineY,
+            y2: lineY,
+            stroke: tokens.tableGridColor,
+            strokeDasharray: "3 3",
+          }),
+        );
+    }
+    marks.push(
+      h("line", {
+        key: "zero",
+        x1: gutter,
+        x2: width - 10,
+        y1: baseline,
+        y2: baseline,
+        stroke: tokens.textTertiary,
+        strokeWidth: 0.8,
+      }),
+    );
     for (let i = 0; i < data.length; i++) {
-      const row = data[i]!;
-      const baseX = 24 + i * colW;
-      let stackOffset = 0;
-      for (let sIdx = 0; sIdx < activeSeries.length; sIdx++) {
-        const s = activeSeries[sIdx]!;
-        const v = Math.max(0, num(row[s.dataKey], 0));
-        const hPx = (v / maxVal) * 102;
-        if (s.type === "bar") {
-          const barW = stacked ? Math.max(8, colW * 0.62) : Math.max(5, (colW * 0.72) / Math.max(1, activeSeries.length));
-          const x = stacked ? baseX + (colW - barW) / 2 : baseX + 2 + sIdx * (barW + 2);
-          const y = stacked ? 122 - stackOffset - hPx : 122 - hPx;
-          stackOffset += hPx;
-          svgShapes.push(h("rect", { key: `b-${i}-${sIdx}`, x: x.toFixed(1), y: y.toFixed(1), width: barW.toFixed(1), height: hPx.toFixed(1), rx: 2, fill: s.color }));
-        } else {
-          const cx = baseX + colW / 2;
-          const cy = 122 - hPx;
-          svgShapes.push(h("circle", { key: `d-${i}-${sIdx}`, cx: cx.toFixed(1), cy: cy.toFixed(1), r: 3.5, fill: s.color }));
+      let pos = 0,
+        neg = 0;
+      const barWidth = (slot * 0.72) / (stacked ? 1 : Math.max(bars.length, 1));
+      for (const [j, s] of bars.entries()) {
+        const raw = numeric(i, s);
+        if (raw === undefined) continue;
+        const v = raw / unit;
+        const start = stacked ? (v < 0 ? neg : pos) : 0;
+        if (v < 0) neg += v;
+        else pos += v;
+        const end = start + v;
+        const left = x(i) - slot * 0.36 + (stacked ? 0 : j * barWidth);
+        const label = valueLabel(i, s, raw);
+        const height = Math.abs(y(end) - y(start));
+        marks.push(
+          h(
+            "rect",
+            {
+              key: "b-" + i + "-" + j,
+              x: left + 1,
+              y: Math.min(y(start), y(end)),
+              width: barWidth - 2,
+              height,
+              rx: stacked ? 0 : Math.min(4, height / 2),
+              fill: s.color,
+              role: "img",
+              "aria-label": label,
+            },
+            h("title", {}, label),
+          ),
+        );
+        if (showValues && (!stacked || height > 17)) {
+          marks.push(
+            h(
+              "text",
+              {
+                key: "bv-" + i + "-" + j,
+                x: left + barWidth / 2,
+                y: stacked ? (y(start) + y(end)) / 2 + 3 : y(v) + (v < 0 ? 12 : -5),
+                fontSize: 10,
+                textAnchor: "middle",
+                fill: stacked ? tokens.cardSurface : tokens.textSecondary,
+              },
+              fmt(raw),
+            ),
+          );
         }
       }
-      svgShapes.push(
-        h("text", { key: `lbl-${i}`, x: (baseX + colW / 2).toFixed(1), y: 136, textAnchor: "middle", fill: tokens.textTertiary, fontSize: 9 }, str(row[xAxis]))
+      const label = str(data[i]![xAxis], String(i + 1));
+      const short = Array.from(label);
+      const limit = Math.max(3, Math.floor((slot - 4) / (/[^\x00-\x7f]/u.test(label) ? 11 : 7)));
+      marks.push(
+        h(
+          "text",
+          { key: "cat-" + i, x: x(i), y: 172, textAnchor: "middle", fill: tokens.textSecondary, fontSize: 11 },
+          short.length > limit ? short.slice(0, limit - 1).join("") + "…" : label,
+          h("title", {}, label),
+        ),
       );
     }
+    for (const s of series.filter((s) => s.type === "line" || s.type === "area")) {
+      let points: string[] = [];
+      let firstX = 0,
+        lastX = 0;
+      function flush() {
+        if (points.length > 1) {
+          const path = "M" + points.join(" L");
+          if (s.type === "area")
+            marks.push(
+              h("path", {
+                key: "area-" + s.dataKey + lastX,
+                d: path + " L" + lastX + " " + baseline + " L" + firstX + " " + baseline + " Z",
+                fill: s.color,
+                opacity: 0.14,
+              }),
+            );
+          marks.push(
+            h("path", {
+              key: "line-" + s.dataKey + lastX,
+              d: path,
+              fill: "none",
+              stroke: s.color,
+              strokeWidth: 2.25,
+              strokeLinejoin: "round",
+            }),
+          );
+        }
+        points = [];
+      }
+      for (let i = 0; i < data.length; i++) {
+        const v = numeric(i, s);
+        if (v === undefined) {
+          flush();
+          continue;
+        }
+        const label = valueLabel(i, s, v);
+        if (!points.length) firstX = x(i);
+        lastX = x(i);
+        const ordinate = y(v / unit);
+        points.push(x(i) + " " + ordinate);
+        marks.push(
+          h(
+            "circle",
+            {
+              key: "d-" + s.dataKey + i,
+              cx: x(i),
+              cy: ordinate,
+              r: 3.5,
+              fill: s.color,
+              role: "img",
+              "aria-label": label,
+            },
+            h("title", {}, label),
+          ),
+        );
+        if (showValues && series.length === 1)
+          marks.push(
+            h(
+              "text",
+              {
+                key: "lv-" + i,
+                x: x(i),
+                y: ordinate - 7,
+                fontSize: 11,
+                textAnchor: "middle",
+                fill: tokens.textPrimary,
+              },
+              fmt(v),
+            ),
+          );
+      }
+      flush();
+    }
     contentNodes.push(
-      h("svg", { key: "vchart", viewBox: "0 0 300 144", style: { width: "100%", height: "160px", display: "block" } }, ...svgShapes)
+      h(
+        "div",
+        { key: "plot", style: { overflowX: "auto", width: "100%" } },
+        h(
+          "svg",
+          {
+            key: "vchart",
+            viewBox: "0 0 " + width + " 180",
+            style: { minWidth: (width > 300 ? width : 0) + "px", width: "100%", display: "block" },
+          },
+          ...marks,
+        ),
+      ),
     );
   }
 
-  const legend = series.length > 0
-    ? h(
-        "div",
-        { style: { display: "flex", flexWrap: "wrap", gap: "10px", alignItems: "center" } },
-        ...series.map((s, idx) =>
-          h(
-            "span",
-            { key: `lg-${idx}`, style: { display: "inline-flex", alignItems: "center", gap: "5px", fontSize: `${tokens.microSize}px`, color: tokens.textSecondary } },
-            h("span", { style: { width: "8px", height: "8px", borderRadius: "999px", background: s.color, display: "inline-block" } }),
-            s.label
-          )
+  const legend =
+    !slice && series.length > 0
+      ? h(
+          "div",
+          { style: { display: "flex", flexWrap: "wrap", gap: "10px", alignItems: "center" } },
+          ...series.map((s, idx) =>
+            h(
+              "span",
+              {
+                key: `lg-${idx}`,
+                style: {
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "5px",
+                  fontSize: `${tokens.microSize}px`,
+                  color: tokens.textSecondary,
+                },
+              },
+              h("span", {
+                style: {
+                  width: "8px",
+                  height: "8px",
+                  borderRadius: "999px",
+                  background: s.color,
+                  display: "inline-block",
+                },
+              }),
+              s.label,
+            ),
+          ),
         )
-      )
-    : null;
+      : null;
 
   return h(
     "figure",
@@ -312,6 +699,9 @@ export function renderChartElement<TNode>(
       "data-series-types": types.join(","),
       style: {
         margin: "0",
+        boxSizing: "border-box",
+        color: tokens.textPrimary,
+        minWidth: "0",
         width: "100%",
         padding: "12px",
         borderRadius: `${tokens.radiusCard}px`,
@@ -323,6 +713,6 @@ export function renderChartElement<TNode>(
       },
     },
     legend,
-    ...contentNodes
+    ...contentNodes,
   );
 }

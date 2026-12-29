@@ -4314,13 +4314,13 @@
         },
         {
           "name": "textSecondary",
-          "value": "#666666",
+          "value": "#585F67",
           "roleZh": "次级说明墨色",
           "roleEn": "Secondary Ink"
         },
         {
           "name": "textTertiary",
-          "value": "#8C8C8C",
+          "value": "#686F77",
           "roleZh": "辅助元信息墨色",
           "roleEn": "Tertiary Ink"
         },
@@ -4400,19 +4400,19 @@
       "dark": [
         {
           "name": "textPrimary",
-          "value": "#F5F6FA",
+          "value": "#F0F1F3",
           "roleZh": "主文字墨色 (WCAG AA)",
           "roleEn": "Primary Ink (WCAG AA)"
         },
         {
           "name": "textSecondary",
-          "value": "#C2C4CC",
+          "value": "#CCD0D5",
           "roleZh": "次级说明墨色",
           "roleEn": "Secondary Ink"
         },
         {
           "name": "textTertiary",
-          "value": "#A0A4AF",
+          "value": "#ACB1BA",
           "roleZh": "辅助元信息墨色",
           "roleEn": "Tertiary Ink"
         },
@@ -4430,31 +4430,31 @@
         },
         {
           "name": "cardSurface",
-          "value": "#242834",
+          "value": "#24252A",
           "roleZh": "顶层浮起卡片表面 (Depth 0)",
           "roleEn": "Elevated Card Surface (Depth 0)"
         },
         {
           "name": "cardSoftSurface",
-          "value": "#1F1F24",
+          "value": "#1F2024",
           "roleZh": "内嵌柔和表面 (Depth 1)",
           "roleEn": "Recessed Soft Surface (Depth 1)"
         },
         {
           "name": "tableHeaderSurface",
-          "value": "#333741",
+          "value": "#33353B",
           "roleZh": "表格表头底色",
           "roleEn": "Table Header Surface"
         },
         {
           "name": "cardBorder",
-          "value": "#343945",
+          "value": "#34373E",
           "roleZh": "卡片细描边",
           "roleEn": "Card Hairline Border"
         },
         {
           "name": "separatorColor",
-          "value": "#343945",
+          "value": "#34373E",
           "roleZh": "分隔线与列表割线",
           "roleEn": "Divider & Hairline Rule"
         },
@@ -4490,20 +4490,20 @@
         }
       ],
       "chartPaletteLight": [
-        "#E6B94C",
-        "#C28B37",
-        "#7D9B8B",
-        "#6982A0",
-        "#B97A6B",
-        "#9A9082"
+        "#176A75",
+        "#C97832",
+        "#607BA3",
+        "#8A6097",
+        "#709067",
+        "#BB5466"
       ],
       "chartPaletteDark": [
-        "#F6D477",
-        "#E6B260",
-        "#86C2A3",
-        "#8AB4E8",
-        "#E39B8B",
-        "#BEB5A8"
+        "#69CDD0",
+        "#F2B36F",
+        "#9CBDF0",
+        "#D5A6E4",
+        "#AED094",
+        "#FA91A8"
       ]
     },
     "typography": [

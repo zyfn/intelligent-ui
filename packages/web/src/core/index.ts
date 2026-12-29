@@ -121,10 +121,10 @@ export const DEFAULT_WEB_THEME_TOKENS: WebThemeTokens = {
   tableHeaderSurface: "#F7F8FA",
   tableGridColor: "rgba(236,236,233,0.50)",
   textPrimary: "#000000",
-  textSecondary: "#666666",
-  textTertiary: "#8C8C8C",
+  textSecondary: "#585F67",
+  textTertiary: "#686F77",
   linkColor: "#FF7C09",
-  chartPalette: ["#E6B94C", "#C28B37", "#7D9B8B", "#6982A0", "#B97A6B", "#9A9082"],
+  chartPalette: ["#176A75", "#C97832", "#607BA3", "#8A6097", "#709067", "#BB5466"],
 };
 
 export const DARK_WEB_THEME_TOKENS: WebThemeTokens = {
@@ -137,17 +137,17 @@ export const DARK_WEB_THEME_TOKENS: WebThemeTokens = {
   dangerColor: "#FF7070",
   discoveryColor: "#C2C4CC",
   highlightColor: "#FF9F43",
-  cardSurface: "#242834",
-  cardSoftSurface: "#1F1F24",
-  cardBorder: "#343945",
-  separatorColor: "#343945",
-  tableHeaderSurface: "#333741",
-  tableGridColor: "#4B505A",
-  textPrimary: "#F5F6FA",
-  textSecondary: "#C2C4CC",
-  textTertiary: "#A0A4AF",
+  cardSurface: "#24252A",
+  cardSoftSurface: "#1F2024",
+  cardBorder: "#34373E",
+  separatorColor: "#34373E",
+  tableHeaderSurface: "#33353B",
+  tableGridColor: "#494C54",
+  textPrimary: "#F0F1F3",
+  textSecondary: "#CCD0D5",
+  textTertiary: "#ACB1BA",
   linkColor: "#FF9F43",
-  chartPalette: ["#F6D477", "#E6B260", "#86C2A3", "#8AB4E8", "#E39B8B", "#BEB5A8"],
+  chartPalette: ["#69CDD0", "#F2B36F", "#9CBDF0", "#D5A6E4", "#AED094", "#FA91A8"],
 };
 
 export function withWebSpacing(tokens: WebThemeTokens, spacing: WebSpacingTokens): WebThemeTokens {

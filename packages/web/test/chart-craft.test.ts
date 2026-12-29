@@ -1,0 +1,100 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { VirtualNodeStore, type PropValue } from "@intelligent-ui/protocol";
+import { renderStoreToHtml, DEFAULT_WEB_THEME_TOKENS, DARK_WEB_THEME_TOKENS } from "../dist-ts/index.js";
+
+function render(type: string, data: Record<string, PropValue>[], extra: Record<string, PropValue> = {}) {
+  const store = new VirtualNodeStore();
+  store.apply(
+    [
+      [1, 1, "chart"],
+      [4, 1, 0, 0],
+      [5, 1, "data", data],
+      [5, 1, "xAxis", "x"],
+      [5, 1, "series", [{ type, dataKey: "y", label: "Observed" }]],
+      [5, 1, "showValues", true],
+      [5, 1, "valuePrefix", "¥"],
+    ],
+    1,
+  );
+  for (const [k, v] of Object.entries(extra)) store.apply([[5, 1, k, v]], 2);
+  const html = renderStoreToHtml(store);
+  assert.doesNotMatch(html, /NaN|Infinity|undefined/);
+  return html;
+}
+
+test("Signed bars share a zero line, retain cents and distinguish missing from zero", () => {
+  const rows = [
+    { x: "Q1", y: -74.5 },
+    { x: "Q2", y: 25.5 },
+    { x: "Q3", y: 0 },
+    { x: "Q4", y: null },
+  ];
+  const html = render("bar", rows);
+  assert.match(html, /−¥74.50/);
+  const rects = Array.from(html.matchAll(/<rect .*?y="([\d.]+)".*?height="([\d.]+)"/g));
+  assert.equal(rects.length, 3);
+  const [neg, pos, zero] = rects.map((m) => ({ y: Number(m[1]), height: Number(m[2]) }));
+  assert.ok(neg!.height > pos!.height);
+  assert.equal(zero!.height, 0);
+  assert.ok(Math.abs(neg!.y - pos!.y - pos!.height) < 1e-6);
+  const horizontal = render("bar", rows, { orientation: "horizontal", stacked: true });
+  assert.match(horizontal, /−¥74.50/);
+  assert.match(horizontal, /Observed —/);
+  assert.doesNotMatch(horizontal, /width:-/);
+});
+
+test("Missing points break a path, area fills close and a pie exposes totals and category labels", () => {
+  const data = [
+    { x: "A", y: 3 },
+    { x: "B", y: 5 },
+    { x: "C", y: null },
+    { x: "D", y: -1 },
+    { x: "E", y: 0 },
+  ];
+  assert.equal(render("line", data).match(/<path /g)?.length, 2);
+  assert.equal(render("area", data).match(/ Z"/g)?.length, 2);
+  assert.equal(render("scatter", data).match(/<circle /g)?.length, 4);
+  const pie = render("pie", data.slice(0, 2));
+  assert.equal(pie.match(/stroke-dashoffset=/g)?.length, 2);
+  assert.match(pie, /38%/);
+  assert.match(pie, /62%/);
+  assert.match(pie, /¥8/);
+  assert.match(pie, /A ¥3/);
+});
+
+test("Core and web chart palettes stay aligned with both documented presets", () => {
+  const { presets } = JSON.parse(
+    readFileSync(new URL("../../../spec/schema/theme-tokens.schema.json", import.meta.url), "utf8"),
+  );
+  for (const [variant, tokens] of [
+    ["light", DEFAULT_WEB_THEME_TOKENS],
+    ["dark", DARK_WEB_THEME_TOKENS],
+  ] as const) {
+    assert.deepEqual(tokens.chartPalette, presets[variant].chartPalette);
+    for (const k of ["textPrimary", "textSecondary", "textTertiary", "cardSurface", "tableHeaderSurface"] as const)
+      assert.equal(tokens[k], presets[variant][k]);
+    const hue = (hex: string) => Number.parseInt(hex.slice(1, 3), 16) - Number.parseInt(hex.slice(5, 7), 16);
+    assert.ok(hue(tokens.chartPalette[0]!) * hue(tokens.chartPalette[1]!) < 0);
+  }
+});
+
+test("Scale finite extremes before computing geometry or totals", () => {
+  const m = Number.MAX_VALUE;
+  const rows = [
+    { x: -m, y: m },
+    { x: m, y: -m },
+    { x: 0, y: m },
+  ];
+  for (const type of ["bar", "line", "area", "scatter", "pie"]) render(type, rows);
+  render("bar", rows, {
+    orientation: "horizontal",
+    stacked: true,
+    series: [
+      { type: "bar", dataKey: "y" },
+      { type: "bar", dataKey: "x" },
+    ],
+  });
+  assert.match(render("pie", rows), /50%/);
+});

@@ -147,6 +147,7 @@ const SVG_CAMEL_TO_KEBAB: Readonly<Record<string, string>> = {
   strokeLinecap: "stroke-linecap",
   strokeLinejoin: "stroke-linejoin",
   strokeDasharray: "stroke-dasharray",
+  strokeDashoffset: "stroke-dashoffset",
   fillOpacity: "fill-opacity",
   textAnchor: "text-anchor",
   dominantBaseline: "dominant-baseline",

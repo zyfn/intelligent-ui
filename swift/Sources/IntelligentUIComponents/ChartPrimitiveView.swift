@@ -105,7 +105,7 @@ struct ChartPrimitiveView: View {
         let hasBarSeries = seriesList.contains { $0.type == "bar" }
         let isHorizontalBar = isHorizontal && hasBarSeries && !isPieOnly
         let multiBar = seriesList.filter { $0.type == "bar" }.count > 1
-        let orderedX = orderedCategories(from: points)
+        let orderedX = orderedCategories(from: points, includingMissing: xAxis)
         let categoryCount = orderedX.count
         let multiBarCrowded = multiBar && !stacked && categoryCount >= 5
         let hasAffix = !valuePrefix.isEmpty || !valueSuffix.isEmpty
@@ -287,21 +287,13 @@ struct ChartPrimitiveView: View {
         forceShowLegend: Bool
     ) -> some View {
         let _ = fullscreen
-        if forceShowLegend || selectedX != nil {
-            HStack(alignment: .center, spacing: 8) {
-                if forceShowLegend {
-                    legendRow(seriesList: seriesList)
-                }
-                Spacer(minLength: 0)
-                if let selectedX {
-                    selectionSummaryBadge(
-                        x: selectedX,
-                        points: points.filter { $0.x == selectedX },
-                        prefix: valuePrefix,
-                        suffix: valueSuffix
-                    )
-                }
-            }
+        if let selectedX, points.contains(where: { $0.x == selectedX }) {
+            selectionSummaryBadge(
+                x: selectedX, points: points.filter { $0.x == selectedX },
+                prefix: valuePrefix, suffix: valueSuffix
+            )
+        } else if forceShowLegend {
+            legendRow(seriesList: seriesList)
         }
     }
 
@@ -336,10 +328,10 @@ struct ChartPrimitiveView: View {
                 )
                 .foregroundStyle(pt.color.opacity(selectedX == nil || selectedX == pt.x ? 0.88 : 0.36))
                 .cornerRadius(3)
-                .annotation(position: .trailing, spacing: 5) {
+                .annotation(position: pt.y < 0 ? .leading : .trailing, spacing: 5) {
                     if showValues, lastStackedIds.contains(pt.id), let total = stackedTotals[pt.x] {
                         valueAnnotationBadge(
-                            "\(valuePrefix)\(formatAxisTick(total))\(valueSuffix)",
+                            dataLabel(total, prefix: valuePrefix, suffix: valueSuffix),
                             fontSize: 10
                         )
                     }
@@ -352,10 +344,10 @@ struct ChartPrimitiveView: View {
                 .position(by: .value("Series", multiBar ? pt.seriesId : "default"))
                 .foregroundStyle(pt.color.opacity(selectedX == nil || selectedX == pt.x ? 0.88 : 0.36))
                 .cornerRadius(5)
-                .annotation(position: .trailing, spacing: 5) {
+                .annotation(position: pt.y < 0 ? .leading : .trailing, spacing: 5) {
                     if showValues && (!multiBar || selectedX == pt.x || orderedX.count <= 5) {
                         valueAnnotationBadge(
-                            "\(valuePrefix)\(formatAxisTick(pt.y))\(valueSuffix)",
+                            dataLabel(pt.y, prefix: valuePrefix, suffix: valueSuffix),
                             fontSize: 10
                         )
                     }
@@ -383,7 +375,7 @@ struct ChartPrimitiveView: View {
                     .foregroundStyle(Color.primary.opacity(colorScheme == .dark ? 0.14 : 0.10))
                 AxisValueLabel {
                     if let v = value.as(Double.self) {
-                        SwiftUI.Text("\(valuePrefix)\(formatAxisTick(v))\(valueSuffix)")
+                        SwiftUI.Text(dataLabel(v, prefix: valuePrefix, suffix: valueSuffix))
                             .font(.system(size: 11))
                             .foregroundStyle(config.tokens.semanticForegroundColor(for: "tertiary"))
                             .monospacedDigit()
@@ -423,7 +415,7 @@ struct ChartPrimitiveView: View {
                 .annotation(position: .top, spacing: 4) {
                     if showValues && points.count <= 10 {
                         valueAnnotationBadge(
-                            "\(valuePrefix)\(formatAxisTick(pt.y))\(valueSuffix)",
+                            dataLabel(pt.y, prefix: valuePrefix, suffix: valueSuffix),
                             fontSize: 9.5
                         )
                     }
@@ -471,7 +463,7 @@ struct ChartPrimitiveView: View {
                 .annotation(position: .top, spacing: 4) {
                     if showValues && (selectedX == pt.x || orderedX.count <= 8) {
                         valueAnnotationBadge(
-                            "\(valuePrefix)\(formatAxisTick(pt.y))\(valueSuffix)",
+                            dataLabel(pt.y, prefix: valuePrefix, suffix: valueSuffix),
                             fontSize: 9.5
                         )
                     }
@@ -542,10 +534,10 @@ struct ChartPrimitiveView: View {
                         .position(by: .value("Series", multiBar ? pt.seriesId : "default"))
                         .foregroundStyle(pt.color.opacity(selectedX == nil || selectedX == pt.x ? 0.88 : 0.36))
                         .cornerRadius(5)
-                        .annotation(position: .top, spacing: 4) {
+                        .annotation(position: pt.y < 0 ? .bottom : .top, spacing: 4) {
                             if showValues && (selectedX == pt.x || (!multiBarCrowded && pt.pointIndex % barLabelStride == 0)) {
                                 valueAnnotationBadge(
-                                    "\(valuePrefix)\(formatAxisTick(pt.y))\(valueSuffix)",
+                                    dataLabel(pt.y, prefix: valuePrefix, suffix: valueSuffix),
                                     fontSize: (multiBar || categoryCount >= 10) ? 9.5 : 10.5
                                 )
                             }
@@ -563,28 +555,28 @@ struct ChartPrimitiveView: View {
                         AreaMark(
                             x: .value(xAxis, pt.x),
                             y: .value(pt.seriesLabel, pt.y),
-                            series: .value("Series", pt.seriesId),
+                            series: .value("Series", pt.plotGroup),
                             stacking: .standard
                         )
                         .foregroundStyle(pt.color.opacity(0.32))
-                        .interpolationMethod(.catmullRom)
+                        .interpolationMethod(.monotone)
                     } else {
                         AreaMark(
                             x: .value(xAxis, pt.x),
                             yStart: .value("Base", tightYDomain?.lowerBound ?? 0),
                             yEnd: .value(pt.seriesLabel, pt.y),
-                            series: .value("Series", pt.seriesId)
+                            series: .value("Series", pt.plotGroup)
                         )
                         .foregroundStyle(pt.color.opacity(0.18))
-                        .interpolationMethod(.catmullRom)
+                        .interpolationMethod(.monotone)
                         LineMark(
                             x: .value(xAxis, pt.x),
                             y: .value(pt.seriesLabel, pt.y),
-                            series: .value("Series", pt.seriesId)
+                            series: .value("Series", pt.plotGroup)
                         )
                         .foregroundStyle(pt.color)
                         .lineStyle(StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
-                        .interpolationMethod(.catmullRom)
+                        .interpolationMethod(.monotone)
                         if showValues || selectedX == pt.x {
                             let isExtremum = seriesExtremaIds.contains(pt.id)
                             let showPointLabel = showValues && (selectedX == pt.x || isExtremum || (orderedX.count <= 6 && pt.pointIndex % 2 == 0))
@@ -597,7 +589,7 @@ struct ChartPrimitiveView: View {
                             .annotation(position: .top, spacing: 5) {
                                 if showPointLabel {
                                     valueAnnotationBadge(
-                                        "\(valuePrefix)\(formatAxisTick(pt.y, precise: tightYDomain != nil))\(valueSuffix)",
+                                        dataLabel(pt.y, precise: tightYDomain != nil, prefix: valuePrefix, suffix: valueSuffix),
                                         fontSize: 10
                                     )
                                 }
@@ -608,11 +600,11 @@ struct ChartPrimitiveView: View {
                     LineMark(
                         x: .value(xAxis, pt.x),
                         y: .value(pt.seriesLabel, pt.y),
-                        series: .value("Series", pt.seriesId)
+                        series: .value("Series", pt.plotGroup)
                     )
                     .foregroundStyle(pt.color)
                     .lineStyle(StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round))
-                    .interpolationMethod(.catmullRom)
+                    .interpolationMethod(.monotone)
                     let isExtremum = seriesExtremaIds.contains(pt.id)
                     let showLineLabel = showValues && (
                         selectedX == pt.x
@@ -627,7 +619,7 @@ struct ChartPrimitiveView: View {
                     .annotation(position: .top, spacing: 5) {
                         if showLineLabel {
                             valueAnnotationBadge(
-                                "\(valuePrefix)\(formatAxisTick(pt.y, precise: tightYDomain != nil))\(valueSuffix)",
+                                dataLabel(pt.y, precise: tightYDomain != nil, prefix: valuePrefix, suffix: valueSuffix),
                                 fontSize: 10
                             )
                         }
@@ -649,6 +641,7 @@ struct ChartPrimitiveView: View {
                     }
                 }
             }
+            .chartXScale(domain: orderedX)
             .chartXAxis {
                 categoricalXAxisMarks(plan: xAxisPlan, totalCategories: categoryCount)
             }

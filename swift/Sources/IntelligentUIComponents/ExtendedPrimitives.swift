@@ -24,6 +24,10 @@ extension ChartPrimitiveView {
         let seriesLabel: String
         let seriesType: String
         let color: Color
+        // A missing observation breaks the path, but keeps the legend,
+        // selection and color of the original series.
+        var runStart: Int = 0
+        var plotGroup: String { "\(seriesId)-\(runStart)" }
     }
 
     struct DualScaleConfig {
@@ -155,7 +159,7 @@ extension ChartPrimitiveView {
             ForEach(Array(positivePoints.enumerated()), id: \.element.id) { idx, pt in
                 let isFocused = selectedIndex == idx
                 let pct = formatPercent(pt.y, total: total)
-                let valStr = "\(valuePrefix)\(formatAxisTick(pt.y))\(valueSuffix)"
+                let valStr = dataLabel(pt.y, prefix: valuePrefix, suffix: valueSuffix)
                 Button {
                     if selectedIndex == idx {
                         selectedPieAngle = nil
@@ -233,15 +237,18 @@ extension ChartPrimitiveView {
     }
 
     func selectionSummaryBadge(x: String, points: [DataPoint], prefix: String, suffix: String) -> some View {
-        let summary = points.map { "\(prefix)\(formatAxisTick($0.y))\(suffix)" }.joined(separator: " · ")
-        return SwiftUI.Text("\(x): \(summary)")
-            .font(.system(size: CGFloat(config.tokens.microSize), weight: .medium))
-            .monospacedDigit()
-            .foregroundStyle(config.tokens.semanticForegroundColor(for: "default"))
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(config.tokens.cardSoftSurface.swiftUIColor, in: Capsule())
-            .lineLimit(1)
+        WrappingFlowLayout(horizontalSpacing: 12, verticalSpacing: 5) {
+            SwiftUI.Text(x).fontWeight(.semibold)
+            ForEach(points) { point in
+                HStack(spacing: 4) {
+                    Circle().fill(point.color).frame(width: 7, height: 7)
+                    SwiftUI.Text(point.seriesLabel).foregroundStyle(config.tokens.semanticForegroundColor(for: "secondary"))
+                    SwiftUI.Text(dataLabel(point.y, prefix: prefix, suffix: suffix)).fontWeight(.semibold).monospacedDigit()
+                }
+            }
+        }
+        .font(.system(size: CGFloat(config.tokens.captionSize)))
+        .foregroundStyle(config.tokens.semanticForegroundColor(for: "default"))
     }
 
     func legendRow(seriesList: [SeriesSpec]) -> some View {
@@ -266,9 +273,16 @@ extension ChartPrimitiveView {
         }
     }
 
-    func orderedCategories(from points: [DataPoint]) -> [String] {
+    func orderedCategories(from points: [DataPoint], includingMissing axis: String? = nil) -> [String] {
         var seen = Set<String>()
         var out: [String] = []
+        if let axis, let rows = element.props["data"]?.arrayValue {
+            for (index, row) in rows.enumerated() {
+                let label = row.objectValue?[axis]?.displayString ?? String(index)
+                if seen.insert(label).inserted { out.append(label) }
+            }
+            return out
+        }
         for pt in points where seen.insert(pt.x).inserted {
             out.append(pt.x)
         }
@@ -392,11 +406,11 @@ extension ChartPrimitiveView {
                     LineMark(
                         x: .value(xAxis, pt.x),
                         y: .value(dual.primary.label, pt.y),
-                        series: .value("Series", dual.primary.id)
+                        series: .value("Series", pt.plotGroup)
                     )
                     .foregroundStyle(dual.primary.color)
                     .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
-                    .interpolationMethod(.catmullRom)
+                    .interpolationMethod(.monotone)
                     PointMark(x: .value(xAxis, pt.x), y: .value(dual.primary.label, pt.y))
                         .foregroundStyle(dual.primary.color)
                         .symbolSize(selectedX == pt.x ? 56 : 28)
@@ -412,11 +426,11 @@ extension ChartPrimitiveView {
                         LineMark(
                             x: .value(xAxis, pt.x),
                             y: .value(dual.primary.label, pt.y),
-                            series: .value("Series", dual.primary.id)
+                            series: .value("Series", pt.plotGroup)
                         )
                         .foregroundStyle(dual.primary.color)
                         .lineStyle(StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round))
-                        .interpolationMethod(.catmullRom)
+                        .interpolationMethod(.monotone)
                         PointMark(x: .value(xAxis, pt.x), y: .value(dual.primary.label, pt.y))
                             .foregroundStyle(dual.primary.color)
                             .symbolSize(selectedX == pt.x ? 56 : 28)
@@ -433,11 +447,11 @@ extension ChartPrimitiveView {
                         LineMark(
                             x: .value(xAxis, pt.x),
                             y: .value(dual.secondary.label, mappedY),
-                            series: .value("Series", dual.secondary.id)
+                            series: .value("Series", pt.plotGroup)
                         )
                         .foregroundStyle(dual.secondary.color)
                         .lineStyle(StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round))
-                        .interpolationMethod(.catmullRom)
+                        .interpolationMethod(.monotone)
                         PointMark(x: .value(xAxis, pt.x), y: .value(dual.secondary.label, mappedY))
                             .foregroundStyle(dual.secondary.color)
                             .symbolSize(selectedX == pt.x ? 56 : 28)
@@ -526,18 +540,29 @@ extension ChartPrimitiveView {
         return result.isFinite ? result : clampedMax
     }
 
+    func dataLabel(_ value: Double, precise: Bool = false, prefix: String, suffix: String) -> String {
+        let currency = prefix.count == 1 && prefix.unicodeScalars.first?.properties.generalCategory == .currencySymbol
+        let absolute = abs(value)
+        let cents = currency && absolute != absolute.rounded() && (absolute * 100).rounded() / 100 == absolute
+        let digits = formatAxisTick(absolute, precise: cents || (precise && !currency))
+        return (value < 0 ? "−" : "") + prefix + digits + suffix
+    }
+
     func formatAxisTick(_ value: Double, precise: Bool = false) -> String {
         guard value.isFinite else { return "0" }
-        if precise {
+        if precise && (value * 100).rounded() / 100 == value && abs(value) < 1e12 {
             return String(format: "%.2f", value)
         }
-        if abs(value - value.rounded()) < 0.05, let intVal = PropValue.safeInt(value.rounded()) {
+        if value.rounded() == value, let intVal = PropValue.safeInt(value) {
             return String(intVal)
         }
         if abs(value) >= 1e15 {
             return String(format: "%.2g", value)
         }
-        return String(format: "%.1f", value)
+        // Selection labels must not silently turn a small loss into zero.
+        if abs(value) < 0.001 { return String(format: "%.3g", value) }
+        let rounded = (value * 10_000).rounded() / 10_000
+        return String(rounded)
     }
 
     func resolvedPalette() -> [Color] {
@@ -599,6 +624,8 @@ extension ChartPrimitiveView {
         let maxPlottable: Double = 1e15
         let clampPlot: (Double) -> Double = { min(max($0, -maxPlottable), maxPlottable) }
         var out: [DataPoint] = []
+        var runStarts = [String: Int]()
+        var previousRow = [String: Int]()
         for (idx, row) in rows.enumerated() {
             guard let obj = row.objectValue else { continue }
             let rawX = obj[xAxis]
@@ -612,6 +639,8 @@ extension ChartPrimitiveView {
             }()
             for s in seriesList {
                 if let y = obj[s.dataKey]?.numberValue, y.isFinite {
+                    if previousRow[s.id] != idx - 1 { runStarts[s.id] = idx }
+                    previousRow[s.id] = idx
                     out.append(DataPoint(
                         id: "\(idx)-\(s.id)",
                         pointIndex: idx,
@@ -621,7 +650,8 @@ extension ChartPrimitiveView {
                         seriesId: s.id,
                         seriesLabel: s.label,
                         seriesType: s.type,
-                        color: s.color
+                        color: s.color,
+                        runStart: runStarts[s.id] ?? idx
                     ))
                 }
             }
