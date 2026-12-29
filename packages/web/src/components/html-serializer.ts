@@ -194,7 +194,7 @@ export function htmlCreateElement(
     .map((c) => (typeof c === "string" ? escapeHtml(c) : c.html))
     .join("");
   const attrStr = attrParts.length > 0 ? " " + attrParts.join(" ") : "";
-  if (safeTag === "img" || safeTag === "input" || safeTag === "hr") {
+  if (safeTag === "img" || safeTag === "input" || safeTag === "hr" || safeTag === "br") {
     return { html: `<${safeTag}${attrStr} />` };
   }
   return { html: `<${safeTag}${attrStr}>${inner}</${safeTag}>` };

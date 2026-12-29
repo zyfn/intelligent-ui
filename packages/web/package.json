@@ -19,6 +19,9 @@
   "dependencies": {
     "@intelligent-ui/protocol": "^0.1.0",
     "@intelligent-ui/sandbox-runtime": "^0.1.0",
-    "lucide": "^1.96.0"
+    "lucide": "^1.96.0",
+    "mdast-util-from-markdown": "^2.1.0",
+    "mdast-util-gfm": "^3.1.0",
+    "micromark-extension-gfm": "^3.0.0"
   }
 }

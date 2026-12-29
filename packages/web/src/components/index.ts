@@ -22,6 +22,7 @@ import { htmlCreateElement, renderSvgElement, resolveUrl } from "./html-serializ
 import { renderIconElement, renderIconSvg, WEB_ICON_NAMES } from "./icons.js";
 import { parseMathLatex, renderMapElement, renderMathElement } from "./math-map.js";
 import { containerStyle, justifyContentFor, resolveScalePx, stretchGapWrapper, textAlignment } from "./layout.js";
+import { measuredText, renderMarkdown } from "./markdown.js";
 import { renderTimelineElement } from "./timeline.js";
 
 export { parseMathLatex, WEB_ICON_NAMES };
@@ -284,7 +285,7 @@ export function renderStoreToVNode<TNode>(
         if (hasLeadingCoverMedia) {
           const restIds = el.children.slice(1);
           const bodyTop = Math.max(mediaInset, tokens.spacing.md);
-        const flush = firstChildNode.props.radius === "none";
+          const flush = firstChildNode.props.radius === "none";
           return h(
             "section",
             { key, "data-iui": "card", style: cardStyle },
@@ -409,7 +410,8 @@ export function renderStoreToVNode<TNode>(
         if (hasInlineElements) {
           return h("span", { key, "data-iui": "text", style }, ...el.children.map((cid) => renderNode(cid, true, false)));
         }
-        return h("span", { key, "data-iui": "text", style }, store.collectPlainText(el.id));
+        const text = store.collectPlainText(el.id);
+        return h("span", { key, "data-iui": "text", style }, ...(isNum ? [text] : measuredText(text, key, h)));
       }
       case "badge": {
         const colorName = str(el.props.color, "secondary");
@@ -435,19 +437,7 @@ export function renderStoreToVNode<TNode>(
         );
       }
       case "markdown":
-        return h(
-          "div",
-          {
-            key,
-            "data-iui": "markdown",
-            style: {
-              fontSize: `${tokens.bodySize}px`,
-              color: tokens.textPrimary,
-              lineHeight: resolvedBodyLineHeight(tokens),
-            },
-          },
-          str(el.props.children) || store.collectPlainText(el.id)
-        );
+        return renderMarkdown(el, key, str(el.props.children) || store.collectPlainText(el.id), h, tokens, config);
       case "button": {
         const label = str(el.props.label) || store.collectPlainText(el.id);
         const variant = str(el.props.variant, "solid");
