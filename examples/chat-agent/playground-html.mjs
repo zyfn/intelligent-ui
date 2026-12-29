@@ -246,6 +246,7 @@ export function renderPlaygroundHtml(health, modelsPayload = { defaultModelId: "
     let sessions = [];
     let activeSessionId = null;
     let messages = [];
+    let chineseExamples = (navigator.language || "").toLowerCase().startsWith("zh");
     let activeAbort = null;
     const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
 
@@ -274,6 +275,7 @@ export function renderPlaygroundHtml(health, modelsPayload = { defaultModelId: "
       modelSelectEl.value = modelsData.defaultModelId || "demo-stream";
     }
     populateModels();
+    modelSelectEl.addEventListener("change", () => { if (!messages.length) renderThread(); });
 
     document.getElementById("toggle-sidebar-btn").addEventListener("click", () => sidebarEl.classList.toggle("collapsed"));
     document.getElementById("settings-btn").addEventListener("click", () => settingsDrawer.classList.toggle("open"));
@@ -544,10 +546,14 @@ export function renderPlaygroundHtml(health, modelsPayload = { defaultModelId: "
         threadEl.replaceChildren();
         const empty = document.createElement("div");
         empty.className = "empty";
-        empty.innerHTML = '<div class="empty-mark">✦</div><h1>What can I help with?</h1>';
+        const personal = chineseExamples && modelSelectEl.value === "demo-stream";
+        const heading = document.createElement("h1");
+        heading.textContent = personal ? "今天想做什么？" : "What can I help with?";
+        empty.appendChild(heading);
         const grid = document.createElement("div");
         grid.className = "starters";
         for (const s of STARTERS) {
+          if ((s.language === "zh") !== personal) continue;
           const b = document.createElement("button");
           b.type = "button";
           b.className = "chip";
@@ -556,6 +562,15 @@ export function renderPlaygroundHtml(health, modelsPayload = { defaultModelId: "
           grid.appendChild(b);
         }
         empty.appendChild(grid);
+        if (modelSelectEl.value === "demo-stream") {
+          const language = document.createElement("button");
+          language.type = "button";
+          language.className = "icon-btn";
+          language.style.cssText = "width:auto;min-height:44px;padding:0 14px;";
+          language.textContent = personal ? "English examples" : "中文示例";
+          language.addEventListener("click", () => { chineseExamples = !chineseExamples; renderThread(); });
+          empty.appendChild(language);
+        }
         threadEl.appendChild(empty);
         return;
       }

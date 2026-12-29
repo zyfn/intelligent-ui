@@ -43,7 +43,7 @@ function renderPayloadToStore(payload) {
   return { store, ops: step.ops };
 }
 
-test("all 4 agent host components and all 4 demo scenarios compile cleanly", () => {
+test("all 4 agent host components and every demo scenario compile cleanly", () => {
   assert.deepEqual(AGENT_COMPONENT_NAMES, [
     "ProductCard",
     "TransportCard",
@@ -634,6 +634,11 @@ test("full-stack REST/SSE sessions, tool events, disk reload persistence, abort 
   const mediaRes = await fetch(`${base}/media/lamp-top.svg`);
   assert.equal(mediaRes.status, 200);
   assert.match(mediaRes.headers.get("content-type") || "", /image\/svg\+xml/);
+  for (const name of ["brass-lamp", "day-lamp", "lakeside", "courtyard", "noodle", "espresso", "headset", "cape"]) {
+    const image = await fetch(`${base}/media/${name}.jpg`);
+    assert.equal(image.headers.get("content-type"),"image/jpeg");
+    assert.deepEqual([...new Uint8Array(await image.arrayBuffer()).slice(0,3)],[255,216,255]);
+  }
 
   const xssMediaRes = await fetch(`${base}/media/${encodeURIComponent("<script>alert(1)</script>")}`);
   assert.equal(xssMediaRes.status, 200);
@@ -1525,4 +1530,19 @@ test("Personal examples recalculate real local edits and preserve results across
     host.unmount(sample.id);
   }
   assert.equal(updates,13);
+});
+
+
+test("All local starters run in the right scenario and the two room photos resolve inside the Playground", async()=>{
+  const {readFileSync} = await import("node:fs");
+  const native=readFileSync(new URL("../apple/Sources/IUIChatShared/ChatModels.swift",import.meta.url),"utf8");
+  for (const starter of STARTER_PROMPTS.filter(s=>s.language==="zh")) {
+    assert.ok(native.includes(starter.prompt),starter.label);
+    assert.equal(matchDemoScenario([{role:"user",content:starter.prompt}]),DEMO_SCENARIOS[starter.id]);
+  }
+  const { renderInteractivePlaygroundHtml }=await import("../playground-renderer.mjs");
+  const {payload}=compileMdx(DEMO_SCENARIOS.rooms.mdx,{programId:"room-demo",fallbackMarkdown:"",validateInitialRender:true});
+  const html=renderInteractivePlaygroundHtml(renderPayloadToStore(payload).store);
+  assert.ok(html.includes('src="/media/lakeside.jpg"') && html.includes('src="/media/courtyard.jpg"'));
+  assert.ok(!html.includes("gallery.intelligent-ui.local"));
 });

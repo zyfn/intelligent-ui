@@ -1,3 +1,4 @@
+import { personalExamples } from "../shared/personal-examples.mjs";
 /**
  * Zero-Key Demo Mode scenarios for examples/chat-agent.
  * Every scenario streams real Restricted MDX chunks through @intelligent-ui/compiler
@@ -18,16 +19,18 @@ export const STARTER_PROMPTS = [
   {
     id: "products",
     label: "Compare studio products",
-    prompt: "Compare curated minimalist studio products with top hero and side-thumbnail cards",
+    prompt: "I have $300 for my studio. I read more often than I listen to music. Which item should I buy?",
   },
   {
     id: "weather",
-    label: "Weather & trend chart",
-    prompt: "Show San Francisco weather forecast and quarterly studio spend chart",
+    label: "A day for the waterfront",
+    prompt: "Which day in the San Francisco weather outlook would you pick for a waterfront walk?",
   },
+  ...personalExamples.map(({id, label, prompt})=>({id,label,prompt,language:"zh"})),
 ];
 
 export const DEMO_SCENARIOS = {
+  ...Object.fromEntries(personalExamples.map(({id,mdx,status})=>[id,{mdx,status}])),
   budget: {
     status: "Preparing interactive budget estimator...",
     demoTools: [
@@ -50,7 +53,7 @@ const perPerson = computed(() => Math.round(total.value / travelers.value));
 
 ## Weekend Budget Estimator
 
-Adjust travelers, stay length, or nightly lodging rate below. All totals, breakdown rows, and chart bars recalculate locally in real time.
+The estimate uses $65 for food per guest per night and $145 for transit per guest. Lodging is shared.
 
 <Card variant="default">
   <Row justify="between" align="baseline">
@@ -110,8 +113,7 @@ Adjust travelers, stay length, or nightly lodging rate below. All totals, breakd
 />
 
 <FollowUp value="Plan a 2-leg flight from San Francisco to Kyoto with a map" />
-<FollowUp value="Compare curated minimalist studio products" />
-<FollowUp value="Show San Francisco weather forecast and spend chart" />`,
+`,
   },
 
   itinerary: {
@@ -159,13 +161,13 @@ Adjust travelers, stay length, or nightly lodging rate below. All totals, breakd
     },
     mdx: `## San Francisco to Kyoto · 2-Leg Itinerary
 
-A daytime Pacific crossing into Tokyo Narita followed by an evening domestic hop into Kansai, leaving your first Kyoto morning unhurried.
+Arrive in Japan the next day. The second flight lands at Kansai, so allow for the onward transfer to Kyoto. This sample fare and timetable are illustrative.
 
 <TransportCard id="f1" />
 
 <Timeline
   title="Day 1 · Higashiyama Walking Loop"
-  subtitle="4.2 km gentle downhill route"
+  subtitle="A flexible first morning after arrival"
   items={[
     {
       time: "08:00",
@@ -218,100 +220,72 @@ A daytime Pacific crossing into Tokyo Narita followed by an evening domestic hop
 />
 
 <FollowUp value="Build an interactive weekend trip budget estimator with sliders" />
-<FollowUp value="Show San Francisco weather forecast and spend chart" />
-<FollowUp value="Compare curated minimalist studio products" />`,
+`,
   },
 
   products: {
-    status: "Curating studio objects & specs...",
-    demoTools: [
-      {
-        name: "search_images",
-        startSummary: "Searching studio product photography",
-        endSummary: "4 verified images ready",
-        ok: true,
-      },
-    ],
+    status: "Comparing the three studio options…",
+    demoTools: [{name: "search_images", startSummary: "Opening the sample catalog", endSummary: "Three illustrative photos", ok:true}],
     componentResults: {
       "prod-lamp": {
         status: "resolved",
-        state: { id: "prod-lamp", name: "Linen Architectural Desk Lamp", price: 189 },
+        state: { title: "Brass reading lamp" },
         meta: {
-          title: "Linen Architectural Desk Lamp",
-          subtitle: "Warm 2700K diffuser · Brushed aluminum & raw linen",
-          badge: "Editor's Pick",
-          description: "Stepless rotary dimming with weighted stone base designed for glare-free evening reading.",
-          image: { src: "https://gallery.intelligent-ui.local/media/lamp-top", alt: "Linen Architectural Desk Lamp" },
-          tags: ["2700K Warm", "Stepless Dimmer", "3-Yr Warranty"],
-          price: { amount: 189, currency: "$", original: 239, promotion: "Studio launch savings", subtext: "Free shipping" },
-          action: { label: "Estimate studio budget", message: "Build an interactive weekend trip budget estimator with sliders" },
+          subtitle: "2700 K · Rotary dimmer",
+          image: { src: "https://gallery.intelligent-ui.local/media/brass-lamp", alt: "An open book under a brass shade" },
+          price: { amount: 189, currency: "$", original: 239, subtext: "Shipping included" },
         },
       },
-      "prod-scale": {
-        status: "resolved",
-        state: { id: "prod-scale", name: "Precision Espresso Scale", price: 145 },
-        meta: {
-          title: "Precision Espresso Scale",
-          subtitle: "0.1g resolution · USB-C",
-          renderAs: "leading",
-          image: { src: "https://gallery.intelligent-ui.local/media/espresso-top", alt: "Precision Espresso Scale", position: "leading" },
-          tags: ["Auto-Timer", "Matte Black"],
-          price: { amount: 145, currency: "$", subtext: "In stock" },
+      "prod-phones": {
+        status:"resolved", state:{title:"Open-back headphones"},
+        meta:{
+          subtitle:"Let sound escape", renderAs:"leading",
+          image:{src:"https://gallery.intelligent-ui.local/media/headset",alt:"Silver grilles on dark velour ear pads"},
+          price:{amount:279,currency:"$"}
         },
       },
-      "prod-chair": {
-        status: "resolved",
-        state: { id: "prod-chair", name: "White Oak Lounge Chair", price: 640 },
-        meta: {
-          title: "White Oak Lounge Chair",
-          subtitle: "Solid kiln-dried oak · Wool weave",
-          renderAs: "leading",
-          image: { src: "https://gallery.intelligent-ui.local/media/chair-portrait", alt: "White Oak Lounge Chair", position: "leading" },
-          tags: ["Hand-finished", "Ships in 5d"],
-          price: { amount: 640, currency: "$", original: 720 },
-        },
-      },
-      "prod-camera": {
-        status: "resolved",
-        state: { id: "prod-camera", name: "Compact Rangefinder", price: 1290 },
-        meta: {
-          title: "Compact Rangefinder",
-          subtitle: "35mm f/2 fixed prime · Magnesium body",
-          renderAs: "leading",
-          image: { src: "https://gallery.intelligent-ui.local/media/camera-portrait", alt: "Compact Rangefinder", position: "leading" },
-          tags: ["Leaf Shutter", "Weather-sealed"],
-          price: { amount: 1290, currency: "$", subtext: "2 left" },
+      "prod-brewer": {
+        status:"resolved", state:{title:"Espresso machine"},
+        meta:{
+          subtitle:"24 cm wide", renderAs:"leading",
+          image:{src:"https://gallery.intelligent-ui.local/media/espresso",alt:"Single-cup machine on a narrow counter"},
+          price:{amount:349,currency:"$"}
         },
       },
     },
-    mdx: `## Curated Minimalist Studio Objects
+    mdx: `## Choose the reading lamp
 
-One flagship hero piece paired with compact side-thumbnail alternatives in a horizontal carousel, followed by a quick spec comparison.
+You read most evenings. The shade directs light onto the page, and the lamp leaves **$111** of your $300 budget.
 
 <ProductCard id="prod-lamp" />
 
-### Compact Alternatives
+### Two alternatives
 
 <Carousel>
-  <ProductCard id="prod-scale" />
-  <ProductCard id="prod-chair" />
-  <ProductCard id="prod-camera" />
+  <ProductCard id="prod-phones" />
+  <ProductCard id="prod-brewer" />
 </Carousel>
 
-| Object | Primary Material | Weight | Price |
-| --- | --- | --- | ---: |
-| Linen Desk Lamp | Brushed aluminum + linen | 1.4 kg | $189 |
-| Precision Espresso Scale | Anodized aluminum | 0.38 kg | $145 |
-| White Oak Lounge Chair | Kiln-dried white oak | 8.2 kg | $640 |
-| Compact Rangefinder | Magnesium alloy | 0.42 kg | $1,290 |
+The headphones leave $21 but leak sound into the room. The espresso machine is $49 over budget.
 
-<FollowUp value="Show San Francisco weather forecast and spend chart" />
-<FollowUp value="Plan a 2-leg flight from San Francisco to Kyoto with a map" />
-<FollowUp value="Build an interactive weekend trip budget estimator with sliders" />`,
+<FollowUp value="See the lamp in daylight and after dark" />`,
+  },
+
+  lightStudy: {
+    status:"Opening the light study…",
+    mdx:`export const scene = signal("day");
+
+## Watch the shadow of the cup
+
+<Tabs value={scene.value} options={[{value:"day",label:"Daylight"},{value:"night",label:"After dark"}]} onChange={s=>scene.set(s)} />
+
+<Image src={scene.value==="day"?"https://gallery.intelligent-ui.local/media/day-lamp":"https://gallery.intelligent-ui.local/media/brass-lamp"} alt="One lamp, a cup of tea and an open book" aspectRatio={16/9} />
+
+<Text variant="caption" color="secondary">{scene.value==="day"?"The cup casts a long shadow to the right.":"The pool of light falls on the open book."}</Text>`,
   },
 
   weather: {
-    status: "Checking weather outlook & quarterly metrics...",
+    status: "Checking the four-day outlook…",
     demoTools: [
       {
         name: "get_weather",
@@ -350,29 +324,13 @@ One flagship hero piece paired with compact side-thumbnail alternatives in a hor
         },
       },
     },
-    mdx: `## San Francisco Outlook & Q1–Q4 Studio Spend
+    mdx: `## Friday looks best for a walk
 
-A crisp coastal week ahead paired with quarterly studio operating spend.
+Friday has the warmest afternoon in this sample outlook, with a high of **20°C**. Sunday is the weekend choice if you want to avoid Saturday morning fog.
 
 <WeatherCard id="w1" />
 
-### Quarterly Studio Coffee & Supplies Trend
-
-<Chart
-  xAxis="quarter"
-  showValues={true}
-  data={[
-    { quarter: "Q1", spend: 420 },
-    { quarter: "Q2", spend: 485 },
-    { quarter: "Q3", spend: 460 },
-    { quarter: "Q4", spend: 540 },
-  ]}
-  series={[{ type: "bar", dataKey: "spend", label: "USD" }]}
-/>
-
-<FollowUp value="Build an interactive weekend trip budget estimator with sliders" />
-<FollowUp value="Plan a 2-leg flight from San Francisco to Kyoto with a map" />
-<FollowUp value="Compare curated minimalist studio products" />`,
+For a late return, bring a light layer for the wind.`,
   },
 };
 
@@ -382,6 +340,13 @@ export function matchDemoScenario(messages) {
     .find((m) => m && m.role === "user" && typeof m.content === "string");
   const prompt = (lastUser?.content ?? "").trim();
   const lower = prompt.toLowerCase();
+  const exact = STARTER_PROMPTS.find(starter=>starter.prompt===prompt);
+  if (exact) return DEMO_SCENARIOS[exact.id];
+  if (lower.includes("lamp in daylight")) return DEMO_SCENARIOS.lightStudy;
+  for (const [pattern,id] of [
+    [/清单|随身|出发前/,"packing"],[/客房|住几晚|湖景|酒店/,"rooms"],[/开会|拖堂|会后|评审/,"agenda"],
+    [/汤面|两个人吃|晚餐/,"supper"],[/杯影|灯光|白天和晚上/,"study"],[/入金|账户|收益/,"flows"],
+  ]) if(pattern.test(prompt))return DEMO_SCENARIOS[id];
 
   if (/(budget|slider|calc|estimat|cost|split|预算|滑块|计算|试算)/i.test(lower)) {
     return DEMO_SCENARIOS.budget;

@@ -12,6 +12,7 @@ public struct ChatRootView: View {
     @State private var showSettings = false
     @State private var showSidebarDrawer = false
     @State private var followsLatest = true
+    @State private var personalStarters = Locale.preferredLanguages.first?.lowercased().hasPrefix("zh") == true
     @State private var userScrolledAway = false
     #if DEBUG
     @State private var didApplyLaunchArgs = false
@@ -410,6 +411,8 @@ public struct ChatRootView: View {
             GridItem(.flexible(), spacing: 10),
             GridItem(.flexible(), spacing: 10),
         ]
+        let canSwitch = viewModel.selectedModelId == "demo-stream"
+        let personal = canSwitch && personalStarters
         let cardFill = effectiveIsDark
             ? Color(red: 0.165, green: 0.165, blue: 0.173)
             : Color(red: 0.973, green: 0.973, blue: 0.978)
@@ -424,7 +427,7 @@ public struct ChatRootView: View {
                         .font(.system(size: 18, weight: .medium))
                         .foregroundStyle(.primary)
                 }
-                Text("What can I help with?")
+                Text(personal ? "今天想做什么？" : "What can I help with?")
                     .font(.system(size: 24, weight: .semibold))
                     .tracking(-0.3)
                     .foregroundStyle(.primary)
@@ -433,7 +436,7 @@ public struct ChatRootView: View {
             .padding(.top, 56)
 
             LazyVGrid(columns: columns, spacing: 10) {
-                ForEach(StarterPrompt.all) { starter in
+                ForEach(personal ? StarterPrompt.personal : StarterPrompt.all) { starter in
                     Button {
                         sendPrompt(starter.prompt)
                     } label: {
@@ -465,6 +468,17 @@ public struct ChatRootView: View {
                     .buttonStyle(.plain)
                     .disabled(!viewModel.isServerOnline || viewModel.isStreaming)
                 }
+            }
+            if canSwitch {
+                Button {
+                    personalStarters.toggle()
+                } label: {
+                    Label(personal ? "English examples" : "中文示例", systemImage: "globe")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(.plain)
             }
         }
         .frame(maxWidth: .infinity)

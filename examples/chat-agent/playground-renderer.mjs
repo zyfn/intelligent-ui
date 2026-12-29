@@ -1,3 +1,4 @@
+import { demoAssetPath } from "./demo-photos.mjs";
 /**
  * Interactive server-side HTML renderer for the built-in Web Playground (`POST /api/render-html`).
  *
@@ -63,7 +64,7 @@ export function renderInteractivePlaygroundHtml(store, isDark = false) {
             .join(";");
           if (css) attrs.push(`style="${escapeHtml(css)}"`);
         } else if (lowerKey === "src" && typeof val === "string") {
-          const rewritten = val.replace(/^https:\/\/gallery\.intelligent-ui\.local\/media\/([a-z0-9-]+)$/i, "/media/$1.svg");
+          const rewritten = val.replace(/^https:\/\/gallery\.intelligent-ui\.local\/media\/([a-z0-9-]+)$/i, (_, slug) => demoAssetPath(slug));
           attrs.push(`src="${escapeHtml(rewritten)}"`);
         } else if (val === true) {
           attrs.push(escapeHtml(attrName));

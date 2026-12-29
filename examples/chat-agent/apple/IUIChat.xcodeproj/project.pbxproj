@@ -33,6 +33,8 @@
 		C10000080000000000000004 /* IntelligentUICore in Frameworks */ = {isa = PBXBuildFile; productRef = C10000070000000000000004 /* IntelligentUICore */; };
 		C10000080000000000000005 /* IntelligentUISandbox in Frameworks */ = {isa = PBXBuildFile; productRef = C10000070000000000000005 /* IntelligentUISandbox */; };
 		C10000080000000000000006 /* IntelligentUIComponents in Frameworks */ = {isa = PBXBuildFile; productRef = C10000070000000000000006 /* IntelligentUIComponents */; };
+		C10000050000000000000051 /* Photography in Resources */ = {isa = PBXBuildFile; fileRef = C10000040000000000000051 /* Photography */; };
+		C10000050000000000000052 /* Photography in Resources */ = {isa = PBXBuildFile; fileRef = C10000040000000000000051 /* Photography */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -51,6 +53,7 @@
 		C1000004000000000000000B /* IUIChatMacApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IUIChatMacApp.swift; sourceTree = "<group>"; };
 		C1000004000000000000000C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		C1000004000000000000000D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		C10000040000000000000051 /* Photography */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Photography; path = "../../gallery/Resources/Photography"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -81,6 +84,7 @@
 			isa = PBXGroup;
 			children = (
 				C10000020000000000000002 /* Sources */,
+				C10000040000000000000051 /* Photography */,
 				C10000020000000000000006 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -230,6 +234,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C10000050000000000000051 /* Photography in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -237,6 +242,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C10000050000000000000052 /* Photography in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

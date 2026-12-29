@@ -310,6 +310,21 @@ public struct StarterPrompt: Identifiable, Sendable, Equatable {
     public let prompt: String
     public let iconName: String
 
+    static let personal: [StarterPrompt] = [
+        StarterPrompt(id: "packing", title: "出门前的清单", subtitle: "补记和勾选待办",
+                      prompt: "给我一份出发前的随身清单，要能补记，也能逐项划掉。", iconName: "checklist"),
+        StarterPrompt(id: "rooms", title: "两家客房一起算", subtitle: "改晚数和预算",
+                      prompt: "示例里我偏爱湖景。两间客房住两晚，算上可退押金，¥2,700 够吗？我还想试三晚。", iconName: "bed.double"),
+        StarterPrompt(id: "supper", title: "两个人的晚餐", subtitle: "两个人，100 元",
+                      prompt: "两个人吃晚饭，一共 100 元。清汤面每人 36 元，另外一家每人 52 元。选哪家？", iconName: "fork.knife"),
+        StarterPrompt(id: "agenda", title: "会议晚结束了", subtitle: "重排写作时间",
+                      prompt: "9:30 开会，原定 10 点结束，11 点要评审。留 10 分钟准备，帮我看看临时拖堂后还有没有 40 分钟写作。", iconName: "calendar"),
+        StarterPrompt(id: "study", title: "同一盏灯，两种光", subtitle: "切换自然光和灯光",
+                      prompt: "同一张桌子，白天和晚上看起来为什么不一样？让我自己切换看看。", iconName: "book"),
+        StarterPrompt(id: "flows", title: "区分存款和收益", subtitle: "拆开入金与盈亏",
+                      prompt: "账户月初 1 万元，存进 2 千，月末 11940。明明余额变多，为什么还说这个月亏了？", iconName: "chart.xyaxis.line"),
+    ]
+
     public static let all: [StarterPrompt] = [
         StarterPrompt(
             id: "budget",
@@ -322,21 +337,21 @@ public struct StarterPrompt: Identifiable, Sendable, Equatable {
             id: "flight-map",
             title: "Flight & map",
             subtitle: "Multi-leg transit & route",
-            prompt: "Plan a 2-leg flight itinerary from Zurich to Tokyo with timeline and destination map.",
+            prompt: "Plan a 2-leg flight from San Francisco to Kyoto with a Day 1 timeline and walking map",
             iconName: "airplane"
         ),
         StarterPrompt(
             id: "products",
             title: "Compare gear",
-            subtitle: "Curated cards & pricing",
-            prompt: "Compare curated studio desk accessories with pricing, highlights, and a swipeable carousel.",
+            subtitle: "One item for $300",
+            prompt: "I have $300 for my studio. I read more often than I listen to music. Which item should I buy?",
             iconName: "square.grid.2x2"
         ),
         StarterPrompt(
             id: "weather",
             title: "Coastal weather",
-            subtitle: "5-day forecast & trends",
-            prompt: "Show a 5-day coastal weather overview with a monthly temperature trend chart.",
+            subtitle: "Four days on the bay",
+            prompt: "Which day in the San Francisco weather outlook would you pick for a waterfront walk?",
             iconName: "cloud.sun"
         ),
     ]

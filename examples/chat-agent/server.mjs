@@ -19,6 +19,7 @@ import { createUISession } from "@intelligent-ui/compiler";
 import { EmbeddedWebSandboxHost, WebProgramSessionController } from "@intelligent-ui/web";
 import { AGENT_COMPONENT_NAMES, AGENT_COMPONENTS } from "./components.mjs";
 import { buildModelContext } from "./context-builder.mjs";
+import { demoPhotoURL } from "./demo-photos.mjs";
 import { chunkMdxForStreaming, matchDemoScenario } from "./demo-scenarios.mjs";
 import { createFlyaiExecutor, isFlyaiToolName } from "./flyai-tools.mjs";
 import {
@@ -588,6 +589,17 @@ export function createAgentServer(options = {}) {
 
     if (request.method === "GET" && url.pathname.startsWith("/media/")) {
       const slug = url.pathname.slice("/media/".length);
+      const photo = demoPhotoURL(slug);
+      if (photo) {
+        try {
+          const bytes = readFileSync(photo);
+          response.writeHead(200, { "content-type": "image/jpeg", "cache-control": "public, max-age=3600" });
+          response.end(bytes);
+        } catch {
+          return sendJson(response, 404, { error: "Demo photo unavailable" });
+        }
+        return;
+      }
       response.writeHead(200, {
         "content-type": "image/svg+xml; charset=utf-8",
         "cache-control": "public, max-age=3600",
