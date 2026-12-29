@@ -913,6 +913,16 @@
       const nextRoots = [];
       flattenChildren(tree, nextRoots);
       const expandedRoots = this.expandComposites(nextRoots, nodeErrors);
+      const wrapper = expandedRoots[0];
+      const previous = this.mountedRoots[0];
+      if (expandedRoots.length === 1 && this.mountedRoots.length === 1 && wrapper?.kind === "element" && wrapper.type === "card" && wrapper.props.variant === "clear" && wrapper.key === null && wrapper.children.length > 1 && previous?.kind === "element" && !(previous.type === "card" && previous.props.variant === "clear") && previous.key === wrapper.children[0].key && this.canReuse(previous, wrapper.children[0])) {
+        const shell = this.mountNode({ ...wrapper, children: [] }, 0, 0, ops);
+        if (shell.kind === "element") {
+          shell.children = [previous];
+          ops.push([4, previous.id, shell.id, 0]);
+          this.mountedRoots = [shell];
+        }
+      }
       this.mountedRoots = this.reconcileList(0, this.mountedRoots, expandedRoots, ops);
       return { ops, nodeErrors };
     }

@@ -134,9 +134,10 @@ public struct VirtualNodeStore: Sendable, Equatable {
         }
 
         var segments: [MessageSegment] = []
+        let segmented = topLevel.contains { element(for: $0)?.type == "message-break" }
         var current: [Int] = []
         func flush() {
-            if current.contains(where: { !isEmptySegmentNode($0) }) {
+            if current.contains(where: { !isEmptySegmentNode($0, segmented: segmented) }) {
                 segments.append(MessageSegment(index: segments.count, nodeIds: current))
             }
             current.removeAll(keepingCapacity: true)
@@ -161,18 +162,23 @@ public struct VirtualNodeStore: Sendable, Equatable {
         return el.children.contains { hasMessageBreakInTransparentRoot($0, depth: depth + 1) }
     }
 
-    private func isEmptySegmentNode(_ id: Int) -> Bool {
+    private func isEmptySegmentNode(_ id: Int, depth: Int = 0, segmented: Bool = true) -> Bool {
+        guard depth <= 64 else { return false }
         guard let node = nodes[id] else { return true }
         switch node {
         case let .text(t):
             return t.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         case let .element(el):
-            if el.type == "message-break" { return true }
-            if el.type == "markdown" {
+            if !segmented && el.type != "markdown" { return false }
+            if el.type == "message-break" || el.type == "spacer" { return true }
+            if el.type == "col" || el.type == "row" || el.type == "grid" ||
+               (el.type == "card" && el.props["variant"]?.stringValue == "clear") {
+                return el.children.allSatisfy { isEmptySegmentNode($0, depth: depth + 1) }
+            }
+            if el.type == "markdown" || el.type == "title" || el.type == "text" || el.type == "badge" {
                 let propText = el.props["children"]?.stringValue ?? ""
-                let childText = collectPlainText(nodeId: id)
                 return propText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                    && childText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    && el.children.allSatisfy { isEmptySegmentNode($0, depth: depth + 1) }
             }
             return false
         }

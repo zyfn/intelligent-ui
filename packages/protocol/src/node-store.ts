@@ -61,9 +61,13 @@ export class VirtualNodeStore {
     }
 
     const segments: MessageSegment[] = [];
+    const segmented = topLevel.some(id => {
+      const n = this.nodes.get(id);
+      return n?.kind === "element" && n.type === "message-break";
+    });
     let current: number[] = [];
     const flush = () => {
-      if (current.some((cid) => !this.isEmptySegmentNode(cid))) {
+      if (current.some((cid) => !this.isEmptySegmentNode(cid, 0, segmented))) {
         segments.push({ index: segments.length, nodeIds: current });
       }
       current = [];
@@ -91,15 +95,22 @@ export class VirtualNodeStore {
     return node.children.some((cid) => this.hasMessageBreakInTransparentRoot(cid, depth + 1));
   }
 
-  private isEmptySegmentNode(id: number): boolean {
+  private isEmptySegmentNode(id: number, depth: number, segmented = true): boolean {
+    if (depth > 64) return false;
     const node = this.nodes.get(id);
     if (!node) return true;
     if (node.kind === "text") return node.text.trim().length === 0;
-    if (node.type === "message-break") return true;
-    if (node.type === "markdown") {
+    // A standalone empty control can reserve layout. Only suppress empty
+    // container groups when the author requested separate message bubbles.
+    if (!segmented && node.type !== "markdown") return false;
+    if (node.type === "message-break" || node.type === "spacer") return true;
+    if (node.type === "col" || node.type === "row" || node.type === "grid" ||
+        (node.type === "card" && node.props.variant === "clear")) {
+      return node.children.every(child => this.isEmptySegmentNode(child,depth+1));
+    }
+    if (["markdown","title","text","badge"].includes(node.type)) {
       const propText = typeof node.props.children === "string" ? node.props.children : "";
-      const childText = this.collectPlainText(id);
-      return propText.trim().length === 0 && childText.trim().length === 0;
+      return !propText.trim() && node.children.every(child => this.isEmptySegmentNode(child,depth+1));
     }
     return false;
   }

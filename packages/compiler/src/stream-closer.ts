@@ -1,3 +1,5 @@
+import { mathBoundary, stableInlineTail, tableBoundary } from "./stream-text.js";
+
 export interface StreamCloseResult {
   readonly closed: string;
   readonly wasAutoClosed: boolean;
@@ -404,6 +406,7 @@ export function closeStreamingMdx(source: string): StreamCloseResult {
   let exprStartIdx = -1;
   let openFenceChar: string | null = null;
   let openFenceLen = 0;
+  let held = -1;
 
   let i = 0;
   while (i < source.length) {
@@ -455,6 +458,20 @@ export function closeStreamingMdx(source: string): StreamCloseResult {
       continue;
     }
 
+    if (!inTag && braceDepth === 0 && tagStack.length === 0) {
+      if (atLineStart && /^[ \t]{0,3}\|/.test(source.slice(i,i+4))) {
+        const table = tableBoundary(source, i);
+        if (table.held) { held = table.end; break; }
+        if (table.end > i) { i = table.end; continue; }
+      }
+      if (ch === "$" || ch === "\\") {
+        const boundary = mathBoundary(source,i);
+        if (boundary === -1) { held = i; break; }
+        if (boundary !== i) { i = boundary; continue; }
+        if (ch === "\\") { i += 2; continue; }
+      }
+    }
+
     // Skip inline Markdown backtick spans outside JSX tags/expressions
     if (!inTag && braceDepth === 0 && ch === "`") {
       const ticks = /^`+/.exec(source.slice(i))![0];
@@ -463,7 +480,7 @@ export function closeStreamingMdx(source: string): StreamCloseResult {
         i = close + ticks.length;
         continue;
       }
-      i = source.length;
+      held = i;
       break;
     }
 
@@ -547,7 +564,10 @@ export function closeStreamingMdx(source: string): StreamCloseResult {
   let output = source;
   let wasAutoClosed = false;
 
-  if (openFenceChar !== null) {
+  if (held >= 0) {
+    output = source.slice(0,held);
+    wasAutoClosed = true;
+  } else if (openFenceChar !== null) {
     output += `${output.endsWith("\n") ? "" : "\n"}${openFenceChar.repeat(openFenceLen)}`;
     wasAutoClosed = true;
   } else if (inTag && tagStartIdx !== -1) {
@@ -558,6 +578,11 @@ export function closeStreamingMdx(source: string): StreamCloseResult {
   } else if (braceDepth > 0 && exprStartIdx !== -1) {
     output = source.slice(0, exprStartIdx);
     wasAutoClosed = true;
+  }
+
+  if (!wasAutoClosed && !tagStack.length) {
+    output = stableInlineTail(output);
+    wasAutoClosed = output !== source;
   }
 
   const unclosedTags = [...tagStack];

@@ -1,0 +1,90 @@
+import { isLikelyInlineLatex } from "./mdx-inline-helpers.js";
+
+// Streaming only. The final compiler always receives the original document.
+// Return the offset after a closed expression, -1 for a held suffix, or the
+// same offset for ordinary prose (notably "$100 ... $105").
+export function mathBoundary(text: string, at: number): number {
+  const opener = text.slice(at, at + 2);
+  const closer = opener === "$$" ? "$$" : opener === "\\[" ? "\\]" : opener === "\\(" ? "\\)" : null;
+  if (closer) {
+    const end = text.indexOf(closer, at + 2);
+    return end === -1 ? -1 : end + 2;
+  }
+  if (text[at] !== "$") return at;
+  if (at === text.length - 1) return -1;
+  if (/\s/.test(text[at + 1]!)) return at;
+  let end = at + 1;
+  while (end < text.length && end - at <= 241 && text[end] !== "\n") {
+    if (text[end] === "\\") { end += 2; continue; }
+    if (text[end] === "$") return isLikelyInlineLatex(text.slice(at+1,end)) ? end+1 : at;
+    end++;
+  }
+  if (end < text.length) return at;
+  const tail = text.slice(at+1);
+  if (/^[\d,.]+$/.test(tail)) return at;
+  return (isLikelyInlineLatex(tail) || /^[\\({_^]/.test(tail) || /[\\^_=]$/.test(tail)) ? -1 : at;
+}
+
+// A pipe table is not legible until it has a header, alignment and at least
+// one complete row. In particular, never display a half-written numeric cell.
+export function tableBoundary(text: string, at: number): { end: number; held: boolean } {
+  const rows: { start:number; value:string }[] = [];
+  let next = at;
+  while (next < text.length) {
+    const nl = text.indexOf("\n",next);
+    const value = text.slice(next, nl < 0 ? text.length : nl).trim();
+    if (!value.startsWith("|")) break;
+    rows.push({start:next,value});
+    next = nl < 0 ? text.length : nl+1;
+  }
+  if (next < text.length || !rows.length) return {end:next,held:false};
+  const delimiter = rows[1]?.value;
+  if (delimiter && !/^[|:\s-]+$/.test(delimiter)) return {end:next,held:false};
+  if (rows.length < 3) return {end:at,held:true};
+  const count = (line: string) => line.replace(/\\\|/g,"").split("|").length;
+  const last = rows.at(-1)!;
+  if (last.value.endsWith("|") && !last.value.endsWith("\\|") && count(last.value) >= count(rows[0]!.value)) {
+    return {end:next,held:false};
+  }
+  return {end:rows.length === 3 ? at : last.start,held:true};
+}
+
+const DECLARATIONS = ["export const ", "export default ", "const ", "let ", "var ", "function "];
+
+export function waitingForContent(text: string): boolean {
+  if (!text) return true;
+  // A few first letters of a statement must not flash as a Markdown paragraph.
+  if (DECLARATIONS.some(prefix => prefix.startsWith(text))) return true;
+  const last = text.slice(text.lastIndexOf("\n")+1).trimStart();
+  if (last && DECLARATIONS.some(prefix => prefix.startsWith(last))) return true;
+  if (/^(?:export\s+)?(?:const|let|var)\s/.test(last) && !/<[A-Za-z]/.test(last) &&
+      !/[;)}\]]$/.test(last)) return true;
+  const visible = text
+    .replace(/^[ \t]*(?:export\s+)?(?:const|let|var)\s+[^\n]*$/gm,"")
+    .replace(/<\/?(?:Card|Col|Row|Grid|Carousel|Title|Text|Badge|MessageBreak|message_break|message-break|Spacer|Stack|StackItem)\b[^>]*>/g,"");
+  return !visible.trim();
+}
+
+// Never use a partial program as a text fallback. Keep any preceding narrative
+// until a later successful compile supplies a complete, accessible summary.
+export function previewFallback(text: string): string {
+  const start = text.search(/(?:^|\n)\s*(?:(?:export|const|let|var|function)\b|[|]|\x60{3}|~{3})|<\/?[A-Za-z]|[{}]|\$\$|\\[[(]/);
+  return (start < 0 ? text : text.slice(0,start)).trim();
+}
+
+export function stableInlineTail(source: string): string {
+  const lineStart = source.lastIndexOf("\n")+1;
+  const line = source.slice(lineStart);
+  if (line.includes("\x60") || line.includes("<") || line.includes("{")) return source;
+  if (/^\s*(?:#{1,6}|[-+*]|\d+[.)])\s*$/.test(line)) return source.slice(0,lineStart);
+  // Hold unfinished link destinations, never put a growing URL in the text.
+  const link = /(!?)\[([^\]\n]*)\]\([^)\n]*$/.exec(line);
+  if (link && link.index !== undefined) {
+    return source.slice(0,lineStart+link.index) + (link[1] ? "" : link[2]!);
+  }
+  if (!line.includes("*") || line.includes("\\")) return source;
+  // Preserve the author's exact partial copy for the plain-text transcript.
+  if (line.endsWith("**") && line.split("**").length % 2 === 0) return source.slice(0,-2);
+  if (line.endsWith("*") && !line.endsWith("**") && !line.slice(0,-1).includes("*")) return source.slice(0,-1);
+  return source;
+}

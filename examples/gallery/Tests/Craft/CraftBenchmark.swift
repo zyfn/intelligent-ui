@@ -138,6 +138,16 @@ private func control(_ type: String, in tree: VirtualNodeStore) -> VirtualElemen
 }
 
 extension IUIGallerySnapshotTests {
+    func testRawStreamPreview() {
+        for partial in ["ex", "export const n = signal(2);", "<Card", "```mdx\n<Text>{q.value}", "$$\\frac", "| a | b |"] {
+            XCTAssertEqual(ChatStreamPreview.prefix(partial), "")
+            XCTAssertEqual(ChatStreamPreview.prefix("Already here\n\n" + partial), "Already here")
+        }
+        XCTAssertEqual(ChatStreamPreview.prefix("Price $100 or $105"), "Price $100 or $105")
+        XCTAssertEqual(ChatStreamPreview.prefix("Text < 10"), "Text < 10")
+        XCTAssertEqual(ChatStreamPreview.prefix("Try it\n```swift\nlet x = 2\n```"), "Try it\n```swift\nlet x = 2\n```")
+    }
+
     func testTranscriptOwnership() async throws {
         let vm = ChatViewModel()
         let context = HostContext()

@@ -423,6 +423,16 @@ func coreHardeningRegressions() throws {
     var onlyBreaks = VirtualNodeStore()
     onlyBreaks.apply([.createElement(id: 1, type: "message-break"), .moveNode(id: 1, parentId: 0, index: 0)], generation: 1)
     #expect(onlyBreaks.messageSegments.isEmpty)
+    onlyBreaks.apply([
+        .createElement(id: 2, type: "col"), .moveNode(id: 2, parentId: 0, index: 1),
+        .createElement(id: 3, type: "text"), .moveNode(id: 3, parentId: 2, index: 0),
+        .createText(id: 4, text: "   "), .moveNode(id: 4, parentId: 3, index: 0),
+        .createElement(id: 5, type: "spacer"), .moveNode(id: 5, parentId: 2, index: 1),
+        .createElement(id: 6, type: "message-break"), .moveNode(id: 6, parentId: 0, index: 2),
+    ], generation: 2)
+    #expect(onlyBreaks.messageSegments.isEmpty)
+    onlyBreaks.apply([.setText(id: 4, text: "Ready")], generation: 3)
+    #expect(onlyBreaks.messageSegments == [MessageSegment(index: 0, nodeIds: [2])])
 
     // ComponentResultEnvelope.resolved optional meta round-trip & backward-compatible decode
     let withMeta = ComponentResultEnvelope.resolved(

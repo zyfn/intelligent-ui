@@ -4,6 +4,8 @@ import {
   type UIProgramPayload,
 } from "@intelligent-ui/protocol";
 import { compileMdx, compileWithRepair } from "./compile.js";
+import { closeStreamingMdx } from "./stream-closer.js";
+import { previewFallback, waitingForContent } from "./stream-text.js";
 import type { ComponentRegistry } from "./component-resolver.js";
 import {
   buildMarkdownFallbackPayload,
@@ -225,6 +227,9 @@ export function createUISession(options: UISessionOptions): UISession {
   let componentResultsVersion = currentComponentResults ? 1 : 0;
   let lastSentResultKeys: string | null = null;
   let lastSentResultVersion = -1;
+  let lastPreview = "";
+  let previewVersion = -1;
+  let previewOpen = false;
   const sentDefinitions = new Map<string, string>();
 
   const prepareSource = (): string | null => {
@@ -287,6 +292,16 @@ export function createUISession(options: UISessionOptions): UISession {
       const prepared = prepareSource();
       if (!prepared) return null;
 
+      // Skip work while a suffix cannot change the visible program. A data-only
+      // update still has to pass through even if the author supplied no text.
+      const closed = closeStreamingMdx(prepared);
+      const preview = closed.closed.trim();
+      // Closing a partially salvaged tag is a real readiness transition.
+      const completed = previewOpen && !closed.wasAutoClosed;
+      if (waitingForContent(preview) || (!completed && preview === lastPreview && previewVersion === componentResultsVersion)) {
+        lastError = null;
+        return null;
+      }
       const nextGen = generation + 1;
 
       try {
@@ -294,7 +309,7 @@ export function createUISession(options: UISessionOptions): UISession {
           programId: options.programId,
           generation: nextGen,
           streaming: true,
-          fallbackMarkdown: prepared,
+          fallbackMarkdown: previewFallback(preview),
           components: options.components,
           stripDisallowedProps,
           validateInitialRender: false,
@@ -339,8 +354,15 @@ export function createUISession(options: UISessionOptions): UISession {
           }
         }
 
-        generation = nextGen;
+        lastPreview = preview;
+        previewOpen = closed.wasAutoClosed;
+        previewVersion = componentResultsVersion;
         lastCompileAt = now;
+        if (!completed && payload.code === lastPayload?.code && !payload.definitions && !payload.componentResults) {
+          lastError = null;
+          return null;
+        }
+        generation = nextGen;
         lastPayload = payload;
         lastError = null;
         return payload;
@@ -449,6 +471,9 @@ export function createUISession(options: UISessionOptions): UISession {
 
     reset(): void {
       buffer = "";
+      lastPreview = "";
+      previewOpen = false;
+      previewVersion = -1;
       lastCompileAt = null;
       lastPayload = null;
       lastError = null;

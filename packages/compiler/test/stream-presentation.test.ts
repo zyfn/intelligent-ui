@@ -1,0 +1,113 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { compileMdx, createUISession, closeStreamingMdx } from "@intelligent-ui/compiler";
+import { createSandboxHost } from "@intelligent-ui/sandbox-runtime";
+import { type UIProgramPayload, VirtualNodeStore } from "@intelligent-ui/protocol";
+
+function streamAll(source: string) {
+  const session=createUISession({programId:"excerpt", throttleMs:0, fallbackOnError:false});
+  const tree=new VirtualNodeStore(), host=createSandboxHost();
+  const snapshots: {value:string; offset:number; payload:UIProgramPayload; id:number|undefined}[]=[];
+  function apply(payload:UIProgramPayload, offset:number) {
+    const r=snapshots.length ? host.updateGeneration("excerpt",payload.generation,payload.code,payload.definitions,undefined,payload.componentResults)
+      : host.mount("excerpt",payload.code,payload.definitions,payload.componentResults);
+    assert.equal(r.error,undefined);
+    assert.ok(tree.apply(r.ops,payload.generation));
+    assert.ok(tree.getMessageSegments().length>0, "empty frame at "+offset);
+    assert.equal(payload.generation,snapshots.length+1);
+    const value = tree.rootIds.map(id=>tree.collectPlainText(id)).join("\n");
+    const firstTitle = tree.findElementsByType("title")[0];
+    snapshots.push({value,offset,payload,id:firstTitle?.id});
+  }
+  let length=0;
+  for (const part of source) {
+    length+=part.length;
+    const payload=session.push(part);
+    if (payload) apply(payload,length);
+  }
+  const final=session.finish();
+  assert.ok(final);
+  apply(final,length);
+  const expected=compileMdx(source,{programId:"excerpt",fallbackMarkdown:""}).payload;
+  assert.equal(final.code,expected.code);
+  return {snapshots,tree};
+}
+
+test("Single-scalar deltas retain the first node while formulas, declarations and tables are incomplete",()=>{
+  const source=[
+    "export const count = signal(2);",
+    "## 现在出发",
+    "两位。先付 $100，退款 $25。",
+    "$$\n\\frac{1}{2} + x\n$$",
+    "| Item | Price |\n| --- | ---: |\n| a | 74.50 |\n| b | 1280.00 |",
+    "<MessageBreak />",
+    "<Text>{count.value} 位</Text>",
+  ].join("\n\n");
+  const {snapshots,tree}=streamAll(source);
+  for (const {value,id,offset,payload} of snapshots) {
+    assert.doesNotMatch(value,/export|signal|const |\$\$|\\frac|\||<Text|count\.value/);
+    if (payload === snapshots.at(-1)!.payload) {
+      // The final fallback is a complete, copyable Markdown document.
+      assert.equal(payload.fallbackMarkdown,tree.exportMarkdown());
+      assert.match(payload.fallbackMarkdown,/\| a \| 74\.50 \|/);
+      assert.match(payload.fallbackMarkdown,/\$\$\n\\frac\{1\}\{2\} \+ x\n\$\$/);
+    } else {
+      assert.doesNotMatch(payload.fallbackMarkdown,/export|\$\$|<Text|^\|/m);
+    }
+    assert.equal(id,snapshots[0]!.id,"replaced title at "+offset);
+    assert.ok(value.startsWith("现"),value);
+  }
+  assert.ok(snapshots[0]!.id);
+  assert.equal(tree.getMessageSegments().length,2);
+  assert.equal(tree.findElementsByType("math").length,1);
+  assert.equal(tree.findElementsByType("table").length,1);
+  assert.match(tree.exportMarkdown(),/\$100.*\$25/);
+  assert.ok(snapshots.length < source.length/2);
+});
+
+test("Currency, code examples, escaped pipes, backtick spans and valid angle comparisons survive",()=>{
+  for(const text of [
+    "Price $100 and $250.00", "x < 3 and y > 2", "USD 1,280.00", "A \\$5 coupon",
+    "A `$$ <Card> {` example", "```python\nprint('$$')\n| a | b |\n```",
+    "Text $x^2$ and $a$ after", "\\[a+b\\]", "| a | b |\n| --- | --- |\n| a \\| x | b |",
+  ]) assert.equal(closeStreamingMdx(text).closed,text);
+  for(const tail of ["$$x", "\\[x", "$x^2", "\\(x", "| Key | Value |\n| --", "`half a tag <Text>"]) {
+    assert.equal(closeStreamingMdx("Summary\n\n"+tail).closed.trim(),"Summary");
+  }
+});
+
+test("Repeated incomplete tails wait, data-only updates and completed boundaries still deliver",()=>{
+  const session=createUISession({programId:"status",throttleMs:0,
+    components:{Tile:{source:'p => <Text>{useComponentResult(p.id).status}</Text>'}},
+    componentResults:{a:{status:"pending"}}});
+  const first=session.push('<Tile id="a" />');
+  assert.ok(first);
+  assert.equal(session.push("\n\n<"),null);
+  assert.equal(session.push("Ca"),null);
+  session.setComponentResults({a:{status:"resolved",state:{label:"ok"}}});
+  assert.equal(session.push("")?.componentResults?.a?.status,"resolved");
+  assert.ok(session.push("rd><Title>Next"));
+  assert.ok(session.push("</Title></Card>"));
+  session.reset();
+  assert.ok(session.push('<Tile id="a" />')?.definitions?.Tile);
+});
+
+test("An interactive first block retains both node and callback identity across a new segment",()=>{
+  const ui=createUISession({programId:"row",throttleMs:0});
+  const a=ui.push('export const n = signal(1);\n\n<Slider value={n.value} min={1} max={9} onChange={x=>n.set(x)} />');
+  assert.ok(a);
+  const host=createSandboxHost(), tree=new VirtualNodeStore();
+  tree.apply(host.mount("row",a.code).ops,a.generation);
+  const before=tree.findElementsByType("slider")[0]!;
+  const callback=(before.props.onChange as {$cb:number}).$cb;
+  const b=ui.push("\n\n<MessageBreak />\n\nMore text");
+  assert.ok(b);
+  const patch=host.updateGeneration("row",b.generation,b.code);
+  assert.ok(!patch.ops.some(op=>op[0]===3 && op[1]===before.id));
+  tree.apply(patch.ops,b.generation);
+  tree.apply(host.dispatchCallback("row",callback,[7],true).ops,b.generation);
+  const slider=tree.findElementsByType("slider")[0]!;
+  assert.equal(slider.id,before.id);
+  assert.equal(slider.props.value,7);
+  assert.equal(tree.getMessageSegments().length,2);
+});

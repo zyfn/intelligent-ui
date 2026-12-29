@@ -373,6 +373,13 @@ test("MessageBreak partitions top-level segments, ignores empty groups, keeps Di
   const emptyBreakStore = new VirtualNodeStore();
   emptyBreakStore.apply([[1, 1, "message-break"], [4, 1, 0, 0]], 1);
   assert.deepEqual(emptyBreakStore.getMessageSegments(), []);
+  emptyBreakStore.apply([
+    [1,2,"col"], [4,2,0,1], [1,3,"text"], [4,3,2,0], [2,4,"   "], [4,4,3,0],
+    [1,5,"spacer"], [4,5,2,1], [1,6,"message-break"], [4,6,0,2],
+  ],2);
+  assert.deepEqual(emptyBreakStore.getMessageSegments(), []);
+  emptyBreakStore.apply([[6,4,"Ready"]],3);
+  assert.deepEqual(emptyBreakStore.getMessageSegments(), [{index:0,nodeIds:[2]}]);
 
   // ComponentResultEnvelope accepts optional out-of-band meta & definitions
   const withMeta = parseUIProgramPayload({

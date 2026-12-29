@@ -104,6 +104,7 @@ public struct ChatMessageSurfaceView: View, Equatable {
                 if message.uiProgram != nil {
                     AssistantRuntimeSurface(
                         runtime: viewModel.presentationRuntime(for: message.id),
+                        preview: message.uiProgram?.fallbackMarkdown ?? "",
                         strings: activeStrings,
                         baseURL: baseURL,
                         onAction: { action in
@@ -123,13 +124,12 @@ public struct ChatMessageSurfaceView: View, Equatable {
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
-                } else if message.isStreaming && looksLikePendingMDX(message.content) {
-                    HStack(spacing: 7) {
-                        ProgressView()
-                            .controlSize(.mini)
-                        Text("Generating interface…")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                } else if message.isStreaming {
+                    let safe = ChatStreamPreview.prefix(message.content)
+                    if safe.isEmpty {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        plainMarkdownFallback(safe)
                     }
                 } else {
                     plainMarkdownFallback(message.content)
@@ -428,23 +428,49 @@ public struct ChatMessageSurfaceView: View, Equatable {
         return IntelligentUISurfaceView(store: emptyStore, fallbackMarkdown: raw, config: config)
     }
 
-    private func looksLikePendingMDX(_ raw: String) -> Bool {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        let lower = trimmed.lowercased()
-        if trimmed.hasPrefix("export ")
-            || trimmed.hasPrefix("const ")
-            || trimmed.hasPrefix("let ")
-            || trimmed.hasPrefix("function ")
-            || lower.hasPrefix("```mdx")
-            || lower.hasPrefix("```jsx") {
-            return true
+}
+
+/// Raw text_delta events can precede the first ui_program. Preserve prose that
+/// was already readable while the compiler is waiting for a safe boundary.
+enum ChatStreamPreview {
+    static func prefix(_ source: String) -> String {
+        let text = source.trimmingCharacters(in: .whitespacesAndNewlines)
+        let declarations = ["export ", "const ", "function ", "let ", "var "]
+        var visible = [String]()
+        var fence: String?
+        for raw in text.components(separatedBy: "\n") {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if let marker = fence {
+                visible.append(raw)
+                if line.hasPrefix(marker) { fence = nil }
+                continue
+            }
+            if line.hasPrefix("```") || line.hasPrefix("~~~") {
+                let language = String(line.dropFirst(3)).lowercased()
+                if ["mdx","jsx","tsx"].contains(where: { $0.hasPrefix(language) }) { break }
+                fence = String(line.prefix(3))
+                visible.append(raw)
+                continue
+            }
+            if !line.isEmpty && declarations.contains(where: { line.hasPrefix($0) || $0.hasPrefix(line) }) { break }
+            if line.hasPrefix("|") { break }
+            if let start = raw.range(of: #"<(?:/?[A-Z]|/?$|message[_-]break)|\$\$|\\[\[(]|\{(?:[\w{]|$)"#, options: .regularExpression) {
+                visible.append(String(raw[..<start.lowerBound]))
+                break
+            }
+            visible.append(raw)
         }
-        return trimmed.range(of: #"<[A-Z][A-Za-z0-9]*[\s/>]"#, options: .regularExpression) != nil
+        var body = visible.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        if let pending = body.range(of: #"\$(?:[A-Za-z\\][^$\n]{0,239}|)$"#, options: .regularExpression) {
+            body.removeSubrange(pending.lowerBound...)
+        }
+        return body.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
 
 private struct AssistantRuntimeSurface: View {
     @ObservedObject var runtime: ChatMessageRuntime
+    let preview: String
     let strings: IntelligentUIStrings
     let baseURL: URL?
     let onAction: (ActionEnvelope) -> Void
@@ -468,11 +494,20 @@ private struct AssistantRuntimeSurface: View {
                 }
             }
         )
-        IntelligentUISurfaceView(
-            store: runtime.store,
-            fallbackMarkdown: runtime.fallbackMarkdown,
-            config: config
-        )
+        if !runtime.store.hasValidTree && runtime.store.surfaceState.lastError == nil {
+            let text = ChatStreamPreview.prefix(preview)
+            if text.isEmpty {
+                ProgressView().controlSize(.small)
+            } else {
+                MarkdownBlockContentView(raw: text, config: config)
+            }
+        } else {
+            IntelligentUISurfaceView(
+                store: runtime.store,
+                fallbackMarkdown: runtime.fallbackMarkdown,
+                config: config
+            )
+        }
     }
 }
 

@@ -40,28 +40,19 @@ public struct IntelligentUISurfaceView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 let segments = store.messageSegments
-                if segments.count > 1 {
-                    VStack(alignment: .leading, spacing: CGFloat(activeConfig.tokens.spacing.sectionGap)) {
-                        ForEach(segments) { segment in
-                            AutoSpacedVStack(
-                                store: store,
-                                childIds: segment.nodeIds,
-                                alignment: .leading,
-                                config: activeConfig
-                            )
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        }
+                // Keep the same SwiftUI identity when another segment appears.
+                VStack(alignment: .leading, spacing: CGFloat(activeConfig.tokens.spacing.sectionGap)) {
+                    ForEach(segments) { segment in
+                        AutoSpacedVStack(
+                            store: store,
+                            childIds: visibleRoots(segment.nodeIds),
+                            alignment: .leading,
+                            config: activeConfig
+                        )
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                } else if let single = segments.first {
-                    AutoSpacedVStack(
-                        store: store,
-                        childIds: single.nodeIds,
-                        alignment: .leading,
-                        config: activeConfig
-                    )
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .tint(activeConfig.tokens.semanticForegroundColor(for: "link"))
@@ -86,6 +77,14 @@ public struct IntelligentUISurfaceView: View {
             }
             return .discarded
         })
+    }
+
+    private func visibleRoots(_ ids: [Int]) -> [Int] {
+        if ids.count == 1, let id = ids.first, let root = store.element(for: id),
+           root.type == "card", root.props["variant"]?.stringValue == "clear" {
+            return root.children
+        }
+        return ids
     }
 }
 
