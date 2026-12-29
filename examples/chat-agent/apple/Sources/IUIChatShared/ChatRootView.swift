@@ -1,6 +1,11 @@
 import IntelligentUICore
 import SwiftUI
 
+private struct TranscriptHeight: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
+}
+
 public struct ChatRootView: View {
     @StateObject private var viewModel = ChatViewModel()
     @State private var composerText = ""
@@ -275,6 +280,7 @@ public struct ChatRootView: View {
                                     viewModel: viewModel,
                                     hostContext: currentHostContext
                                 )
+                                .equatable()
                                 .id(message.id)
                             }
                         } else {
@@ -287,11 +293,17 @@ public struct ChatRootView: View {
                     .padding(.vertical, 24)
                     .frame(maxWidth: 740, alignment: .leading)
                     .frame(maxWidth: .infinity)
+                    .background {
+                        GeometryReader { geometry in
+                            Color.clear.preference(key: TranscriptHeight.self, value: geometry.size.height.rounded(.up))
+                        }
+                    }
                 }
                 #if os(iOS)
                 .scrollDismissesKeyboard(.interactively)
                 #endif
-                .simultaneousGesture(DragGesture(minimumDistance: 10).onChanged { _ in
+                .simultaneousGesture(DragGesture(minimumDistance: 10).onChanged { value in
+                    guard abs(value.translation.height) > abs(value.translation.width) else { return }
                     followsLatest = false
                     userScrolledAway = true
                 })
@@ -303,8 +315,10 @@ public struct ChatRootView: View {
                         proxy.scrollTo("chat-bottom", anchor: .bottom)
                     }
                 }
-                .onChange(of: viewModel.activeSession?.messages.last?.uiProgram?.generation) { _, _ in
-                    if viewModel.isStreaming && followsLatest {
+                // Wait for actual layout (plain text, images and the final async
+                // patch can all arrive after the last program generation).
+                .onPreferenceChange(TranscriptHeight.self) { _ in
+                    if followsLatest && !(viewModel.activeSession?.messages.isEmpty ?? true) {
                         proxy.scrollTo("chat-bottom", anchor: .bottom)
                     }
                 }

@@ -49,6 +49,7 @@ struct CraftBenchmark: Encodable {
     let gapsOver33ms: Int
     let maxFramesPerSecond: Int
     let transcriptCount: Int
+    let loadedHistory: Int
     let streamFrames: Int
     let inputEvents: Int
     let controlPublications: Int
@@ -77,6 +78,7 @@ private struct Transcript: View {
                 ForEach(model.activeSession?.messages ?? []) { message in
                     ChatMessageSurfaceView(message: message, assistantUsesBubbles: true,
                                            viewModel: model, hostContext: context)
+                        .equatable()
                         .id(message.id)
                 }
             }
@@ -136,6 +138,37 @@ private func control(_ type: String, in tree: VirtualNodeStore) -> VirtualElemen
 }
 
 extension IUIGallerySnapshotTests {
+    func testTranscriptOwnership() async throws {
+        let vm = ChatViewModel()
+        let context = HostContext()
+        let payload = UIProgramPayload(programId: "row", generation: 2,
+            code: "__iui.render(() => __iui.jsx('text', null, 'ready'));", fallbackMarkdown: "current")
+        let row = ChatMessage(id: "membership", role: "assistant", content: "", uiProgram: payload)
+        vm.activeSession = ChatSession(id: "old", title: "A", createdAt: "", updatedAt: "", messages: [row])
+        let runtime = vm.runtime(for: row, hostContext: context)
+        for _ in 0..<200 where !runtime.store.hasValidTree { try await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertEqual(runtime.store.exportMarkdown(), "ready")
+        var updates = 0
+        let watch = runtime.objectWillChange.sink { updates += 1 }
+        defer { watch.cancel() }
+        for _ in 0..<50 { _ = vm.runtime(for: row, hostContext: context) }
+        let stale = UIProgramPayload(programId: "row", generation: 1, code: payload.code, fallbackMarkdown: "stale")
+        runtime.apply(payload: stale, hostContext: context) { _ in }
+        XCTAssertEqual(runtime.fallbackMarkdown, "current")
+        XCTAssertEqual(updates, 0)
+        vm.newChat()
+        XCTAssertFalse(runtime.isMounted)
+        vm.activeSession = ChatSession(id: "new", title: "B", createdAt: "", updatedAt: "", messages: [row])
+        var oldID = "expired"
+        vm.applyStreamEvent(.textDelta("wrong thread"), activeAssistantId: &oldID, hostContext: context)
+        XCTAssertEqual(vm.activeSession?.messages.first?.content, "")
+        let fresh = vm.runtime(for: row, hostContext: context)
+        XCTAssertFalse(fresh === runtime)
+        for _ in 0..<200 where !fresh.store.hasValidTree { try await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertEqual(fresh.store.exportMarkdown(), "ready")
+        vm.newChat()
+    }
+
     private func benchmarkOneSurface(_ payload: UIProgramPayload, window: UIWindow) async throws -> (CraftSamples, CraftSamples) {
         let controller = ProgramSessionController(contextId: "isolated-benchmark", enabledExtended: PrimitiveRegistry.extendedTags)
         var tree = await controller.load(payload: payload, hostContext: .init(locale: "zh-CN"))
@@ -196,6 +229,8 @@ extension IUIGallerySnapshotTests {
         let scroll = try XCTUnwrap(scrollView(in: host.view))
         scroll.setContentOffset(CGPoint(x:0, y:max(0,scroll.contentSize.height-scroll.bounds.height)), animated:false)
         try await Task.sleep(for:.milliseconds(400))
+        let loadedHistory = history.filter { model.presentationRuntime(for: $0.id).store.hasValidTree }.count
+        XCTAssertEqual(loadedHistory, history.count, "A collapsed or unmounted row is not a faster chat")
         let still = model.runtime(for: history[0], hostContext:context)
         var publishes = 0
         var outcomes = 0
@@ -247,13 +282,14 @@ extension IUIGallerySnapshotTests {
         XCTAssertEqual(control("slider",in:controlRuntime.store)?.props["value"], .number(3))
         XCTAssertEqual(control("tabs",in:controlRuntime.store)?.props["value"], .string("room"))
         XCTAssertGreaterThan(distance, 1000)
+        XCTAssertEqual(outcomes, dispatched)
         XCTAssertFalse(sampler.intervals.isEmpty)
         let period = CraftSamples(sampler.periods).p50
         let result = CraftBenchmark(
             sessionMS:update, renderMS:render, elapsedMS:elapsed, frameMS:CraftSamples(sampler.intervals),
             displayPeriodMS:period, delayedFrames:sampler.intervals.filter { $0 > period * 1.5 }.count,
             gapsOver33ms:sampler.intervals.filter { $0 > 33.34 }.count, maxFramesPerSecond:window.screen.maximumFramesPerSecond,
-            transcriptCount:history.count+2,streamFrames:frames.count,inputEvents:dispatched,
+            transcriptCount:history.count+2,loadedHistory:loadedHistory,streamFrames:frames.count,inputEvents:dispatched,
             controlPublications:outcomes,
             historyBody:CraftCounters.history,liveBody:CraftCounters.live,historyPublishes:publishes,
             terminalValue:control("slider",in:controlRuntime.store)?.props["value"]?.numberValue,

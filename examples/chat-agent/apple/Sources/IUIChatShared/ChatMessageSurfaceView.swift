@@ -5,11 +5,17 @@ import SwiftUI
 // Shared by the chat screen and its scroll/stream workload in the iOS test target.
 typealias ChatTranscriptStack<Content: View> = VStack<Content>
 
-public struct ChatMessageSurfaceView: View {
+public struct ChatMessageSurfaceView: View, Equatable {
     public let message: ChatMessage
     public let assistantUsesBubbles: Bool
-    @ObservedObject public var viewModel: ChatViewModel
+    public let viewModel: ChatViewModel
     public let hostContext: HostContext
+    private let baseURL: URL?
+
+    public nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.viewModel === rhs.viewModel && lhs.assistantUsesBubbles == rhs.assistantUsesBubbles
+            && lhs.hostContext == rhs.hostContext && lhs.baseURL == rhs.baseURL && lhs.message == rhs.message
+    }
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.openURL) private var openURL
@@ -33,6 +39,7 @@ public struct ChatMessageSurfaceView: View {
         self.assistantUsesBubbles = assistantUsesBubbles
         self.viewModel = viewModel
         self.hostContext = hostContext
+        self.baseURL = viewModel.settings.resolvedBaseURL
     }
 
     public var body: some View {
@@ -96,9 +103,9 @@ public struct ChatMessageSurfaceView: View {
             Group {
                 if message.uiProgram != nil {
                     AssistantRuntimeSurface(
-                        runtime: viewModel.runtime(for: message, hostContext: hostContext),
+                        runtime: viewModel.presentationRuntime(for: message.id),
                         strings: activeStrings,
-                        baseURL: viewModel.settings.resolvedBaseURL,
+                        baseURL: baseURL,
                         onAction: { action in
                             viewModel.handleAction(
                                 action,
@@ -146,6 +153,14 @@ public struct ChatMessageSurfaceView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .onAppear {
+            // A new runtime has no nodes yet. Its empty child cannot trigger
+            // onAppear, so start it from the stable message container.
+            if message.uiProgram != nil { _ = viewModel.runtime(for: message, hostContext: hostContext) }
+        }
+        .onChange(of: message.uiProgram) { _, program in
+            if program != nil { _ = viewModel.runtime(for: message, hostContext: hostContext) }
+        }
         .sheet(isPresented: $showSourceSheet) {
             MessageSourceSheet(
                 source: message.content.isEmpty ? (message.uiProgram?.fallbackMarkdown ?? "") : message.content,
@@ -395,7 +410,7 @@ public struct ChatMessageSurfaceView: View {
             strings: activeStrings,
             imageLoader: ChatImageLoader.shared,
             mediaUrlPolicy: DefaultMediaUrlPolicy(allowExternalMedia: true, allowLoopbackHTTP: true),
-            baseURL: viewModel.settings.resolvedBaseURL,
+            baseURL: baseURL,
             onAction: { action in
                 Task { @MainActor in
                     viewModel.handleAction(

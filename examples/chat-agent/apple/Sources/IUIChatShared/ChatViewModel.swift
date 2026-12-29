@@ -51,17 +51,17 @@ public final class ChatMessageRuntime: ObservableObject {
         onAction: @escaping (ActionEnvelope) -> Void
     ) {
         self.onAction = onAction
-        self.fallbackMarkdown = payload.fallbackMarkdown
 
         let sameProgram = mountedProgramId == payload.programId
         if sameProgram && payload.generation <= appliedGeneration {
             updateHostContext(hostContext)
             return
         }
-        if inFlightProgramId == payload.programId && inFlightGeneration == payload.generation {
+        if inFlightProgramId == payload.programId && (inFlightGeneration ?? -1) >= payload.generation {
             updateHostContext(hostContext)
             return
         }
+        if fallbackMarkdown != payload.fallbackMarkdown { fallbackMarkdown = payload.fallbackMarkdown }
 
         let enabled = PrimitiveRegistry.defaultEnabledExtendedTags
         let missing = PrimitiveRegistry.missingCapabilities(
@@ -92,7 +92,7 @@ public final class ChatMessageRuntime: ObservableObject {
             activeController = existing
         } else {
             let created = ProgramSessionController(
-                contextId: contextId,
+                contextId: contextId + "::" + UUID().uuidString,
                 sandbox: .shared,
                 enabledExtended: enabled
             )
@@ -108,7 +108,7 @@ public final class ChatMessageRuntime: ObservableObject {
         loadTask?.cancel()
         loadTask = Task { @MainActor [weak self] in
             let nextStore = await activeController.load(payload: payload, hostContext: hostContext)
-            guard let self, !Task.isCancelled else { return }
+            guard let self, !Task.isCancelled, self.controller === activeController else { return }
             self.inFlightProgramId = nil
             self.inFlightGeneration = nil
             self.mountedProgramId = payload.programId
@@ -124,7 +124,7 @@ public final class ChatMessageRuntime: ObservableObject {
         guard let activeController = controller else { return }
         Task { @MainActor [weak self] in
             let nextStore = await activeController.updateHostContext(hostContext)
-            guard let self else { return }
+            guard let self, self.controller === activeController else { return }
             self.store = nextStore
             await self.drainActions(from: activeController)
         }
@@ -138,7 +138,7 @@ public final class ChatMessageRuntime: ObservableObject {
                 args: args,
                 isUserInteraction: true
             )
-            guard let self else { return }
+            guard let self, self.controller === activeController else { return }
             self.store = nextStore
             await self.drainActions(from: activeController)
         }
@@ -160,6 +160,9 @@ public final class ChatMessageRuntime: ObservableObject {
     public func teardown() {
         loadTask?.cancel()
         loadTask = nil
+        mountedProgramId = nil
+        appliedGeneration = -1
+        lastHostContext = nil
         inFlightProgramId = nil
         inFlightGeneration = nil
         deliveredActionCount = 0
@@ -171,7 +174,7 @@ public final class ChatMessageRuntime: ObservableObject {
 
     private func drainActions(from activeController: ProgramSessionController) async {
         let emitted = await activeController.emittedActions
-        guard emitted.count > deliveredActionCount else { return }
+        guard controller === activeController, emitted.count > deliveredActionCount else { return }
         let fresh = Array(emitted[deliveredActionCount...])
         deliveredActionCount = emitted.count
         for action in fresh {
@@ -198,7 +201,14 @@ public final class ChatViewModel: ObservableObject {
     @Published public private(set) var models: [ModelOption] = []
     @Published public var selectedModelId: String = "demo-stream"
     @Published public private(set) var sessions: [SessionSummary] = []
-    @Published public var activeSession: ChatSession?
+    @Published public var activeSession: ChatSession? {
+        didSet {
+            guard oldValue?.id != activeSession?.id else { return }
+            let retired = runtimes
+            runtimes.removeAll()
+            for runtime in retired.values { runtime.teardown() }
+        }
+    }
     @Published public private(set) var isStreaming: Bool = false
     @Published public private(set) var isLoading: Bool = false
     @Published public var errorMessage: String?
@@ -208,6 +218,8 @@ public final class ChatViewModel: ObservableObject {
     private let api = ChatAPIClient()
     private var runtimes: [String: ChatMessageRuntime] = [:]
     private var activeStreamTask: Task<Void, Never>?
+    private var turn: UInt64 = 0
+    private var selection: UInt64 = 0
     private var lastHostContext = HostContext(theme: .light, breakpoint: .compact, locale: "en-US")
     private var onOpenURL: ((URL) -> Void)?
 
@@ -226,26 +238,24 @@ public final class ChatViewModel: ObservableObject {
         return models.first(where: { $0.id == selectedModelId })?.label ?? selectedModelId
     }
 
-    public func runtime(for message: ChatMessage, hostContext: HostContext) -> ChatMessageRuntime {
-        let messageId = message.id
-        if let existing = runtimes[messageId] {
-            if let program = message.uiProgram {
-                existing.apply(payload: program, hostContext: hostContext) { [weak self] action in
-                    guard let self else { return }
-                    self.handleAction(action, sourceMessageId: messageId, hostContext: self.lastHostContext)
-                }
-            }
-            return existing
-        }
+    /// Retrieving a row during body evaluation must never publish a new value.
+    func presentationRuntime(for messageId: String) -> ChatMessageRuntime {
+        if let existing = runtimes[messageId] { return existing }
         let created = ChatMessageRuntime(messageId: messageId)
         runtimes[messageId] = created
+        return created
+    }
+
+    public func runtime(for message: ChatMessage, hostContext: HostContext) -> ChatMessageRuntime {
+        let messageId = message.id
+        let runtime = presentationRuntime(for: messageId)
         if let program = message.uiProgram {
-            created.apply(payload: program, hostContext: hostContext) { [weak self] action in
-                guard let self else { return }
+            runtime.apply(payload: program, hostContext: hostContext) { [weak self, weak runtime] action in
+                guard let self, let runtime, self.runtimes[messageId] === runtime else { return }
                 self.handleAction(action, sourceMessageId: messageId, hostContext: self.lastHostContext)
             }
         }
-        return created
+        return runtime
     }
 
     public func bootstrap(hostContext: HostContext) async {
@@ -280,6 +290,8 @@ public final class ChatViewModel: ObservableObject {
     }
 
     public func newChat() {
+        selection &+= 1
+        isLoading = false
         stopStreaming()
         activeSession = nil
         errorMessage = nil
@@ -287,18 +299,21 @@ public final class ChatViewModel: ObservableObject {
 
     public func selectSession(id: String, hostContext: HostContext) async {
         guard !isStreaming else { return }
+        selection &+= 1
+        let request = selection
         lastHostContext = hostContext
         isLoading = true
-        defer { isLoading = false }
+        defer { if selection == request { isLoading = false } }
         do {
             let loaded = try await api.fetchSession(settings: settings, id: id)
-            preloadRuntimes(for: loaded, hostContext: hostContext)
+            guard selection == request, !Task.isCancelled else { return }
             activeSession = loaded
             if let modelId = loaded.modelId, !modelId.isEmpty {
                 selectedModelId = modelId
             }
             errorMessage = nil
         } catch {
+            guard selection == request else { return }
             errorMessage = error.localizedDescription
         }
     }
@@ -319,6 +334,7 @@ public final class ChatViewModel: ObservableObject {
 
     public func stopStreaming() {
         guard isStreaming else { return }
+        turn &+= 1
         activeStreamTask?.cancel()
         activeStreamTask = nil
         isStreaming = false
@@ -343,6 +359,10 @@ public final class ChatViewModel: ObservableObject {
     ) {
         let prompt = rawPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !prompt.isEmpty, !isStreaming else { return }
+        selection &+= 1
+        isLoading = false
+        turn &+= 1
+        let currentTurn = turn
         self.lastHostContext = hostContext
         if let onOpenURL { self.onOpenURL = onOpenURL }
 
@@ -355,8 +375,13 @@ public final class ChatViewModel: ObservableObject {
 
         activeStreamTask?.cancel()
         activeStreamTask = Task { @MainActor [weak self] in
-            guard let self else { return }
-            defer { self.isStreaming = false }
+            guard let self, self.turn == currentTurn else { return }
+            defer {
+                if self.turn == currentTurn {
+                    self.isStreaming = false
+                    self.activeStreamTask = nil
+                }
+            }
 
             do {
                 let targetSession: ChatSession
@@ -367,6 +392,7 @@ public final class ChatViewModel: ObservableObject {
                         settings: settingsSnapshot,
                         modelId: chosenModel
                     )
+                    guard self.turn == currentTurn, !Task.isCancelled else { return }
                     self.activeSession = created
                     self.upsertSummary(created.summary)
                     targetSession = created
@@ -390,26 +416,23 @@ public final class ChatViewModel: ObservableObject {
                     modelId: chosenModel,
                     context: resolvedContext
                 ) { [weak self] event in
-                    guard let self else { return }
+                    guard let self, self.turn == currentTurn, self.activeSession?.id == targetSession.id else { return }
                     self.applyStreamEvent(
                         event,
                         activeAssistantId: &activeAssistantId,
-                        hostContext: hostContext
+                        hostContext: self.lastHostContext
                     )
                 }
 
                 // Refresh session list & latest persisted metadata cleanly
-                if let updated = try? await self.api.listSessions(settings: settingsSnapshot) {
+                if self.turn == currentTurn, let updated = try? await self.api.listSessions(settings: settingsSnapshot),
+                   self.turn == currentTurn {
                     self.sessions = updated
                 }
             } catch is CancellationError {
-                if let sid = self.activeSession?.id,
-                   let reloaded = try? await self.api.fetchSession(settings: settingsSnapshot, id: sid) {
-                    self.preloadRuntimes(for: reloaded, hostContext: hostContext)
-                    self.activeSession = reloaded
-                    self.upsertSummary(reloaded.summary)
-                }
+                return
             } catch {
+                guard self.turn == currentTurn else { return }
                 self.errorMessage = error.localizedDescription
                 if let idx = self.activeSession?.messages.indices.last,
                    self.activeSession?.messages[idx].isUser == false {
@@ -426,6 +449,7 @@ public final class ChatViewModel: ObservableObject {
         hostContext: HostContext,
         openURL: ((URL) -> Void)? = nil
     ) {
+        if let sourceMessageId, activeSession?.messages.contains(where: { $0.id == sourceMessageId }) != true { return }
         if let openURL { self.onOpenURL = openURL }
         switch action.standardAction {
         case let .openURL(raw):
@@ -477,8 +501,7 @@ public final class ChatViewModel: ObservableObject {
         hostContext: HostContext
     ) {
         guard var session = activeSession else { return }
-        let idx = session.messages.firstIndex(where: { $0.id == activeAssistantId }) ?? (session.messages.count - 1)
-        guard session.messages.indices.contains(idx) else { return }
+        guard let idx = session.messages.firstIndex(where: { $0.id == activeAssistantId }) else { return }
 
         switch event {
         case let .session(header):
@@ -540,12 +563,7 @@ public final class ChatViewModel: ObservableObject {
                 session.messages[idx].statusText = nil
             }
             activeSession = session
-            let rt = runtime(for: session.messages[idx], hostContext: hostContext)
-            let msgId = session.messages[idx].id
-            rt.apply(payload: program, hostContext: hostContext) { [weak self] action in
-                guard let self else { return }
-                self.handleAction(action, sourceMessageId: msgId, hostContext: self.lastHostContext)
-            }
+            _ = runtime(for: session.messages[idx], hostContext: hostContext)
 
         case let .done(_, serverMessageId, content, uiProgram, toolEvents, mode):
             if let serverMessageId, !serverMessageId.isEmpty, activeAssistantId != serverMessageId {
@@ -572,13 +590,8 @@ public final class ChatViewModel: ObservableObject {
                 session.messages[idx].isStreaming = false
             }
             activeSession = session
-            if let finalProgram = session.messages[idx].uiProgram {
-                let rt = runtime(for: session.messages[idx], hostContext: hostContext)
-                let msgId = session.messages[idx].id
-                rt.apply(payload: finalProgram, hostContext: hostContext) { [weak self] action in
-                    guard let self else { return }
-                    self.handleAction(action, sourceMessageId: msgId, hostContext: self.lastHostContext)
-                }
+            if session.messages[idx].uiProgram != nil {
+                _ = runtime(for: session.messages[idx], hostContext: hostContext)
             } else {
                 runtimes.removeValue(forKey: session.messages[idx].id)?.teardown()
             }
@@ -589,19 +602,6 @@ public final class ChatViewModel: ObservableObject {
             session.messages[idx].isStreaming = false
             session.messages[idx].statusText = nil
             activeSession = session
-        }
-    }
-
-    private func preloadRuntimes(for session: ChatSession, hostContext: HostContext) {
-        for msg in session.messages where !msg.isUser {
-            if let program = msg.uiProgram {
-                let rt = runtime(for: msg, hostContext: hostContext)
-                let msgId = msg.id
-                rt.apply(payload: program, hostContext: hostContext) { [weak self] action in
-                    guard let self else { return }
-                    self.handleAction(action, sourceMessageId: msgId, hostContext: self.lastHostContext)
-                }
-            }
         }
     }
 
