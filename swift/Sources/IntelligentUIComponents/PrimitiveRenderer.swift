@@ -184,11 +184,11 @@ struct PrimitiveNodeView: View {
 
             // Core: Typography (4)
             case .title: // tag:title
-                TitlePrimitiveView(store: store, element: el, config: config)
+                TitlePrimitiveView(store: store, element: el, config: config).equatable()
             case .text: // tag:text
-                TextPrimitiveView(store: store, element: el, config: config)
+                TextPrimitiveView(store: store, element: el, config: config).equatable()
             case .badge: // tag:badge
-                BadgePrimitiveView(store: store, element: el, config: config)
+                BadgePrimitiveView(store: store, element: el, config: config).equatable()
             case .markdown: // tag:markdown
                 MarkdownPrimitiveView(store: store, element: el, config: config)
 
@@ -228,7 +228,7 @@ struct PrimitiveNodeView: View {
             case .map: // tag:map
                 MapPrimitiveView(element: el, config: config)
             case .svg: // tag:svg
-                SvgPrimitiveView(store: store, element: el, config: config)
+                SvgPrimitiveView(store: store, element: el, config: config).equatable()
             case .math: // tag:math
                 MathPrimitiveView(element: el, config: config).equatable()
             case .timeline: // tag:timeline

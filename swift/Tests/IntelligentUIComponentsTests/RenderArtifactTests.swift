@@ -54,3 +54,34 @@ func cacheDoesNotFreezeInk() throws {
     #expect(day == (try parse(.light)))
     #expect(day.runs.compactMap(\.link) == night.runs.compactMap(\.link))
 }
+
+@Test("Passive branches follow descendant edits, sibling order, deep styling and theme but ignore unrelated patches")
+@MainActor
+func passiveBranchDependencies() throws {
+    var store = VirtualNodeStore()
+    store.apply([
+        .createElement(id: 1, type: "text"), .moveNode(id: 1, parentId: 0, index: 0),
+        .createElement(id: 2, type: "text"), .moveNode(id: 2, parentId: 1, index: 0),
+        .createText(id: 3, text: "12"), .moveNode(id: 3, parentId: 2, index: 0),
+        .createText(id: 4, text: " units"), .moveNode(id: 4, parentId: 2, index: 1),
+        .createText(id: 5, text: "aside"), .moveNode(id: 5, parentId: 0, index: 1),
+    ], generation: 1)
+    func view(_ store: VirtualNodeStore, tokens: ThemeTokens = .light) throws -> TextPrimitiveView {
+        TextPrimitiveView(store: store, element: try #require(store.element(for: 1)), config: .init(tokens: tokens))
+    }
+    let initial = try view(store)
+    store.apply([.setText(id: 5, text: "irrelevant")], generation: 2)
+    let unrelated = try view(store)
+    #expect(initial == unrelated)
+    let dark = try view(store, tokens: .dark)
+    #expect(initial != dark)
+    for op in [PatchOp.setText(id: 3, text: "13"),
+               .setProp(id: 2, name: "weight", value: .string("bold")),
+               .moveNode(id: 4, parentId: 2, index: 0), .destroyNode(id: 3)] {
+        let previous = try view(store)
+        store.apply([op], generation: store.generation + 1)
+        let updated = try view(store)
+        #expect(previous.element == updated.element)
+        #expect(previous != updated)
+    }
+}

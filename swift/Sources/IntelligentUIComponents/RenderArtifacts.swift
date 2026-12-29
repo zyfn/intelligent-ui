@@ -58,3 +58,35 @@ extension MarkdownBlockContentView: Equatable {
             && lhs.config.tokens == rhs.config.tokens && lhs.config.strings == rhs.config.strings
     }
 }
+
+// These views only draw their own immutable inline or vector content. Their
+// root element can be unchanged while a descendant gets a setText/setProp.
+// Compare that branch, never the generation or an entire retained transcript.
+// Interaction, media, navigation and container views deliberately opt out.
+protocol PassiveBranch: View, Equatable {
+    nonisolated var element: VirtualElementNode { get }
+    nonisolated var store: VirtualNodeStore { get }
+    nonisolated var config: IntelligentUIRenderConfig { get }
+}
+
+extension PassiveBranch {
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        guard lhs.element == rhs.element,
+              lhs.config.tokens == rhs.config.tokens,
+              lhs.config.theme == rhs.config.theme,
+              lhs.config.strings == rhs.config.strings else { return false }
+        var pending = lhs.element.children
+        var remaining = lhs.store.nodeCount
+        while let id = pending.popLast() {
+            guard remaining > 0, let old = lhs.store.node(for: id), old == rhs.store.node(for: id) else { return false }
+            remaining -= 1
+            if case let .element(node) = old { pending.append(contentsOf: node.children) }
+        }
+        return true
+    }
+}
+
+extension TitlePrimitiveView: PassiveBranch {}
+extension TextPrimitiveView: PassiveBranch {}
+extension BadgePrimitiveView: PassiveBranch {}
+extension SvgPrimitiveView: PassiveBranch {}
