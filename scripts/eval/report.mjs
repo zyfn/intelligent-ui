@@ -23,7 +23,7 @@ export function summarize(cases) {
     pureProsePassCount: count(prose, (c) => c.pureProseRestrained),
     readOnlyCases: readOnly.length,
     unsolicitedFormCount: count(readOnly, (c) => c.hasFormControls),
-    macroHitCount: count(required, (c) => c.compiled && c.macros.some((m) => m !== "FollowUp")),
+    componentHitCount: count(required, (c) => c.compiled && (c.components ?? []).some((m) => m !== "FollowUp")),
     followUpCount: count(cases, (c) => c.hasFollowUp),
     repairedCount: count(cases, (c) => c.repair === "repaired"),
     fallbackCount: count(cases, (c) => c.repair === "fallback"),
@@ -40,7 +40,7 @@ export function summarize(cases) {
     ...rates("zeroAnomaly", totals.zeroAnomalyCount, cases.length),
     ...rates("pureProseRestraint", totals.pureProsePassCount, prose.length),
     ...rates("unsolicitedForm", totals.unsolicitedFormCount, readOnly.length),
-    ...rates("macroHit", totals.macroHitCount, required.length),
+    ...rates("componentHit", totals.componentHitCount, required.length),
     ...rates("followUp", totals.followUpCount, cases.length),
   };
 }

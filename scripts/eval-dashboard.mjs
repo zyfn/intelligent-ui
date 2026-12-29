@@ -337,7 +337,7 @@ function renderScoreboard(runA, runB) {
   rate("No anomaly", "zeroAnomaly", s.zeroAnomalyCount, s.totalCases);
   rate("Unsolicited forms", "unsolicitedForm", s.unsolicitedFormCount, s.readOnlyCases, true);
   rate("Prose restraint", "pureProseRestraint", s.pureProsePassCount, s.pureProseCases);
-  rate("Macro use", "macroHit", s.macroHitCount, s.uiCases, null);
+  rate("Component use", "componentHit", s.componentHitCount, s.uiCases, null);
   rate("FollowUp use", "followUp", s.followUpCount, s.totalCases, null);
   kpis.push({ label: "State loopback", val: s.loopbackPassed == null ? "n/a" : s.loopbackPassed ? "PASS" : "FAIL" });
   kpis.push({ label: "All turns captured", val: runA.cases.filter(hasScreenshots).length + " / " + runA.cases.length });
@@ -371,7 +371,7 @@ function renderCard(run, c, labelPrefix, reviews) {
   if (Number.isFinite(c.frameCount)) pill(c.frameCount + " frames");
   if (Number.isFinite(c.imageCount)) pill(c.imageCount + " image sources", c.needsImage && !c.imageCount ? "warn" : "");
   if (c.hasFollowUp) pill("FollowUp");
-  if (c.macros?.length) pill(c.macros.join(", "));
+  if (c.components?.length) pill(c.components.join(", "));
   pill(((c.toolCount || 0) + (c.followUp?.toolCount || 0)) + " tools · " + ((c.elapsedMs || 0) / 1000).toFixed(1) + "s");
   if (!ready) pill("Missing screenshots", "warn");
   if (needsFix) pill("Reviewer · Needs fix", "err");

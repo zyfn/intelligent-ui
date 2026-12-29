@@ -3,28 +3,28 @@ import GalleryShared
 import IntelligentUICore
 import Testing
 
-@Test("Gallery keeps the original 18 technical scenes and covers 33 primitives and 4 macros")
+@Test("Gallery keeps the original 18 technical scenes and covers 33 primitives and 4 host components")
 func galleryCatalogDecodesRealSchemaV2() throws {
     let catalog = try GalleryCatalogLoader.load()
     #expect(catalog.schemaVersion == 2)
     let primitiveTags = PrimitiveTag.allCases.map(\.rawValue).sorted()
     #expect(catalog.coveredPrimitives.sorted() == primitiveTags)
     #expect(catalog.components.map(\.tag).sorted() == primitiveTags)
-    #expect(catalog.macros.count == 4)
+    #expect(catalog.hostComponents.count == 4)
     #expect(catalog.items.count == 18)
     #expect(catalog.componentGroups().count == 4)
-    #expect(!catalog.macroGroups().isEmpty)
+    #expect(!catalog.hostComponentGroups().isEmpty)
 
     let colDoc = try #require(catalog.components.first { $0.tag == "col" })
     #expect(colDoc.jsxName == "Col")
     #expect(colDoc.presets.count >= 2)
     #expect(colDoc.internalProps.contains("grow"))
 
-    let expectedMacros = Set(["ProductCard", "TransportCard", "WeatherCard", "FollowUp"])
-    let actualMacros = Set(catalog.macros.map(\.jsxName))
-    #expect(actualMacros == expectedMacros)
-    for macro in catalog.macros {
-        #expect(!macro.presets.isEmpty, "Macro \(macro.jsxName) must expose at least one preset")
+    let expectedHostComponents = Set(["ProductCard", "TransportCard", "WeatherCard", "FollowUp"])
+    let actualHostComponents = Set(catalog.hostComponents.map(\.jsxName))
+    #expect(actualHostComponents == expectedHostComponents)
+    for comp in catalog.hostComponents {
+        #expect(!comp.presets.isEmpty, "Host component \(comp.jsxName) must expose at least one preset")
     }
 }
 
@@ -128,31 +128,31 @@ func galleryDemoImageLoaderOfflineArtworks() async throws {
     }
 }
 
-@Test("GalleryLiveCompiler compiles canonical Tier-2 extension macros in-process via JavaScriptCore")
-func galleryLiveCompilerCompilesCanonicalMacros() async throws {
+@Test("GalleryLiveCompiler compiles standard Tier-2 host components in-process via JavaScriptCore")
+func galleryLiveCompilerCompilesStandardHostComponents() async throws {
     let catalog = try GalleryCatalogLoader.load()
-    #expect(catalog.macros.count == 4)
+    #expect(catalog.hostComponents.count == 4)
 
-    let dataSeparatedMacros = Set(["ProductCard", "TransportCard", "WeatherCard"])
-    for macro in catalog.macros {
-        let firstPreset = try #require(macro.presets.first)
-        if dataSeparatedMacros.contains(macro.jsxName) {
-            #expect(firstPreset.payload.componentResults != nil, "Data-separated macro \(macro.jsxName) preset must carry out-of-band componentResults")
+    let dataSeparatedComponents = Set(["ProductCard", "TransportCard", "WeatherCard"])
+    for comp in catalog.hostComponents {
+        let firstPreset = try #require(comp.presets.first)
+        if dataSeparatedComponents.contains(comp.jsxName) {
+            #expect(firstPreset.payload.componentResults != nil, "Data-separated host component \(comp.jsxName) preset must carry out-of-band componentResults")
         }
         let compiled = await GalleryLiveCompiler.shared.compile(
             mdx: firstPreset.mdx,
-            programId: "test-macro-\(macro.tag)",
+            programId: "test-host-\(comp.tag)",
             generation: 1,
             componentResults: firstPreset.payload.componentResults
         )
         switch compiled {
         case let .success(ok):
-            #expect(!ok.payload.code.isEmpty, "Expected compiled JS code for macro \(macro.jsxName)")
-            if dataSeparatedMacros.contains(macro.jsxName) {
-                #expect(ok.payload.componentResults == firstPreset.payload.componentResults, "Live compiler must preserve componentResults for \(macro.jsxName)")
+            #expect(!ok.payload.code.isEmpty, "Expected compiled JS code for host component \(comp.jsxName)")
+            if dataSeparatedComponents.contains(comp.jsxName) {
+                #expect(ok.payload.componentResults == firstPreset.payload.componentResults, "Live compiler must preserve componentResults for \(comp.jsxName)")
             }
         case let .failure(err):
-            Issue.record("Failed to live-compile macro \(macro.jsxName): \(err.formattedDiagnostic)")
+            Issue.record("Failed to live-compile host component \(comp.jsxName): \(err.formattedDiagnostic)")
         }
     }
 }

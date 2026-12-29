@@ -2,7 +2,7 @@ import { compileMdx } from "@intelligent-ui/compiler";
 import { parseUIProgramPayload, VirtualNodeStore } from "@intelligent-ui/protocol";
 import { createSandboxHost } from "@intelligent-ui/sandbox-runtime";
 import { renderStoreToVNode } from "@intelligent-ui/web";
-import { STANDARD_COMPONENTS } from "../../scripts/gallery-macros.mjs";
+import { STANDARD_COMPONENTS } from "../../scripts/gallery-components.mjs";
 import { observe } from "../../../shared/observe-tree.mjs";
 
 const macroNames = Object.keys(STANDARD_COMPONENTS);

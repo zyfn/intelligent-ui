@@ -23,13 +23,13 @@ public struct GalleryCatalog: Codable, Sendable, Equatable {
     public let coveredPrimitives: [String]
     public let sections: [GallerySection]
     public let components: [GalleryComponentDoc]
-    public let macros: [GalleryComponentDoc]
+    public let hostComponents: [GalleryComponentDoc]
     public let items: [GalleryItem]
     public let featured: [GalleryItem]
     public let designSpec: GalleryDesignSpec?
 
     private enum CodingKeys: String, CodingKey {
-        case schemaVersion, coveredPrimitives, sections, components, macros, items, featured, designSpec
+        case schemaVersion, coveredPrimitives, sections, components, hostComponents, items, featured, designSpec
     }
 
     public init(from decoder: Decoder) throws {
@@ -38,7 +38,7 @@ public struct GalleryCatalog: Codable, Sendable, Equatable {
         self.coveredPrimitives = try c.decodeIfPresent([String].self, forKey: .coveredPrimitives) ?? []
         self.sections = try c.decodeIfPresent([GallerySection].self, forKey: .sections) ?? []
         self.components = try c.decodeIfPresent([GalleryComponentDoc].self, forKey: .components) ?? []
-        self.macros = try c.decodeIfPresent([GalleryComponentDoc].self, forKey: .macros) ?? []
+        self.hostComponents = try c.decodeIfPresent([GalleryComponentDoc].self, forKey: .hostComponents) ?? []
         self.items = try c.decodeIfPresent([GalleryItem].self, forKey: .items) ?? []
         self.featured = try c.decodeIfPresent([GalleryItem].self, forKey: .featured) ?? []
         self.designSpec = try? c.decodeIfPresent(GalleryDesignSpec.self, forKey: .designSpec)
@@ -67,8 +67,8 @@ public struct GalleryCatalog: Codable, Sendable, Equatable {
         groupDocs(components)
     }
 
-    public func macroGroups() -> [(id: String, titleZh: String, titleEn: String, items: [GalleryComponentDoc])] {
-        groupDocs(macros)
+    public func hostComponentGroups() -> [(id: String, titleZh: String, titleEn: String, items: [GalleryComponentDoc])] {
+        groupDocs(hostComponents)
     }
 
     private func groupDocs(_ docs: [GalleryComponentDoc]) -> [(id: String, titleZh: String, titleEn: String, items: [GalleryComponentDoc])] {

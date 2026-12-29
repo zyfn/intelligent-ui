@@ -81,12 +81,6 @@ export function checkImportBoundaries(filesByLayer) {
       forbidden: /from\s+["'](react|react-dom)["']/,
       message: "packages/web/src/core must remain pure TypeScript (no React)",
     },
-    {
-      layer: "androidCore",
-      ruleId: "LAYER_ANDROID_CORE_PURE",
-      forbidden: /^\s*import\s+(android\.|androidx\.compose\.)/m,
-      message: "android/core must remain pure Kotlin (no android.* or Compose)",
-    },
   ];
 
   for (const rule of rules) {
@@ -419,7 +413,6 @@ function runSelfTest() {
     swiftSandbox: [{ path: "Sandbox.swift", content: "import Foundation\nimport JavaScriptCore\nimport IntelligentUICore" }],
     swiftComponents: [{ path: "View.swift", content: "import SwiftUI\nimport IntelligentUICore" }],
     webCore: [{ path: "core.ts", content: "export const ok = true;" }],
-    androidCore: [{ path: "Core.kt", content: "package dev.intelligentui.core" }],
   });
   if (cleanImports.length !== 0) {
     failures.push(`Self-test positive import check failed: ${JSON.stringify(cleanImports)}`);
@@ -619,7 +612,6 @@ function main() {
     swiftSandbox: readLayer("swift/Sources/IntelligentUISandbox", [".swift"]),
     swiftComponents: readLayer("swift/Sources/IntelligentUIComponents", [".swift"]),
     webCore: readLayer("packages/web/src/core", [".ts", ".tsx"]),
-    androidCore: readLayer("android/core", [".kt"]),
   };
   violations.push(...checkImportBoundaries(layers));
   violations.push(
@@ -742,7 +734,6 @@ function main() {
     ...walkFiles(join(REPO_ROOT, "spec"), [".json", ".mdx"]),
     ...walkFiles(join(REPO_ROOT, "packages"), [".ts", ".tsx", ".mjs", ".json", ".md"]),
     ...walkFiles(join(REPO_ROOT, "swift"), [".swift"]),
-    ...walkFiles(join(REPO_ROOT, "android"), [".kt", ".kts", ".md"]),
     ...walkFiles(join(REPO_ROOT, "docs"), [".md"]),
     join(REPO_ROOT, "AGENTS.md"),
     join(REPO_ROOT, "README.md"),

@@ -563,7 +563,14 @@ export class WebProgramSessionController {
       this.lastDefinitions = { ...(this.lastDefinitions ?? {}), ...payload.definitions };
     }
     if (payload.componentResults !== undefined) {
-      this.lastComponentResults = { ...(this.lastComponentResults ?? {}), ...payload.componentResults };
+      const merged = { ...(this.lastComponentResults ?? {}) };
+      for (const [k, v] of Object.entries(payload.componentResults)) {
+        if (v?.status === "pending" && merged[k] && merged[k]!.status !== "pending") {
+          continue;
+        }
+        merged[k] = v;
+      }
+      this.lastComponentResults = merged;
     }
     const mergedDefinitions = this.lastDefinitions ?? payload.definitions;
     const mergedAsync = this.lastComponentResults ?? payload.componentResults;

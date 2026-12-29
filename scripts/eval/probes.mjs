@@ -89,7 +89,7 @@ function validMap({ crs, markers, routes }) {
 
 // Check the reference agent's entity shape, not just an MDX tag or the size of
 // componentResults. Each distinct candidate must match a different rendered card.
-function checkEntities(spec, program, nodes, store, macros, add) {
+function checkEntities(spec, program, nodes, store, components, add) {
   const prefix = { WeatherCard: "w", ProductCard: "h", TransportCard: "t" }[spec.entity];
   const cards = nodes.filter((n) => n.type === "card").map((n) => store.collectPlainText(n.id));
   const matched = new Set();
@@ -114,12 +114,12 @@ function checkEntities(spec, program, nodes, store, macros, add) {
     cards.splice(index, 1);
     matched.add(key);
   }
-  add("entity.cards", macros.includes(spec.entity) && matched.size >= spec.count,
+  add("entity.cards", components.includes(spec.entity) && matched.size >= spec.count,
     `${spec.entity} 去重、已解析且卡片信息匹配 ${matched.size}/${spec.count}`);
 }
 
-export async function runProbe(spec, { program, controller, text, macros, nodes }, add) {
-  if (spec.entity) checkEntities(spec, program, nodes, controller.store, macros, add);
+export async function runProbe(spec, { program, controller, text, components, nodes }, add) {
+  if (spec.entity) checkEntities(spec, program, nodes, controller.store, components, add);
   const has = (type, test) => nodes.some((n) => n.type === type && test(n.props));
   switch (spec.probe) {
     case "route":

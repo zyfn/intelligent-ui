@@ -387,7 +387,7 @@ function salvagePartialJsxTag(rawFragment: string): string | null {
  * Safely closes truncated streaming MDX chunks at arbitrary token boundaries.
  * - Tracks Markdown fenced code blocks (` ``` ` / ` ~~~ `) so `<` or `{` inside streamed
  *   code blocks are never misclassified as unclosed JSX tags, and closes open code fences.
- * - Progressively salvages partially-streamed data-driven JSX components & macros
+ * - Progressively salvages partially-streamed data-driven JSX primitives & host components
  *   (rows, items, tiles, markers, text props) instead of hiding them until `/>`.
  * - Drops incomplete trailing JSX expressions or unready tags cleanly.
  * - Auto-closes any unclosed JSX container tags on the stack in LIFO order.

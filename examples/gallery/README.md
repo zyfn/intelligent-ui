@@ -12,7 +12,7 @@ IUI_GALLERY_INITIAL_LANG=zh npm run gallery
 
 ## 从一个场景开始
 
-场景库先展示消费决策和图文阅读各 6 项。每个场景内有 3 个例子，使用画布上方的示例菜单或 iOS 详情页的分段选择器切换。18 个技术场景、33 个原语及 4 个宏仍可单独查看。中英文切换针对工作台说明，示例正文保留原语言。
+场景库先展示消费决策和图文阅读各 6 项。每个场景内有 3 个例子，使用画布上方的示例菜单或 iOS 详情页的分段选择器切换。18 个技术场景、33 个原语及 4 个宿主组件仍可单独查看。中英文切换针对工作台说明，示例正文保留原语言。
 
 | 场景 | 值得试的变化 |
 | --- | --- |
@@ -32,6 +32,6 @@ IUI_GALLERY_INITIAL_LANG=zh IUI_GALLERY_INITIAL_ID=C03-01 npm run gallery
 ## 如何维护
 
 - [experience-specs.mjs](scripts/experience-specs.mjs) 定义消费与图文的可复现内容。[featured-scenes.mjs](scripts/featured-scenes.mjs) 选择面向用户的示例及顺序，首个选择作为默认展示。新示例用稳定编号，避免复制另一份 MDX。
-- [component-specs.mjs](scripts/component-specs.mjs) 和 [macro-specs.mjs](scripts/macro-specs.mjs) 维护基础组件和共享宏的预设。技术场景在 [build-catalog.mjs](scripts/build-catalog.mjs)。修改源文件后运行 `npm run gallery:build` 生成资源。
+- [component-specs.mjs](scripts/component-specs.mjs) 和 [host-component-specs.mjs](scripts/host-component-specs.mjs) 维护基础组件和共享宿主组件的预设。技术场景在 [build-catalog.mjs](scripts/build-catalog.mjs)。修改源文件后运行 `npm run gallery:build` 生成资源。
 - [自动回归](Tests/Regression/) 检查 380 条固定输入及选中的对照，包括 24 个沙箱回调。它们随 `npm run verify` 执行，不计入生成式评测。也可以单独运行 `npm run test:gallery`。在 macOS 还可运行 `swift test --package-path examples/gallery` 核对本地编译。
 - `npm run gallery:export` 使用 iPhone 模拟器导出首页和 30 个场景的默认画面，浅色和深色共 62 张。打开 `examples/gallery/.output/gallery.html` 查看，请保留旁边的 screenshots 目录。交互与其他内容变体在原生应用中操作。

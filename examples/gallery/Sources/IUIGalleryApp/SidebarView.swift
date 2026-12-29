@@ -10,7 +10,7 @@ public struct SidebarView: View {
     @Binding public var sidebarMode: GallerySidebarMode
     @Binding public var searchText: String
     @Binding public var selectedComponentTag: String
-    @Binding public var selectedMacroTag: String
+    @Binding public var selectedHostComponentTag: String
     @Binding public var selectedSceneId: String
     @Binding public var selectedSpecSection: DesignSpecSection
 
@@ -21,7 +21,7 @@ public struct SidebarView: View {
     private var searchPlaceholder: String {
         switch sidebarMode {
         case .components: return preferences.isEnglish ? "Search primitives" : "搜索原语"
-        case .macros: return preferences.isEnglish ? "Search macros" : "搜索宏组件"
+        case .hostComponents: return preferences.isEnglish ? "Search host components" : "搜索宿主组件"
         case .scenes: return preferences.isEnglish ? "Search scenes" : "搜索场景"
         case .designSpec: return ""
         }
@@ -35,7 +35,7 @@ public struct SidebarView: View {
                 Text("IUIGallery")
                     .font(.system(size: 14.5, weight: .bold))
                 Spacer()
-                Text(catalog.macros.isEmpty ? "\(catalog.components.count)" : "\(catalog.components.count)+\(catalog.macros.count)")
+                Text(catalog.hostComponents.isEmpty ? "\(catalog.components.count)" : "\(catalog.components.count)+\(catalog.hostComponents.count)")
                     .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 6)
@@ -61,10 +61,10 @@ public struct SidebarView: View {
                     count: "\(catalog.components.count)"
                 )
                 sidebarModeButton(
-                    mode: .macros,
+                    mode: .hostComponents,
                     icon: "puzzlepiece.extension",
-                    title: preferences.isEnglish ? "Macros" : "宏组件",
-                    count: "\(catalog.macros.count)"
+                    title: preferences.isEnglish ? "Components" : "宿主组件",
+                    count: "\(catalog.hostComponents.count)"
                 )
                 sidebarModeButton(
                     mode: .designSpec,
@@ -76,7 +76,7 @@ public struct SidebarView: View {
             .padding(.horizontal, 10)
             .padding(.bottom, 10)
 
-            // Search Field (shown for scenes, primitives & macros)
+            // Search Field (shown for scenes, primitives & host components)
             if sidebarMode != .designSpec {
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass")
@@ -115,8 +115,8 @@ public struct SidebarView: View {
                     switch sidebarMode {
                     case .components:
                         groupedDocsList(groups: catalog.componentGroups(), selectedTag: $selectedComponentTag)
-                    case .macros:
-                        groupedDocsList(groups: catalog.macroGroups(), selectedTag: $selectedMacroTag)
+                    case .hostComponents:
+                        groupedDocsList(groups: catalog.hostComponentGroups(), selectedTag: $selectedHostComponentTag)
                     case .scenes:
                         scenesList
                     case .designSpec:

@@ -40,7 +40,7 @@
       : (parsedAmount && parsedAmount.embeddedCurrency ? normalizeCurrency(parsedAmount.embeddedCurrency) : "");
   const unit = p.unit ? String(p.unit).trim() : "";
   const promotion = p.promotion ? String(p.promotion).trim() : "";
-  const subtext = (p.subtext || p.priceNote) ? String(p.subtext || p.priceNote).trim() : "";
+  const subtext = p.subtext ? String(p.subtext).trim() : "";
 
   const cleanedAmount = typeof p.amount === "number" ? String(p.amount) : String(p.amount ?? "").trim();
   const isNumeric = Boolean(parsedAmount && Number.isFinite(parsedAmount.num));

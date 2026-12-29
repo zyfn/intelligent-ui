@@ -1,4 +1,5 @@
 import {
+  detectPatchOpAnomalies,
   isAllowedActionUrl,
   type ActionEnvelope,
   type ComponentResultEnvelope,
@@ -7,7 +8,6 @@ import {
   type PropValue,
   type SandboxStepResult,
 } from "@intelligent-ui/protocol";
-import { scanPatchOpAnomalies } from "./anomaly-scan.js";
 import { captureFunctionConstructor } from "./harden.js";
 import { FRAGMENT_TYPE, jsx, Reconciler, type ComponentFn, type VNodeChild } from "./reconciler.js";
 import { createSignalContext, type SignalContext } from "./signals.js";
@@ -487,7 +487,7 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
 
       const { ops, nodeErrors } = ctx.reconciler.commit(tree);
       ctx.signals.clearDirtyRender();
-      const anomalies = scanPatchOpAnomalies(ops);
+      const anomalies = detectPatchOpAnomalies(ops);
       const accessedIds = [...ctx.accessedComponentResultIds];
 
       return {
@@ -580,7 +580,14 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
         mergeSafeDefinitions(ctx.definitions, definitions);
       }
       if (componentResults !== undefined) {
-        ctx.componentResults = { ...ctx.componentResults, ...componentResults };
+        const merged = { ...ctx.componentResults };
+        for (const [k, v] of Object.entries(componentResults)) {
+          if (v?.status === "pending" && merged[k] && merged[k]!.status !== "pending") {
+            continue;
+          }
+          merged[k] = v;
+        }
+        ctx.componentResults = merged;
       }
       if (hostContext) {
         ctx.hostContext = hostContext;

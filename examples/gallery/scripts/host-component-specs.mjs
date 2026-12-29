@@ -1,20 +1,20 @@
 /**
- * All 4 canonical Tier-2 Composite Extension Macro definitions & curated presets
- * for the IUIGallery workbench `Macros (4)` library.
+ * All 4 standard Tier-2 host component definitions & curated presets
+ * for the IUIGallery workbench `Components (4)` library.
  *
  * Each item mirrors the exact `GalleryComponentDoc` schema used by `components`
- * (`Primitives · 33`) so SwiftUI renders, documents, and live-compiles Tier-2 macros
- * as first-class inspectable components alongside Tier-1 primitives.
+ * (`Primitives · 33`) so SwiftUI renders, documents, and live-compiles Tier-2 host
+ * components alongside Tier-1 primitives.
  */
-import { MEDIA } from "./gallery-macros.mjs";
+import { MEDIA } from "./gallery-components.mjs";
 
-export const MACRO_GROUP = {
-  id: "macros",
-  titleZh: "扩展宏组件",
-  titleEn: "Composite Macros",
+export const HOST_COMPONENT_GROUP = {
+  id: "host-components",
+  titleZh: "宿主组件",
+  titleEn: "Host Components",
 };
 
-export const MACRO_SPECS = [
+export const HOST_COMPONENT_SPECS = [
   // 1. ProductCard
   {
     tag: "ProductCard",

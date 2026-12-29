@@ -146,7 +146,7 @@ IntelligentUIView(payload: payload) { action in
 ```bash
 npm install && npm run build
 npm run agent          # Full-stack assistant (Web UI at http://127.0.0.1:8787 + iOS/macOS app)
-npm run gallery        # macOS/iOS native Component & Macro Studio (33 primitives, 4 macros)
+npm run gallery        # macOS/iOS native Primitive & Component Studio (33 primitives, 4 host components)
 npm run eval:golden    # Offline compiler, Web replay, entity and grading regression tests
 node scripts/verify.mjs && npm run test:agent   # Cross-language gates & tests
 ```

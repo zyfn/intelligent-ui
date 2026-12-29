@@ -314,12 +314,12 @@ public struct DesignSpecView: View {
                 }
             }
 
-            specCard(title: preferences.isEnglish ? "Two-Level Compiler Visibility (LLM-Strict, Macro-Open)" : "两层编译器可见性（对 LLM 严控，对宿主宏开放）") {
+            specCard(title: preferences.isEnglish ? "Two-Level Compiler Visibility (LLM-Strict, Host-Component Open)" : "两层编译器可见性（对 LLM 严控，对宿主组件开放）") {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(
                         preferences.isEnglish
-                            ? "28 Core + 5 Extended = 33 zero-redundancy pure native primitives. Micro-layout tuning props are hidden from LLM prompts and rejected unless compiled inside host-audited Tier-2 macros."
-                            : "28 个核心原语 + 5 个扩展原语 = 33 个零冗余纯原生原语。底层布局微调属性对 LLM 隐藏拦截，仅对宿主审计注册的 Tier-2 动态业务宏开放。"
+                            ? "28 Core + 5 Extended = 33 zero-redundancy pure native primitives. Internal layout props are hidden from LLM prompts and rejected unless compiled inside host-registered Tier-2 components."
+                            : "28 个核心原语 + 5 个扩展原语 = 33 个零冗余纯原生原语。内部布局属性对 LLM 隐藏拦截，仅对宿主审计注册的 Tier-2 组件开放。"
                     )
                     .font(.system(size: 12.5))
                     .foregroundStyle(.secondary)
@@ -359,7 +359,7 @@ public struct DesignSpecView: View {
 
             specCard(title: preferences.isEnglish ? "Unified Single-Path Compilation Pipeline" : "统一单链路服务端编译管道") {
                 let tiers: [(String, String)] = [
-                    ("1. Server Macro Inlining", preferences.isEnglish ? "The server expands each macro into a single UIProgramPayload using native primitives." : "服务端以原生组件展开每个宏，生成一份 UIProgramPayload。"),
+                    ("1. Server Component Definitions (Zero App Releases)", preferences.isEnglish ? "Every Tier-2 host component lives on the server as a real .jsx module and ships as deduplicated UIProgramPayload.definitions over the 33 pure native primitives — visual updates take effect immediately with zero client release." : "所有 Tier-2 宿主组件以真实 .jsx 文件留在服务端，通过去重 UIProgramPayload.definitions 基于 33 个纯原生原语下发，服务端改版即刻全端生效、零发版。"),
                     ("2. Singleton Sandbox & Incremental Tree Diff", preferences.isEnglish ? "Every streaming frame runs in the pre-warmed singleton JSC sandbox (~1 ms) and emits minimal 6-op PatchOp[] diffs against the live virtual tree — zero flicker and preserved local signals." : "每一帧流式输出都在预热单例 JSC 沙箱中执行（约 1 ms），对当前虚拟树计算最小 6-op PatchOp[] 增量补丁，零闪屏且保留本地状态。"),
                 ]
                 VStack(alignment: .leading, spacing: 10) {

@@ -8,7 +8,7 @@
  *    in `<Carousel>`/`<Grid>`, selectable entity cards, and recessed `variant="soft"` panels.
  *  - Crisp, idiomatic English documentation and presets across all 4 groups (10 + 7 + 11 + 5 = 33).
  */
-import { MEDIA } from "./gallery-macros.mjs";
+import { MEDIA } from "./gallery-components.mjs";
 
 export const COMPONENT_GROUPS = [
   { id: "layout", titleZh: "布局", titleEn: "Layout" },
@@ -27,8 +27,8 @@ export const COMPONENT_SPECS = [
     titleZh: "纵向布局",
     titleEn: "Vertical stack",
     signature: '<Col align="start|center|end|stretch" justify="start|center|end|between" surface="clear|subtle|elevated" radius="none|sm|md|lg|xl|full">',
-    summaryZh: "纵向排列子元素，并由渲染器根据相邻节点语义自动计算最佳间距。在 Tier-2 宏内额外支持 grow 属性占满行内剩余宽度。",
-    summaryEn: "Stacks children vertically with renderer-owned contextual spacing between sibling primitives. Unlocks `grow` inside Tier-2 host macros to fill remaining width in a Row.",
+    summaryZh: "纵向排列子元素，并由渲染器根据相邻节点语义自动计算最佳间距。在宿主组件内额外支持 grow 属性占满行内剩余宽度。",
+    summaryEn: "Stacks children vertically with renderer-owned contextual spacing between sibling primitives. Unlocks `grow` inside host components to fill remaining width in a Row.",
     presets: [
       {
         id: "continuous-reading",
@@ -83,8 +83,8 @@ export const COMPONENT_SPECS = [
     titleZh: "横向布局",
     titleEn: "Horizontal row",
     signature: '<Row align="start|center|end|stretch|baseline" justify="start|center|end|between|around|evenly" wrap="nowrap|wrap">',
-    summaryZh: "横向排列子元素，支持基线对齐、两端分布与自动换行流式布局。在 Tier-2 宏内额外支持 grow 属性进行主轴弹性填充。",
-    summaryEn: "Arranges children horizontally with baseline numeral alignment, space-between distribution, and wrapping flow. Unlocks `grow` inside Tier-2 host macros.",
+    summaryZh: "横向排列子元素，支持基线对齐、两端分布与自动换行流式布局。在宿主组件内额外支持 grow 属性进行主轴弹性填充。",
+    summaryEn: "Arranges children horizontally with baseline numeral alignment, space-between distribution, and wrapping flow. Unlocks `grow` inside host components.",
     presets: [
       {
         id: "header-bar",
@@ -117,7 +117,7 @@ export const COMPONENT_SPECS = [
   <Row wrap="wrap">
     <Badge color="secondary" pill={true}>Incremental diff</Badge>
     <Badge color="secondary" pill={true}>Reactive signals</Badge>
-    <Badge color="secondary" pill={true}>Server macros</Badge>
+    <Badge color="secondary" pill={true}>Host components</Badge>
     <Badge color="secondary" pill={true}>Step budget</Badge>
     <Badge color="secondary" pill={true}>Adaptive theme</Badge>
     <Badge color="secondary" pill={true}>VoiceOver</Badge>
@@ -749,8 +749,8 @@ const { payload } = compileMdx(source, { programId: "demo-1", fallbackMarkdown: 
     titleZh: "图片媒体",
     titleEn: "Adaptive image",
     signature: '<Image src="..." alt="..." aspectRatio={1.777} fit="cover|contain" radius="none|sm|md|lg|xl|full" hideOnFailure={false} />',
-    summaryZh: "自适应比例图片原语，支持缓存加载、极端比例保护与失败静默折叠（hideOnFailure）。在 Tier-2 宏内额外支持 size 缩略图定宽。",
-    summaryEn: "Aspect-ratio-aware image primitive with caching, tap preview, extreme-ratio protection, and `hideOnFailure`. Unlocks `size` inside Tier-2 host macros.",
+    summaryZh: "自适应比例图片原语，支持缓存加载、极端比例保护与失败静默折叠（hideOnFailure）。在宿主组件内额外支持 size 缩略图定宽。",
+    summaryEn: "Aspect-ratio-aware image primitive with caching, tap preview, extreme-ratio protection, and `hideOnFailure`. Unlocks `size` inside host components.",
     presets: [
       {
         id: "ratios",
@@ -790,8 +790,8 @@ const { payload } = compileMdx(source, { programId: "demo-1", fallbackMarkdown: 
     titleZh: "语义图标",
     titleEn: "Semantic icon",
     signature: '<Icon name="sparkles|utensils|coffee|bed|wifi|plane|..." color="default|secondary|tertiary|success|warning|danger|info" />',
-    summaryZh: "完整内置开源 Lucide 图标库（2,200+ 矢量图标，原生 SwiftUI Path / Web SVG 渲染），天气图标默认覆盖为 3D 彩色图标，并支持宿主 iconResolver 覆盖；Tier-2 宏内支持 size (xs/sm/md/lg)。",
-    summaryEn: "Full bundled open-source Lucide icon library (2,200+ vector icons rendered natively via SwiftUI Path / Web SVG), with bundled 3D weather icon overrides and host `iconResolver` support. Unlocks `size` (`xs|sm|md|lg`) inside Tier-2 macros.",
+    summaryZh: "完整内置开源 Lucide 图标库（2,200+ 矢量图标，原生 SwiftUI Path / Web SVG 渲染），天气图标默认覆盖为 3D 彩色图标，并支持宿主 iconResolver 覆盖；宿主组件内支持 size (xs/sm/md/lg)。",
+    summaryEn: "Full bundled open-source Lucide icon library (2,200+ vector icons rendered natively via SwiftUI Path / Web SVG), with bundled 3D weather icon overrides and host `iconResolver` support. Unlocks `size` (`xs|sm|md|lg`) inside host components.",
     presets: [
       {
         id: "palette",
@@ -841,8 +841,8 @@ const { payload } = compileMdx(source, { programId: "demo-1", fallbackMarkdown: 
     titleZh: "按钮",
     titleEn: "Action button",
     signature: '<Button variant="solid|soft|outline|ghost" color="primary|secondary|danger" iconStart="..." pill={false} block={false} loading={false} disabled={false} />',
-    summaryZh: "支持声明式 ActionEnvelope 与沙箱 onClick 回调两种触发方式，内置前置图标 iconStart；在 Tier-2 宏内额外开放尾部引导图标 iconEnd。",
-    summaryEn: "Supports declarative `ActionEnvelope` triggers, sandbox `onClick` callbacks, and leading `iconStart` symbols. Unlocks trailing `iconEnd` inside Tier-2 host macros.",
+    summaryZh: "支持声明式 ActionEnvelope 与沙箱 onClick 回调两种触发方式，内置前置图标 iconStart；在宿主组件内额外开放尾部引导图标 iconEnd。",
+    summaryEn: "Supports declarative `ActionEnvelope` triggers, sandbox `onClick` callbacks, and leading `iconStart` symbols. Unlocks trailing `iconEnd` inside host components.",
     presets: [
       {
         id: "variants",
@@ -1166,7 +1166,7 @@ const audit = signal(false);
   {tab.value === "overview" ? (
     <Card variant="soft">
       <Text weight="semibold">Two-Tier Architecture</Text>
-      <Text variant="caption" color="secondary">Native primitives and server-defined macros share a single update path.</Text>
+      <Text variant="caption" color="secondary">33 pure primitives plus server-compiled host components with incremental Tree Diff.</Text>
     </Card>
   ) : tab.value === "security" ? (
     <Card variant="soft">
@@ -1590,7 +1590,7 @@ const end = signal("2026-10-18");
     elements={[
       { tag: "rect", x: 8, y: 20, width: 96, height: 68, rx: 12, fill: "#F3F4F6", stroke: "#334155", strokeWidth: 1.4 },
       { tag: "text", x: 56, y: 48, text: "Restricted", textAnchor: "middle", fontSize: 11, fontWeight: "600", fill: "#0F172A" },
-      { tag: "text", x: 56, y: 66, text: "MDX + Macros", textAnchor: "middle", fontSize: 10, fill: "#64748B" },
+      { tag: "text", x: 56, y: 66, text: "MDX + Components", textAnchor: "middle", fontSize: 10, fill: "#64748B" },
       { tag: "line", x1: 104, y1: 54, x2: 132, y2: 54, stroke: "#64748B", strokeWidth: 1.5 },
       { tag: "polygon", points: "132,49 140,54 132,59", fill: "#64748B" },
       { tag: "rect", x: 140, y: 16, width: 100, height: 76, rx: 12, fill: "#F3F4F6", stroke: "#0F172A", strokeWidth: 1.6 },
@@ -1705,21 +1705,21 @@ const end = signal("2026-10-18");
         labelEn: "Milestone steps",
         mdx: `<Timeline
   title="Two-Tier Integration Checklist"
-  subtitle="Ship server-driven UI macros without client releases"
+  subtitle="Ship server-driven UI components without client releases"
   items={[
     {
-      title: "Register Host Macros",
+      title: "Register Host Components",
       description: "Define reusable domain components with defineComponent() over the 33 pure primitives.",
       tags: ["Server", "AST Guarded"]
     },
     {
       title: "Inject Deterministic Prompt Schema",
-      description: "Call generateSystemPromptSchema() so macro-only props stay hidden from LLM output.",
+      description: "Call generateSystemPromptSchema() so internal props stay hidden from LLM output.",
       tags: ["SSOT"]
     },
     {
-      title: "Inline & Diff Automatically",
-      description: "Macros inline into one flat payload executed in the singleton sandbox for 100% incremental Tree Diff.",
+      title: "Compile & Diff Automatically",
+      description: "Host component definitions ship deduplicated and execute in the singleton sandbox for 100% incremental Tree Diff.",
       tags: ["Zero Release", "Pure Native"]
     }
   ]}

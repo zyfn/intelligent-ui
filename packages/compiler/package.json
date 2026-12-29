@@ -1,7 +1,7 @@
 {
   "name": "@intelligent-ui/compiler",
   "version": "0.1.0",
-  "description": "Server-side restricted MDX compiler with AST allowlist & enum guards, streaming closure, composite macro inlining, and dual static/interactive emission.",
+  "description": "Server-side restricted MDX compiler with AST allowlist & enum guards, streaming closure, deduplicated host component compilation, and unified sandbox payload emission.",
   "license": "MIT",
   "type": "module",
   "files": [

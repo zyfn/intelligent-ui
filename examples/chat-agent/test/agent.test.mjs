@@ -380,7 +380,7 @@ test("regression guards: inline jsx unwrapping, WeatherCard single degree, Radio
   const hourlyOpsJson = JSON.stringify(hourlyOps);
   assert.ok(hourlyOpsJson.includes("60%") && !hourlyOpsJson.includes("15%"), "Rain probability should show only when >= 20%");
 
-  // 3c. Single-day messy WeatherCard suppresses orphan 1-tile strip, rounds decimals, and deduplicates temperature/0%-rain text
+  // 3c. Single-day WeatherCard suppresses orphan 1-tile strip, rounds decimals, and formats ISO dates cleanly
   const singleDayWeather = compileMdx(
     `<WeatherCard id="w-dali-single" />`,
     {
@@ -393,7 +393,7 @@ test("regression guards: inline jsx unwrapping, WeatherCard single degree, Radio
           state: {
             city: "大理",
             date: "2026-12-29",
-            condition: "气温 6.1–12.6°C，降水概率 0%",
+            condition: "多云",
             temp: "6.1–12.6°C",
             tempRange: "6.1–12.6°C",
             daily: [{ day: "2026-12-29", condition: "多云", low: 6.1, high: 12.6, rainProb: "0%" }],
@@ -414,8 +414,7 @@ test("regression guards: inline jsx unwrapping, WeatherCard single degree, Radio
   );
   assert.ok(singleDayJson.includes("6°–13°C"), `Expected rounded integer range 6°–13°C, got: ${singleDayJson}`);
   assert.ok(!singleDayJson.includes("6.1") && !singleDayJson.includes("12.6"), "WeatherCard must round decimal temperatures to integers");
-  assert.ok(!singleDayJson.includes("降水概率 0%"), "WeatherCard must strip noisy 0% rain text");
-  assert.ok(singleDayJson.includes("多云"), "WeatherCard must fall back to daily[0].condition when condition only contained redundant temp/rain text");
+  assert.ok(singleDayJson.includes("多云"), "WeatherCard must render structured condition");
   assert.ok(singleDayJson.includes("12月29日"), "WeatherCard should format bare ISO dates cleanly for CJK headers");
   assert.equal(
     singleDayJson.split("6°–13°C").length - 1,
@@ -500,7 +499,8 @@ test("regression guards: inline jsx unwrapping, WeatherCard single degree, Radio
       "train-g10": {
         status: "resolved",
         state: {
-          segments: [{ mode: "train", from: { name: "上海虹桥", time: "09:00" }, to: { name: "北京南", time: "13:36" }, duration: "4h 36m", tag: "Direct", details: "G10 · 二等座 ¥553起" }],
+          segments: [{ mode: "train", from: { name: "上海虹桥", time: "09:00" }, to: { name: "北京南", time: "13:36" }, duration: "4h 36m", tag: "Direct", details: "G10 · 二等座" }],
+          price: { amount: 553, currency: "¥", subtext: "二等座" },
           action: { label: "查看车次" },
         },
       },
@@ -548,7 +548,7 @@ test("regression guards: inline jsx unwrapping, WeatherCard single degree, Radio
   );
   const defectMd = defectStore.exportMarkdown();
   assert.ok(defectMd.includes("¥662") || defectMd.includes("662"), "TransportCard explicit price must render");
-  assert.ok(defectMd.includes("¥553") || defectMd.includes("553"), "TransportCard defensive details fare fallback must render");
+  assert.ok(defectMd.includes("¥553") || defectMd.includes("553"), "TransportCard structured price must render");
   const bookingBtns = defectStore.findElementsByType("button").filter((b) => b.props.label === "查看预订");
   assert.equal(bookingBtns.length, 1, "TransportCard bookingUrl shorthand should emit booking CTA");
   const ctaBtns = defectStore.findElementsByType("button").filter((b) => b.props.label === "查看车次");
@@ -1093,7 +1093,7 @@ test("P0-5 & P1-12: model-catalog baseUrl SSRF/key-exfil guard, Playground scrip
       status: "resolved",
       state: {
         title: "西子湖四季酒店",
-        merchant: "Four Seasons",
+        subtitle: "Four Seasons",
         badge: "奢华首选",
         description: "步行可达西湖，含双早",
         price: { amount: 2680, currency: "¥", unit: "/晚" },

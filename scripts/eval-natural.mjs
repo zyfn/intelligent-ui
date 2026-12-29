@@ -106,9 +106,9 @@ export async function main(args) {
     for (const s of specs) console.log([s.id, s.group ?? s.output, s.prompt].join("\t"));
     return;
   }
-  const { mode, model, toolCount, tools, macros, promptHash } = await (await request(opts, "/api/health")).json();
+  const { mode, model, toolCount, tools, components, promptHash } = await (await request(opts, "/api/health")).json();
   if (!mode || !model) throw new Error("Missing agent mode or model in /api/health");
-  const health = { mode, model, toolCount, tools, macros, promptHash };
+  const health = { mode, model, toolCount, tools, components, promptHash };
   const gitSha = localVersion();
   const runId = new Date().toISOString().replace(/[:.]/g, "-") + "-" + gitSha;
   const runDir = join(opts.runsDir, runId);

@@ -415,7 +415,7 @@ Running in **Zero-Key Demo Mode** — this response streamed chunk-by-chunk thro
   title="What Happens Under the Hood"
   items={[
     { step: "1", title: "Restricted MDX Stream", description: "Assistant prose and semantic primitives stream without outer code fences." },
-    { step: "2", title: "Unified Sandbox Diff", description: "Server-inlined Tier-2 macros stream into the singleton sandbox with incremental PatchOp diffs (~150 ms ticks)." },
+    { step: "2", title: "Unified Sandbox Diff", description: "Server-compiled Tier-2 host components stream into the singleton sandbox with incremental PatchOp diffs (~150 ms ticks)." },
     { step: "3", title: "Native & Web Rendering", description: "SwiftUI and @intelligent-ui/web replay the same virtual tree with adaptive Light & Dark tokens." },
   ]}
 />

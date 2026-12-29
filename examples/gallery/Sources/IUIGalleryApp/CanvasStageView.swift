@@ -10,7 +10,7 @@ public struct CanvasStageView: View {
     public let title: String
     public let sidebarMode: GallerySidebarMode
     public let primitiveCount: Int
-    public let macroCount: Int
+    public let hostComponentCount: Int
     public let selectedComponent: GalleryComponentDoc?
     @Binding public var selectedPresetIndex: Int
     public let selectedScene: GalleryItem?
@@ -396,8 +396,8 @@ public struct CanvasStageView: View {
 
             Text(
                 preferences.isEnglish
-                    ? "Standard · \(primitiveCount) primitives · \(macroCount) macros"
-                    : "Standard · \(primitiveCount) 原语 · \(macroCount) 宏组件"
+                    ? "Standard · \(primitiveCount) primitives · \(hostComponentCount) components"
+                    : "Standard · \(primitiveCount) 原语 · \(hostComponentCount) 宿主组件"
             )
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)

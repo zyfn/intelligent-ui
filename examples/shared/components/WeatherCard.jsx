@@ -87,27 +87,11 @@
   const weatherIcon = (primary, fallback) =>
     matchWeatherIcon(primary) || matchWeatherIcon(fallback) || "cloud";
 
-  const cleanCondition = (raw, fallback) => {
-    let s = String(raw || "").trim();
-    s = s
-      .replace(/(?:气温|温度|最高|最低|temp(?:erature)?)\s*[:：]?\s*-?\d+(?:\.\d+)?(?:\s*(?:°[CF]?|[℃℉])?\s*[–—~～-]\s*-?\d+(?:\.\d+)?)?\s*(?:°[CF]?|[℃℉])?/gi, "")
-      .replace(/(?:降水概率|降雨概率|rain\s*prob(?:ability)?|precip(?:itation)?)\s*[:：]?\s*0\s*%/gi, "")
-      .replace(/(?:^|[，,、；;·\s])-?\d+(?:\.\d+)?\s*(?:°[CF]?|[℃℉])?\s*[–—~～-]\s*-?\d+(?:\.\d+)?\s*(?:°[CF]?|[℃℉])?(?=$|[，,、；;·\s])/gi, " ")
-      .replace(/[，,、；;·]+/g, " · ")
-      .replace(/^(?:\s*·\s*)+|(?:\s*·\s*)+$/g, "")
-      .replace(/\s{2,}/g, " ")
-      .trim();
-    if (!s && fallback) {
-      return String(fallback).trim();
-    }
-    return s;
-  };
-
   const fallbackCond = (singleDay && singleDay.condition)
     || (daily.length > 0 && daily[0] && daily[0].condition)
     || (hourly.length > 0 && hourly[0] && hourly[0].condition)
     || "";
-  const displayCondition = cleanCondition(rawCondition, fallbackCond);
+  const displayCondition = String(rawCondition || fallbackCond || "").trim();
 
   const formatHeaderDate = (raw) => {
     const s = String(raw || "").trim();

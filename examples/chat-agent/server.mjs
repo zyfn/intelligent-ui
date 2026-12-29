@@ -5,7 +5,7 @@
  *
  * Reference stateless Agent architecture:
  * - 3-table SQLite persistence (`sessions`, `messages`, `tool_artifacts`) via built-in `node:sqlite`
- * - 4-layer request pipeline: Context Builder -> Tool Gateway -> Streaming UI Compiler -> Snapshot Commit
+ * - 4-layer request pipeline: Context Builder -> MCP Tool Bridge -> Streaming UI Compiler -> Snapshot Commit
  * - Provider-agnostic model catalog (`config/models.json` + env / per-request overrides)
  * - 4 zero-key public tools + 4 optional FlyAI travel tools
  * - Built-in calm monochrome Web UI (`GET /`) + backward-compatible `POST /api/chat`
@@ -649,7 +649,7 @@ export function createAgentServer(options = {}) {
           return sendJson(response, 400, { error: execution.error });
         }
 
-        const rawContext = body?.context ?? body?.actionContext ?? body?.clientState;
+        const rawContext = body?.context;
         const checkedContext = rawContext !== undefined ? sanitizeClientContext(rawContext) : null;
         if (checkedContext && checkedContext.ok === false) {
           return sendJson(response, 400, { error: checkedContext.error });
@@ -735,7 +735,7 @@ export function createAgentServer(options = {}) {
       if (sanitizedMessages.length === 0) {
         return sendJson(response, 400, { error: "messages array must contain at least one message" });
       }
-      const rawContext = body?.context ?? body?.actionContext ?? body?.clientState;
+      const rawContext = body?.context;
       const checkedContext = rawContext !== undefined ? sanitizeClientContext(rawContext) : null;
       if (checkedContext && checkedContext.ok === false) {
         return sendJson(response, 400, { error: checkedContext.error });

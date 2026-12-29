@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Bundles `@intelligent-ui/compiler` + the 5 canonical Tier-2 macros into
+ * Bundles `@intelligent-ui/compiler` + the standard Tier-2 host components into
  * `examples/gallery/Resources/compiler-bundle.js` (pure ES2020 IIFE with ZERO
  * Node built-in dependencies for native Apple JavaScriptCore).
  *
@@ -22,7 +22,7 @@ const OUTPUT_PATH = resolve(GALLERY_ROOT, "Resources/compiler-bundle.js");
 
 const COMPILER_ENTRY_SOURCE = `
 import { compileMdx, CompilerError } from "../../../packages/compiler/dist-ts/index.js";
-import { STANDARD_COMPONENTS } from "./gallery-macros.mjs";
+import { STANDARD_COMPONENTS } from "./gallery-components.mjs";
 
 function parseOptions(raw) {
   if (!raw) return {};
@@ -175,8 +175,8 @@ async function main() {
     throw new Error(`Smoke streaming compile failed: ${JSON.stringify(streamRes)}`);
   }
 
-  // 4. Canonical Tier-2 Macro compilation smoke tests (ID-only ProductCard via componentResults, Timeline, FollowUp)
-  const macroSmokeRes = JSON.parse(
+  // 4. Standard Tier-2 host component compilation smoke tests (ID-only ProductCard via componentResults, Timeline, FollowUp)
+  const compSmokeRes = JSON.parse(
     api.compile(
       '<Col><ProductCard id="lamp" /><Timeline title="Build" items={[{ step: "1", title: "Ready" }]} /><FollowUp value="Next step" /></Col>',
       {
@@ -194,8 +194,8 @@ async function main() {
       }
     )
   );
-  if (!macroSmokeRes.ok || typeof macroSmokeRes.payload?.code !== "string" || macroSmokeRes.payload.code.length === 0) {
-    throw new Error(`Smoke canonical macros compile failed: ${JSON.stringify(macroSmokeRes)}`);
+  if (!compSmokeRes.ok || typeof compSmokeRes.payload?.code !== "string" || compSmokeRes.payload.code.length === 0) {
+    throw new Error(`Smoke standard components compile failed: ${JSON.stringify(compSmokeRes)}`);
   }
 
   // 5. Pinpoint (line, column) AST error test
@@ -208,7 +208,7 @@ async function main() {
 
   const sizeKb = (statSync(OUTPUT_PATH).size / 1024).toFixed(1);
   console.log(
-    `[gallery:compiler-bundle] Built ${sizeKb} KB pure-ES2020 JSC bundle (bare vm smoke + 4 canonical macros + streaming + pinpoint error PASSED) -> ${OUTPUT_PATH}`
+    `[gallery:compiler-bundle] Built ${sizeKb} KB pure-ES2020 JSC bundle (bare vm smoke + 4 host components + streaming + pinpoint error PASSED) -> ${OUTPUT_PATH}`
   );
 }
 

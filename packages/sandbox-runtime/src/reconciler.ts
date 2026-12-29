@@ -236,7 +236,7 @@ export class Reconciler {
           if ((err as { code?: string })?.code === "STEP_LIMIT_EXCEEDED" || message === "STEP_LIMIT_EXCEEDED") {
             throw err;
           }
-          // Isolate non-fatal node-level composite errors.
+          // Isolate non-fatal node-level component errors.
           nodeErrors.push({ component: compName, message });
         }
         continue;

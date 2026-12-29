@@ -205,19 +205,19 @@ npm run agent
 ```
 
 - Works out of the box in **Zero-Key Demo Mode** (real chunked MDX + Tool Activity Pills compiled every ~150 ms through `@intelligent-ui/compiler` and persisted under `examples/chat-agent/.data/sessions/`), and switches seamlessly to **Live LLM** or **Local Ollama** via `examples/chat-agent/.env` or the in-memory Settings popover.
-- Verify all REST/SSE endpoints, persistence, 4 tools, and 4 canonical macros with `npm run test:agent`.
+- Verify all REST/SSE endpoints, persistence, 4 tools, and 4 standard host components with `npm run test:agent`.
 
 ---
 
 ## 4. Interactive Workbench & Visual Review Workflow
 
-### Native macOS 3-Pane UI Component & Macro Studio (`IUIGallery`)
+### Native macOS 3-Pane Primitive & Component Studio (`IUIGallery`)
 
 ```bash
 npm run gallery
 ```
 
-Builds the JavaScriptCore compiler bundle and catalog, then launches [Gallery](../examples/gallery/README.md). Explore 12 featured shopping and editorial scenes with three examples each, the 18 technical scenes, 33 primitives and four macros. Edit MDX in the inspector and press ⌘↩ to preview. Use `npm run test:gallery` for the fixed regression checks.
+Builds the JavaScriptCore compiler bundle and catalog, then launches [Gallery](../examples/gallery/README.md). Explore 12 featured shopping and editorial scenes with three examples each, the 18 technical scenes, 33 primitives and four host components. Edit MDX in the inspector and press ⌘↩ to preview. Use `npm run test:gallery` for the fixed regression checks.
 
 ### Universal Xcode Project (macOS + iOS Simulator)
 
@@ -241,4 +241,4 @@ Exports the home screen and the default presentation of all 30 scenes in light a
 node scripts/verify.mjs
 ```
 
-Runs runtime bundle sync, `scripts/check-architecture.mjs` (import boundaries, 33-primitive tag/prop/enum/macro-only SSOT sync, SHA-256 parity, localization hygiene, file-length budgets), strict TypeScript build + unit/conformance tests, and SwiftPM tests.
+Runs runtime bundle sync, `scripts/check-architecture.mjs` (import boundaries, 33-primitive tag/prop/enum/internal-prop SSOT sync, SHA-256 parity, localization hygiene, file-length budgets), strict TypeScript build + unit/conformance tests, and SwiftPM tests.

@@ -23,10 +23,8 @@
   const resolvedTitle = ref.title !== undefined && ref.title !== null
     ? String(ref.title).trim()
     : (ref.name !== undefined && ref.name !== null ? String(ref.name).trim() : "");
-  const resolvedSubtitle = ref.subtitle !== undefined
-    ? ref.subtitle
-    : (ref.merchant !== undefined ? ref.merchant : (ref.brand !== undefined ? ref.brand : ref.address));
-  const resolvedDescription = ref.commentary !== undefined ? ref.commentary : ref.description;
+  const resolvedSubtitle = ref.subtitle !== undefined ? ref.subtitle : ref.address;
+  const resolvedDescription = ref.description;
   const badgeText = ref.badge ? String(ref.badge).trim() : "";
 
   const rawImg = ref.image !== undefined ? ref.image : ref.imageUrl;
@@ -37,7 +35,7 @@
         : null);
   const imgSrc = imgObj && typeof imgObj.src === "string" ? imgObj.src.trim() : "";
   const hasImg = imgSrc.startsWith("https://") || imgSrc.startsWith("http://") || (imgSrc.startsWith("/") && !imgSrc.startsWith("//") && !imgSrc.startsWith("/\\"));
-  const renderAs = String(ref.renderAs || ref.render_as || ref.imagePosition || (imgObj && imgObj.position) || "").trim().toLowerCase();
+  const renderAs = String(ref.renderAs || (imgObj && imgObj.position) || "").trim().toLowerCase();
   const isLeading = hasImg && renderAs === "leading";
   const isZh = /[\u4e00-\u9fff]/.test(String(resolvedTitle || "") + String(resolvedSubtitle || "") + String(resolvedDescription || ""));
 
@@ -52,7 +50,6 @@
   const rawAction = ref.action && typeof ref.action === "object" ? ref.action : null;
   const actionUrl = (rawAction && rawAction.url ? String(rawAction.url).trim() : "") || refActionUrl;
   const actionLabel = (rawAction && rawAction.label ? String(rawAction.label).trim() : "")
-    || (ref.ctaLabel ? String(ref.ctaLabel).trim() : "")
     || (actionUrl ? (isZh ? "查看详情" : "Open") : ((rawAction && rawAction.message) ? (isZh ? "详情" : "Details") : ""));
   const actionMsg = (rawAction && rawAction.message ? String(rawAction.message).trim() : "")
     || (!actionUrl && actionLabel ? (isZh ? ("了解更多关于 " + String(resolvedTitle || actionLabel)) : ("Tell me more about " + String(resolvedTitle || actionLabel))) : "");
@@ -61,9 +58,7 @@
     ? { type: "open_url", payload: { url: actionUrl } }
     : { type: "continue_conversation", payload: { message: actionMsg || (isZh ? ("了解更多关于 " + String(resolvedTitle || "")) : ("Tell me more about " + String(resolvedTitle || ""))) } };
 
-  const rawTags = Array.isArray(ref.tags)
-    ? ref.tags
-    : (Array.isArray(ref.highlights) ? ref.highlights : []);
+  const rawTags = Array.isArray(ref.tags) ? ref.tags : [];
   const tags = [];
   const seenTags = new Set();
   if (isLeading && badgeText) {
