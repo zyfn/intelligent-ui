@@ -628,6 +628,8 @@ const annualSavings = computed(() => (annual.value === "annual" ? seats.value * 
     mdx: `
 const project = signal("Design System Q4");
 const email = signal("studio@example.org");
+const budget = signal("0");
+const invalidBudget = computed(() => !(Number(budget.value) >= 1));
 const notes = signal("Verify adaptive surface contrast across Light and Dark themes.");
 const region = signal("eu-central");
 const launchDate = signal("2026-11-15");
@@ -640,11 +642,13 @@ const quickPreset = signal("Standard");
   <Col>
     <Text variant="caption" color="secondary" weight="medium">Project Name (text)</Text>
     <Input value={project.value} onChange={(v) => { project.value = v; }} placeholder="Project name" inputType="text" />
-    <Text variant="caption" color="secondary" weight="medium">Owner Email (email) & Validation State</Text>
-    <Row>
-      <Input value={email.value} onChange={(v) => { email.value = v; }} placeholder="name@domain.org" inputType="email" />
-      <Input defaultValue="0" placeholder="Budget" inputType="number" invalid={true} />
-    </Row>
+    <Text variant="caption" color="secondary" weight="medium">Owner email</Text>
+    <Input value={email.value} onChange={(v) => { email.value = v; }} placeholder="name@domain.org" inputType="email" />
+    <Col>
+      <Text variant="caption" color="secondary" weight="medium">Daily budget (USD)</Text>
+      <Input value={budget.value} onChange={v => budget.set(v)} placeholder="Daily budget" inputType="number" invalid={invalidBudget.value} />
+      {invalidBudget.value ? <Text variant="caption" color="danger">Enter at least $1 to set a daily limit.</Text> : null}
+    </Col>
     <Text variant="caption" color="secondary" weight="medium">Release Notes (autoResize Textarea)</Text>
     <Textarea
       value={notes.value}

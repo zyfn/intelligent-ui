@@ -3,9 +3,14 @@
 const standard = ["常规", "极短", "长文案", "中英数字混排", "可选项缺失", "异形素材"];
 const numeric = ["常规", "少量数据", "高密度明细", "高精度", "信息缺失", "边界值"];
 const art = {
-  lamp: ["lamp-top", "暮色背景前亮着的黄铜圆罩台灯", 16 / 9],
-  coffee: ["espresso-top", "木台上的黑色意式机与白色咖啡杯", 16 / 9],
-  audio: ["headphones-top", "深蓝背景上的银灰色头戴耳机", 16 / 9],
+  lamp: ["brass-lamp", "黄铜灯下摊开的书和一杯茶", 16 / 9],
+  daylight: ["day-lamp", "窗格的影子斜过墙面，黄铜台灯没有开", 16 / 9],
+  lake: ["lakeside", "湖畔客房的窗边，远处有一叶小舟", 16 / 9],
+  courtyard: ["courtyard", "客房门外是雨后的竹林小院", 16 / 9],
+  noodles: ["noodle", "清汤面上摆着青菜、香菇和几片竹笋", 16 / 9],
+  cape: ["cape", "一道小径沿岬角弯向亮灯的灯塔", 2],
+  coffee: ["espresso", "窗边的黑色意式机正在向米白瓷杯中萃取咖啡", 16 / 9],
+  audio: ["headset", "深蓝桌垫上带金属网罩的开放式耳机", 16 / 9],
   chair: ["chair-portrait", "浅色拱墙前的陶土色扶手椅", 2 / 3],
   camera: ["camera-portrait", "黑底上银色顶盖与墨绿色镜片的相机", 2 / 3],
   room: ["studio-square", "日光照到画框、木桌与绿釉花器的工作室", 1],
@@ -25,7 +30,7 @@ const bold = (value) => text(value, 'weight="semibold"');
 const markdown = (value) => `<Markdown>${jsx(value)}</Markdown>`;
 const price = (value) => text(value, 'variant="number-lg" tabularNums={true} weight="bold"');
 const badge = (value, color = "secondary") => `<Badge color="${color}" pill={true}>${jsx(value)}</Badge>`;
-const image = (asset, fit = "cover") => `<Image src=${jsx(url(asset))} alt=${jsx(asset[1])} aspectRatio={${asset[2]}} fit="${fit}" radius="lg" />`;
+const image = (asset, fit = "cover", radius = "lg") => `<Image src=${jsx(url(asset))} alt=${jsx(asset[1])} aspectRatio={${asset[2]}} fit="${fit}" radius="${radius}" />`;
 const figure = (asset, legend = asset[1]) => col(image(asset), caption(legend));
 const action = (message) => jsx({ type: "continue_conversation", payload: { message } });
 const button = (label, message) => `<Button label=${jsx(label)} variant="soft" action=${action(message)} />`;
@@ -55,8 +60,10 @@ function envelope(item, i, renderAs) {
     meta: {
       image: { src: url(item.asset), alt: item.asset[1] }, renderAs,
       ...(i === 4 ? {} : {
-        subtitle: "日光工作室选品", badge: "现货", tags: i === 1 ? item.tags.slice(0, 1) : item.tags,
-        action: { label: "查看详情", message: `请介绍${item.name}的规格和预计送达时间。` },
+        subtitle: item === products.lamp ? "2700 K 暖光 · 旋钮调光" : "日光工作室选品",
+        badge: "现货", tags: item === products.lamp ? [] : i === 1 ? item.tags.slice(0, 1) : item.tags,
+        action: { label: item === products.lamp ? "查看尺寸" : "查看详情",
+          message: item === products.lamp ? "这盏台灯的底座有多宽？床头柜还需要给书和杯子留位置。" : `请介绍${item.name}的规格和预计送达时间。` },
       }),
       ...(i === 1 ? {} : { commentary: i === 2 ? `${item.detail} 如果准备用它替换手头的旧物，建议先量好收纳空间，确认常用配件能否继续使用，再看退换期限。` : item.detail }),
       price: { amount: item.price, currency: "CNY" },
@@ -67,7 +74,7 @@ function envelope(item, i, renderAs) {
 const commerce = [
   family("单品速览", "用实体商品卡回答一件物品值不值得买。", "检查横图主体、标题、到手价和操作的顺序。长文案和省略字段时，观察价格是否被挤压或出现突兀空位。", (i) => {
     const [key, heading, lead] = [
-      ["lamp", "给床头找一盏阅读灯", "如果每天睡前只读几页，暖光和灯罩的遮光比亮度上限更重要。"],
+      ["lamp", "睡前读几页，选这盏暖光灯", "灯罩把光留在书页上。下单前，先量一下床头柜还剩多宽。"],
       ["coffee", "一台小咖啡机", ""],
       ["audio", "在家录音时能戴开放式耳机吗", "开放式耳机在独处时很舒服，录音前宜先考虑麦克风与耳机的距离。"],
       ["coffee", "30 cm 台面能放下这台机器吗", "主要做 Americano 和拿铁。"],
@@ -75,8 +82,10 @@ const commerce = [
       ["chair", "给阅读角留一个座位", "重点看椅背和扶手所占的空间。"],
     ][i];
     const item = products[key];
+    const entry = envelope(item, i, "top");
+    if (i === 0) delete entry.meta.commentary;
     return { ...scene(col(title(heading), text(lead), '<ProductCard id="item" />'), ["image", "card", "title"], heading, productName(item, i)),
-      tier: "macro", componentResults: { item: envelope(item, i, "top") } };
+      tier: "macro", componentResults: { item: entry } };
   }),
   family("两件商品怎么选", "用两张带前置竖图的商品卡比较物品和使用场景。", "观察卡内竖图是否保留主体，价格、按钮与标题能否在窄屏同时辨认。", (i) => {
     const [a, b, lead] = [
@@ -96,6 +105,21 @@ const commerce = [
       ["coffee", "audio", "camera"], ["audio", "lamp", "chair"], ["chair", "camera", "lamp"],
     ][i].map((key) => products[key]);
     const amount = (item) => `¥${item.price}`;
+    if (i === 0) {
+      const [lamp, brewer, audio] = items;
+      const choice = (item, reason) => card(
+        image(item.asset), title(item.name, 3), caption(reason), text(amount(item), 'variant="number-md" tabularNums={true}'));
+      return scene(col(
+        title("工作室添一件，先买台灯"),
+        text("预算 ¥1,000，夜里看书比听音乐更频繁。选台灯后还能留出 ¥511。"),
+        card(image(lamp.asset, "cover", "none"), block("Row",'justify="between" align="baseline"',[
+          title(lamp.name,2), text(amount(lamp),'variant="number-md" tabularNums={true}')]),
+          caption("暖光可调，适合睡前翻书。")),
+        block("Grid",'columns="sm"',[choice(audio,"共用房间会漏音"),choice(brewer,"需要 24 cm 台面")]),
+        title("按单件算预算", 2),
+        table(["选择","单价","预算差额"],[[ "台灯", "¥489","余 ¥511" ],["耳机","¥899","余 ¥101"],["咖啡机","¥1,699","差 ¥699"]])
+      ),["grid","card","image","table"],lamp.name,amount(lamp),"差 ¥699");
+    }
     return scene(col(title("工作室三件物品，先买哪件"), grid(...items.map((item, index) => card(
       image(item.asset), title(productName(item, i), 3), i === 1 || (i === 4 && index === 1) ? "" : caption(i === 2 ? `${item.detail} 请预留额外收纳空间。` : item.tags[0]), price(amount(item)),
     ))), title("价格和关键规格", 2), table(["物品", "单价", "规格"], items.map((item, index) => [
@@ -108,10 +132,13 @@ const commerce = [
       ["Solis 2700K · 6 W", "Solis 3500K · 8 W"], ["暖光版", "色温待补版"], ["标准版", "两件装", "三件装", "展示样品"],
     ][i];
     const prices = names.map((_, n) => `¥${(489 + n * (i === 3 ? 49.95 : 80)).toFixed(i === 3 ? 2 : 0)}`);
-    const mdx = 'export const spec = signal("0");\n\n' + col(title("给床头选一款灯光"), figure(art.lamp, "不同规格沿用同一外形。"),
+    const mdx = 'export const spec = signal("0");\n\n' + col(title("给床头选一款灯光"), image(art.lamp),
       `<Tabs options=${jsx(names.map((label, n) => ({ label, value: String(n) })))} value={spec.value} onChange={(value) => spec.set(value)} />`,
-      `<Text variant="number-lg" tabularNums={true}>{${JSON.stringify(prices)}[Number(spec.value)]}</Text>`,
-      `<Text>{${JSON.stringify(names)}[Number(spec.value)]}</Text>`);
+      block("Row", 'justify="between" align="baseline"',[
+        `<Text>{${JSON.stringify(names)}[Number(spec.value)]}</Text>`,
+        `<Text variant="number-lg" tabularNums={true}>{${JSON.stringify(prices)}[Number(spec.value)]}</Text>`
+      ]),
+      i === 0 ? '<Text variant="caption" color="secondary">{["只在睡前翻书，选这一款就够了。","晚间也在桌边写字，可以选中性光。","想换灯罩颜色，套装比单款多 ¥160。"][Number(spec.value)]}</Text>' : caption("同一灯型的不同规格，图片仅示外观。"));
     return { ...scene(mdx, ["image", "tabs", "text"], "给床头选一款灯光", prices[0]), interaction: { event: "onChange", args: ["1"], text: [prices[1], names[1]] } };
   }),
   family("折扣和到手价", "把标价、优惠、运费和应付金额放在同一阅读顺序里。", "应付金额最醒目。核对优惠名称和条件，即使看不到颜色也应能区分几种金额。", (i) => {
@@ -161,16 +188,19 @@ const commerce = [
     const keys = [["lamp", "audio", "chair"], ["lamp"], ["lamp", "coffee", "audio", "chair", "camera"], ["lamp", "coffee", "camera"], ["chair", "camera"], ["lamp", "audio"]][i];
     const data = keys.map((key) => ({ name: productName(products[key], i), amount: products[key].price }));
     const initial = [1000, 500, 3000, 1700, 500, 489][i];
+    data.sort((a,b)=>a.amount-b.amount);
     const mdx = `export const budget = signal(${initial});
 const items = ${JSON.stringify(data)};
 const matches = computed(() => items.filter((item) => item.amount <= budget.value));
+const next = computed(() => items.find(item => item.amount > budget.value));
 
 ` + col(title("按预算挑工作室用品"),
       '<Row align="baseline" justify="between"><Text variant="number-md" tabularNums={true}>预算上限 ¥{budget.value}</Text><Text variant="caption" color="secondary">{matches.value.length} 件可选</Text></Row>',
-      '<Slider min={0} max={4000} step={1} value={budget.value} onChange={(value) => budget.set(value)} />',
+      '<Slider min={0} max={4000} step={1} value={budget.value} marks={[{value:0,label:"¥0"},{value:2000,label:"¥2,000"},{value:4000,label:"¥4,000"}]} onChange={(value) => budget.set(value)} />',
       '<Divider />',
       '{matches.value.map((item) => <Row key={item.name} align="baseline" justify="between"><Text>{item.name}</Text><Text weight="semibold" tabularNums={true}>¥{item.amount}</Text></Row>)}',
-      '{matches.value.length === 0 ? <Text color="secondary">这个预算内暂无商品。向右拖动滑块，试试更高的上限。</Text> : null}');
+      '{matches.value.length === 0 ? <Text>这个预算内暂无商品。</Text> : null}',
+      '<Text variant="caption" color="secondary">{next.value ? "再加 ¥" + (next.value.amount - budget.value) + " 就能选" + next.value.name + "。" : "这几件的单价都在预算内。"}</Text>');
     return { ...scene(mdx, ["slider", "title", "text"], "按预算挑工作室用品", "预算上限"), interaction: { event: "onChange", args: [4000], text: [data.at(-1).name] } };
   }, numeric),
   family("酒店房型", "比较同一间虚构旅舍的床型、人数和价格。", "公共区素材及海岸示意需要清晰标注。核对每一组房费、入住人数都归到相应房型。", (i) => {
@@ -204,20 +234,26 @@ const matches = computed(() => items.filter((item) => item.amount <= budget.valu
     ][i];
     const total = `¥${nightly.reduce((sum, amount) => sum + amount, cleaning).toFixed(2)}`;
     const rows = nightly.map((amount, n) => [`第 ${n + 1} 晚`, `¥${amount.toFixed(2)}`]);
-    return scene(col(title("住这几晚一共准备多少"), table(["明细", "金额"], [...rows, ["清洁费", cleaning ? `¥${cleaning.toFixed(2)}` : "无"]]),
-      card(caption("住宿合计"), price(total), text(deposit === null ? "押金待确认" : deposit ? `另需到店预付可退押金 ¥${deposit}。` : "无押金。"))),
+    const due = (nightly.reduce((sum,amount) => sum + amount, cleaning) + (deposit ?? 0)).toFixed(2);
+    const detail = deposit === null ? "押金金额尚未确认，暂未计入。" : deposit
+      ? `其中 ¥${deposit} 是到店时付的可退押金。` : "不用交押金。";
+    const room = i === 4 ? art.courtyard : art.lake;
+    return scene(col(title(`住 ${nightly.length} 晚，要准备多少钱`),
+      card(image(room,"cover","none"), caption(i === 4 ? "庭院客房 · 已确认费用" : "湖景客房 · 合计需备"), price("¥" + due),
+        text(detail)),
+      table(["住宿费用", "金额"], [...rows, ["清洁费", cleaning ? `¥${cleaning.toFixed(2)}` : "无"], ["住宿合计", total]])),
     ["card", "table", "text"], total);
   }, numeric),
   family("餐厅短名单", "在虚构的散步行程后提供可直接选择的小店短名单。", "店名、人均和推荐理由位于同一触摸区域。触碰列表项时，发出的追问带上对应店名。", (i) => {
     const shops = [
-      [["岬角咖啡室", "喝杯奶咖，再沿海岸走。", "48"], ["窗边小馆", "双人晚餐，建议留位。", "126"], ["拱廊面包房", "外带方便。", "38"]],
+      [["竹里小面", "想吃热的，选笋片香菇汤面。", "36"], ["岬角咖啡室", "喝杯奶咖，再沿海岸走。", "48"], ["拱廊面包房", "外带方便。", "38"]],
       [["咖啡室", "早开门。", "38"], ["面包房", "可外带。", "22"]],
       [["岬角咖啡室", "周末上午座位紧张，楼下有面海长凳可以等位。", "66"], ["窗边长桌晚餐", "晚餐每天两轮，四人以上要确认同桌座位。", "168"], ["拱廊面包房", "想边走边吃就选这家，咸面包傍晚容易售完。", "48"]],
       [["岬角咖啡室 · Linea Bar", "08:30–16:00 · Flat White", "45.50"], ["拱廊面包房 · Arch Bakery", "11:00–18:00 · Rye", "39.80"]],
       [["岬角咖啡室", "双人小桌为主。", "48"], ["窗边小馆", "人均待确认。", ""], ["拱廊面包房", "只提供外带。", "38"]],
       [["岬角步道口咖啡摊", "外带意式咖啡。", "36"], ["岬角咖啡室", "可以坐一会儿。", "48"], ["拱墙下的面包房", "买完可以转入步道。", "38"]],
     ][i];
-    return scene(col(title("散步结束，去哪家坐一会儿"), figure(i === 5 ? art.sea : art.coffee, i === 5 ? "从步道口继续往里走，会遇到几家小店。" : "咖啡器具陈列示意。"),
+    return scene(col(title("散步结束，去哪家坐一会儿"), i === 0 ? image(art.noodles) : figure(i === 5 ? art.sea : art.coffee, i === 5 ? "从步道口继续往里走，会遇到几家小店。" : "咖啡器具陈列示意。"),
       ...shops.map(([name, why, amount]) => `<Pressable ariaLabel=${jsx(`了解${name}`)} action=${action(`想看${name}的营业时间和推荐餐品。`)}>${card(title(name, 3), text(why), amount ? caption(`人均 ¥${amount}`) : "")}</Pressable>`)),
     ["image", "pressable", "title"], shops[0][0], shops[0][1]);
   }),
@@ -255,7 +291,7 @@ const matches = computed(() => items.filter((item) => item.amount <= budget.valu
 ];
 
 const passages = [
-  { title: "沿着灯塔下的海岸线", intro: "海面先暗下来，岬角还留着当天最后一点暖光。沿步道走到转弯处，灯塔才在地平线上出现。", legend: "暮色中的岬角灯塔，海面保留一线余晖。", asset: art.sea },
+  { title: "天还没黑，灯塔已经亮了", intro: "先沿着右下角的小路走一遍。它在草坡上拐了两个弯，刚好把视线送到那一点灯光。", legend: "岬角的暮色，左边的天光还留在水面上。", asset: art.cape },
   { title: "一束午后的光", intro: "光沿墙移到花器上。", legend: "窗光与花器。", asset: art.room },
   { title: "把下午留在这一把椅子上", intro: "走进工作室，拱墙把上午的光切成一条窄窄的带子。下午三点，光从靠背移到扶手，又慢慢滑向地面。椅子的位置几乎没有变化，房间的重心却跟着那道光换了三次。等窗外的车声散去，再坐回原处，才发现最初只当作布景的椅子，已经成了房间里最适合停留的地方。", legend: "拱墙前的陶土色扶手椅。墙面、扶手和地板的暖色深浅不同，光线落下来时轮廓仍然分明。", asset: art.chair },
   { title: "带一台 28 mm 相机出门", intro: "28 mm 的视角能收进拐角两侧。把快门设在 1/250 s，维持行走速度，不必在每扇窗前停下。", legend: "28 mm · f/2.8。银色顶盖和镜片带一点冷色。", asset: art.camera },
@@ -263,7 +299,7 @@ const passages = [
   { title: "先看到海，再看到灯塔", intro: "横向长画幅留得住海上的余光，也留得住右侧小小的灯塔。", legend: "720 ∶ 340 的全景画幅，两侧都延伸着海岸。", asset: art.sea },
 ];
 const pairings = [
-  [art.room, art.lamp, "白天靠窗，晚上靠灯", "窗光从右上方落到花器，在墙上留一大片柔和的亮面。", "圆罩台灯把黄光集中在桌面，没有照亮整面墙。"],
+  [art.daylight, art.lamp, "同一张桌子，两种光", "上午，杯子的影子斜向右边。", "入夜，书脊旁的纸页最亮。"],
   [art.lamp, art.coffee, "两样桌上物件", "黄铜灯罩。", "白瓷杯。"],
   [art.chair, art.room, "同一间工作室里的两道弧线", "靠背和扶手的弧线集中在画面中间，弧顶后方还能看见墙面的几何边界。", "花器收口较窄，沿着画面右侧的阴影能分辨绿釉和木桌的交界。"],
   [art.camera, art.audio, "银与黑，在两种表面上", "28 mm 相机使用银色顶盖，镜圈保留了第二道亮边。", "32 Ω 耳机用到银灰耳罩和深蓝背景。"],
@@ -284,7 +320,7 @@ const editorial = [
   }),
   family("双图对照", "并排查看两张图，再比较它们各自的视觉观察。", "在不同宽度核对两张图的归属、图注和顺序。图注长度不一时观察可比性。", (i) => {
     const [a, b, heading, ca, cb] = pairings[i];
-    return scene(col(title(heading), text(i === 1 ? "" : "借两张图比较光线落下的位置。"), grid(figure(a, ca), figure(b, cb))),
+    return scene(col(title(heading), text(i === 1 ? "" : i === 0 ? "先找杯子投下的影子，再看书页。" : "对照两幅图里的亮面。"), grid(figure(a, ca), figure(b, cb))),
       ["grid", "image", "title"], heading, ca);
   }),
   family("图中细节", "用一张原图与按位置编排的说明定位视觉细节。", "低宽屏看图注中的方向词时，应该还能在画面里定位。依次读详细条目时，正文可顺畅返回图的上下文。", (i) => {
@@ -302,7 +338,7 @@ const editorial = [
   }),
   family("全景与局部", "先看完整场景，再从同一张图里裁出一个局部。", "比较两张图的画幅，核对居中裁切后图注描述的物件是否仍完整可辨。", (i) => {
     const [asset, ratio, heading, ca, cb, detail] = [
-      [art.room, 2, "从工作室全景到桌面一隅", "光从画框右侧斜切进来，墙面一半仍在阴影里。", "横向裁切后，注意木桌、画框和花器的交界。", "桌面中段"],
+      [art.lake, 1.1, "一扇窗，两种取景", "窗框与桌沿围住湖面，远处有一叶小舟。", "两边的墙收走以后，看看柳枝与船之间还剩下多少空白。", "只看窗前这一小块"],
       [art.lamp, 1, "灯罩周围", "打开后的台灯。", "圆罩和灯柱。", "灯的中心"],
       [art.chair, 1.33, "拱墙前的椅子，近看扶手", "整幅同时留下了拱墙顶沿和木地板，可先用它们判断扶手高度。", "横幅留下靠背、扶手和座垫。坐垫前侧还有一段比扶手更亮的反光。", "留住扶手与座垫"],
       [art.camera, 1.5, "从 2:3 竖幅到 3:2 的镜头局部", "原图保留暗色背景和银色顶盖。", "收紧上方和下方空间后，注意 f/2.8 镜片附近的绿光。", "镜圈与顶盖"],
@@ -406,7 +442,7 @@ const editorial = [
   family("章节长文", "用分章标题、段落、照片与图注组织一篇完整长文。", "检查两章之间和图注周边的留白，让读者可以在长页中定位章节并连续阅读。", (i) => {
     const p = passages[i];
     const chapters = [
-      ["在北边的窗前", "临海工作室只在白天开放。刚进门时，眼睛还适应着室外的亮，花器和画框像挤在同一块阴影里。站一会儿，木桌边沿慢慢显出来，才看见墙上那块光一直在走。", "等天色蓝下来", "下午经过岬角时，灯塔已经亮起来。远处的海面先褪去橙色，风把山影推得更深一些。一路走回工作室，窗子里只剩下台灯照亮的一页纸。"],
+      ["走到第二个弯", "从这里已经能看见塔顶。灯亮了一次，我才想起来，刚才一直在等太阳落下。\n\n海浪声隔几秒才到脚下。沿着那条白线往回看，来时的路只剩一个窄窄的弯。", "回到窗前", "茶已经凉了。出门前摊开的那本书还在原处，书脊旁边留着一道细长的影子。开灯时，手指碰到了上一页折起的角。"],
       ["窗边", "光落进来。", "日落", "灯塔亮了。"],
       ["光穿过房间的那一刻", `${p.intro}\n\n我在门口停了一会儿。拱墙里只有一张椅子，脚边看得见前一天清扫过的痕迹。皮鞣色靠背和窗外的灰绿叠在一起，直到同行的人推开窗，才知道空气其实很凉。`, "从窗边到海边的一小段路", "绕出院子时，听见海浪撞到台阶底下。岸线总在视野边缘向前延伸，稍一转弯又看不见了。那天只拍了两张照片，一张对着窗，另一张对着最后亮起来的灯塔。"],
       ["走出 28 mm 的门框", p.intro, "等到 18:30", "测光表回到 0 EV 后，少给三分之一档曝光，保住海面上最后几片高光。"],
@@ -414,8 +450,8 @@ const editorial = [
       ["一条面向西边的岸线", p.intro, "站到构图之外", "镜头两侧都交给海面，人物走到边缘以前，左边波纹已经散开。"],
     ][i];
     const [a, first, b, second] = chapters;
-    return scene(col(title(i === 0 ? "在光线消失之前" : p.title), text(i === 0 ? "从一间有窗的工作室，到一座亮灯的岬角。" : p.intro), figure(p.asset, p.legend),
-      title(a, 2), markdown(first), title(b, 2), markdown(second), ...(i === 0 ? [figure(art.lamp, "回来时，灯光刚好落在打开的一页纸上。")] : [])),
+    return scene(col(title(i === 0 ? "在光线消失之前" : p.title), text(i === 0 ? "傍晚出门前，我在书上折了一个角。" : p.intro), figure(p.asset, p.legend),
+      title(a, 2), markdown(first), title(b, 2), markdown(second), ...(i === 0 ? [figure(art.lamp, "灯下的这一页，天黑前才读了一半。")] : [])),
     ["image", "title", "markdown"], a, b);
   }),
   family("展开读更多", "在不离开当前阅读位置的情况下显示补充说明。", "展开、收起后，检查按钮文案、正文位置以及较长补充段落的阅读体验。", (i) => {
@@ -472,7 +508,7 @@ export function controls() {
     ["E02", "两组图片之间加分隔线", () =>
       col(title(heading),figure(a,ca),"<Divider />",figure(b,cb))],
     ["E03", "两张图使用相同画幅", () =>
-      col(title(heading),text("借两张图比较光线落下的位置。"),
+      col(title(heading),text("先找杯子投下的影子，再看书页。"),
         grid(figure(equalHeight(a),ca),figure(equalHeight(b),cb)))],
   ].flatMap(([id,variant,change]) => {
     const base = cases.find(c => c.id === id + "-01");

@@ -111,3 +111,32 @@ test("Paired layout diagnostics retain content and assets without inflating the 
     assert.deepEqual(alternate.expect,base.expect);
   }
 });
+
+test("Decision figures, deposit treatment, budget claims and day/night order stay grounded", () => {
+  const list = [...s, ...controls()];
+  function inspect(id) {
+    const {result} = replay(list.find(c=>c.id===id));
+    assert.deepEqual(result.errors,[]);
+    return result;
+  }
+  const pairs = ["E02-01","E02-90","E03-01","E03-90"];
+  for (const id of pairs) {
+    const example = inspect(id);
+    assert.deepEqual(example.images.map(url=>url.split("/").at(-1)), ["day-lamp","brass-lamp"]);
+    assert.match(example.markdown,/上午[\s\S]+入夜/);
+  }
+  const compare = inspect("C03-90");
+  assert.equal(compare.images.length,3);
+  for (const [name,price] of [["台灯",489],["耳机",899],["咖啡机",1699]]) {
+    const delta = 1000-price;
+    const expected = [name,"¥"+price.toLocaleString("en-US"),(delta>=0?"余":"差")+" ¥"+Math.abs(delta)].join(" | ");
+    assert.ok(compare.markdown.includes(expected),expected);
+  }
+  const overnight = inspect("C11-01").markdown;
+  for (const term of ["¥"+(479+529+48+200).toFixed(2),"¥"+(479+529+48).toFixed(2),"可退押金"])assert.ok(overnight.includes(term));
+  const pending = inspect("C11-05").markdown;
+  assert.ok(pending.includes("押金金额尚未确认") && !pending.includes("合计需备"));
+  const filter = inspect("C08-01");
+  assert.match(filter.markdown,/再加 ¥299/);
+  assert.doesNotMatch(filter.after.markdown,/再加 ¥299/);
+});
