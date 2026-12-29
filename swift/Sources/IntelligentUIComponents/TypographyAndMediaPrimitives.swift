@@ -40,6 +40,7 @@ struct TextPrimitiveView: View {
     let config: IntelligentUIRenderConfig
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.iuiInsideRow) private var insideRow
 
     var body: some View {
         let variant = element.props["variant"]?.stringValue ?? "body"
@@ -55,7 +56,8 @@ struct TextPrimitiveView: View {
         let minLines = element.props["minLines"]?.intValue
         let truncate = element.props["truncate"]?.boolValue ?? false
         let tabular = (element.props["tabularNums"]?.boolValue ?? false) || variant.hasPrefix("number-")
-        let textAlign = mapTextAlignment(element.props["textAlign"]?.stringValue)
+        let requestedAlignment = element.props["textAlign"]?.stringValue
+        let textAlign = mapTextAlignment(requestedAlignment)
         let baseSize = resolvedPointSize(for: variant)
         let minHeight: CGFloat? = minLines.map { CGFloat(max(0, $0)) * (baseSize * 1.38) }
         let hasInlineElementChildren = element.children.contains { childId in
@@ -98,7 +100,13 @@ struct TextPrimitiveView: View {
         .minimumScaleFactor(hasDisplayNumber ? 0.65 : 1.0)
         .multilineTextAlignment(textAlign)
         .fixedSize(horizontal: false, vertical: true)
-        .frame(minHeight: minHeight, alignment: .topLeading)
+        // Single-line text needs a bounded line box to align in. Unspecified
+        // alignment continues to follow the parent, and rows size their own children.
+        .frame(
+            maxWidth: requestedAlignment != nil && !insideRow ? .infinity : nil,
+            minHeight: minHeight,
+            alignment: Alignment(horizontal: frameAlignment(textAlign).horizontal, vertical: .top)
+        )
     }
 
     private func buildInlineText(

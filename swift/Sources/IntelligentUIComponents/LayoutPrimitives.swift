@@ -13,6 +13,20 @@ private func resolvedLayoutToken(_ raw: String?, spacing: AutoSpacingTokens) -> 
     }
 }
 
+private func containerInset(_ element: VirtualElementNode, store: VirtualNodeStore, spacing: AutoSpacingTokens) -> CGFloat? {
+    if let padding = resolvedLayoutToken(element.props["padding"]?.stringValue, spacing: spacing) {
+        return padding
+    }
+    let surface = element.props["surface"]?.stringValue
+    guard surface == "subtle" || surface == "elevated" else { return nil }
+    // Preserve full-bleed media, including a rounded image clipped by its parent.
+    if element.children.count == 1, let id = element.children.first,
+       let child = store.element(for: id), ["image", "svg", "map"].contains(child.type) {
+        return nil
+    }
+    return CGFloat(spacing.md)
+}
+
 struct RowPrimitiveView: View {
     let store: VirtualNodeStore
     let element: VirtualElementNode
@@ -30,7 +44,7 @@ struct RowPrimitiveView: View {
         let scrollable = element.props["scrollable"]?.boolValue ?? false
         let wrap = !scrollable && (element.props["wrap"]?.stringValue == "wrap") && !isStretch
         let explicitGap = resolvedLayoutToken(element.props["gap"]?.stringValue, spacing: config.tokens.spacing)
-        let explicitPadding = resolvedLayoutToken(element.props["padding"]?.stringValue, spacing: config.tokens.spacing)
+        let inset = containerInset(element, store: store, spacing: config.tokens.spacing)
         let hasSubtleBorder = element.props["border"]?.stringValue == "subtle"
         let surfaceName = element.props["surface"]?.stringValue
         let surface = config.tokens.surfaceColor(for: surfaceName)
@@ -77,7 +91,7 @@ struct RowPrimitiveView: View {
                 )
             }
         }
-        .padding(explicitPadding ?? 0)
+        .padding(inset ?? 0)
         .frame(
             minWidth: (insideRow && grow) ? 48 : nil,
             maxWidth: expandsHorizontally ? .infinity : nil,
@@ -132,7 +146,7 @@ struct ColPrimitiveView: View {
         let justify = element.props["justify"]?.stringValue
         let grow = element.props["grow"]?.boolValue ?? false
         let explicitGap = resolvedLayoutToken(element.props["gap"]?.stringValue, spacing: config.tokens.spacing)
-        let explicitPadding = resolvedLayoutToken(element.props["padding"]?.stringValue, spacing: config.tokens.spacing)
+        let inset = containerInset(element, store: store, spacing: config.tokens.spacing)
         let hasSubtleBorder = element.props["border"]?.stringValue == "subtle"
         let surfaceName = element.props["surface"]?.stringValue
         let surface = config.tokens.surfaceColor(for: surfaceName)
@@ -140,14 +154,15 @@ struct ColPrimitiveView: View {
         let clip = element.props["clip"]?.boolValue ?? false
         let effectiveRadius: CGFloat = (clip || surface != .clear || hasSubtleBorder) ? radius : 0
         let expandsHorizontally = !insideScrollableRow && (!insideRow || grow || hasSubtleBorder || (surfaceName != nil && surfaceName != "clear"))
-        let stretchBetween = justify == "between" && (insideCarousel || insideStretchRow)
-        let stretchesVertically = stretchBetween || insideStretchRow
+        // In a regular message, a column should continue to hug its content.
+        let distribution = (insideCarousel || insideStretchRow) && justify != "start" ? justify : nil
+        let stretchesVertically = distribution != nil || insideStretchRow
         let childElements = element.children.compactMap { store.element(for: $0) }
         let isPureChecklist = childElements.count >= 2
             && childElements.count == element.children.count
             && childElements.allSatisfy { $0.type == "checkbox" }
 
-        if isPureChecklist {
+        if isPureChecklist && distribution == nil {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(element.children.enumerated()), id: \.element) { idx, childId in
                     if idx > 0 {
@@ -161,7 +176,7 @@ struct ColPrimitiveView: View {
                         .environment(\.iuiGroupedChoiceRow, true)
                 }
             }
-            .padding(explicitPadding ?? 0)
+            .padding(inset ?? 0)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(surface)
             .clipShape(RoundedRectangle(cornerRadius: effectiveRadius, style: .continuous))
@@ -173,12 +188,12 @@ struct ColPrimitiveView: View {
                 }
             }
         } else {
-            let resolvedPad = explicitPadding ?? (insideScrollableRow ? CGFloat(config.tokens.spacing.unit * 2) : 0)
+            let resolvedPad = inset ?? (insideScrollableRow ? CGFloat(config.tokens.spacing.unit * 2) : 0)
             AutoSpacedVStack(
                 store: store,
                 childIds: element.children,
                 alignment: align,
-                stretchBetween: stretchBetween,
+                justify: distribution,
                 explicitGap: explicitGap,
                 config: config
             )
@@ -458,7 +473,7 @@ struct CardPrimitiveView: View {
                                 store: store,
                                 childIds: Array(element.children.dropFirst()),
                                 alignment: .leading,
-                                stretchBetween: insideCarousel,
+                                pinFooter: insideCarousel,
                                 config: config
                             )
                             .frame(maxHeight: insideCarousel ? .infinity : nil, alignment: .topLeading)

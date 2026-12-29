@@ -21,6 +21,7 @@ import { renderChartElement, renderTableElement } from "./chart-table.js";
 import { htmlCreateElement, renderSvgElement, resolveUrl } from "./html-serializer.js";
 import { renderIconElement, renderIconSvg, WEB_ICON_NAMES } from "./icons.js";
 import { parseMathLatex, renderMapElement, renderMathElement } from "./math-map.js";
+import { containerStyle, justifyContentFor, resolveScalePx, stretchGapWrapper, textAlignment } from "./layout.js";
 import { renderTimelineElement } from "./timeline.js";
 
 export { parseMathLatex, WEB_ICON_NAMES };
@@ -74,18 +75,6 @@ export function renderStoreToVNode<TNode>(
     return n.kind === "element" ? n.type : "text";
   };
 
-  const resolveScalePx = (raw: PropValue | undefined): number | undefined => {
-    switch (str(raw)) {
-      case "none": return 0;
-      case "xs": return tokens.spacing.xs;
-      case "sm": return tokens.spacing.sm;
-      case "md": return tokens.spacing.md;
-      case "lg": return tokens.spacing.lg;
-      case "xl": return tokens.spacing.xl;
-      default: return undefined;
-    }
-  };
-
   const renderVStack = (
     childIds: readonly number[],
     align: string,
@@ -100,35 +89,21 @@ export function renderStoreToVNode<TNode>(
           ? 0
           : (explicitGap ?? resolveVerticalSpacing(nodeType(childIds[idx - 1]!), nodeType(id), inGrid, tokens.spacing));
       const child = renderNode(id, false, inGrid);
-      return topGap > 0 ? h("div", { key: `v-${id}`, style: { marginTop: `${topGap}px` } }, child) : child;
+      if (topGap <= 0) return child;
+      const stretch = stretchGapWrapper(store.getNode(id));
+      return h("div", { key: `v-${id}`, style: { marginTop: `${topGap}px`, alignSelf: stretch ? "stretch" : undefined } }, child);
     });
     const alignItems = align === "center" ? "center" : align === "end" ? "flex-end" : align === "stretch" ? "stretch" : "flex-start";
-    const justifyMap: Record<string, string> = {
-      start: "flex-start",
-      center: "center",
-      end: "flex-end",
-      between: "space-between",
-      around: "space-around",
-      evenly: "space-evenly",
-    };
-    const justifyContent = justify ? justifyMap[justify] : undefined;
+    const justifyContent = justifyContentFor(justify);
     return h("div", { style: { display: "flex", flexDirection: "column", alignItems, justifyContent, ...extraStyle } }, ...items);
   };
 
   const renderHStack = (el: VirtualElementNode): TNode => {
     const scrollable = bool(el.props.scrollable);
     const wrap = !scrollable && str(el.props.wrap) === "wrap";
-    const explicitGap = resolveScalePx(el.props.gap);
-    const explicitPad = resolveScalePx(el.props.padding);
+    const explicitGap = resolveScalePx(el.props.gap, tokens);
+    const box = containerStyle(el, tokens, nodeType);
     const hasBorder = str(el.props.border) === "subtle";
-    const justifyMap: Record<string, string> = {
-      start: "flex-start",
-      center: "center",
-      end: "flex-end",
-      between: "space-between",
-      around: "space-around",
-      evenly: "space-evenly",
-    };
     const alignMap: Record<string, string> = {
       start: "flex-start",
       center: "center",
@@ -136,7 +111,7 @@ export function renderStoreToVNode<TNode>(
       stretch: "stretch",
       baseline: "baseline",
     };
-    const justifyContent = justifyMap[str(el.props.justify)] ?? "flex-start";
+    const justifyContent = justifyContentFor(el.props.justify) ?? "flex-start";
     const alignItems = alignMap[str(el.props.align)] ?? "center";
     const isTrack = el.children.some((cid) => {
       const c = store.getNode(cid);
@@ -171,14 +146,14 @@ export function renderStoreToVNode<TNode>(
           display: "flex",
           flexDirection: "row",
           flexWrap: wrap ? "wrap" : "nowrap",
+          ...box,
           overflowX: scrollable ? "auto" : undefined,
-          padding: explicitPad !== undefined ? `${explicitPad}px` : scrollable ? `${tokens.spacing.xs}px 0` : undefined,
-          border: hasBorder ? `1px solid ${tokens.cardBorder}` : undefined,
+          padding: box.padding ?? (scrollable ? `${tokens.spacing.xs}px 0` : undefined),
           justifyContent: scrollable ? "flex-start" : justifyContent,
           alignItems,
           gap: `${gap}px`,
           flex: bool(el.props.grow) ? "1 1 0%" : undefined,
-          width: scrollable || wrap || el.props.justify || isTrack || hasBorder ? "100%" : undefined,
+          width: scrollable || wrap || el.props.justify || isTrack || hasBorder || box.background ? "100%" : undefined,
         },
       },
       ...items
@@ -206,20 +181,18 @@ export function renderStoreToVNode<TNode>(
       case "row":
         return renderHStack(el);
       case "col": {
-        const colPad = resolveScalePx(el.props.padding);
-        const colBorder = str(el.props.border) === "subtle";
+        const box = containerStyle(el, tokens, nodeType);
         return renderVStack(
           el.children,
           str(el.props.align, "start"),
           insideGrid,
           {
             flex: bool(el.props.grow) ? "1 1 0%" : undefined,
-            width: insideRow && !bool(el.props.grow) && !colBorder ? undefined : "100%",
-            padding: colPad !== undefined ? `${colPad}px` : undefined,
-            border: colBorder ? `1px solid ${tokens.cardBorder}` : undefined,
+            width: insideRow && !bool(el.props.grow) && !box.border && !box.background ? undefined : "100%",
+            ...box,
           },
           str(el.props.justify) || undefined,
-          resolveScalePx(el.props.gap)
+          resolveScalePx(el.props.gap, tokens)
         );
       }
       case "stack":
@@ -389,7 +362,11 @@ export function renderStoreToVNode<TNode>(
           {
             key,
             "data-iui": "title",
-            style: { margin: "0", fontSize: `${fontSize}px`, fontWeight: 600, color: tokens.textPrimary, fontVariantNumeric: bool(el.props.tabularNums) ? "tabular-nums" : undefined },
+            style: {
+              margin: "0", fontSize: `${fontSize}px`, fontWeight: 600, color: tokens.textPrimary,
+              fontVariantNumeric: bool(el.props.tabularNums) ? "tabular-nums" : undefined,
+              ...textAlignment(el.props.textAlign, insideRow),
+            },
           },
           store.collectPlainText(el.id)
         );
@@ -406,6 +383,7 @@ export function renderStoreToVNode<TNode>(
         };
         const isNum = variant.startsWith("number-");
         const style: Record<string, unknown> = {
+          ...textAlignment(el.props.textAlign, insideRow),
           fontSize: `${sizeMap[variant] ?? tokens.bodySize}px`,
           fontFamily: isNum && tokens.displayNumberFontFamily ? tokens.displayNumberFontFamily : undefined,
           fontWeight: bool(el.props.strong) ? 600 : str(el.props.weight) === "bold" || isNum ? 700 : str(el.props.weight) === "semibold" ? 600 : str(el.props.weight) === "medium" ? 500 : 400,

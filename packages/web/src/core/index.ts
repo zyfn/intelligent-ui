@@ -55,6 +55,8 @@ export interface WebThemeTokens {
   readonly radiusTable: number;
   readonly radiusMedium: number;
   readonly radiusSmall: number;
+  readonly radiusLarge?: number;
+  readonly radiusXL?: number;
   readonly title1Size: number;
   readonly title2Size: number;
   readonly title3Size: number;
@@ -93,6 +95,8 @@ export const DEFAULT_WEB_THEME_TOKENS: WebThemeTokens = {
   radiusTable: 20,
   radiusMedium: 8,
   radiusSmall: 6,
+  radiusLarge: 10,
+  radiusXL: 12,
   title1Size: 22,
   title2Size: 20,
   title3Size: 17,

@@ -5,7 +5,8 @@ struct AutoSpacedVStack: View {
     let store: VirtualNodeStore
     let childIds: [Int]
     let alignment: HorizontalAlignment
-    var stretchBetween: Bool = false
+    var justify: String? = nil
+    var pinFooter: Bool = false
     var explicitGap: CGFloat? = nil
     let config: IntelligentUIRenderConfig
 
@@ -15,9 +16,12 @@ struct AutoSpacedVStack: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let activeStretchBetween = stretchBetween && childIds.count >= 2
+        let hasFooter = pinFooter && childIds.count >= 2
+        let distributed = justify == "between" || justify == "around" || justify == "evenly"
+        let edgeSpace = justify == "center" || justify == "around" || justify == "evenly"
 
         VStack(alignment: alignment, spacing: 0) {
+            if edgeSpace || justify == "end" { Spacer(minLength: 0) }
             ForEach(Array(childIds.enumerated()), id: \.element) { idx, childId in
                 let prevType: String = idx == 0 ? "text" : nodeType(childIds[idx - 1])
                 let nextType: String = nodeType(childId)
@@ -27,19 +31,26 @@ struct AutoSpacedVStack: View {
                     prevType: prevType,
                     nextType: nextType
                 ))
-                if activeStretchBetween && idx == childIds.count - 1 {
+                if hasFooter && idx == childIds.count - 1 {
                     Spacer(minLength: max(8, topGap))
                     PrimitiveNodeView(store: store, nodeId: childId, config: config)
                         .transition(.opacity)
                 } else {
+                    // Keep contextual gaps as a minimum and distribute only
+                    // surplus height. Around uses two shares between neighbors.
+                    if distributed && idx > 0 {
+                        Spacer(minLength: 0)
+                        if justify == "around" { Spacer(minLength: 0) }
+                    }
                     PrimitiveNodeView(store: store, nodeId: childId, config: config)
                         .padding(.top, topGap)
                         .transition(.opacity)
                 }
             }
+            if edgeSpace { Spacer(minLength: 0) }
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: childIds)
-        .frame(maxHeight: activeStretchBetween ? .infinity : nil, alignment: Alignment(horizontal: alignment, vertical: .top))
+        .frame(maxHeight: hasFooter || justify != nil ? .infinity : nil, alignment: Alignment(horizontal: alignment, vertical: .top))
     }
 
     private func resolvedVerticalGap(
