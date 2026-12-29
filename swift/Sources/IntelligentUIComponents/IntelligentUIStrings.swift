@@ -127,6 +127,21 @@ public struct IntelligentUIStrings: Sendable, Equatable {
             value: usesChineseHints ? "虚线为示意" : "Schematic route", table: nil)
     }
 
+    var mapUnverified: String {
+        Bundle.main.localizedString(forKey: "IntelligentUI.map.unverified",
+            value: usesChineseHints ? "路线未确认" : "Route unverified", table: nil)
+    }
+
+    var mapStart: String {
+        Bundle.main.localizedString(forKey: "IntelligentUI.map.start",
+            value: usesChineseHints ? "起" : "A", table: nil)
+    }
+
+    var mapEnd: String {
+        Bundle.main.localizedString(forKey: "IntelligentUI.map.end",
+            value: usesChineseHints ? "终" : "B", table: nil)
+    }
+
     var controlRefreshed: String {
         Bundle.main.localizedString(forKey: "IntelligentUI.control.refreshed",
             value: usesChineseHints ? "内容已刷新，请再操作一次" : "Content refreshed. Try again.", table: nil)

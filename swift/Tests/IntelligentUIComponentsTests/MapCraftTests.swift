@@ -40,3 +40,45 @@ func standaloneRoutes() throws {
     resolver.load(request)
     #expect(resolver.isSchematic(route,request:request))
 }
+
+@Test("Unconfirmed directions never draw a straight road, explicit geometry keeps ordered endpoints")
+@MainActor
+func routeTrust() async throws {
+    let start = MapRouteCoord(latitude: 45.04, longitude: 5.04)
+    let end = MapRouteCoord(latitude: 45.12, longitude: 5.12)
+    let mid = MapRouteCoord(latitude: 45.11, longitude: 5.06)
+    func route(_ mode: MapRouteMode, _ line: [MapRouteCoord]) -> MapRouteSpec {
+        MapRouteSpec(id: 7, group: nil, mode: mode, direct: line, routing: line)
+    }
+    let leg = route(.walking, [start, end])
+    let request = MapRouteRequest(routes: [leg], displayCRS: "wgs84")
+    let resolver = MapRouteResolver(debounceNanoseconds: 0) { _, _, _ in
+        MapDirectionLegOperation(calculate: {
+            var points = [start.location, mid.location, end.location]
+            return MKPolyline(coordinates: &points, count: points.count)
+        }, cancel: {})
+    }
+    #expect(resolver.displayPaths(for: leg, request: request).isEmpty)
+    #expect(resolver.notice(for: request, strings: .english) == IntelligentUIStrings.english.mapUnverified)
+    resolver.load(request)
+    for _ in 0..<100 {
+        if resolver.notice(for: request, strings: .english) == nil { break }
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(resolver.displayPaths(for: leg, request: request).first?.count == 3)
+    #expect(resolver.notice(for: request, strings: .english) == nil)
+    let revised = route(.driving, [end, start])
+    let pending = MapRouteRequest(routes: [revised], displayCRS: "wgs84")
+    #expect(resolver.displayPaths(for: revised, request: pending).isEmpty)
+    resolver.cancel()
+    #expect(resolver.displayPaths(for: leg, request: request).isEmpty)
+    let line = route(.line, [start, end])
+    let sketch = MapRouteRequest(routes: [line], displayCRS: "wgs84")
+    #expect(resolver.displayPaths(for: line, request: sketch) == [[start, end]])
+    #expect(resolver.notice(for: sketch, strings: .english) == IntelligentUIStrings.english.mapSketch)
+    let pins = MapEndpoint.markers(for: [line], unitsPerPoint: 10)
+    #expect(pins.map { $0.label(.english) } == ["A", "B"])
+    let loop = route(.line, [start, end, start])
+    let combined = MapEndpoint.markers(for: [loop], unitsPerPoint: 10)
+    #expect(combined.map { $0.label(.english) } == ["A·B"])
+}

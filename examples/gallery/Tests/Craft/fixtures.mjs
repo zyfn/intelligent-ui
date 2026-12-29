@@ -125,11 +125,11 @@ export const fixtures = [
 回程选 **06:08 → 07:38**，两张票共 ¥149。
 
 <TransportCard id="rail" />`,componentResults:{room:stay,rail}},
-  {id:"route",label:"城市步行路线",mdx:`## 两公里的湖边散步
+  {id:"route",label:"方向与相对位置",mdx:`## 湖区三处采样点
 
-<Map markers={[{id:"a",lat:30.259,lng:120.154,title:"湖滨广场"},{id:"b",lat:30.254,lng:120.147,title:"岸边长椅"},{id:"c",lat:30.245,lng:120.146,title:"南岸入口"}]} routes={[{points:[[30.259,120.154],[30.254,120.147],[30.245,120.146]],mode:"line"}]} />
+<Map markers={[{id:"a",lat:30.259,lng:120.154,title:"北侧采样点"},{id:"b",lat:30.254,lng:120.147,title:"湖心采样点"},{id:"c",lat:30.245,lng:120.146,title:"南侧采样点"}]} routes={[{points:[[30.259,120.154],[30.254,120.147],[30.245,120.146]],mode:"line"}]} />
 
-沿湖向南，经过长椅后再走到南岸。路线示意，实际以步道标志为准。`},
+三个坐标为演示数据，虚线只表示记录顺序。`},
   {id:"reader",label:"混排与引用",mdx:"## 为什么需要检验对照组\n\n第一次有 **9 人**选了 X，第二次有 **6 人**选了 X。两轮的听众都是同样的 12 人。\n\n> 一次改变三个条件，无法判断是哪一项造成了差别。\n\n### 下次可以怎么做\n\n1. 先把试听音量调到一致。\n2. 保持次序，分别比较有无标签。\n3. 记录每位听众的选择。\n\n保留 `sample_id`，同一记录只计一次。",stream:true},
   {id:"feed",label:"聊天图文",mdx:`<Image src="${local("lamp-top")}" alt="台灯" aspectRatio={16/9} />
 
@@ -165,14 +165,16 @@ export const photographic = [
 // fourteen streaming sequences comparable across revisions.
 export const diagnostics = [
   {id:"route-only",label:"只有轨迹的地图",mdx:'<Map crs="gcj02" routes={[{mode:"line",points:[[30.259,120.154],[30.254,120.147],[30.245,120.146]]}]} />'},
-  {id:"nearby",label:"重叠站点与分组",mdx:`## 湖畔走一圈
+  {id:"nearby",label:"重叠站点与分组",mdx:`## 同一栋楼，上午和下午各去一次
 
 <Map crs="gcj02" markers={[
-  {id:"a",title:"入口广场",subtitle:"地铁口会合",lat:30.259,lng:120.154,group:"上午"},
-  {id:"b",title:"一楼展厅",subtitle:"从同一个门进入",lat:30.254,lng:120.147,group:"上午"},
-  {id:"c",title:"楼上书店",subtitle:"二楼靠窗的位置",lat:30.254,lng:120.147,group:"下午"},
-  {id:"d",title:"南岸步道",lat:30.245,lng:120.146,group:"下午"}
-]} routes={[{group:"上午",mode:"line"},{group:"下午",mode:"line"}]} />`},
+  {id:"a",title:"入口广场",subtitle:"地铁口会合",lat:30.259,lng:120.171,group:"上午"},
+  {id:"b",title:"一楼展厅",subtitle:"从同一个门进入",lat:30.254,lng:120.170,group:"上午"},
+  {id:"c",title:"楼上书店",subtitle:"二楼靠窗的位置",lat:30.254,lng:120.170,group:"下午"},
+  {id:"d",title:"离场集合点",lat:30.245,lng:120.169,group:"下午"}
+]} routes={[{group:"上午",mode:"line"},{group:"下午",mode:"line"}]} />
+
+地点为模拟数据，虚线只展示参观顺序。`},
   {id:"week",label:"一周温差与降水",mdx:'<WeatherCard id="week" />',componentResults:{week:resolved({
     city:"杭州", date:"2026-10-17",current:{condition:"小雨",tempC:17,humidity:78,windKmh:15},
     daily:[["周六",14,19,"小雨",60],["周日",16,22,"多云",10],["周一",15,21,"晴",5],["周二",15,23,"晴",5],

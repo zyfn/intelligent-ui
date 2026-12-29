@@ -68,3 +68,14 @@ test("Route-only fallback never exposes source and never joins malformed coordin
     .map((x) => parseFloat(x));
   assert.ok(points[0]! < points[1]! && points[1]! < points[2]!);
 });
+
+test("A schematic track names endpoints, including overlapping starts and finishes", () => {
+  const direct = render([], [{ mode: "walking", points: [[0, 0], [3, 1]] }]).html;
+  assert.match(direct, /data-endpoint="A"/);
+  assert.match(direct, /data-endpoint="B"/);
+  assert.match(direct, /Schematic only/);
+  assert.doesNotMatch(direct, /data-iui-cb|data-stops=/);
+  const loop = render([], [{ mode: "line", points: [[0, 0], [3, 1], [0, 0]] }]).html;
+  assert.match(loop, /data-endpoint="A·B"/);
+  assert.equal(loop.match(/data-endpoint=/g)?.length, 1);
+});

@@ -471,7 +471,17 @@ export function renderMapElement<TNode>(
   // Group only the drawing. Keep every original marker in the ordered
   // keyboard-accessible list, even if multiple rooms share one coordinate.
   const pins: { x: number; y: number; indices: number[] }[] = [];
-  markers.forEach((m, i) => {
+  const standalone = !markers.length;
+  const marks = standalone
+    ? routes.flatMap(({ points }) =>
+        [points[0]!, points[points.length - 1]!].map(([lat, lng], index) => ({
+          lat,
+          lng,
+          title: index === 0 ? "Start" : "End",
+        })),
+      )
+    : markers;
+  marks.forEach((m, i) => {
     const [x, y] = project(m.lat, m.lng);
     const nearby = pins.find((other) => Math.hypot(other.x - x, other.y - y) < 36);
     if (nearby) nearby.indices.push(i);
@@ -479,14 +489,20 @@ export function renderMapElement<TNode>(
   });
   const pinNodes = pins.map(({ x, y, indices }) => {
     const order = indices.map((i) => i + 1);
-    const title = indices.map((i) => markers[i]!.title).join(" · ");
-    const active = indices[0] === 0;
-    const number = order.length > 3 ? order[0] + " +" + (order.length - 1) : order.join(" · ");
+    const names = indices.map((i) => marks[i]!.title);
+    const title = (standalone ? [...new Set(names)] : names).join(" · ");
+    const active = standalone ? indices.some((i) => i % 2 === 0) : indices[0] === 0;
+    const terminal = [...new Set(indices.map((i) => (i % 2 ? "B" : "A")))].sort().join("·");
+    const number = standalone ? terminal : order.length > 3 ? order[0] + " +" + (order.length - 1) : order.join(" · ");
     const width = Math.max(27, number.length * 6 + 12);
     const fill = active ? tokens.accentColor : tokens.cardSurface;
     return h(
       "g",
-      { key: "pin-" + indices[0], "data-stops": order.join(","), "aria-label": title },
+      {
+        key: "pin-" + indices[0],
+        ...(standalone ? { "data-endpoint": terminal } : { "data-stops": order.join(",") }),
+        "aria-label": title,
+      },
       h("title", {}, title),
       h("rect", {
         x: x - width / 2,
@@ -628,6 +644,16 @@ export function renderMapElement<TNode>(
       },
     },
     mapSvg,
+    routes.length
+      ? h(
+          "div",
+          {
+            "data-iui": "map-legend",
+            style: { padding: "6px 12px", fontSize: tokens.captionSize + "px", color: tokens.textSecondary },
+          },
+          standalone ? "A · Start   B · End   —   Schematic only" : "Dashed lines indicate order only",
+        )
+      : null,
     poiStrip,
   );
 }

@@ -50,6 +50,34 @@ struct MapPinGroup: Identifiable {
     }
 }
 
+/// Endpoints convey order when a standalone track has no named markers.
+/// Zoomed-out endpoints can coincide, even across the date line. Anchor the
+/// combined symbol at an actual endpoint rather than inventing a midpoint.
+struct MapEndpoint: Identifiable {
+    let id: Int
+    let coordinate: CLLocationCoordinate2D
+    let isStart: Bool
+    let isEnd: Bool
+
+    static func markers(for routes: [MapRouteSpec], unitsPerPoint: Double) -> [Self] {
+        let points = routes.flatMap { route -> [CLLocationCoordinate2D] in
+            guard let first = route.direct.first, let last = route.direct.last else { return [] }
+            return [first.location, last.location]
+        }
+        return MapPinGroup.cluster(points, unitsPerPoint: unitsPerPoint).map { group in
+            let anchor = group[0]
+            return Self(id: anchor, coordinate: points[anchor],
+                        isStart: group.contains { $0.isMultiple(of: 2) },
+                        isEnd: group.contains { !$0.isMultiple(of: 2) })
+        }
+    }
+
+    func label(_ strings: IntelligentUIStrings) -> String {
+        if isStart && isEnd { return strings.mapStart + "·" + strings.mapEnd }
+        return isStart ? strings.mapStart : strings.mapEnd
+    }
+}
+
 struct MapPlaceIndex: View {
     let places: [MapPrimitiveView.MarkerPlace]
     let selected: Int

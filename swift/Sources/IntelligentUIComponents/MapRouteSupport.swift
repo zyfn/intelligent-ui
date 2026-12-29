@@ -137,7 +137,7 @@ struct MapDirectionLegOperation: Sendable {
 }
 
 /// Async road-polyline resolver matching `MKDirections` best practices:
-/// <= 12 total legs, <= 3 concurrent leg queries, 8s timeout, LRU cache, and straight-line fallback.
+/// <= 12 total legs, <= 3 concurrent leg queries, 8s timeout, LRU cache, and no fabricated roads.
 @MainActor
 final class MapRouteResolver: ObservableObject {
     static let maximumLegCount = 12
@@ -195,6 +195,22 @@ final class MapRouteResolver: ObservableObject {
             return resolved
         }
         return [route.direct]
+    }
+
+    /// Direct geometry remains useful for framing. It must not be painted
+    /// over a real basemap as walking/driving directions while a leg is
+    /// missing, expired, or belongs to a previous request.
+    func displayPaths(for route: MapRouteSpec, request: MapRouteRequest) -> [[MapRouteCoord]] {
+        guard !route.mode.usesDirections || !isSchematic(route, request: request) else { return [] }
+        return polylines(for: route, request: request)
+    }
+
+    func notice(for request: MapRouteRequest, strings: IntelligentUIStrings) -> String? {
+        if request.routes.contains(where: { $0.mode.usesDirections && isSchematic($0, request: request) }) {
+            return strings.mapUnverified
+        }
+        if request.routes.contains(where: { $0.mode == .line }) { return strings.mapSketch }
+        return nil
     }
 
     func load(_ request: MapRouteRequest) {

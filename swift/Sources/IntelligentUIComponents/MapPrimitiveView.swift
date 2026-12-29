@@ -165,7 +165,7 @@ struct MapPrimitiveView: View {
             }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(mapAccessibilitySummary(places: visiblePlaces))
+        .accessibilityLabel(mapAccessibilitySummary(places: visiblePlaces, request: routeRequest))
         .onAppear {
             if selectedIndex >= visiblePlaces.count { selectedIndex = 0 }
             fitOverview(places: visiblePlaces, explicitCenter: explicitCenter, fullscreen: false)
@@ -186,12 +186,11 @@ struct MapPrimitiveView: View {
         }
     }
 
-    private func mapAccessibilitySummary(places: [MarkerPlace]) -> String {
-        if places.isEmpty, element.props["routes"]?.arrayValue?.isEmpty == false {
-            return config.strings.mapSketch
-        }
+    private func mapAccessibilitySummary(places: [MarkerPlace], request: MapRouteRequest) -> String {
         let titles = places.prefix(5).map(\.title).joined(separator: ", ")
-        return titles.isEmpty ? config.strings.mapPlacesList : "\(config.strings.mapPlacesList): \(titles)"
+        let notice = routeResolver.notice(for: request, strings: config.strings)
+        if titles.isEmpty { return notice ?? config.strings.mapPlacesList }
+        return [config.strings.mapPlacesList, titles, notice].compactMap { $0 }.joined(separator: ", ")
     }
 
     private func mapSurface(
@@ -209,14 +208,15 @@ struct MapPrimitiveView: View {
         let scale = fullscreen ? fullscreenScale : inlineScale
         let groupsOfPins = MapPinGroup.cluster(places.map(\.coordinate), unitsPerPoint: scale)
             .map { group in MapPinGroup(places: group.map { places[$0] }) }
-        let sketch = routeRequest.routes.contains { routeResolver.isSchematic($0, request: routeRequest) }
+        let notice = routeResolver.notice(for: routeRequest, strings: config.strings)
+        let endpoints = places.isEmpty ? MapEndpoint.markers(for: routeRequest.routes, unitsPerPoint: scale) : []
 
         return Map(
             position: cameraBinding(fullscreen: fullscreen),
             interactionModes: fullscreen ? .all : [.zoom]
         ) {
             ForEach(routeRequest.routes) { route in
-                let paths = routeResolver.polylines(for: route, request: routeRequest)
+                let paths = routeResolver.displayPaths(for: route, request: routeRequest)
                 let dash: [CGFloat] = routeResolver.isSchematic(route, request: routeRequest) ? [4.5, 6.5] : []
                 ForEach(paths.indices, id: \.self) { pathIdx in
                     let points = paths[pathIdx].map(\.location)
@@ -225,6 +225,18 @@ struct MapPrimitiveView: View {
                     MapPolyline(coordinates: points)
                         .stroke(routeColor, style: StrokeStyle(lineWidth: 2.6, lineCap: .round, lineJoin: .round, dash: dash))
                 }
+            }
+            ForEach(endpoints) { endpoint in
+                Annotation(coordinate: endpoint.coordinate) {
+                    SwiftUI.Text(endpoint.label(config.strings))
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(endpoint.isStart ? config.tokens.onAccentColor.swiftUIColor : config.tokens.accentColor.swiftUIColor)
+                        .padding(.horizontal, 6)
+                        .frame(minWidth: 26, minHeight: 26)
+                        .background(endpoint.isStart ? config.tokens.accentColor.swiftUIColor : surfaceColor, in: Capsule())
+                        .overlay(Capsule().stroke(endpoint.isStart ? surfaceColor : config.tokens.accentColor.swiftUIColor, lineWidth: 2))
+                        .shadow(color: .black.opacity(0.18), radius: 3, y: 2)
+                } label: { EmptyView() }
             }
             ForEach(groupsOfPins) { group in
                 if group.places.count == 1, let place = group.places.first {
@@ -286,7 +298,7 @@ struct MapPrimitiveView: View {
                 places: places,
                 groups: groups,
                 activeGroup: activeGroup,
-                sketch: sketch,
+                notice: notice,
                 explicitCenter: explicitCenter,
                 safeIndex: safeIndex,
                 fullscreen: fullscreen,
@@ -327,7 +339,7 @@ struct MapPrimitiveView: View {
         places: [MarkerPlace],
         groups: [String],
         activeGroup: String?,
-        sketch: Bool,
+        notice: String?,
         explicitCenter: CLLocationCoordinate2D?,
         safeIndex: Int,
         fullscreen: Bool,
@@ -342,11 +354,13 @@ struct MapPrimitiveView: View {
             if groups.count > 1 {
                 groupFilterPill(groups: groups, activeGroup: activeGroup, surfaceColor: surfaceColor)
             }
-            if sketch && !fullscreen {
-                SwiftUI.Text(config.strings.mapSketch)
+            if let notice {
+                SwiftUI.Text(notice)
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(config.tokens.semanticForegroundColor(for: "secondary"))
-                    .lineLimit(1)
+                    .foregroundStyle(config.tokens.semanticForegroundColor(for: "default"))
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.87)
+                    .layoutPriority(1)
                     .padding(.horizontal, 9).padding(.vertical, 6)
                     .background(.regularMaterial, in: Capsule())
             }
