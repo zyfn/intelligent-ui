@@ -29,7 +29,7 @@ export function validateBriefs(items) {
   const ids = new Set();
   for (const b of items) {
     if (!/^G[0-9]{2}$/.test(b.id) || ids.has(b.id) || !["commerce","editorial"].includes(b.group) ||
-        ![b.title,b.request,b.followUp].every(hasText) ||
+        ![b.title,b.request,b.followUp].every(hasText) || (b.followUpCheck !== undefined && !hasText(b.followUpCheck)) ||
         ![b.facts,b.checks].every(a => Array.isArray(a) && a.length && a.every(hasText)) ||
         !Array.isArray(b.assets) || !b.assets.every(a => assets.has(a)) || new Set(b.assets).size !== b.assets.length ||
         (b.group === "editorial" && !b.assets.length)) throw new Error("Invalid or duplicate brief " + b.id);
@@ -81,7 +81,8 @@ export function loadPack(dir, { seal = true } = {}) {
   const bySrc = new Map([...assets.keys()].map(k => [art(k).src,k]));
   const briefs = validateBriefs(questions.map((q,i) => {
     if (changes[i]?.id !== q.id || checks[i]?.id !== q.id) throw new Error("Brief ID mismatch");
-    return {...q, assets:q.assets.map(a => bySrc.get(a.src)), followUp:changes[i].followUp, checks:checks[i].checks};
+    return {...q, assets:q.assets.map(a => bySrc.get(a.src)), followUp:changes[i].followUp,
+      checks:checks[i].checks, followUpCheck:checks[i].followUpCheck};
   }));
   const cases = briefs.flatMap((b,i) => stages.map((variant,index) => {
     const id = b.id + "-0" + (index+1);

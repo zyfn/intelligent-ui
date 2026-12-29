@@ -155,6 +155,8 @@ node scripts/verify.mjs && npm run test:agent   # Cross-language gates & tests
 
 Run `npm run eval:ui` to replay fixed SDK cases offline. See the [evaluation kit](evals/README.md) for native iOS snapshots, the executing agent’s review prompts, the rubric, and local reports. This suite is separate from the reference chat agent’s live-model evaluation.
 
+For [generative exploration](evals/generative/README.md), run `npm run eval:explore -- --out .eval-runs/my-briefs`. The executing agent designs three responses per task using the SDK’s public contract, then reviews the rendered results. No model provider is configured by the kit.
+
 ## Documentation & License
 
 [Architecture](docs/architecture.md) · [Integration Guide](docs/integration-guide.md) · [OpenAI DIL Study](docs/openai-dil-research.md) · [IUIChat Example](examples/chat-agent/README.md) · [MIT License](./LICENSE)

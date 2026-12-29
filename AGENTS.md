@@ -17,6 +17,7 @@ Restricted MDX server compilation + singleton isolated JS sandbox + 6-op increme
 - `examples/gallery/`: Standalone universal `IUIGallery` Workbench (macOS 14+ 3-pane desktop app, iOS 17+ app, embedded JSC compiler bundle, Schema v2 33-primitive/4-macro/18-scene catalog, and Light/Dark HTML snapshot exporter).
 - `docs/`: Concise architecture specification, integration guide, and DIL research study.
 - `evals/`: For SDK capability and visual reviews, read `evals/README.md` and `evals/prompts/evaluate.md`. The agent running the evaluation inspects the evidence and scores it directly. Keep uncaptured cases unreviewed. Use the separate live chat scripts only for agent generation quality.
+- For **generative exploration** (生成式评测), start at `evals/generative/README.md` before reading rubrics, examples or answer keys. The same executing agent authors all three responses per brief, submits them, then evaluates their actual rendered output.
 
 ## 2. Hard Invariants (Enforced by `scripts/check-architecture.mjs`)
 

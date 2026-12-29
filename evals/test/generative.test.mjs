@@ -111,6 +111,8 @@ test("Task success is independent of visual passing. A duplicated second draft c
   input.reviews[1].difference="structural";
   assert.throws(()=>grade(run,input),/generation assessment/);
   input.reviews[1].difference="cosmetic";
+  assert.throws(()=>grade({...run,cases:[{...cases[0],capture:null},...cases.slice(1)]},
+    {...input,reviews:input.reviews.slice(1)}),/generation assessment/);
   input.reviews[2].fulfillment=null;
   assert.throws(()=>grade(run,input),/generation assessment/);
 });

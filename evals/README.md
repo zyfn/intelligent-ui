@@ -1,10 +1,14 @@
 # Intelligent UI 能力评测 · 01–05
 
+**生成式评测**　如果本轮需要从自然语言探索新的 UI 结构，先进入[生成式流程](generative/README.md)。生成前不读固定用例、历史评审或参考答案。下文是固定输入回归，两种模式的分母和评分各自独立。
+
 用固定 MDX、实体和离线图片检验 SDK。运行这套评测的 Agent 亲自看图、打分、说明不足并写报告。仓库不调用模型、也不要求 API Key。已有的 `eval:quick`、`eval:full` 评 IUIChat 的生成行为，单独运行。
 
 **给 Agent 的入口**　[执行流程](prompts/evaluate.md) · [评测标准](rubric.md) · [问题定位](prompts/diagnose.md) · [评审文件格式](review.schema.json)
 
 [首轮实测基线与排版对照](baselines/ios-26.5/README.md) 包含分组成绩、原生截图、复现条件和已知限制。
+
+[生成式探索记录](baselines/exploration-01/README.md) 保留自由生成的三稿和任务变化。只在本轮提交后阅读。
 
 ## 第一次运行
 

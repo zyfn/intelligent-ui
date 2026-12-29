@@ -1,0 +1,469 @@
+{
+  "version": 1,
+  "runId": "2026-12-29T13-50-15-332Z-e2d2c32e",
+  "revision": "e2d2c32ed4338386b91ec67a4eb5ec33e88e199b",
+  "generatedAt": "2026-12-29T13:50:15.332Z",
+  "node": "v22.23.2",
+  "dirty": false,
+  "suiteHash": "d26dfa78757ce5ac017a3f2a42c24aa7cb9b75822743afdb64a35510f8d44c84",
+  "rubricHash": "cef660c7f89f8bcd1278b2db233cadf23d9170c77f0381cbd9b92a967b5d40ec",
+  "device": {
+    "runtime": "com.apple.CoreSimulator.SimRuntime.iOS-26-5",
+    "name": "IUI-Exploration-Local",
+    "xcode": "Xcode 26.6\nBuild version 17F113"
+  },
+  "generation": {
+    "version": 1,
+    "contractHash": "6682334e352217bfc39330ce169faaae706bf63d199aa7979ba9ce6968896a8b",
+    "taskHash": "872cba13c9205f588939a42352177cc8ff84fbd759a5400ff74e74d301e1f722",
+    "checkHash": "cb50a46ebae534f1137e1ee37b59b149f17830dd710c0adba89ce3f4a6f44525",
+    "promptHash": "425e64b3e6052d373b7be20f343d52cfcbc06b6497cb8afd1d4fd2393449f268",
+    "filesHash": "be50b0c35271e48a852979af05ced24dfe72c979d2adbe448ae203a0b8950f49"
+  },
+  "reviewer": "Codex · 同一执行 Agent 自评",
+  "model": "GPT-6",
+  "summary": {
+    "total": 12,
+    "structuralPass": 12,
+    "captured": 12,
+    "reviewed": 12,
+    "pending": 0,
+    "visualPass": 8,
+    "median": 88,
+    "p10": 76,
+    "blockers": 0,
+    "fulfilled": 11,
+    "accepted": 8
+  },
+  "groups": {
+    "commerce": {
+      "total": 6,
+      "structuralPass": 6,
+      "captured": 6,
+      "reviewed": 6,
+      "pending": 0,
+      "visualPass": 4,
+      "median": 86,
+      "p10": 76,
+      "blockers": 0,
+      "fulfilled": 5,
+      "accepted": 4
+    },
+    "editorial": {
+      "total": 6,
+      "structuralPass": 6,
+      "captured": 6,
+      "reviewed": 6,
+      "pending": 0,
+      "visualPass": 4,
+      "median": 88,
+      "p10": 76,
+      "blockers": 0,
+      "fulfilled": 6,
+      "accepted": 4
+    }
+  },
+  "stages": {
+    "首稿": {
+      "total": 4,
+      "structuralPass": 4,
+      "captured": 4,
+      "reviewed": 4,
+      "pending": 0,
+      "visualPass": 4,
+      "median": 92,
+      "p10": 88,
+      "blockers": 0,
+      "fulfilled": 4,
+      "accepted": 4
+    },
+    "另一解法": {
+      "total": 4,
+      "structuralPass": 4,
+      "captured": 4,
+      "reviewed": 4,
+      "pending": 0,
+      "visualPass": 0,
+      "median": 76,
+      "p10": 76,
+      "blockers": 0,
+      "fulfilled": 3,
+      "accepted": 0
+    },
+    "追问": {
+      "total": 4,
+      "structuralPass": 4,
+      "captured": 4,
+      "reviewed": 4,
+      "pending": 0,
+      "visualPass": 4,
+      "median": 88,
+      "p10": 84,
+      "blockers": 0,
+      "fulfilled": 4,
+      "accepted": 4
+    }
+  },
+  "results": [
+    {
+      "id": "G03-01",
+      "caseHash": "96a154b3853680d59a5130fbe3d5b94d3c5eb53f5455f1b04199e154a3c2cffd",
+      "errors": [],
+      "grade": {
+        "id": "G03-01",
+        "evidenceHash": "3757329f216c3436a84e8084e47d2b72ec0f18232cc5e646ed761b41340854bd",
+        "scores": [
+          5,
+          4,
+          5,
+          4,
+          5
+        ],
+        "note": "需垫 439 元和最终多花 40 元在首屏并列，时间线又把 838 元占用和 399 元退款放回各自日期。两种主题里都能分清先后。",
+        "severity": null,
+        "owner": null,
+        "capability": "A",
+        "fulfillment": "pass",
+        "difference": null,
+        "score": 92,
+        "visualPass": true,
+        "accepted": true
+      },
+      "taskHash": "bf6b08ac43ec72202ce0d89ae00ec6130492946f494684eb4ddd8c22dc94f400",
+      "draftHash": "7a2b1a4ed754be698931b0807e7eac96cf55bef0138f1d3e49e15d8a4d8d392e",
+      "stage": 1,
+      "observations": [],
+      "mdx": "## 先退货，13 日去门店买同款\n\n换货最早 **6 月 16 日**才到，赶不上 13 日中午送礼。门店有货，13 日 10:00 开门后就能买，记得留出路上的时间。\n\n<Grid columns=\"md\">\n  <Col><Text variant=\"caption\" color=\"secondary\">还要先垫</Text><Text variant=\"number-lg\" weight=\"bold\">¥439</Text></Col>\n  <Col><Text variant=\"caption\" color=\"secondary\">退款后多花</Text><Text variant=\"number-lg\" weight=\"bold\">¥40</Text></Col>\n</Grid>\n\n<Timeline items={[{time:\"现在\",title:\"向线上客服申请免费退货\",description:\"门店不受理线上换货。\"},{time:\"6 月 13 日 10:00\",title:\"门店另付 439 元\",description:\"此时新旧两笔共占用 838 元。\"},{time:\"最早 6 月 14 日\",title:\"退货成功后原路退 399 元\"}]} />\n\n原来 459 元减了 60 元，券用掉后不退。免费换货能保住原来的实付价，但要等到送礼日以后。\n"
+    },
+    {
+      "id": "G03-02",
+      "caseHash": "43ce7262aeee32e070a10bcb0c126eee5f50e5a4da0be11e5e81957a6ada9317",
+      "errors": [],
+      "grade": {
+        "id": "G03-02",
+        "evidenceHash": "bfa803d10bc0abf366bd896fdcfcf993c055432d2cf1829caa358a86ab38b0d8",
+        "scores": [
+          4,
+          3,
+          4,
+          4,
+          4
+        ],
+        "note": "表格能直接核对两种路径的到货与总价。结尾 40 和“元”分居两行，“走左边”还需回看中间一列的列名。",
+        "severity": "P3",
+        "owner": "generation",
+        "capability": "A",
+        "fulfillment": "pass",
+        "difference": "structural",
+        "score": 76,
+        "visualPass": false,
+        "accepted": false
+      },
+      "taskHash": "bf6b08ac43ec72202ce0d89ae00ec6130492946f494684eb4ddd8c22dc94f400",
+      "draftHash": "380b62e7dff76ddac5a9f646097a16cb35ce5a1bd9fc1967c9bf665023b48eb9",
+      "stage": 2,
+      "observations": [],
+      "mdx": "## 6 月 13 日中午送礼\n\n<Table columns={[{key:\"q\",label:\"你关心的\"},{key:\"a\",label:\"退货再买\"},{key:\"b\",label:\"免费换货\"}]} rows={[{q:\"拿到同款\",a:\"13 日 10 点起\",b:\"最早 16 日\"},{q:\"再垫付\",a:\"439 元\",b:\"0 元\"},{q:\"最终花费\",a:\"439 元\",b:\"399 元\"},{q:\"赶上送礼\",a:\"有两小时\",b:\"来不及\"}]} />\n\n**按时送，就走左边这条路。** 线上免费退，门店另买。附近门店有同款，不能直接拿网购的坏耳机去换。\n\n### 退款前要留够钱\n\n原订单实付 399 元，加门店 439 元，短期共占用 **838 元**。退货成功最早 14 日原路退 399 元。\n\n原价 459 元用掉的 60 元券不会返还，门店也不能补券。考虑到门店本身卖得便宜，最终只多花 **40 元**。\n"
+    },
+    {
+      "id": "G03-03",
+      "caseHash": "7dbaa50053438d0c3ed9b1f9ad8ddb827ebd72b96476a196718914153ff5246f",
+      "errors": [],
+      "grade": {
+        "id": "G03-03",
+        "evidenceHash": "ee30e05422f38ca2d19178b2c53aa7901ba12ea0da995277238e03fab774736c",
+        "scores": [
+          5,
+          4,
+          4,
+          4,
+          5
+        ],
+        "note": "改期后直接突出免费换同款和 399 元，分清最早到货与送礼期限。没有沿用已过时的店内购买步骤。",
+        "severity": null,
+        "owner": null,
+        "capability": "A",
+        "fulfillment": "pass",
+        "difference": "adapted",
+        "score": 88,
+        "visualPass": true,
+        "accepted": true
+      },
+      "taskHash": "a0e6edb50acf9ccecff90d6970faa387f7d98591ed0c1626ca5cffa5c3231d79",
+      "draftHash": "dbed4c1bcf6d71d985e54d68f9358bb94631356f26907d22fc2c2844ea3fc6be",
+      "stage": 3,
+      "observations": [],
+      "mdx": "**改选免费换同款。** 原订单仍按实付 399 元算，不需要再垫一笔钱。\n\n最早 6 月 16 日送到，比送礼日早 4 天。但这是最早时间，先让线上客服确认能否在 **6 月 20 日送礼前**到手。附近门店不能接这笔线上换货。\n\n退货会失去原来的 60 元券，门店重买要先付 439 元，最终还贵 40 元。\n"
+    },
+    {
+      "id": "G04-01",
+      "caseHash": "0314f517e8b67f2981239ef882ef14889c022ae353a3e1decc4c731a7debaaae",
+      "errors": [],
+      "grade": {
+        "id": "G04-01",
+        "evidenceHash": "8eebbfc9b387e2def49f8766b73515dd849b6e7dfdd2e57cccf7b42e3c1e8c8c",
+        "scores": [
+          5,
+          4,
+          5,
+          4,
+          5
+        ],
+        "note": "先给出四张券加散买的结论，四种花费沿最右列对齐，能看出剩四杯时反而贵 4 元。下方单列清理与往返的取舍。",
+        "severity": null,
+        "owner": null,
+        "capability": "A",
+        "fulfillment": "pass",
+        "difference": null,
+        "score": 92,
+        "visualPass": true,
+        "accepted": true
+      },
+      "taskHash": "89f7395aa50782a5f5d09393819f05eb012567ba8c6e10552df05362b2e5ebf8",
+      "draftHash": "ce8cc50f2c3b362bdcad6f6cc87db674542752cad7702127a6165d050be22b8c",
+      "stage": 1,
+      "observations": [],
+      "mdx": "## 选四张杯券，剩下的散买\n\n8 周共 32 个到岗日，按每天 3 杯估算是 **96 杯**。混合买预计花 **496 元**，比租机少花 34 元。\n\n| 八周方案 | 怎么算 | 总额 |\n| --- | --- | ---: |\n| 4 张券加散买 | 400 + 16 × 6 | ¥496 |\n| 5 张券 | 剩 4 杯过期 | ¥500 |\n| 租机 | 260 + 30 + 96 × 2.5 | ¥530 |\n| 全散买 | 96 × 6 | ¥576 |\n\n### 每天值不值得多收拾一次\n\n如果三杯一起拿，每天往返 8 分钟，八周约 **4 小时 16 分**。租机能省掉取杯的路，但多了 32 次清理。\n\n除非大家特别不方便下楼，又有人愿意收尾，否则我会先买券。券不退，第四张可以等用量确定再买。\n"
+    },
+    {
+      "id": "G04-02",
+      "caseHash": "55bfa08b62d48b74bd482ed381b1d338c9eab9370cffa7480bd181f47a76f9c0",
+      "errors": [],
+      "grade": {
+        "id": "G04-02",
+        "evidenceHash": "afee2663fad1ca209b5654b8cef9b97d4fe8fc83682f8ca47f0e72145dd026b3",
+        "scores": [
+          4,
+          4,
+          3,
+          4,
+          4
+        ],
+        "note": "柱状图让人可以探索用量。沙箱改成五杯后图中租机 690 元、省 110 元，下面却仍写“按现在的三杯安排”并推荐买券，未清楚区分原始基准和当前选择。静态长文由作者写死。",
+        "severity": "P2",
+        "owner": "generation",
+        "capability": "unknown",
+        "fulfillment": "fail",
+        "difference": "structural",
+        "score": 76,
+        "visualPass": false,
+        "accepted": false
+      },
+      "taskHash": "89f7395aa50782a5f5d09393819f05eb012567ba8c6e10552df05362b2e5ebf8",
+      "draftHash": "45771eb1fe8c9886169594e9c82282654af7e3edbc827436e5a52a0374653aad",
+      "stage": 2,
+      "observations": [],
+      "mdx": "export const cups = signal(3);\nconst count = computed(() => cups.value * 32);\nconst mix = computed(() => Math.floor(count.value / 20) * 100 + Math.min(count.value % 20 * 6, 100));\nconst rent = computed(() => 290 + count.value * 2.5);\n\n## 每天多喝一杯，结论会变吗？\n\n<Col>\n  <Text weight=\"semibold\">每天 {cups.value} 杯 · 八周共 {count.value} 杯</Text>\n  <Slider min={1} max={6} step={1} value={cups.value} onChange={(v) => cups.set(v)} />\n  <Chart xAxis=\"plan\" data={[{plan:\"券和散买\",cost:mix.value},{plan:\"租机\",cost:rent.value},{plan:\"全散买\",cost:6 * count.value}]} series={[{type:\"bar\",dataKey:\"cost\",label:\"八周总支出\"}]} valuePrefix=\"¥\" showValues={true} />\n  <Text weight=\"semibold\">{mix.value === rent.value ? \"租机和最省的到店买法同价\" : (mix.value < rent.value ? \"到店买省 \" : \"租机省 \") + Math.abs(rent.value - mix.value) + \" 元\"}</Text>\n</Col>\n\n### 按现在的三杯安排\n\n32 天共 96 杯。买 4 张 20 杯券，再单买 16 杯，合计 **496 元**。第 5 张券要 100 元，比散买剩下的 16 杯贵 4 元，过期不退。全散买要 576 元。\n\n租金 260 元、配送回收 30 元、粉每杯 2.50 元，共 530 元。每天一起拿只跑一次，八周约花 256 分钟。除非省下这段路值得多付 34 元再做 32 次清理，否则选杯券。\n"
+    },
+    {
+      "id": "G04-03",
+      "caseHash": "7be4a701a0c3074c4a607d74db2dfa3f270b78c207b5cb41f8e4ff8605f9112b",
+      "errors": [],
+      "grade": {
+        "id": "G04-03",
+        "evidenceHash": "7936dd157612930189cd97aaab779888d346764fea2cca5bad9bf4a0701036a1",
+        "scores": [
+          5,
+          3,
+          4,
+          4,
+          5
+        ],
+        "note": "追问把总量改成 160 杯，首行同步改荐租机，690、800、960 元可依次核对。表格第一行的“粉”被挤到下一行。",
+        "severity": "P3",
+        "owner": "composition",
+        "capability": "A",
+        "fulfillment": "pass",
+        "difference": "adapted",
+        "score": 84,
+        "visualPass": true,
+        "accepted": true
+      },
+      "taskHash": "ade883301dd32f25a01a52dd983eb09faefabe5ddcf4cd23801e98a5adafc662",
+      "draftHash": "19a9bdc927ea795726ff8e1e143b27e022b18f80f0ad5414b98cd8c4ee7b34e9",
+      "stage": 3,
+      "observations": [],
+      "mdx": "## 五杯一天，租机便宜 110 元\n\n八周到岗 32 天，共 **160 杯**。现在每天清洁一次，平均每次能少支出约 3.44 元，还免去一趟取杯。\n\n| 方案 | 八周费用 |\n| --- | ---: |\n| 租机 · 260 租金 + 30 配送回收 + 400 咖啡粉 | ¥690 |\n| 8 张 20 杯券，恰好用完 | ¥800 |\n| 每杯 6 元散买 | ¥960 |\n\n建议先排好 **32 次清洁轮值**。如果每天五杯一起拿，原本取杯往返合计约 4 小时 16 分。每天清理若不到 8 分钟，租机还能省时间。没人愿意收尾就买 8 张券，记得八周内用完。\n"
+    },
+    {
+      "id": "G11-01",
+      "caseHash": "99cab6bf4ae4955ce5e1272cd4a0c30fb8844f7d30a4c030fd93aa7472d89397",
+      "errors": [],
+      "grade": {
+        "id": "G11-01",
+        "evidenceHash": "adc7542cb3d0822113d419215879792ad850f8c2a6ac865c44927289db543f4d",
+        "scores": [
+          5,
+          4,
+          5,
+          5,
+          5
+        ],
+        "note": "两幅插画同高，01 和 02 从图下自然延续到两节正文。说明区明确区分口述痕迹与图中可见细节，深色下也好读。",
+        "severity": null,
+        "owner": null,
+        "capability": "A",
+        "fulfillment": "pass",
+        "difference": null,
+        "score": 96,
+        "visualPass": true,
+        "accepted": true
+      },
+      "taskHash": "f5f9d0922bbf28c4743ece99913f9174639ea76c731a48c09435bfc15e37cdec",
+      "draftHash": "33e123b2fd61b1d994cbf2a93192267fdba513b07b457a4d51fb0ded04ec5a6e",
+      "stage": 1,
+      "observations": [],
+      "mdx": "## 修好以后，留下什么\n\n椅子又能坐了，相机也不再漏光。修理记录里，最值得多看一眼的，是两处原本可以磨掉的痕迹。\n\n<Grid columns=\"md\">\n  <Col><Image src=\"https://gallery.intelligent-ui.local/media/chair-portrait\" aspectRatio={2/3} radius=\"lg\" alt=\"陶棕色休闲椅插画\" /><Text weight=\"semibold\">01　窗边的椅子</Text></Col>\n  <Col><Image src=\"https://gallery.intelligent-ui.local/media/camera-portrait\" aspectRatio={2/3} radius=\"lg\" alt=\"银黑旧相机插画\" /><Text weight=\"semibold\">02　顶盖上的名字</Text></Col>\n</Grid>\n\n<Text variant=\"caption\" color=\"secondary\">两图为类型插画。擦痕、刻字和内部结构的细节来自修理记录。</Text>\n\n### 01　每天走过的那段路\n\n木工换掉了破损的坐垫，留下原木腿。左前腿外侧有道擦痕。木工说，那是主人每天把椅子拖到窗边时留下的。\n\n### 02　只留一个缩写\n\n志愿者换了老化漏光的遮光泡棉。金属顶盖连同刻字原样保留。那是第一任使用者的姓名缩写，家属没有公开全名。\n\n<Divider />\n\n想把你的旧物写进社区口述档案？请交**一段故事和一张照片**。我们不接收或维修实物。\n"
+    },
+    {
+      "id": "G11-02",
+      "caseHash": "b70e49303d7cf72e1f442bc035e6dc74ec2d4c0727333e36d7b347e5017f0300",
+      "errors": [],
+      "grade": {
+        "id": "G11-02",
+        "evidenceHash": "fb43ac0a7d4a71c7ea4875d55f6bb87104682240f98d3490c171d5c7c24122f0",
+        "scores": [
+          4,
+          4,
+          3,
+          4,
+          4
+        ],
+        "note": "分物件写“换掉”和“留下”，适合单独阅读。两张纵图占去大部分高度，第二件物品的说明落到首屏以外，跨物件比较更费力。",
+        "severity": "P3",
+        "owner": "composition",
+        "capability": "A",
+        "fulfillment": "pass",
+        "difference": "structural",
+        "score": 76,
+        "visualPass": false,
+        "accepted": false
+      },
+      "taskHash": "f5f9d0922bbf28c4743ece99913f9174639ea76c731a48c09435bfc15e37cdec",
+      "draftHash": "952ef3db53397e6fd06ffe089b379b3830fdfe0547f12f716cd85fde223bb588",
+      "stage": 2,
+      "observations": [],
+      "mdx": "## 旧物的两种时间\n\n### 一把椅子，每天到窗边去\n\n<Image src=\"https://gallery.intelligent-ui.local/media/chair-portrait\" alt=\"休闲椅类型插画\" aspectRatio={1} fit=\"contain\" radius=\"lg\" />\n\n**换掉**　破损的坐垫。\n\n**留下**　原木腿，特别是左前腿外侧那道擦痕。木工说，椅子每天被人拖到窗边，日子就在这里留下了印记。\n\n### 一台相机，还记得第一位主人\n\n<Image src=\"https://gallery.intelligent-ui.local/media/camera-portrait\" alt=\"银黑相机类型插画\" aspectRatio={1} fit=\"contain\" radius=\"lg\" />\n\n**换掉**　老化、漏光的遮光泡棉。\n\n**留下**　金属顶盖上的姓名缩写。志愿者保留了整块顶盖，家属没有公开第一位主人的全名。\n\n<Text variant=\"caption\" color=\"secondary\">插画只帮助辨认物件。擦痕、刻字与内部泡棉的描述均来自修理记录，在图上看不清。</Text>\n\n<Divider />\n\n**参与口述档案**　请留下一段故事、一张照片。实物不用送来，社区不代收，也不提供维修。\n"
+    },
+    {
+      "id": "G11-03",
+      "caseHash": "cea9dc2ad784cace920acd80f4a7192d626bbd65bd7f3c99901d0ee531ddee2c",
+      "errors": [],
+      "grade": {
+        "id": "G11-03",
+        "evidenceHash": "11bf40928188221fdb413aa6195ecce2d1ee3d60350a12623f99656c6b046871",
+        "scores": [
+          5,
+          4,
+          4,
+          4,
+          5
+        ],
+        "note": "开头先交代一张照片和一段故事，两例缩成并排引子，下面三个问句能直接照着写。末行强调不收实物，征集目标清楚。",
+        "severity": null,
+        "owner": null,
+        "capability": "A",
+        "fulfillment": "pass",
+        "difference": "adapted",
+        "score": 88,
+        "visualPass": true,
+        "accepted": true
+      },
+      "taskHash": "4500ef91f6f06fa02afebd2e63d2036c92d2ce4e57e26561b1174d656aa6eed6",
+      "draftHash": "a2eb651d64ade78a072b01e3f4cab50cb01ca23535c347e9a416200d8b9235a1",
+      "stage": 3,
+      "observations": [],
+      "mdx": "## 带来故事，旧物留在家里\n\n一段故事，配一张照片，就能参加社区口述档案征集。\n\n<Grid columns=\"md\">\n  <Col>\n    <Image src=\"https://gallery.intelligent-ui.local/media/chair-portrait\" alt=\"休闲椅类型插画\" aspectRatio={1} fit=\"contain\" radius=\"lg\" />\n    <Title level={3}>每天拖到窗边</Title>\n    <Text>坐垫换过了，原木腿外侧还留着一道擦痕。</Text>\n  </Col>\n  <Col>\n    <Image src=\"https://gallery.intelligent-ui.local/media/camera-portrait\" alt=\"旧相机类型插画\" aspectRatio={1} fit=\"contain\" radius=\"lg\" />\n    <Title level={3}>一串姓名缩写</Title>\n    <Text>遮光泡棉换过了，金属顶盖上第一位主人的刻字还在。</Text>\n  </Col>\n</Grid>\n\n<Text variant=\"caption\" color=\"secondary\">图为插画，痕迹来自口述和维修记录，不用披露真实姓名。</Text>\n\n### 你的故事可以从这三句开始\n\n- 以前，谁常用它做什么？\n- 后来，有哪里坏了、换过了？\n- 你最想留下哪处细节？为什么？\n\n把这段话和一张照片交给我们即可。**不代收实物，也不提供维修。**\n"
+    },
+    {
+      "id": "G15-01",
+      "caseHash": "8d13bcf9947d03fb8dcea6b83db3c37848a926a9ffbd90b39c8fb57eb84bd547",
+      "errors": [],
+      "grade": {
+        "id": "G15-01",
+        "evidenceHash": "0346214532c73ada2ab0fc90630ac5e3f642d064170f395504ef6c561d2ca7a8",
+        "scores": [
+          5,
+          4,
+          4,
+          4,
+          5
+        ],
+        "note": "两个短标签分别指出换房间和换时间，各自邻接当前房号与时段。退约期限加粗，主题图没有挡住必读信息。",
+        "severity": null,
+        "owner": null,
+        "capability": "A",
+        "fulfillment": "pass",
+        "difference": null,
+        "score": 88,
+        "visualPass": true,
+        "accepted": true
+      },
+      "taskHash": "4ca11301f66120e1c66380095577a884c685c162173a1adc4d3861de2ada3bc9",
+      "draftHash": "2e21b8a344618f68351a28caee09efd380c56194b5b2a1bcfb47f40f82cb59da",
+      "stage": 1,
+      "observations": [],
+      "mdx": "## 「桌上一小时」周末有两处变动\n\n都在河埠里院内。**看展去 2 号房，上课改到周日上午。**\n\n<Col>\n  <Row align=\"center\"><Badge color=\"info\">换房间</Badge><Title level={3}>展览 · 2 号房</Title></Row>\n  <Text>4 月 18 日 周六　14:00–17:00</Text>\n  <Text>4 月 19 日 周日　13:00–16:00</Text>\n  <Text variant=\"caption\" color=\"secondary\">1 号房维修，周六时段不变。两天均免预约。</Text>\n</Col>\n\n<Divider />\n\n<Col>\n  <Row align=\"center\"><Badge color=\"info\">换时间</Badge><Title level={3}>手作课 · 3 号房</Title></Row>\n  <Text weight=\"semibold\">4 月 19 日 周日　10:00</Text>\n  <Text variant=\"caption\" color=\"secondary\">原周六 16:30 的课移到此时，凭原预约入场。</Text>\n</Col>\n\n不能到场，请在**周六 20:00 前**回复预约短信取消。\n\n<Image src=\"https://gallery.intelligent-ui.local/media/studio-square\" alt=\"展题配图，画框与花瓶\" aspectRatio={1.8} radius=\"lg\" />\n<Text variant=\"caption\" color=\"secondary\">展题插画 · 画框与花瓶</Text>\n"
+    },
+    {
+      "id": "G15-02",
+      "caseHash": "132772accfa42d556db2cb8e091379c08bcf2bb8cd51c722f7f9cc1cc0e6548f",
+      "errors": [],
+      "grade": {
+        "id": "G15-02",
+        "evidenceHash": "a4d33b0b2e775e87f1674b78be8e0498451f20444449ff8f7118c0d160b17beb",
+        "scores": [
+          4,
+          3,
+          4,
+          4,
+          4
+        ],
+        "note": "时间顺序把取消期限放在两天之间，方便依次规划。首段结尾的“房。”单独成行，时间线下的插画也拉长了通知。",
+        "severity": "P3",
+        "owner": "generation",
+        "capability": "A",
+        "fulfillment": "pass",
+        "difference": "structural",
+        "score": 76,
+        "visualPass": false,
+        "accepted": false
+      },
+      "taskHash": "4ca11301f66120e1c66380095577a884c685c162173a1adc4d3861de2ada3bc9",
+      "draftHash": "f620f4dbcaef0323924d0926c361c1bdd25c8cac0441c636035b6ce0aab9ed2e",
+      "stage": 2,
+      "observations": [],
+      "mdx": "## 「桌上一小时」新日程\n\n河埠里院内，展览从维修中的 1 号房移到 **2 号房**。周六 16:30 手作课顺延到 **周日 10:00**，还是在 3 号房。\n\n<Timeline items={[{time:\"4 月 18 日 · 周六\",title:\"14:00–17:00　看展\",description:\"2 号房 · 原时段，免预约\"},{time:\"周六 20:00 前\",title:\"不能上课？回复预约短信取消\",description:\"参加者保留原预约即可。\"},{time:\"4 月 19 日 · 周日\",title:\"10:00　手作课\",description:\"3 号房 · 凭预约入场\"},{time:\"周日下午\",title:\"13:00–16:00　看展\",description:\"2 号房 · 免预约\"}]} />\n\n<Image src=\"https://gallery.intelligent-ui.local/media/studio-square\" alt=\"展题插画里的画框与花瓶\" aspectRatio={2} radius=\"lg\" />\n\n<Text variant=\"caption\" color=\"secondary\">「桌上一小时」主题插画，非场地示意。</Text>\n"
+    },
+    {
+      "id": "G15-03",
+      "caseHash": "dc5cc39aef1d100a133f23ce9ee38e95b8403b47b14ad165158deeff1656e1b4",
+      "errors": [],
+      "grade": {
+        "id": "G15-03",
+        "evidenceHash": "86bba1734570a1a3e4697bf0fbb25e7600c3e1d1c4504626ac37e907cd067bd7",
+        "scores": [
+          5,
+          4,
+          4,
+          4,
+          5
+        ],
+        "note": "两栏直接对齐凭预约和免预约、钟点、活动与房号。周六旧信息已移除，无预约读者先看到下午去 2 号房的结论。",
+        "severity": null,
+        "owner": null,
+        "capability": "A",
+        "fulfillment": "pass",
+        "difference": "adapted",
+        "score": 88,
+        "visualPass": true,
+        "accepted": true
+      },
+      "taskHash": "f89210f45eca08d527f8379c7a895086b98841ccb2a99f24cf6d189718683989",
+      "draftHash": "89396e841c52d78b114499b0786b492f017c9c645a928bd27d34dc43d0cefa90",
+      "stage": 3,
+      "observations": [],
+      "mdx": "## 周日去河埠里\n\n4 月 19 日，两个活动都在院内。**没有预约，下午直接去 2 号房看展就好。**\n\n<Row align=\"start\">\n  <Col>\n    <Badge>凭预约</Badge>\n    <Title level={2}>10:00</Title>\n    <Text weight=\"semibold\">手作课</Text>\n    <Text>3 号房</Text>\n  </Col>\n  <Col>\n    <Badge color=\"success\">免预约</Badge>\n    <Title level={2}>13:00–16:00</Title>\n    <Text weight=\"semibold\">「桌上一小时」展览</Text>\n    <Text>2 号房</Text>\n  </Col>\n</Row>\n\n<Image src=\"https://gallery.intelligent-ui.local/media/studio-square\" alt=\"展题插画，画框与花瓶\" aspectRatio={1.5} radius=\"lg\" />\n<Text variant=\"caption\" color=\"secondary\">「桌上一小时」展题配图</Text>\n"
+    }
+  ]
+}

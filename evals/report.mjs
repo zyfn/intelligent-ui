@@ -37,9 +37,11 @@ export function grade(run, review) {
     if (r.scores === null) continue;
     if (c.suite === "explore") {
       const choices = [[null],["structural","cosmetic","unknown"],["adapted","missed","unknown"]];
+      const original = byId.get(c.controlFor);
       if (!["pass","fail","unknown"].includes(r.fulfillment) || !choices[c.stage-1]?.includes(r.difference) ||
           !abilities.includes(r.capability) || (r.fulfillment !== "pass" && !r.owner) ||
-          (r.difference === "structural" && byId.get(c.controlFor)?.mdx.trim() === c.mdx.trim())) {
+          (c.stage === 2 && !original?.capture && r.difference !== "unknown") ||
+          (r.difference === "structural" && original?.mdx.trim() === c.mdx.trim())) {
         throw new Error("Invalid generation assessment " + r.id);
       }
     }
