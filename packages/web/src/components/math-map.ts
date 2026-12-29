@@ -20,11 +20,18 @@ function bool(v: PropValue | undefined, fallback = false): boolean {
 // 1. Native Web LaTeX Math Parser & Typesetter (1:1 parity with Swift MathParser)
 // ---------------------------------------------------------------------------
 
+type Accent = "bar" | "vector" | "hat" | "underline" | "dot" | "ddot";
+
+const accents: Record<string, Accent> = {
+  bar: "bar", overline: "bar", vec: "vector", overrightarrow: "vector", widehat: "hat",
+  hat: "hat", underline: "underline", dot: "dot", ddot: "ddot",
+};
+
 export type WebMathNode =
   | { readonly kind: "text"; readonly value: string }
-  | { readonly kind: "seq"; readonly children: readonly WebMathNode[] }
+  | { readonly kind: "seq"; readonly children: readonly WebMathNode[]; readonly accent?: Accent }
   | { readonly kind: "frac"; readonly num: WebMathNode; readonly den: WebMathNode }
-  | { readonly kind: "sqrt"; readonly inner: WebMathNode }
+  | { readonly kind: "sqrt"; readonly inner: WebMathNode; readonly index?: WebMathNode }
   | { readonly kind: "script"; readonly base: WebMathNode; readonly sup?: WebMathNode; readonly sub?: WebMathNode };
 
 const LATEX_SYMBOLS: Readonly<Record<string, string>> = {
@@ -52,7 +59,14 @@ export function parseMathLatex(raw: string): WebMathNode {
     while (pos < input.length && /\s/.test(input[pos]!)) pos++;
   };
 
+  let depth = 0;
   const parseGroup = (): WebMathNode => {
+    if (depth >= 48) { pos = input.length; return { kind: "text", value: "…" }; }
+    depth++;
+    try { return readArgument(); } finally { depth--; }
+  };
+
+  const readArgument = (): WebMathNode => {
     skipSpaces();
     if (pos >= input.length) return { kind: "text", value: "" };
     if (input[pos] === "{") {
@@ -80,13 +94,20 @@ export function parseMathLatex(raw: string): WebMathNode {
       const denominator = parseGroup();
       return { kind: "frac", num: numerator, den: denominator };
     }
+    if (Object.hasOwn(accents, cmd)) {
+      return { kind: "seq", accent: accents[cmd]!, children: [parseGroup()] };
+    }
     if (cmd === "sqrt") {
       skipSpaces();
+      let index: WebMathNode | undefined;
       if (input[pos] === "[") {
-        while (pos < input.length && input[pos] !== "]") pos++;
-        if (input[pos] === "]") pos++;
+        const close = input.indexOf("]",pos+1);
+        if (close >= 0) {
+          index = {kind:"text", value: input.slice(pos+1,close)};
+          pos=close+1;
+        }
       }
-      return { kind: "sqrt", inner: parseGroup() };
+      return { kind: "sqrt", inner: parseGroup(), ...(index ? { index } : {}) };
     }
     if (cmd === "text" || cmd === "mathrm" || cmd === "mathbf" || cmd === "operatorname") {
       return parseGroup();
@@ -162,9 +183,24 @@ function renderMathAst<TNode>(
     case "text":
       return node.value;
     case "seq":
+      if (node.accent && node.children[0]) {
+        const upper = node.accent !== "underline";
+        const mark = { bar:"", underline:"", vector:"→", hat:"ˆ", dot:"˙", ddot:"¨" }[node.accent];
+        const rule = "1px solid currentColor";
+        return h("span", {
+            key:path,"data-math-node":node.accent,
+            style:{display:"inline-flex",alignItems:"center",position:"relative",lineHeight:1.1,
+              borderTop:upper&&!mark?rule:undefined,borderBottom:!upper?rule:undefined,
+              paddingTop:mark?"0.22em":undefined},
+          },
+          mark ? h("span",{"aria-hidden":true,style:{
+              position:"absolute",top:"-0.39em",left:"50%",transform:"translateX(-50%)",fontSize:"0.84em",
+            }},mark):null,
+          renderMathAst(node.children[0], isBlock, h, tokens, path+"-a"));
+      }
       return h(
         "span",
-        { key: path, style: { display: "inline-flex", alignItems: "center", flexWrap: "wrap", gap: "1px" } },
+        { key: path, style: { display: "inline-flex", alignItems: "center", whiteSpace: "nowrap", verticalAlign: "middle", gap: "1px" } },
         ...node.children.map((c, i) => renderMathAst(c, isBlock, h, tokens, `${path}-${i}`))
       );
     case "frac":
@@ -176,7 +212,7 @@ function renderMathAst<TNode>(
           style: {
             display: "inline-flex",
             flexDirection: "column",
-            alignItems: "center",
+            alignItems: "stretch", textAlign:"center",
             verticalAlign: "middle",
             margin: "0 3px",
             lineHeight: 1.15,
@@ -194,10 +230,18 @@ function renderMathAst<TNode>(
           "data-math-node": "sqrt",
           style: { display: "inline-flex", alignItems: "stretch", verticalAlign: "middle" },
         },
-        h("span", { style: { marginRight: "1px" } }, "√"),
+        node.index ? h("sup",{style:{fontSize:"0.6em"}},renderMathAst(node.index,false,h,tokens,path+"-idx")) : null,
+        h("span", { style: { marginRight: "1px",alignSelf:"center" } }, "√"),
         h("span", { style: { borderTop: `1px solid ${tokens.textPrimary}`, padding: "0 2px" } }, renderMathAst(node.inner, false, h, tokens, `${path}-r`))
       );
     case "script":
+      if(node.sub && node.sup) {
+        return h("span",{key:path,style:{display:"inline-flex",alignItems:"center"}},
+            renderMathAst(node.base,isBlock,h,tokens,path+"-b"),
+            h("span",{style:{display:"inline-flex",flexDirection:"column",alignItems:"start",fontSize:"0.72em",lineHeight:"1.1"}},
+              h("sup", {style:{fontSize:"inherit"}},renderMathAst(node.sup,false,h,tokens,path+"-sup")),
+              h("sub", {style:{fontSize:"inherit"}},renderMathAst(node.sub,false,h,tokens,path+"-sub"))));
+      }
       return h(
         "span",
         { key: path, style: { display: "inline-flex", alignItems: "baseline" } },
@@ -237,9 +281,8 @@ export function renderMathElement<TNode>(
           width: "100%",
           boxSizing: "border-box",
           overflowX: "auto",
-          padding: `${tokens.spacing.md}px ${tokens.spacing.lg}px`,
-          borderRadius: `${tokens.radiusMedium}px`,
-          background: tokens.cardSoftSurface,
+          padding: `${tokens.spacing.md}px 4px`,
+          whiteSpace: "nowrap",
           textAlign: "center",
           fontFamily: mathFont,
           fontSize: `${Math.round(tokens.bodySize * 1.15)}px`,
