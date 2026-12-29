@@ -22,6 +22,7 @@ import { htmlCreateElement, renderSvgElement, resolveUrl } from "./html-serializ
 import { renderIconElement, renderIconSvg, WEB_ICON_NAMES } from "./icons.js";
 import { parseMathLatex, renderMapElement, renderMathElement } from "./math-map.js";
 import { containerStyle, justifyContentFor, resolveScalePx, stretchGapWrapper, textAlignment } from "./layout.js";
+import { renderFormControl } from "./form-controls.js";
 import { measuredText, renderMarkdown } from "./markdown.js";
 import { renderTimelineElement } from "./timeline.js";
 
@@ -512,134 +513,15 @@ export function renderStoreToVNode<TNode>(
           ...el.children.map((cid) => renderNode(cid, false, insideGrid))
         );
       }
-      case "input": {
-        const cb = isCallbackHandle(el.props.onChange) ? el.props.onChange.$cb : undefined;
-        return h("input", {
-          key,
-          "data-iui": "input",
-          ...interactiveAttrs(cb),
-          type: str(el.props.inputType, "text"),
-          value: str(el.props.value, str(el.props.defaultValue)),
-          placeholder: str(el.props.placeholder),
-          disabled: bool(el.props.disabled),
-          onChange: (ev: { target?: { value?: string } }) => cb !== undefined && config.onCallback?.(cb, [ev.target?.value ?? ""]),
-        });
-      }
-      case "textarea": {
-        const cb = isCallbackHandle(el.props.onChange) ? el.props.onChange.$cb : undefined;
-        return h("textarea", {
-          key,
-          "data-iui": "textarea",
-          ...interactiveAttrs(cb),
-          rows: num(el.props.rows, 3),
-          value: str(el.props.value, str(el.props.defaultValue)),
-          placeholder: str(el.props.placeholder),
-          disabled: bool(el.props.disabled),
-          onChange: (ev: { target?: { value?: string } }) => cb !== undefined && config.onCallback?.(cb, [ev.target?.value ?? ""]),
-        });
-      }
-      case "checkbox": {
-        const cb = isCallbackHandle(el.props.onChange) ? el.props.onChange.$cb : undefined;
-        const checked = bool(el.props.checked, bool(el.props.defaultChecked));
-        return h(
-          "label",
-          { key, "data-iui": "checkbox", style: { display: "inline-flex", alignItems: "center", gap: "8px" } },
-          h("input", {
-            type: "checkbox",
-            ...interactiveAttrs(cb),
-            checked,
-            disabled: bool(el.props.disabled),
-            onChange: () => cb !== undefined && config.onCallback?.(cb, [!checked]),
-          }),
-          h("span", { style: { textDecoration: bool(el.props.lineThrough) && checked ? "line-through" : undefined } }, str(el.props.label))
-        );
-      }
+      case "input":
+      case "textarea":
+      case "checkbox":
       case "radio-group":
       case "tabs":
-      case "select": {
-        const opts = Array.isArray(el.props.options) ? (el.props.options as Record<string, PropValue>[]) : [];
-        const val = str(el.props.value, str(el.props.defaultValue));
-        const cb = isCallbackHandle(el.props.onChange) ? el.props.onChange.$cb : undefined;
-        if (el.type === "select") {
-          return h(
-            "select",
-            {
-              key,
-              "data-iui": "select",
-              ...interactiveAttrs(cb),
-              value: val,
-              disabled: bool(el.props.disabled),
-              onChange: (ev: { target?: { value?: string } }) => cb !== undefined && config.onCallback?.(cb, [ev.target?.value ?? ""]),
-            },
-            ...opts.map((o, i) => h("option", { key: `o-${i}`, value: str(o.value) }, str(o.label, str(o.value))))
-          );
-        }
-        return h(
-          "div",
-          { key, "data-iui": el.type, style: { display: "flex", gap: "6px", flexWrap: "wrap" } },
-          ...opts.map((o, i) => {
-            const ov = str(o.value);
-            return h(
-              "button",
-              {
-                key: `opt-${i}`,
-                type: "button",
-                "aria-pressed": ov === val ? "true" : "false",
-                ...interactiveAttrs(cb, null, [ov]),
-                onClick: () => cb !== undefined && config.onCallback?.(cb, [ov]),
-                style: {
-                  padding: "6px 12px",
-                  borderRadius: "999px",
-                  border: `1px solid ${ov === val ? tokens.accentColor : tokens.cardBorder}`,
-                  background: ov === val ? tokens.accentColor : tokens.cardSoftSurface,
-                  color: ov === val ? tokens.onAccentColor : tokens.textPrimary,
-                },
-              },
-              str(o.label, ov)
-            );
-          })
-        );
-      }
-      case "slider": {
-        const cb = isCallbackHandle(el.props.onChange) ? el.props.onChange.$cb : undefined;
-        const marks = Array.isArray(el.props.marks) ? el.props.marks : [];
-        return h(
-          "div",
-          { key, "data-iui": "slider", style: { width: "100%" } },
-          h("input", {
-            ...interactiveAttrs(cb),
-            type: "range",
-            min: num(el.props.min, 0),
-            max: num(el.props.max, 100),
-            step: num(el.props.step, 1),
-            value: num(el.props.value, num(el.props.defaultValue, 0)),
-            disabled: bool(el.props.disabled),
-            style: { width: "100%", accentColor: tokens.accentColor },
-            onChange: (ev: { target?: { value?: string } }) => cb !== undefined && config.onCallback?.(cb, [Number(ev.target?.value ?? 0)]),
-          }),
-          marks.length > 0
-            ? h(
-                "div",
-                { style: { display: "flex", justifyContent: "space-between", fontSize: `${tokens.microSize}px`, color: tokens.textTertiary } },
-                ...marks.map((m, i) => h("span", { key: `m-${i}` }, str(m)))
-              )
-            : null
-        );
-      }
-      case "date-picker": {
-        const cb = isCallbackHandle(el.props.onChange) ? el.props.onChange.$cb : undefined;
-        return h("input", {
-          key,
-          "data-iui": "date-picker",
-          ...interactiveAttrs(cb),
-          type: "date",
-          value: str(el.props.value, str(el.props.defaultValue)),
-          min: str(el.props.min) || undefined,
-          max: str(el.props.max) || undefined,
-          disabled: bool(el.props.disabled),
-          onChange: (ev: { target?: { value?: string } }) => cb !== undefined && config.onCallback?.(cb, [ev.target?.value ?? ""]),
-        });
-      }
+      case "select":
+      case "slider":
+      case "date-picker":
+        return renderFormControl(el, key, h, tokens, config);
       case "image": {
         const safeUrl = resolveUrl(str(el.props.src), config.baseUrl);
         if (!safeUrl) return bool(el.props.hideOnFailure) ? h("span", { key }) : h("div", { key, "data-iui": "image-fallback" }, str(el.props.alt, "Image"));

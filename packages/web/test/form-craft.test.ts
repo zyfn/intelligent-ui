@@ -1,0 +1,70 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { VirtualNodeStore, type PropValue, type PatchOp } from "@intelligent-ui/protocol";
+import { renderStoreToHtml, renderStoreToVNode } from "../dist-ts/index.js";
+
+function control(type: string, props: Record<string, PropValue>) {
+  const store = new VirtualNodeStore();
+  const ops: PatchOp[] = [
+    [1, 1, type],
+    [4, 1, 0, 0],
+    [5, 1, "onChange", { $cb: 3 }],
+  ];
+  for (const [key, v] of Object.entries(props)) ops.push([5, 1, key, v]);
+  store.apply(ops, 1);
+  const hits: unknown[] = [];
+  const buttons: Record<string, unknown>[] = [];
+  function h(name: string, p: Record<string, unknown> | null, ...children: unknown[]) {
+    if (name === "button" && p) buttons.push(p);
+    return { name, p, children };
+  }
+  renderStoreToVNode(store, h, { onCallback: (id, args) => hits.push([id, ...args]) });
+  return { html: renderStoreToHtml(store, { emitInteractiveAttributes: true }), buttons, hits };
+}
+
+test("Disabled options never emit interactive bindings or dispatch synthetic presses", () => {
+  const options = [
+    { label: "One", value: "a" },
+    { label: "Two", value: "b", disabled: true },
+    { label: "Three", value: "c" },
+  ];
+  const { html, buttons, hits } = control("tabs", { options });
+  assert.equal(html.match(/data-iui-cb=/g)?.length, 2);
+  assert.match(html, /aria-pressed="true"/);
+  (buttons[1]!.onClick as () => void)();
+  assert.deepEqual(hits, []);
+  (buttons[2]!.onClick as () => void)();
+  assert.deepEqual(hits, [[3, "c"]]);
+  assert.doesNotMatch(control("radio-group", { options, disabled: true }).html, /data-iui-cb/);
+});
+
+test("A slider mark with its own nonuniform position survives in HTML", () => {
+  const { html } = control("slider", {
+    min: 0,
+    max: 0.5,
+    value: 0.15,
+    step: 0.05,
+    marks: [0, { value: 0.1, label: "Early" }, 0.5],
+  });
+  assert.match(html, /max="0.5"/);
+  assert.match(html, /step="0.05"/);
+  assert.match(html, /left:20%/);
+  assert.match(html, />Early<\/span>/);
+  assert.match(html, /height:44px/);
+});
+
+test("Native fields preserve selected values, escaped notes and invalid state", () => {
+  const html = control("textarea", { invalid: true, value: "<test> & next" }).html;
+  assert.match(html, /aria-invalid="true"/);
+  assert.match(html, />&lt;test&gt; &amp; next<\/textarea>/);
+  assert.doesNotMatch(html, /<test>/);
+  const select = control("select", {
+    value: "one",
+    options: [
+      { label: "One", value: "one" },
+      { label: "Two", value: "two", disabled: true },
+    ],
+  }).html;
+  assert.match(select, /value="one" selected>One/);
+  assert.match(select, /value="two" disabled>Two/);
+});
