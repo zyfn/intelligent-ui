@@ -18,3 +18,10 @@ func readingUnitsAndTimes() {
     #expect(ReadingTypography.display("浦东机场 T2") == "浦东机\u{2060}场\u{00A0}T2")
     #expect(ReadingTypography.groupedAmount("012345") == "012345")
 }
+
+@Test("A short adjustment wraps before the operation with its qualifier and amount intact")
+func attachedAdjustments() {
+    let actual = ReadingTypography.display("每场 240 元 − 优惠 30 元")
+    #expect(actual == "每场 240\u{a0}元 −\u{a0}优\u{2060}惠\u{a0}30\u{a0}元")
+    #expect(ReadingTypography.display("x − y = 30") == "x − y = 30")
+}

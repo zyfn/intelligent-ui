@@ -86,3 +86,10 @@ test("GFM tables and task lists render as semantic elements, checkmarks are read
   assert.equal(html.match(/disabled/g)?.length, 2);
   assert.match(html, /<del[^>]*>旧计划<\/del>/);
 });
+
+test("Brief adjustments and unit prices stay intact without binding the adjacent description", () => {
+  const html = renderStoreToHtml(sample("每场 240 元 − 优惠 30 元。房费 ¥1,280/晚含双早。"));
+  assert.match(html, />240 元<\/span>/);
+  assert.match(html, />− 优惠 30 元<\/span>/);
+  assert.match(html, />¥1,280\/晚<\/span>含双早/);
+});

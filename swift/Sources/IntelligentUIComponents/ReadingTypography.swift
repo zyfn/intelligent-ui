@@ -9,6 +9,12 @@ enum ReadingTypography {
             + IntelligentUIStrings.quantityWords + "))"
     )
 
+    // A short qualified adjustment belongs to the following amount. Leave
+    // a break before the sign, and never absorb a following sentence.
+    private static let adjustment = try? NSRegularExpression(
+        pattern: #"([+−±])\h(\p{Han})(\p{Han}?)\h(?=\p{Sc}?\d{1,4}(?!\d))"#
+    )
+
     // Keep the end of a long name together with a short alphanumeric
     // designator. The copy/export value stays unchanged.
     private static let identifier = try? NSRegularExpression(
@@ -32,6 +38,10 @@ enum ReadingTypography {
                     .replacingOccurrences(of: "/", with: "\u{2060}/\u{2060}")
                     .replacingOccurrences(of: "→", with: "\u{2060}→\u{2060}")
                 if replacement != segment { out.replaceSubrange(range, with: replacement) }
+            }
+            if let adjustment, out.contains(where: { "+−±".contains($0) }) {
+                out = adjustment.stringByReplacingMatches(in: out, range: NSRange(out.startIndex..., in: out),
+                    withTemplate: "$1\u{00A0}$2\u{2060}$3\u{00A0}")
             }
             if let identifier, out.contains(" ") {
                 out = identifier.stringByReplacingMatches(in: out, range: NSRange(out.startIndex..., in: out),

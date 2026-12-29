@@ -23,7 +23,7 @@ function documentFor(element: VirtualElementNode, source: string) {
 }
 
 const units =
-  /(?<!\d)(?:\d{1,2}:\d{2}\s*[→–—]\s*\d{1,2}:\d{2}|\p{Sc}[ \u00a0]?\d+(?:[,.]\d+)*(?:\/\p{L}{1,6})?|\d+(?:[.,]\d+)*[ \u00a0]?(?:km\/h|m\/s|m²|°[CF]|(?:[kmc]?m|kg|g|ms|s|h|MB|GB|TB|kWh|mL|Hz|W|pt|px|USD|EUR|CNY)(?![A-Za-z])))/gu;
+  /(?<!\d)(?:[+−±][ \u00a0]\p{Script=Han}{1,2}[ \u00a0]\p{Sc}?\d{1,4}(?!\d)(?:\.\d+)?(?:[ \u00a0]\p{Script=Han}{1,2})?|\d{1,2}:\d{2}\s*[→–—]\s*\d{1,2}:\d{2}|\p{Sc}[ \u00a0]?\d+(?:[,.]\d+)*(?:\/(?:\p{Script=Han}|[a-zA-Z]{1,8}))?|\d+(?:[.,]\d+)*[ \u00a0]\p{Script=Han}{1,2}(?!\p{Script=Han})|\d+(?:[.,]\d+)*[ \u00a0]?(?:km\/h|m\/s|m²|°[CF]|(?:[kmc]?m|kg|g|ms|s|h|MB|GB|TB|kWh|mL|Hz|W|pt|px|USD|EUR|CNY)(?![A-Za-z])))/gu;
 
 export function measuredText<T>(text: string, key: string, h: VNodeCreateElement<T>): (T | string)[] {
   if (!/\d/u.test(text) || text.includes("://")) return [text];
