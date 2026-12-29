@@ -12,7 +12,7 @@
     "node": ">=22.0.0"
   },
   "scripts": {
-    "build:runtime": "node packages/sandbox-runtime/scripts/build.mjs",
+    "build:runtime": "tsc -b packages/protocol && node packages/sandbox-runtime/scripts/build.mjs",
     "sync:lucide": "node scripts/sync-lucide-swift.mjs",
     "build": "npm run build:runtime && npm run typecheck",
     "typecheck": "tsc -b packages/protocol packages/compiler packages/sandbox-runtime packages/web",
