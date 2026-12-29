@@ -314,7 +314,7 @@ public struct StarterPrompt: Identifiable, Sendable, Equatable {
         StarterPrompt(id: "packing", title: "出门前的清单", subtitle: "补记和勾选待办",
                       prompt: "给我一份出发前的随身清单，要能补记，也能逐项划掉。", iconName: "checklist"),
         StarterPrompt(id: "rooms", title: "两家客房一起算", subtitle: "改晚数和预算",
-                      prompt: "示例里我偏爱湖景。两间客房住两晚，算上可退押金，¥2,700 够吗？我还想试三晚。", iconName: "bed.double"),
+                      prompt: "我偏爱湖景。两家选一家，住两晚算上押金，¥2,700 够吗？三晚呢？", iconName: "bed.double"),
         StarterPrompt(id: "supper", title: "两个人的晚餐", subtitle: "两个人，100 元",
                       prompt: "两个人吃晚饭，一共 100 元。清汤面每人 36 元，另外一家每人 52 元。选哪家？", iconName: "fork.knife"),
         StarterPrompt(id: "agenda", title: "会议晚结束了", subtitle: "重排写作时间",

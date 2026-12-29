@@ -42,7 +42,7 @@ const duplicate = computed(() => items.value.some(entry=>entry.name===next.value
     ["checkbox","onChange",true,"还剩 2 项"],
     ["input","onChange","带上折叠伞","清单里已经有这一项。"],
   ]),
-  example("rooms","两家客房一起算","示例里我偏爱湖景。两间客房住两晚，算上可退押金，¥2,700 够吗？我还想试三晚。",`export const stay = signal("2");
+  example("rooms","两家客房一起算","我偏爱湖景。两家选一家，住两晚算上押金，¥2,700 够吗？三晚呢？",`export const stay = signal("2");
 export const budget = signal(2700);
 export const reserve = signal(true);
 const a = computed(()=>1080*Number(stay.value)+80+(reserve.value?200:0));
@@ -93,7 +93,7 @@ const available = computed(()=>a.value<=budget.value?2:b.value<=budget.value?1:0
   <Text variant="caption" color="secondary">两碗，每碗 ¥36 · 图片为示意</Text>
 </Card>
 
-另一家两人一共 **¥104**，超出预算 ¥4。这里都只按给出的人均价算，还没加饮料。 `),
+另一家两人一共 **¥104**，超出预算 ¥4。两家都按人均价算，没加饮料。`),
   example("agenda","会议晚结束了","9:30 开会，原定 10 点结束，11 点要评审。留 10 分钟准备，帮我看看临时拖堂后还有没有 40 分钟写作。",`export const delay = signal(15);
 const minutes = computed(()=>50-delay.value);
 const finish = computed(()=>"10:"+(delay.value<10?"0":"")+delay.value);
@@ -127,7 +127,7 @@ const finish = computed(()=>"10:"+(delay.value<10?"0":"")+delay.value);
   <Text variant="caption" color="secondary">{time.value==="day"?"杯影往右延伸，窗框的影子斜过墙面。":"墙面暗了下去，亮处集中在书脊两侧。"}</Text>
 </Col>
 
-两幅示意图里，桌上的东西基本没动。白天，光从侧面来，视线跟着长影子走。入夜后，灯罩把光圈收小，最先吸引你的是翻开的那一页。`,[
+两幅示意图里的摆设相同。白天，窗光把杯子的影子拉长了。到了晚上，灯罩收拢了光，摊开的书页最亮。`,[
     ["tabs","onChange","night","亮处集中在书脊两侧"],
     ["tabs","onChange","day","窗框的影子斜过墙面"],
   ]),
