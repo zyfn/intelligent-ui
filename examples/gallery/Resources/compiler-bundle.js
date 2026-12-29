@@ -153,6 +153,7 @@ ${e}
       ? normalizeCurrency(p.currency)
       : (parsedAmount && parsedAmount.embeddedCurrency ? normalizeCurrency(parsedAmount.embeddedCurrency) : "");
   const unit = p.unit ? String(p.unit).trim() : "";
+  const isNote = unit.includes(" ") || unit.length > 10;
   const promotion = p.promotion ? String(p.promotion).trim() : "";
   const subtext = p.subtext ? String(p.subtext).trim() : "";
 
@@ -167,10 +168,11 @@ ${e}
         <Row align="baseline" gap="xs">
           <Text variant="number-md" tabularNums={true}>
             <Text variant="number-md" weight="bold">{displayPrice}</Text>
-            {unit ? <Text variant="micro" weight="normal" color="secondary">{unit}</Text> : null}
+            {unit && !isNote ? <Text variant="caption" weight="normal" color="secondary">{unit}</Text> : null}
           </Text>
         </Row>
-        {promotion ? <Text variant="caption" color="warning">{promotion}</Text> : null}
+        {isNote ? <Text variant="caption" color="secondary">{unit}</Text> : null}
+        {promotion ? <Text variant="caption" color="success">{promotion}</Text> : null}
         {subtext ? <Text variant="caption" color="secondary">{subtext}</Text> : null}
       </Col>
     );
@@ -194,19 +196,20 @@ ${e}
 
   return (
     <Col align="start" gap="none">
-      <Row align="baseline" gap="xs">
+      <Row align="baseline" gap="sm" wrap="wrap">
         <Text variant="number-md" tabularNums={true}>
           {isNegative ? <Text variant="number-md" weight="bold">{"-"}</Text> : null}
-          {currency ? <Text variant="micro" weight="bold">{currency}</Text> : null}
+          {currency ? <Text variant="number-sm" weight="semibold">{currency}</Text> : null}
           <Text variant="number-md" weight="bold">{whole}</Text>
           {fraction ? <Text variant="number-sm" weight="bold">{fraction}</Text> : null}
-          {unit ? <Text variant="micro" weight="normal" color="secondary">{unit}</Text> : null}
+          {unit && !isNote ? <Text variant="caption" weight="normal" color="secondary">{unit}</Text> : null}
         </Text>
         {origText ? (
-          <Text variant="micro" color="tertiary" strikethrough={true} tabularNums={true}>{origText}</Text>
+          <Text variant="caption" color="secondary" strikethrough={true} tabularNums={true}>{origText}</Text>
         ) : null}
       </Row>
-      {promotion ? <Text variant="caption" color="warning">{promotion}</Text> : null}
+      {isNote ? <Text variant="caption" color="secondary">{unit}</Text> : null}
+      {promotion ? <Text variant="caption" color="success">{promotion}</Text> : null}
       {subtext ? <Text variant="caption" color="secondary">{subtext}</Text> : null}
     </Col>
   );
@@ -220,7 +223,7 @@ ${e}
         <Loading
           variant="skeleton"
           aspectRatio={16 / 9}
-          lines={3}
+          lines={6}
           label={localeIsZh ? "\u6B63\u5728\u52A0\u8F7D\u5546\u54C1\u4FE1\u606F..." : "Loading product..."}
         />
       </Card>
@@ -236,7 +239,7 @@ ${e}
     ? String(ref.title).trim()
     : (ref.name !== undefined && ref.name !== null ? String(ref.name).trim() : "");
   const resolvedSubtitle = ref.subtitle !== undefined ? ref.subtitle : ref.address;
-  const resolvedDescription = ref.description;
+  const resolvedDescription = ref.description || ref.commentary;
   const badgeText = ref.badge ? String(ref.badge).trim() : "";
 
   const rawImg = ref.image !== undefined ? ref.image : ref.imageUrl;
@@ -289,12 +292,12 @@ ${e}
   const titleBlock = (!isLeading && badgeText) ? (
     <Row justify="between" align="start" gap="sm">
       <Col grow={true}>
-        <Title level={3} maxLines={2} truncate={true}>{String(resolvedTitle || "")}</Title>
+        <Title level={3}>{String(resolvedTitle || "")}</Title>
       </Col>
       <Badge color="secondary" variant="soft" pill={true}>{badgeText}</Badge>
     </Row>
   ) : (
-    <Title level={3} maxLines={2} truncate={true}>{String(resolvedTitle || "")}</Title>
+    <Title level={3}>{String(resolvedTitle || "")}</Title>
   );
 
   const infoBlock = (
@@ -306,7 +309,7 @@ ${e}
           <Text variant="caption" color="secondary" maxLines={isLeading ? 2 : 3} truncate={true}>{String(resolvedDescription)}</Text>
         ) : null}
       </Col>
-      {tags.length > 0 ? (
+      {tags.length > 0 && !isLeading ? (
         <Row wrap="wrap" gap="xs">
           {tags.map((tag, idx) => (
             <Badge key={String(idx)} color="secondary" variant="soft" pill={true}>{String(tag)}</Badge>
@@ -334,25 +337,26 @@ ${e}
   if (isLeading) {
     return (
       <Card variant="default">
-        <Row align="stretch">
+        <Row align="start" gap="md">
           <Image
             src={imgSrc}
             alt={String(imgObj.alt || resolvedTitle || "")}
             size="thumb"
-            aspectRatio={2 / 3}
+            aspectRatio={1}
             fit="cover"
             radius="lg"
             hideOnFailure={true}
           />
-          {hasFooter ? (
-            <Col grow={true} justify="between">
-              {infoBlock}
-              {footerRow}
-            </Col>
-          ) : (
-            <Col grow={true}>{infoBlock}</Col>
-          )}
+          <Col grow={true}>{infoBlock}</Col>
         </Row>
+        {tags.length > 0 ? (
+          <Row wrap="wrap" gap="xs">
+            {tags.map((tag, idx) => (
+              <Badge key={String(idx)} color="secondary" variant="soft" pill={true}>{String(tag)}</Badge>
+            ))}
+          </Row>
+        ) : null}
+        {footerRow}
       </Card>
     );
   }
@@ -365,7 +369,7 @@ ${e}
           alt={String(imgObj.alt || resolvedTitle || "")}
           aspectRatio={16 / 9}
           fit="cover"
-          radius="lg"
+          radius="none"
           hideOnFailure={true}
         />
       ) : null}
@@ -382,7 +386,7 @@ ${e}
       <Card variant="default">
         <Loading
           variant="skeleton"
-          lines={4}
+          lines={6}
           label={localeIsZh ? "\u6B63\u5728\u52A0\u8F7D\u73ED\u6B21\u4FE1\u606F..." : "Loading itinerary..."}
         />
       </Card>
@@ -471,6 +475,7 @@ ${e}
         const to = seg.to && typeof seg.to === "object" ? seg.to : { name: String(seg.to || "") };
         const dayOffset = typeof to.dayOffset === "number" && to.dayOffset > 0 ? Math.floor(to.dayOffset) : 0;
         const hasTime = Boolean(from.time || to.time);
+        const sameDate = from.date && from.date === to.date;
         const hasDate = Boolean(from.date || to.date);
         const isZh = /[\\u4e00-\\u9fff]/.test(String(from.name || "") + String(to.name || "") + String(seg.details || "") + String(from.date || ""));
         const routeTag = tagLabel(seg.tag, isZh);
@@ -505,7 +510,7 @@ ${e}
                     <Text variant="caption" weight="semibold" maxLines={2}>{String(from.name || "")}</Text>
                   </Col>
                   <Col grow={true} align="center" gap="xs">
-                    {seg.duration ? <Text variant="caption" color="tertiary" textAlign="center">{String(seg.duration)}</Text> : null}
+                    {seg.duration ? <Text variant="caption" color="secondary" textAlign="center">{String(seg.duration)}</Text> : null}
                     {routeTrack}
                     {routeTag ? <Badge color="secondary" variant="soft" pill={true}>{routeTag}</Badge> : null}
                   </Col>
@@ -521,7 +526,7 @@ ${e}
                   </Col>
                   {hasSummary ? (
                     <Col align="center" gap="xs">
-                      {seg.duration ? <Text variant="caption" color="tertiary" textAlign="center">{String(seg.duration)}</Text> : null}
+                      {seg.duration ? <Text variant="caption" color="secondary" textAlign="center">{String(seg.duration)}</Text> : null}
                       {routeTag ? <Badge color="secondary" variant="soft" pill={true}>{routeTag}</Badge> : null}
                     </Col>
                   ) : null}
@@ -533,14 +538,16 @@ ${e}
                   </Col>
                 </Row>
               ) : null}
-              {hasDate ? (
+              {sameDate ? (
+                <Text variant="caption" color="secondary">{String(from.date)}</Text>
+              ) : hasDate ? (
                 <Row justify="between" align="baseline">
-                  {from.date ? <Text variant="caption" color="tertiary">{String(from.date)}</Text> : <Spacer />}
-                  {to.date ? <Text variant="caption" color="tertiary" textAlign="end">{String(to.date)}</Text> : null}
+                  {from.date ? <Text variant="caption" color="secondary">{String(from.date)}</Text> : <Spacer />}
+                  {to.date ? <Text variant="caption" color="secondary" textAlign="end">{String(to.date)}</Text> : null}
                 </Row>
               ) : null}
             </Col>
-            {seg.details ? <Text variant="caption" color="tertiary">{String(seg.details)}</Text> : null}
+            {seg.details ? <Text variant="caption" color="secondary">{String(seg.details)}</Text> : null}
           </Col>
         );
       })}
@@ -588,7 +595,7 @@ ${e}
       <Card variant="default">
         <Loading
           variant="skeleton"
-          lines={4}
+          lines={6}
           label={localeIsZh ? "\u6B63\u5728\u52A0\u8F7D\u5929\u6C14\u4FE1\u606F..." : "Loading weather..."}
         />
       </Card>
@@ -714,7 +721,10 @@ ${e}
   const summaryParts = [];
   if (displayCondition) summaryParts.push(displayCondition);
   if (includeRange) summaryParts.push(shownRange);
-  if (rawHumidity && String(rawHumidity).trim()) summaryParts.push(String(rawHumidity).trim());
+  if (rawHumidity && String(rawHumidity).trim()) {
+    const humidity = String(rawHumidity).trim();
+    summaryParts.push(/^\\d+(?:\\.\\d+)?%$/.test(humidity) ? (isZh ? "\u6E7F\u5EA6 " : "Humidity ") + humidity : humidity);
+  }
   if (rawWind && String(rawWind).trim()) summaryParts.push(String(rawWind).trim());
   const summaryLine = summaryParts.join(" \xB7 ");
   const headerDate = formatHeaderDate(rawDate);
@@ -745,7 +755,7 @@ ${e}
                 <Text variant="micro" weight="medium" maxLines={1}>{shortHour(h.time)}</Text>
                 <Icon name={weatherIcon(h.condition, heroIcon)} size="md" color="default" />
                 {tVal ? <Text variant="caption" weight="semibold" tabularNums={true}>{tVal}</Text> : null}
-                {rain ? <Text variant="micro" color="info" tabularNums={true}>{rain}</Text> : null}
+                {rain ? <Text variant="micro" color="info" tabularNums={true}>{(isZh ? "\u964D\u6C34 " : "Rain ") + rain}</Text> : null}
               </Col>
             );
           })}
@@ -761,14 +771,14 @@ ${e}
                 <Text variant="micro" weight="medium" maxLines={1}>{shortDay(d.day)}</Text>
                 <Icon name={weatherIcon(d.condition, heroIcon)} size="md" color="default" />
                 {hi ? <Text variant="caption" weight="semibold" tabularNums={true}>{hi}</Text> : null}
-                {lo ? <Text variant="micro" color="tertiary" tabularNums={true}>{lo}</Text> : null}
-                {rain ? <Text variant="micro" color="info" tabularNums={true}>{rain}</Text> : null}
+                {lo ? <Text variant="caption" color="secondary" tabularNums={true}>{lo}</Text> : null}
+                {rain ? <Text variant="micro" color="info" tabularNums={true}>{(isZh ? "\u964D\u6C34 " : "Rain ") + rain}</Text> : null}
               </Col>
             );
           })}
         </Row>
       ) : null}
-      {rawTip ? <Text variant="micro" color="tertiary">{String(rawTip)}</Text> : null}
+      {rawTip ? <Text variant="caption" color="secondary">{String(rawTip)}</Text> : null}
     </Card>
   );
 }`,FollowUp:`(props) => {

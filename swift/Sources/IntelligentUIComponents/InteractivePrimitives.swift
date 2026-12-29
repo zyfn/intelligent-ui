@@ -5,6 +5,7 @@ struct ButtonPrimitiveView: View {
     let store: VirtualNodeStore
     let element: VirtualElementNode
     let config: IntelligentUIRenderConfig
+    var forceBlock = false
 
     @Environment(\.iuiCardDepth) private var cardDepth
     @Environment(\.colorScheme) private var colorScheme
@@ -13,7 +14,7 @@ struct ButtonPrimitiveView: View {
         let variant = element.props["variant"]?.stringValue ?? "solid"
         let colorName = element.props["color"]?.stringValue ?? "primary"
         let pill = element.props["pill"]?.boolValue ?? false
-        let block = element.props["block"]?.boolValue ?? false
+        let block = forceBlock || element.props["block"]?.boolValue == true
         let label = element.props["label"]?.stringValue ?? store.collectPlainText(nodeId: element.id)
         let trimmedLabel = label.trimmingCharacters(in: .whitespacesAndNewlines)
         let iconStartName = element.props["iconStart"]?.stringValue.flatMap { name in
@@ -72,7 +73,7 @@ struct ButtonPrimitiveView: View {
                         ButtonIconGlyphView(name: iconOnlyName, size: 16, lineWidth: 1.9, config: config)
                     }
                 }
-                .frame(width: 36, height: 36)
+                .frame(width: 44, height: 44)
                 .foregroundStyle(variant == "solid" ? solidForeground : nonSolidForeground)
                 .background(buttonBackground(variant: variant, colorName: colorName, solidFill: solidFill), in: shape)
                 .overlay {
@@ -109,7 +110,7 @@ struct ButtonPrimitiveView: View {
                 }
                 .padding(.horizontal, 2)
                 .padding(.vertical, 10)
-                .frame(maxWidth: .infinity, minHeight: 38, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .foregroundStyle(nonSolidForeground)
                 .contentShape(Rectangle())
             } else {
@@ -135,7 +136,7 @@ struct ButtonPrimitiveView: View {
                 .fixedSize(horizontal: !block, vertical: false)
                 .padding(.horizontal, pill ? 16 : 14)
                 .padding(.vertical, pill ? 8.5 : 7.5)
-                .frame(minWidth: block ? nil : 38, maxWidth: block ? .infinity : nil, minHeight: pill ? 36 : 34)
+                .frame(minWidth: block ? nil : 44, maxWidth: block ? .infinity : nil, minHeight: 44)
                 .foregroundStyle(variant == "solid" ? solidForeground : nonSolidForeground)
                 .background(buttonBackground(variant: variant, colorName: colorName, solidFill: solidFill), in: shape)
                 .overlay {
@@ -148,11 +149,21 @@ struct ButtonPrimitiveView: View {
                 .contentShape(shape)
             }
         }
-        .buttonStyle(.plain)
-        .disabled(isDisabled && !loading)
+        .buttonStyle(PressFeedback())
+        .disabled(interactionDisabled)
         .allowsHitTesting(!interactionDisabled)
         .opacity(isDisabled && !loading ? 0.38 : 1.0)
         .accessibilityValue(loading ? config.strings.buttonLoading : "")
+    }
+
+    private struct PressFeedback: ButtonStyle {
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label
+                .opacity(configuration.isPressed ? 0.78 : 1)
+                .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
+        }
     }
 
     static func resolvedCornerRadius(

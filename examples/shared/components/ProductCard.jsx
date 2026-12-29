@@ -8,7 +8,7 @@
         <Loading
           variant="skeleton"
           aspectRatio={16 / 9}
-          lines={3}
+          lines={6}
           label={localeIsZh ? "正在加载商品信息..." : "Loading product..."}
         />
       </Card>
@@ -24,7 +24,7 @@
     ? String(ref.title).trim()
     : (ref.name !== undefined && ref.name !== null ? String(ref.name).trim() : "");
   const resolvedSubtitle = ref.subtitle !== undefined ? ref.subtitle : ref.address;
-  const resolvedDescription = ref.description;
+  const resolvedDescription = ref.description || ref.commentary;
   const badgeText = ref.badge ? String(ref.badge).trim() : "";
 
   const rawImg = ref.image !== undefined ? ref.image : ref.imageUrl;
@@ -77,12 +77,12 @@
   const titleBlock = (!isLeading && badgeText) ? (
     <Row justify="between" align="start" gap="sm">
       <Col grow={true}>
-        <Title level={3} maxLines={2} truncate={true}>{String(resolvedTitle || "")}</Title>
+        <Title level={3}>{String(resolvedTitle || "")}</Title>
       </Col>
       <Badge color="secondary" variant="soft" pill={true}>{badgeText}</Badge>
     </Row>
   ) : (
-    <Title level={3} maxLines={2} truncate={true}>{String(resolvedTitle || "")}</Title>
+    <Title level={3}>{String(resolvedTitle || "")}</Title>
   );
 
   const infoBlock = (
@@ -94,7 +94,7 @@
           <Text variant="caption" color="secondary" maxLines={isLeading ? 2 : 3} truncate={true}>{String(resolvedDescription)}</Text>
         ) : null}
       </Col>
-      {tags.length > 0 ? (
+      {tags.length > 0 && !isLeading ? (
         <Row wrap="wrap" gap="xs">
           {tags.map((tag, idx) => (
             <Badge key={String(idx)} color="secondary" variant="soft" pill={true}>{String(tag)}</Badge>
@@ -122,25 +122,26 @@
   if (isLeading) {
     return (
       <Card variant="default">
-        <Row align="stretch">
+        <Row align="start" gap="md">
           <Image
             src={imgSrc}
             alt={String(imgObj.alt || resolvedTitle || "")}
             size="thumb"
-            aspectRatio={2 / 3}
+            aspectRatio={1}
             fit="cover"
             radius="lg"
             hideOnFailure={true}
           />
-          {hasFooter ? (
-            <Col grow={true} justify="between">
-              {infoBlock}
-              {footerRow}
-            </Col>
-          ) : (
-            <Col grow={true}>{infoBlock}</Col>
-          )}
+          <Col grow={true}>{infoBlock}</Col>
         </Row>
+        {tags.length > 0 ? (
+          <Row wrap="wrap" gap="xs">
+            {tags.map((tag, idx) => (
+              <Badge key={String(idx)} color="secondary" variant="soft" pill={true}>{String(tag)}</Badge>
+            ))}
+          </Row>
+        ) : null}
+        {footerRow}
       </Card>
     );
   }
@@ -153,7 +154,7 @@
           alt={String(imgObj.alt || resolvedTitle || "")}
           aspectRatio={16 / 9}
           fit="cover"
-          radius="lg"
+          radius="none"
           hideOnFailure={true}
         />
       ) : null}

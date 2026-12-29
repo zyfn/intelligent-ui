@@ -7,7 +7,7 @@
       <Card variant="default">
         <Loading
           variant="skeleton"
-          lines={4}
+          lines={6}
           label={localeIsZh ? "正在加载天气信息..." : "Loading weather..."}
         />
       </Card>
@@ -133,7 +133,10 @@
   const summaryParts = [];
   if (displayCondition) summaryParts.push(displayCondition);
   if (includeRange) summaryParts.push(shownRange);
-  if (rawHumidity && String(rawHumidity).trim()) summaryParts.push(String(rawHumidity).trim());
+  if (rawHumidity && String(rawHumidity).trim()) {
+    const humidity = String(rawHumidity).trim();
+    summaryParts.push(/^\d+(?:\.\d+)?%$/.test(humidity) ? (isZh ? "湿度 " : "Humidity ") + humidity : humidity);
+  }
   if (rawWind && String(rawWind).trim()) summaryParts.push(String(rawWind).trim());
   const summaryLine = summaryParts.join(" · ");
   const headerDate = formatHeaderDate(rawDate);
@@ -164,7 +167,7 @@
                 <Text variant="micro" weight="medium" maxLines={1}>{shortHour(h.time)}</Text>
                 <Icon name={weatherIcon(h.condition, heroIcon)} size="md" color="default" />
                 {tVal ? <Text variant="caption" weight="semibold" tabularNums={true}>{tVal}</Text> : null}
-                {rain ? <Text variant="micro" color="info" tabularNums={true}>{rain}</Text> : null}
+                {rain ? <Text variant="micro" color="info" tabularNums={true}>{(isZh ? "降水 " : "Rain ") + rain}</Text> : null}
               </Col>
             );
           })}
@@ -180,14 +183,14 @@
                 <Text variant="micro" weight="medium" maxLines={1}>{shortDay(d.day)}</Text>
                 <Icon name={weatherIcon(d.condition, heroIcon)} size="md" color="default" />
                 {hi ? <Text variant="caption" weight="semibold" tabularNums={true}>{hi}</Text> : null}
-                {lo ? <Text variant="micro" color="tertiary" tabularNums={true}>{lo}</Text> : null}
-                {rain ? <Text variant="micro" color="info" tabularNums={true}>{rain}</Text> : null}
+                {lo ? <Text variant="caption" color="secondary" tabularNums={true}>{lo}</Text> : null}
+                {rain ? <Text variant="micro" color="info" tabularNums={true}>{(isZh ? "降水 " : "Rain ") + rain}</Text> : null}
               </Col>
             );
           })}
         </Row>
       ) : null}
-      {rawTip ? <Text variant="micro" color="tertiary">{String(rawTip)}</Text> : null}
+      {rawTip ? <Text variant="caption" color="secondary">{String(rawTip)}</Text> : null}
     </Card>
   );
 }

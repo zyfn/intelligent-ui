@@ -100,7 +100,9 @@ export function renderStoreToVNode<TNode>(
 
   const renderHStack = (el: VirtualElementNode): TNode => {
     const scrollable = bool(el.props.scrollable);
-    const wrap = !scrollable && str(el.props.wrap) === "wrap";
+    const last = store.getNode(el.children[1] ?? -1);
+    const actionPair = el.children.length === 2 && el.props.justify === "between" && last?.kind === "element" && last.type === "button";
+    const wrap = !scrollable && (str(el.props.wrap) === "wrap" || actionPair);
     const explicitGap = resolveScalePx(el.props.gap, tokens);
     const box = containerStyle(el, tokens, nodeType);
     const hasBorder = str(el.props.border) === "subtle";
@@ -134,7 +136,7 @@ export function renderStoreToVNode<TNode>(
     const items = el.children.map((cid) => {
       const rendered = renderNode(cid, true, false);
       if (!scrollable) return rendered;
-      return h("div", { key: `sr-${cid}`, style: { flex: "0 0 auto", minWidth: "62px" } }, rendered);
+      return h("div", { key: `sr-${cid}`, style: { flex: "1 0 auto", minWidth: "62px" } }, rendered);
     });
     return h(
       "div",
@@ -282,12 +284,13 @@ export function renderStoreToVNode<TNode>(
         if (hasLeadingCoverMedia) {
           const restIds = el.children.slice(1);
           const bodyTop = Math.max(mediaInset, tokens.spacing.md);
+        const flush = firstChildNode.props.radius === "none";
           return h(
             "section",
             { key, "data-iui": "card", style: cardStyle },
             h(
               "div",
-              { style: { padding: `${mediaInset}px ${mediaInset}px 0 ${mediaInset}px` } },
+              { style: { padding: flush ? "0" : `${mediaInset}px ${mediaInset}px 0 ${mediaInset}px` } },
               renderNode(el.children[0]!, false, false)
             ),
             restIds.length > 0
@@ -384,6 +387,7 @@ export function renderStoreToVNode<TNode>(
         const isNum = variant.startsWith("number-");
         const style: Record<string, unknown> = {
           ...textAlignment(el.props.textAlign, insideRow),
+          whiteSpace: isNum ? "nowrap" : undefined,
           fontSize: `${sizeMap[variant] ?? tokens.bodySize}px`,
           fontFamily: isNum && tokens.displayNumberFontFamily ? tokens.displayNumberFontFamily : undefined,
           fontWeight: bool(el.props.strong) ? 600 : str(el.props.weight) === "bold" || isNum ? 700 : str(el.props.weight) === "semibold" ? 600 : str(el.props.weight) === "medium" ? 500 : 400,
@@ -474,6 +478,9 @@ export function renderStoreToVNode<TNode>(
             },
             style: {
               display: "inline-flex",
+              minHeight: "44px",
+              minWidth: "44px",
+              boxSizing: "border-box",
               alignItems: "center",
               justifyContent: isBlockGhost ? "space-between" : "center",
               textAlign: isBlockGhost ? "left" : "center",

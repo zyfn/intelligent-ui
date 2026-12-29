@@ -103,6 +103,7 @@ struct PrimitiveNodeView: View {
     let config: IntelligentUIRenderConfig
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         switch store.node(for: nodeId) {
@@ -141,6 +142,8 @@ struct PrimitiveNodeView: View {
                 Spacer(minLength: 0)
             case .card: // tag:card
                 CardPrimitiveView(store: store, element: el, config: config)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.18),
+                               value: el.children.first.flatMap { store.element(for: $0)?.type } == "loading")
             case .grid: // tag:grid
                 GridPrimitiveView(store: store, element: el, config: config)
             case .carousel: // tag:carousel

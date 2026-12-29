@@ -7,7 +7,7 @@
       <Card variant="default">
         <Loading
           variant="skeleton"
-          lines={4}
+          lines={6}
           label={localeIsZh ? "正在加载班次信息..." : "Loading itinerary..."}
         />
       </Card>
@@ -96,6 +96,7 @@
         const to = seg.to && typeof seg.to === "object" ? seg.to : { name: String(seg.to || "") };
         const dayOffset = typeof to.dayOffset === "number" && to.dayOffset > 0 ? Math.floor(to.dayOffset) : 0;
         const hasTime = Boolean(from.time || to.time);
+        const sameDate = from.date && from.date === to.date;
         const hasDate = Boolean(from.date || to.date);
         const isZh = /[\u4e00-\u9fff]/.test(String(from.name || "") + String(to.name || "") + String(seg.details || "") + String(from.date || ""));
         const routeTag = tagLabel(seg.tag, isZh);
@@ -130,7 +131,7 @@
                     <Text variant="caption" weight="semibold" maxLines={2}>{String(from.name || "")}</Text>
                   </Col>
                   <Col grow={true} align="center" gap="xs">
-                    {seg.duration ? <Text variant="caption" color="tertiary" textAlign="center">{String(seg.duration)}</Text> : null}
+                    {seg.duration ? <Text variant="caption" color="secondary" textAlign="center">{String(seg.duration)}</Text> : null}
                     {routeTrack}
                     {routeTag ? <Badge color="secondary" variant="soft" pill={true}>{routeTag}</Badge> : null}
                   </Col>
@@ -146,7 +147,7 @@
                   </Col>
                   {hasSummary ? (
                     <Col align="center" gap="xs">
-                      {seg.duration ? <Text variant="caption" color="tertiary" textAlign="center">{String(seg.duration)}</Text> : null}
+                      {seg.duration ? <Text variant="caption" color="secondary" textAlign="center">{String(seg.duration)}</Text> : null}
                       {routeTag ? <Badge color="secondary" variant="soft" pill={true}>{routeTag}</Badge> : null}
                     </Col>
                   ) : null}
@@ -158,14 +159,16 @@
                   </Col>
                 </Row>
               ) : null}
-              {hasDate ? (
+              {sameDate ? (
+                <Text variant="caption" color="secondary">{String(from.date)}</Text>
+              ) : hasDate ? (
                 <Row justify="between" align="baseline">
-                  {from.date ? <Text variant="caption" color="tertiary">{String(from.date)}</Text> : <Spacer />}
-                  {to.date ? <Text variant="caption" color="tertiary" textAlign="end">{String(to.date)}</Text> : null}
+                  {from.date ? <Text variant="caption" color="secondary">{String(from.date)}</Text> : <Spacer />}
+                  {to.date ? <Text variant="caption" color="secondary" textAlign="end">{String(to.date)}</Text> : null}
                 </Row>
               ) : null}
             </Col>
-            {seg.details ? <Text variant="caption" color="tertiary">{String(seg.details)}</Text> : null}
+            {seg.details ? <Text variant="caption" color="secondary">{String(seg.details)}</Text> : null}
           </Col>
         );
       })}

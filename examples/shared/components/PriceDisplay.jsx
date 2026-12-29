@@ -39,6 +39,7 @@
       ? normalizeCurrency(p.currency)
       : (parsedAmount && parsedAmount.embeddedCurrency ? normalizeCurrency(parsedAmount.embeddedCurrency) : "");
   const unit = p.unit ? String(p.unit).trim() : "";
+  const isNote = unit.includes(" ") || unit.length > 10;
   const promotion = p.promotion ? String(p.promotion).trim() : "";
   const subtext = p.subtext ? String(p.subtext).trim() : "";
 
@@ -53,10 +54,11 @@
         <Row align="baseline" gap="xs">
           <Text variant="number-md" tabularNums={true}>
             <Text variant="number-md" weight="bold">{displayPrice}</Text>
-            {unit ? <Text variant="micro" weight="normal" color="secondary">{unit}</Text> : null}
+            {unit && !isNote ? <Text variant="caption" weight="normal" color="secondary">{unit}</Text> : null}
           </Text>
         </Row>
-        {promotion ? <Text variant="caption" color="warning">{promotion}</Text> : null}
+        {isNote ? <Text variant="caption" color="secondary">{unit}</Text> : null}
+        {promotion ? <Text variant="caption" color="success">{promotion}</Text> : null}
         {subtext ? <Text variant="caption" color="secondary">{subtext}</Text> : null}
       </Col>
     );
@@ -80,19 +82,20 @@
 
   return (
     <Col align="start" gap="none">
-      <Row align="baseline" gap="xs">
+      <Row align="baseline" gap="sm" wrap="wrap">
         <Text variant="number-md" tabularNums={true}>
           {isNegative ? <Text variant="number-md" weight="bold">{"-"}</Text> : null}
-          {currency ? <Text variant="micro" weight="bold">{currency}</Text> : null}
+          {currency ? <Text variant="number-sm" weight="semibold">{currency}</Text> : null}
           <Text variant="number-md" weight="bold">{whole}</Text>
           {fraction ? <Text variant="number-sm" weight="bold">{fraction}</Text> : null}
-          {unit ? <Text variant="micro" weight="normal" color="secondary">{unit}</Text> : null}
+          {unit && !isNote ? <Text variant="caption" weight="normal" color="secondary">{unit}</Text> : null}
         </Text>
         {origText ? (
-          <Text variant="micro" color="tertiary" strikethrough={true} tabularNums={true}>{origText}</Text>
+          <Text variant="caption" color="secondary" strikethrough={true} tabularNums={true}>{origText}</Text>
         ) : null}
       </Row>
-      {promotion ? <Text variant="caption" color="warning">{promotion}</Text> : null}
+      {isNote ? <Text variant="caption" color="secondary">{unit}</Text> : null}
+      {promotion ? <Text variant="caption" color="success">{promotion}</Text> : null}
       {subtext ? <Text variant="caption" color="secondary">{subtext}</Text> : null}
     </Col>
   );
