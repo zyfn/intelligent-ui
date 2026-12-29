@@ -12,6 +12,7 @@ struct ChartPrimitiveView: View {
     @State var selectedPieAngle: Double?
     @State var chartWidth: CGFloat = 0
     @State var isExpanded = false
+    @State private var datasetCache = DatasetCache()
 
     enum ChartLayoutMode: Equatable, Sendable {
         case empty
@@ -46,7 +47,7 @@ struct ChartPrimitiveView: View {
 
     @ViewBuilder
     private var fullscreenSheet: some View {
-        let seriesList = parseSeries()
+        let seriesList = datasetCache.resolve(self).series
         let titleText = seriesList.map(\.label).joined(separator: " · ")
 
         VStack(spacing: 0) {
@@ -91,21 +92,22 @@ struct ChartPrimitiveView: View {
 
     @ViewBuilder
     func chartCore(fullscreen: Bool) -> some View {
-        let xAxis = element.props["xAxis"]?.stringValue ?? "x"
+        let model = datasetCache.resolve(self)
+        let xAxis = model.axis
         let showValues = element.props["showValues"]?.boolValue ?? false
         let valuePrefix = element.props["valuePrefix"]?.stringValue ?? ""
         let valueSuffix = element.props["valueSuffix"]?.stringValue ?? ""
         let orientation = Self.resolvedOrientation(element.props["orientation"]?.stringValue)
         let isHorizontal = orientation == "horizontal"
         let stacked = element.props["stacked"]?.boolValue ?? false
-        let seriesList = parseSeries()
-        let points = parsePoints(xAxis: xAxis, seriesList: seriesList)
+        let seriesList = model.series
+        let points = model.points
         let isPieOnly = !seriesList.isEmpty && seriesList.allSatisfy { $0.type == "pie" }
         let isScatterOnly = !seriesList.isEmpty && seriesList.allSatisfy { $0.type == "scatter" }
         let hasBarSeries = seriesList.contains { $0.type == "bar" }
         let isHorizontalBar = isHorizontal && hasBarSeries && !isPieOnly
         let multiBar = seriesList.filter { $0.type == "bar" }.count > 1
-        let orderedX = orderedCategories(from: points, includingMissing: xAxis)
+        let orderedX = model.categories
         let categoryCount = orderedX.count
         let multiBarCrowded = multiBar && !stacked && categoryCount >= 5
         let hasAffix = !valuePrefix.isEmpty || !valueSuffix.isEmpty
@@ -114,16 +116,16 @@ struct ChartPrimitiveView: View {
             if (multiBar && !stacked && categoryCount > 5) || categoryCount > 8 { return 2 }
             return 1
         }()
-        let seriesExtremaIds = Self.extremaPointIds(in: points)
+        let seriesExtremaIds = model.extrema
         let effectivePlotWidth = max(
             fullscreen ? 360 : 220,
             (chartWidth > 0 ? chartWidth : (fullscreen ? 460 : 310)) - 48
         )
         let xAxisPlan = Self.resolvedXAxisPlan(orderedX, plotWidth: effectivePlotWidth)
-        let tightYDomain = stacked ? nil : Self.tightLineAreaDomain(seriesList: seriesList, points: points)
+        let tightYDomain = stacked ? nil : model.domain
         let paletteColors = resolvedPalette()
         let dualConfig = (!isPieOnly && !isHorizontalBar && !isScatterOnly && !stacked)
-            ? computeDualScale(seriesList: seriesList, points: points)
+            ? model.dual
             : nil
 
         if points.isEmpty {
@@ -149,7 +151,7 @@ struct ChartPrimitiveView: View {
             VStack(alignment: .leading, spacing: 10) {
                 chartHeaderBar(
                     seriesList: seriesList,
-                    points: points,
+                    model: model,
                     valuePrefix: valuePrefix,
                     valueSuffix: valueSuffix,
                     fullscreen: fullscreen,
@@ -173,7 +175,7 @@ struct ChartPrimitiveView: View {
             VStack(alignment: .leading, spacing: 10) {
                 chartHeaderBar(
                     seriesList: seriesList,
-                    points: points,
+                    model: model,
                     valuePrefix: valuePrefix,
                     valueSuffix: valueSuffix,
                     fullscreen: fullscreen,
@@ -217,7 +219,7 @@ struct ChartPrimitiveView: View {
                 )
                 chartHeaderBar(
                     seriesList: [leftItem, rightItem],
-                    points: points,
+                    model: model,
                     valuePrefix: valuePrefix,
                     valueSuffix: valueSuffix,
                     fullscreen: fullscreen,
@@ -243,7 +245,7 @@ struct ChartPrimitiveView: View {
             VStack(alignment: .leading, spacing: 10) {
                 chartHeaderBar(
                     seriesList: seriesList,
-                    points: points,
+                    model: model,
                     valuePrefix: valuePrefix,
                     valueSuffix: valueSuffix,
                     fullscreen: fullscreen,
@@ -280,16 +282,17 @@ struct ChartPrimitiveView: View {
     @ViewBuilder
     private func chartHeaderBar(
         seriesList: [SeriesSpec],
-        points: [DataPoint],
+        model: Dataset,
         valuePrefix: String,
         valueSuffix: String,
         fullscreen: Bool,
         forceShowLegend: Bool
     ) -> some View {
         let _ = fullscreen
-        if let selectedX, points.contains(where: { $0.x == selectedX }) {
+        let selection = selectedX.map { model.selected(at: $0) } ?? []
+        if let selectedX, !selection.isEmpty {
             selectionSummaryBadge(
-                x: selectedX, points: points.filter { $0.x == selectedX },
+                x: selectedX, points: selection,
                 prefix: valuePrefix, suffix: valueSuffix
             )
         } else if forceShowLegend {
