@@ -15,6 +15,7 @@ public actor ProgramSessionController {
     public private(set) var emittedActions: [ActionEnvelope] = []
     public private(set) var lastAnomalies: [RenderAnomaly] = []
     private var isMounted = false
+    private var callbacks = CallbackHandles()
     private var lastPayload: UIProgramPayload?
     private var lastHostContext = HostContext()
     private var lastDefinitions: [String: String] = [:]
@@ -79,7 +80,8 @@ public actor ProgramSessionController {
         }
         isMounted = true
         store = VirtualNodeStore()
-        applySandboxResult(remounted, generation: cached.generation)
+        callbacks = CallbackHandles()
+        applySandboxResult(remounted, generation: cached.generation, allowActions: false)
         return true
     }
 
@@ -88,6 +90,18 @@ public actor ProgramSessionController {
         await acquireLock()
         defer { releaseLock() }
 
+        if let previous = lastPayload, previous.programId != payload.programId {
+            if isMounted { await sandbox.unmount(contextId: contextId) }
+            isMounted = false
+            callbacks = CallbackHandles()
+            store = VirtualNodeStore()
+            widgetState = nil
+            lastDefinitions.removeAll()
+            lastComponentResults.removeAll()
+            emittedActions.removeAll()
+            lastAnomalies.removeAll()
+            lastPayload = nil
+        }
         if payload.generation < store.generation {
             return store
         }
@@ -127,6 +141,7 @@ public actor ProgramSessionController {
         let mergedAsync: [String: ComponentResultEnvelope]? = lastComponentResults.isEmpty ? payload.componentResults : lastComponentResults
 
         var result: SandboxStepResult
+        var recovering = false
         if isMounted {
             result = await sandbox.updateGeneration(
                 contextId: contextId,
@@ -137,7 +152,9 @@ public actor ProgramSessionController {
                 componentResults: payload.componentResults
             )
             if result.error?.code == "CONTEXT_NOT_FOUND" {
+                recovering = true
                 isMounted = false
+                callbacks = CallbackHandles()
                 store = VirtualNodeStore()
                 result = await sandbox.mount(
                     contextId: contextId,
@@ -152,6 +169,8 @@ public actor ProgramSessionController {
                 }
             }
         } else {
+            callbacks = CallbackHandles()
+            store = VirtualNodeStore()
             result = await sandbox.mount(
                 contextId: contextId,
                 code: payload.code,
@@ -164,7 +183,7 @@ public actor ProgramSessionController {
                 isMounted = true
             }
         }
-        applySandboxResult(result, generation: payload.generation)
+        applySandboxResult(result, generation: payload.generation, allowActions: !recovering)
         return store
     }
 
@@ -177,11 +196,9 @@ public actor ProgramSessionController {
             lastComponentResults[k] = v
         }
         guard isMounted else { return store }
-        var result = await sandbox.updateComponentResults(contextId: contextId, componentResults: componentResults)
+        let result = await sandbox.updateComponentResults(contextId: contextId, componentResults: componentResults)
         if result.error?.code == "CONTEXT_NOT_FOUND" {
-            if await remountFromCachedPayload() {
-                result = await sandbox.updateComponentResults(contextId: contextId, componentResults: componentResults)
-            }
+            if await remountFromCachedPayload() { return store }
         }
         applySandboxResult(result, generation: max(0, store.generation))
         return store
@@ -213,26 +230,39 @@ public actor ProgramSessionController {
         await acquireLock()
         defer { releaseLock() }
 
-        guard isMounted else { return store }
+        guard isMounted, let target = callbacks.active[callbackId] else { return store }
         var result = await sandbox.dispatchCallback(
-            contextId: contextId,
-            callbackId: callbackId,
-            args: args,
-            isUserInteraction: isUserInteraction
+            contextId: contextId, callbackId: target.wire, args: args, isUserInteraction: isUserInteraction
         )
+        var allowActions = true
         if result.error?.code == "CONTEXT_NOT_FOUND" {
+            let previous = store
+            let saved = widgetState
+            let single = callbacks.active.count == 1
             if await remountFromCachedPayload() {
-                result = await sandbox.dispatchCallback(
-                    contextId: contextId,
-                    callbackId: callbackId,
-                    args: args,
-                    isUserInteraction: isUserInteraction
-                )
+                // Old queued gestures no longer resolve, even if the new wire
+                // callback has the same ID. Never replay a host action.
+                guard single, let saved, !saved.isEmpty, saved == widgetState,
+                      let restored = callbacks.restoredLocalTarget(target, handle: callbackId,
+                                                                  previous: previous, restored: store) else {
+                    showControlRefresh()
+                    return store
+                }
+                allowActions = false
+                result = await sandbox.dispatchCallback(contextId: contextId, callbackId: restored.wire,
+                                                       args: args, isUserInteraction: false)
             }
         }
-        applySandboxResult(result, generation: max(0, store.generation))
+        applySandboxResult(result, generation: max(0, store.generation), allowActions: allowActions)
+        if !allowActions && (result.error?.code == "ACTION_GESTURE_REQUIRED" || !(result.emittedActions ?? []).isEmpty) {
+            showControlRefresh()
+        }
         ControlReceipt.current?.complete(callback: callbackId, from: store)
         return store
+    }
+
+    private func showControlRefresh() {
+        store.recordError(SandboxError(code: "CONTROL_REFRESHED", message: "A fresh interaction is required after recovery"))
     }
 
     /// Returns a clean, bounded copy of persisted `mdx-signals` widget state for host persistence.
@@ -255,11 +285,12 @@ public actor ProgramSessionController {
 
         if isMounted {
             await sandbox.unmount(contextId: contextId)
+            callbacks = CallbackHandles()
             isMounted = false
         }
     }
 
-    private func applySandboxResult(_ result: SandboxStepResult, generation: Int) {
+    private func applySandboxResult(_ result: SandboxStepResult, generation: Int, allowActions: Bool = true) {
         if let err = result.error {
             let fatal = err.code == WidgetStateLimits.stepLimitErrorCode
                 || err.code == "SANDBOX_TIMEOUT"
@@ -275,9 +306,9 @@ public actor ProgramSessionController {
         if let state = result.widgetState {
             self.widgetState = state
         }
-        if let actions = result.emittedActions {
+        if allowActions, let actions = result.emittedActions {
             self.emittedActions.append(contentsOf: actions)
         }
-        store.apply(result.ops, generation: generation)
+        callbacks.apply(result.ops, to: &store, generation: generation)
     }
 }

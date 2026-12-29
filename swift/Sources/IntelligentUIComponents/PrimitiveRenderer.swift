@@ -55,6 +55,11 @@ public struct IntelligentUISurfaceView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
+        .overlay(alignment: .top) {
+            if store.hasValidTree, store.surfaceState.lastError?.code == "CONTROL_REFRESHED" {
+                RefreshNotice(message: activeConfig.strings.controlRefreshed)
+            }
+        }
         .tint(activeConfig.tokens.semanticForegroundColor(for: "link"))
         .environment(\.openURL, OpenURLAction { url in
             if url.scheme == "iui-citation" {
@@ -85,6 +90,28 @@ public struct IntelligentUISurfaceView: View {
             return root.children
         }
         return ids
+    }
+}
+
+private struct RefreshNotice: View {
+    let message: String
+    @State private var visible = true
+
+    var body: some View {
+        if visible {
+            Label(message, systemImage: "arrow.clockwise")
+                .font(.callout.weight(.medium))
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+                .background(.regularMaterial, in: Capsule())
+                .allowsHitTesting(false)
+                .task {
+                    AccessibilityNotification.Announcement(message).post()
+                    do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                    visible = false
+                }
+        }
     }
 }
 

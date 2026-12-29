@@ -1,3 +1,4 @@
+import { CallbackHandles } from "./callbacks.js";
 import {
   type ActionEnvelope,
   type ComponentResultEnvelope,
@@ -536,27 +537,59 @@ export class WebProgramSessionController {
     return this.mounted;
   }
 
-  private async remountCached(): Promise<boolean> {
-    if (!this.lastPayload) return false;
-    const res = await this.sandbox.mount(
-      this.contextId,
-      this.lastPayload.code,
-      this.lastDefinitions ?? this.lastPayload.definitions,
-      this.lastComponentResults ?? this.lastPayload.componentResults,
-      this.widgetState
-    );
-    if (res.error) {
-      this.mounted = false;
-      return false;
-    }
-    this.mounted = true;
-    this.store.reset();
-    if (res.widgetState) this.widgetState = res.widgetState;
-    if (res.ops.length > 0) this.store.apply(res.ops, this.lastPayload.generation);
-    return true;
+  private readonly callbacks = new CallbackHandles();
+  private serial: Promise<void> = Promise.resolve();
+  private host: PartialHostContext | undefined;
+
+  // Keep a remount, handler translation and publication in the same FIFO.
+  // An exception in one request must not poison the next operation.
+  private enqueue<T>(operation: () => Promise<T>): Promise<T> {
+    const result = this.serial.then(operation);
+    this.serial = result.then(() => {}, () => {});
+    return result;
   }
 
-  async load(payload: UIProgramPayload, widgetState?: Record<string, unknown>): Promise<WebSandboxStepResult> {
+  private publish(result: WebSandboxStepResult, generation = this.store.generation): WebSandboxStepResult {
+    if (result.error) return result;
+    if (result.widgetState) this.widgetState = result.widgetState;
+    const ops = this.callbacks.apply(this.store, result.ops, generation);
+    return ops === result.ops ? result : { ...result, ops };
+  }
+
+  private async mountCached(recovery: boolean): Promise<WebSandboxStepResult> {
+    const payload = this.lastPayload!;
+    this.mounted = false;
+    this.callbacks.active.clear();
+    const mounted = await this.sandbox.mount(
+      this.contextId, payload.code, this.lastDefinitions, this.lastComponentResults, this.widgetState
+    );
+    if (mounted.error) return mounted;
+    this.mounted = true;
+    this.store.reset();
+    let result = this.publish(mounted, payload.generation);
+    if (this.host) {
+      const update = this.publish(await this.sandbox.updateHostContext(this.contextId, this.host));
+      if (update.error) return update;
+      result = { ...result, ...update, ops: [...result.ops, ...update.ops] };
+    }
+    return recovery ? { ...result, emittedActions: [] } : result;
+  }
+
+  load(payload: UIProgramPayload, widgetState?: Record<string, unknown>): Promise<WebSandboxStepResult> {
+    return this.enqueue(() => this.loadOrdered(payload, widgetState));
+  }
+
+  private async loadOrdered(payload: UIProgramPayload, widgetState?: Record<string, unknown>): Promise<WebSandboxStepResult> {
+    if (this.lastPayload && payload.programId !== this.lastPayload.programId) {
+      if (this.mounted) await this.sandbox.unmount(this.contextId);
+      this.mounted = false;
+      this.lastDefinitions = undefined;
+      this.lastComponentResults = undefined;
+      this.widgetState = undefined;
+      this.callbacks.active.clear();
+      this.store.reset();
+    }
+    if (this.mounted && payload.generation < this.store.generation) return { ops: [] };
     if (widgetState) this.widgetState = widgetState;
     this.lastPayload = payload;
     if (payload.definitions !== undefined) {
@@ -572,107 +605,70 @@ export class WebProgramSessionController {
       }
       this.lastComponentResults = merged;
     }
-    const mergedDefinitions = this.lastDefinitions ?? payload.definitions;
-    const mergedAsync = this.lastComponentResults ?? payload.componentResults;
+    if (!this.mounted) return this.mountCached(false);
+    const result = await this.sandbox.updateGeneration(
+      this.contextId, payload.generation, payload.code, payload.definitions, payload.componentResults
+    );
+    if (result.error?.code === "CONTEXT_NOT_FOUND") return this.mountCached(true);
+    return this.publish(result, payload.generation);
+  }
 
-    let res = this.mounted
-      ? await this.sandbox.updateGeneration(
-          this.contextId,
-          payload.generation,
-          payload.code,
-          payload.definitions,
-          payload.componentResults
-        )
-      : await this.sandbox.mount(
-          this.contextId,
-          payload.code,
-          mergedDefinitions,
-          mergedAsync,
-          this.widgetState
-        );
+  updateComponentResults(componentResults: Record<string, ComponentResultEnvelope>): Promise<WebSandboxStepResult> {
+    return this.enqueue(async () => {
+      this.lastComponentResults = { ...this.lastComponentResults, ...componentResults };
+      if (!this.mounted) return { ops: [] };
+      const result = await this.sandbox.updateComponentResults(this.contextId, componentResults);
+      if (result.error?.code === "CONTEXT_NOT_FOUND") return this.mountCached(true);
+      return this.publish(result);
+    });
+  }
 
-    if (this.mounted && res.error?.code === "CONTEXT_NOT_FOUND") {
+  dispatchCallback(callbackId: number, args: readonly PropValue[]): Promise<WebSandboxStepResult> {
+    return this.enqueue(async () => {
+      const target = this.callbacks.active.get(callbackId);
+      const stale = { ops: [], error: { code: "CALLBACK_NOT_FOUND", message: "The rendered control has expired" } };
+      if (!this.mounted || !target) return stale;
+      const result = await this.sandbox.dispatchCallback(this.contextId, target.wire, args, true);
+      if (result.error?.code !== "CONTEXT_NOT_FOUND") return this.publish(result);
+      const previous = this.callbacks.localIdentity(this.store, this.widgetState);
+      const restored = await this.mountCached(true);
+      if (restored.error) return restored;
+      if (!previous || previous !== this.callbacks.localIdentity(this.store, this.widgetState)) {
+        return { ...restored, error: stale.error };
+      }
+      // Only a verified local state transition can be resumed. The restored
+      // closure never inherits permission to dispatch actions on a host.
+      const update = this.publish(await this.sandbox.dispatchCallback(this.contextId, target.wire, args, false));
+      const blocked = update.error?.code === "ACTION_GESTURE_REQUIRED" || !!update.emittedActions?.length;
+      return { ...update, ops: [...restored.ops, ...update.ops], emittedActions: [],
+        ...(blocked ? { error: stale.error } : {}) };
+    });
+  }
+
+  updateHostContext(hostContext: PartialHostContext): Promise<WebSandboxStepResult> {
+    return this.enqueue(async () => {
+      this.host = { ...this.host, ...hostContext };
+      if (!this.mounted) return { ops: [] };
+      const result = await this.sandbox.updateHostContext(this.contextId, hostContext);
+      if (result.error?.code === "CONTEXT_NOT_FOUND") return this.mountCached(true);
+      return this.publish(result);
+    });
+  }
+
+  exportWidgetState(): Promise<Record<string, unknown>> {
+    return this.enqueue(async () => {
+      if (!this.mounted) return this.widgetState ?? {};
+      const live = await this.sandbox.exportWidgetState(this.contextId);
+      if (live && Object.keys(live).length > 0) this.widgetState = live;
+      return this.widgetState ?? {};
+    });
+  }
+
+  unmount(): Promise<void> {
+    return this.enqueue(async () => {
+      if (this.mounted) await this.sandbox.unmount(this.contextId);
       this.mounted = false;
-      this.store.reset();
-      res = await this.sandbox.mount(
-        this.contextId,
-        payload.code,
-        mergedDefinitions,
-        mergedAsync,
-        this.widgetState
-      );
-    }
-
-    if (res.error) {
-      return res;
-    }
-    this.mounted = true;
-    if (res.widgetState) this.widgetState = res.widgetState;
-    if (res.ops.length > 0) {
-      this.store.apply(res.ops, payload.generation);
-    }
-    return res;
-  }
-
-  async updateComponentResults(componentResults: Record<string, ComponentResultEnvelope>): Promise<WebSandboxStepResult> {
-    this.lastComponentResults = { ...(this.lastComponentResults ?? {}), ...componentResults };
-    if (!this.mounted) return { ops: [] };
-    let res = await this.sandbox.updateComponentResults(this.contextId, componentResults);
-    if (res.error?.code === "CONTEXT_NOT_FOUND" && (await this.remountCached())) {
-      res = await this.sandbox.updateComponentResults(this.contextId, componentResults);
-    }
-    if (res.error) return res;
-    if (res.widgetState) this.widgetState = res.widgetState;
-    if (res.ops.length > 0) {
-      this.store.apply(res.ops, this.store.generation);
-    }
-    return res;
-  }
-
-  async dispatchCallback(callbackId: number, args: readonly PropValue[]): Promise<WebSandboxStepResult> {
-    if (!this.mounted && !(await this.remountCached())) {
-      return { ops: [], error: { code: "CONTEXT_NOT_FOUND", message: `Context "${this.contextId}" is not mounted` } };
-    }
-    let res = await this.sandbox.dispatchCallback(this.contextId, callbackId, args, true);
-    if (res.error?.code === "CONTEXT_NOT_FOUND" && (await this.remountCached())) {
-      res = await this.sandbox.dispatchCallback(this.contextId, callbackId, args, true);
-    }
-    if (res.error) return res;
-    if (res.widgetState) this.widgetState = res.widgetState;
-    if (res.ops.length > 0) {
-      this.store.apply(res.ops, this.store.generation);
-    }
-    return res;
-  }
-
-  async updateHostContext(hostContext: PartialHostContext): Promise<WebSandboxStepResult> {
-    if (!this.mounted) return { ops: [] };
-    let res = await this.sandbox.updateHostContext(this.contextId, hostContext);
-    if (res.error?.code === "CONTEXT_NOT_FOUND" && (await this.remountCached())) {
-      res = await this.sandbox.updateHostContext(this.contextId, hostContext);
-    }
-    if (res.error) return res;
-    if (res.widgetState) this.widgetState = res.widgetState;
-    if (res.ops.length > 0) {
-      this.store.apply(res.ops, this.store.generation);
-    }
-    return res;
-  }
-
-  async exportWidgetState(): Promise<Record<string, unknown>> {
-    if (!this.mounted) return this.widgetState ?? {};
-    const live = await this.sandbox.exportWidgetState(this.contextId);
-    if (live && Object.keys(live).length > 0) {
-      this.widgetState = live;
-      return live;
-    }
-    return this.widgetState ?? {};
-  }
-
-  async unmount(): Promise<void> {
-    if (this.mounted) {
-      await this.sandbox.unmount(this.contextId);
-      this.mounted = false;
-    }
+      this.callbacks.active.clear();
+    });
   }
 }

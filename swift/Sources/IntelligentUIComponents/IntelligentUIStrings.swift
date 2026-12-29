@@ -122,6 +122,11 @@ public struct IntelligentUIStrings: Sendable, Equatable {
             value: usesChineseHints ? "请检查输入的内容" : "Check this entry", table: nil)
     }
 
+    var controlRefreshed: String {
+        Bundle.main.localizedString(forKey: "IntelligentUI.control.refreshed",
+            value: usesChineseHints ? "内容已刷新，请再操作一次" : "Content refreshed. Try again.", table: nil)
+    }
+
     var sliderRange: String {
         Bundle.main.localizedString(forKey: "IntelligentUI.slider.range",
             value: usesChineseHints ? "调整范围 {min} 至 {max}" : "Adjust from {min} to {max}", table: nil)
