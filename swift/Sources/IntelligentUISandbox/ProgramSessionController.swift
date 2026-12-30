@@ -211,7 +211,15 @@ public actor ProgramSessionController {
         await acquireLock()
         defer { releaseLock() }
 
-        guard isMounted, let target = callbacks.active[callbackId] else { return store }
+        guard isMounted else { return store }
+        guard let target = callbacks.active[callbackId] else {
+            // A second gesture can still reference the pre-recovery handle.
+            // Retrigger only that notice without replacing other failures.
+            if isUserInteraction, store.surfaceState.lastError?.code == "CONTROL_REFRESHED" {
+                showControlRefresh()
+            }
+            return store
+        }
         var result = await sandbox.dispatchCallback(
             contextId: contextId, callbackId: target.wire, args: args, isUserInteraction: isUserInteraction
         )
