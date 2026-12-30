@@ -1,6 +1,6 @@
-import { projectFlyaiCallToolResult } from "../../examples/chat-agent/flyai-tools.mjs";
-import { createLocalIdAllocator, extractComponentResults } from "../../examples/chat-agent/mcp-tool-bridge.mjs";
-import { projectImagesCallToolResult, projectWeatherCallToolResult } from "../../examples/chat-agent/tools.mjs";
+import { projectFlyaiCallToolResult } from "../../examples/chat-agent/apps/server/src/tools/flyai/component-results.mjs";
+import { createLocalIdAllocator, extractComponentResults } from "../../examples/chat-agent/apps/server/src/tools/mcp-tool-bridge.mjs";
+import { projectImagesCallToolResult, projectWeatherCallToolResult } from "../../examples/chat-agent/apps/server/src/tools/local/client.mjs";
 import { CHECKLIST_ITEMS, CHECKLIST_QUESTION } from "./loopback.mjs";
 
 // Offline calibration only. The negatives are valid responses with a targeted

@@ -30,7 +30,7 @@ Compile streaming Restricted MDX into native **SwiftUI** & **Web** UI—with **o
 
 ## Live iOS Showcase
 
-Captured from `examples/chat-agent` (`IUIChat.app`) on iPhone Simulator with a live streaming LLM and real tools:
+Historical captures from the previous `IUIChat.app` on iPhone Simulator with a live streaming LLM and real tools:
 
 <table>
   <tr>
@@ -153,7 +153,8 @@ Only host-registered components may opt into the structural `Card.layout`, `Row.
 
 ```bash
 npm install && npm run build
-npm run agent          # Full-stack assistant (Web UI at http://127.0.0.1:8787 + iOS/macOS app)
+npm ci --prefix examples/chat-agent  # Separate Pi workspace, see its README for credentials
+npm run agent          # Pi server on 8787 and Web chat on 5173
 npm run gallery        # macOS/iOS native Primitive & Component Studio (33 primitives, 4 host components)
 npm run eval:golden    # Offline compiler, Web replay, entity and grading regression tests
 node scripts/verify.mjs && npm run test:agent   # Cross-language gates & tests
@@ -167,12 +168,12 @@ node scripts/verify.mjs && npm run test:agent   # Cross-language gates & tests
 | Verify fixed content, layout inputs and callback results | `npm run test:gallery` |
 | [Generate and review UI](evals/README.md) from a natural-language brief | `npm run eval` |
 
-The agent running the generative evaluation authors the drafts and reviews the rendered results. The separate reference chat scripts exercise IUIChat.
+The agent running the generative evaluation authors the drafts and reviews the rendered results. The separate reference chat scripts exercise the Pi app.
 
 [Evaluation guide](docs/evaluation.md) · [Compiler goldens](packages/compiler/test/eval-corpus.test.ts) · [Agent cases](scripts/eval/cases.mjs) · [Paired reference answers](scripts/eval/references.mjs)
 
-Run `npm run eval:golden` for reproducible inputs, `npm run gallery:export` for iOS light and dark screenshots, and `npm run eval:quick` or `npm run eval:full` against a running IUIChat server for generation quality. Each reports a different kind of evidence.
+Run `npm run eval:golden` for reproducible inputs, `npm run gallery:export` for iOS light and dark screenshots, and `npm run eval:quick` or `npm run eval:full` against a running Pi server for generation quality. Each reports a different kind of evidence.
 
 ## Documentation & License
 
-[Architecture](docs/architecture.md) · [Integration Guide](docs/integration-guide.md) · [OpenAI DIL Study](docs/openai-dil-research.md) · [IUIChat Example](examples/chat-agent/README.md) · [MIT License](./LICENSE)
+[Architecture](docs/architecture.md) · [Integration Guide](docs/integration-guide.md) · [OpenAI DIL Study](docs/openai-dil-research.md) · [Pi Assistant](examples/chat-agent/README.md) · [MIT License](./LICENSE)

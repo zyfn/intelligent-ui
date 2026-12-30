@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createUISession } from "@intelligent-ui/compiler";
 import { renderStoreToVNode, WebProgramSessionController } from "@intelligent-ui/web";
-import { AGENT_COMPONENTS } from "../../examples/chat-agent/components.mjs";
+import { AGENT_COMPONENTS } from "../../examples/chat-agent/apps/server/src/openui/components.mjs";
 
 function session(componentResults) {
   return createUISession({

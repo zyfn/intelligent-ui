@@ -1,0 +1,68 @@
+import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import type { Agent, AgentEvent } from "@earendil-works/pi-agent-core";
+import type { ChatStreamEvent } from "@open-ui-pi/chat-contract";
+import { WebProgramSessionController } from "@intelligent-ui/web";
+import { ChatService } from "../src/chat/chat-service";
+import { SessionStore } from "../src/sessions/session-store";
+import { createFlyaiTools } from "../src/tools/flyai/tools";
+import { SYSTEM_PROMPT } from "../src/openui/prompt.mjs";
+import { assistantSystemPrompt } from "../src/agent/system-prompt";
+import { config } from "@open-ui-pi/config";
+import { readFileSync } from "node:fs";
+
+test("the installed SDK prompt matches the readable contract and the Pi system prompt", () => {
+  assert.equal(readFileSync(join(config.paths.openuiContract, "prompt.txt"), "utf8").trim(), SYSTEM_PROMPT);
+  assert.ok(assistantSystemPrompt.includes(SYSTEM_PROMPT));
+  assert.ok(SYSTEM_PROMPT.includes("<ProductCard>") && !SYSTEM_PROMPT.includes("<PriceDisplay>"));
+});
+
+test("Pi tool data hydrates the rendered result, survives reload and never crosses into the chat transcript", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "pi-hydrate-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const hotel = createFlyaiTools(async () => ({ status: 0, data: { itemList: [
+    { name: "Hotel A", price: 1300, detailUrl: "https://example.org/book-a" },
+    { name: "Hotel B", price: 1600, detailUrl: "https://example.org/book-b" },
+  ] } })).find(t => t.name === "flyai_search_hotels")!;
+  const result = await hotel.execute("call-id", { destName: "Hangzhou" });
+  const ids = Object.keys((result.details as any).componentResults);
+  const events: ChatStreamEvent[] = [];
+  let sessionId = "";
+  for (const index of [0, 1]) {
+    const store = new SessionStore(dir);
+    await store.load();
+    const session = index ? store.get(sessionId)! : await store.create();
+    sessionId = session.id;
+    const chat = new ChatService(store, ({ messages }) => {
+      let listener: (event: AgentEvent) => void;
+      return {
+        state: { messages: [...messages] },
+        subscribe(fn: typeof listener) { listener = fn; return () => {}; },
+        async prompt(this: Agent, input: any) {
+          this.state.messages.push(input);
+          if (index === 0) {
+            listener({ type: "tool_execution_end", toolCallId: "call-id", toolName: hotel.name, result, isError: false });
+            this.state.messages.push({ role: "toolResult", ...result, toolName: hotel.name, toolCallId: "call-id", timestamp: Date.now(), isError: false });
+          } else assert.match(input.content, /picked/);
+          for (const delta of ["Recommendation\\n\\n", '<ProductCard id="' + ids[index] + '" />']) {
+            listener({ type: "message_update", assistantMessageEvent: { type: "text_delta", delta } } as AgentEvent);
+          }
+        }
+      } as unknown as Agent;
+    }, () => true);
+    await chat.run(session, "Show hotel", e => events.push(e), new AbortController().signal, undefined, { picked: index });
+    assert.equal(events.at(-1)?.type, "done");
+    const program = session.messages.at(-1)?.uiProgram!;
+    assert.deepEqual(Object.keys(program.componentResults!), [ids[index]]);
+    assert.doesNotMatch(program.code, /book-[ab]/);
+    assert.equal(session.messages.at(-2)?.content, "Show hotel");
+    assert.ok(events.some(e => e.type === "ui_program" && e.uiProgram.programId === program.programId));
+    const controller = new WebProgramSessionController(program.programId);
+    assert.ifError((await controller.load(program)).error);
+    assert.match(controller.store.exportMarkdown(), index ? /Hotel B/ : /Hotel A/);
+    await controller.unmount();
+  }
+});

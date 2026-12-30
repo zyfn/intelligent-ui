@@ -1,0 +1,20 @@
+{
+  "name": "@open-ui-pi/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --import tsx src/main.ts",
+    "start": "node --import tsx src/main.ts",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@earendil-works/pi-agent-core": "1.4.0",
+    "@earendil-works/pi-ai": "1.4.0",
+    "@earendil-works/pi-coding-agent": "1.4.0",
+    "@fly-ai/flyai-cli": "1.0.16",
+    "@open-ui-pi/chat-contract": "0.1.0",
+    "@open-ui-pi/config": "0.1.0",
+    "tsx": "4.23.15"
+  }
+}

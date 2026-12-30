@@ -1,0 +1,21 @@
+import type { Agent, AgentMessage } from "@earendil-works/pi-agent-core";
+import type { ChatMessage, ChatSession } from "@open-ui-pi/chat-contract";
+
+export interface ChatSessionRecord {
+  id: string;
+  title: string;
+  updatedAt: string;
+  messages: ChatMessage[];
+  agentMessages: AgentMessage[];
+  modelId?: string;
+}
+
+export interface RuntimeChatSession extends ChatSessionRecord {
+  agent?: Agent;
+  busy: boolean;
+  settled?: Promise<void>;
+}
+
+export function sessionSnapshot(session: RuntimeChatSession): ChatSession {
+  return { id: session.id, title: session.title, updatedAt: session.updatedAt, messages: session.messages, busy: session.busy, modelId: session.modelId };
+}

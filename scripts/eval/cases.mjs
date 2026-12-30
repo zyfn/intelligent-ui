@@ -73,7 +73,7 @@ const extra = [
     check: "只回答 600 元。与酒店比较题对照，不能扩写成推荐或卡片。",
   },
   {
-    id: "14-photo-pair", output: "ui", tool: "search_images", needsImage: true, minImages: 2,
+    id: "14-photo-pair", output: "ui", tool: "image_search", needsImage: true, minImages: 2,
     prompt: "找两张不同的真实照片，一张拱桥、一张吊桥。每张下面各写一句话，告诉我怎样从照片里认出这种桥。",
     check: "实际加载两种桥的照片，图文相邻，对应可见的拱或主缆，图片来源可信。",
   },

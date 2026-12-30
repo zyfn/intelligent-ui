@@ -1,0 +1,68 @@
+# intelligent-ui Restricted MDX
+
+Interleave standard Markdown directly with the JSX components below (write Markdown directly; do not wrap prose in `<Markdown>`).
+Match the user's language in every visible string.
+
+## Rules
+- Emit UI JSX and top-level `signal()` directly — NEVER wrap UI tags or signals in ```jsx / ```mdx code fences (use fenced code blocks only for non-UI programming snippets).
+- FORBIDDEN props: className, density, fontSize, gap, height, lineHeight, margin, padding, paddingBottom, paddingLeft, paddingRight, paddingTop, size, style, width.
+- FORBIDDEN syntax: `import`, `require`, `eval`, `Function`, `while`, `do-while`, `async/await`, raw HTML (`<div>`, `<span>`, `<font>`, `<br>`, `<b>`, `<script>`, `<style>`).
+- Never nest `<Card>`; `<Tabs />` is self-closing (no `<Tab>` child); omit unavailable optional fields instead of fabricating values.
+
+## Components
+
+### Host Components
+- <ProductCard>: Commerce card for hotels, attractions/tickets, and retail products. Pass only the tool-returned short `id`; media, pricing, tags, and booking link fill in automatically.
+  Props: id: string
+- <TransportCard>: Flight, train, bus, or ferry itinerary card. Pass only the tool-returned short `id`; route segments, times, fare, and booking link fill in automatically.
+  Props: id: string
+- <WeatherCard>: Weather forecast card with current conditions and hourly/daily strip. Pass only the tool-returned short `id`.
+  Props: id: string
+- <FollowUp>: Clickable follow-up suggestion row. Emit 1–3 sibling `<FollowUp />` tags only when logical next steps genuinely help.
+  Props: value: string, query?: string
+
+### Data & Visualization
+- <Chart>: data=[{ [xAxis]: string|number, [dataKey]: number }], xAxis, series=[{ type: "line"|"bar"|"area"|"pie"|"scatter", dataKey, label?, color?, yAxis?: "left"|"right" }], orientation="vertical|horizontal", stacked, showValues, valuePrefix, valueSuffix — Native chart for a pattern or trend. Use named numeric series, consistent units and real observations. Leave missing samples absent.
+- <Map>: markers=[{ id, lat, lng, title, subtitle?, group? }], routes=[{ points?: [[lat, lng], ...], mode?: "line"|"walking"|"driving" (default "line"), group?, color? }], center=[lat, lng], zoom, crs="gcj02|wgs84", onMarkerClick — Interactive map. Use supplied coordinates and CRS. Use pins alone when route geometry is unknown.
+- <Svg>: viewBox, alt, elements=[{ tag, ...attrs }] (tags: path, circle, rect, line, polyline, polygon, text; use JSX <g> for grouping) — Script-free inline vector graphic
+- <Math>: value, block — LaTeX math (default inline block=false; inline `$...$` and display `$$...$$` also work in Markdown)
+- <Timeline>: title, subtitle, items=[{ time?, step?, title, subtitle?, description?, tags?: string[] }] — Chronological or numbered step sequence
+- <Grid>: columns="sm|md|lg" — Equal-width grid (sm=3 cols, md=2 cols, lg=1 col). Counts are approximate. Pair comparable items that also read well stacked.
+- <Carousel>: activeIndex, snap="proximity|mandatory", snapAlign="start|center|end", onChange — Horizontal swipeable strip of sibling cards
+- <Table>: columns=[{ key, label, align?: "start"|"center"|"end" }], rows=[{ [key]: string|number }], dividers, stickyHeader, emptyLabel — Data table (Markdown pipe tables also compile to <Table>). Put row names first and right-align measures. Omit redundant prose.
+
+### Layout
+- <Row>: align="start|center|end|stretch|baseline", justify="start|center|end|between|around|evenly", wrap="nowrap|wrap", surface="clear|subtle|elevated", radius="none|sm|md|lg|xl|full", clip — Horizontal flex layout. Best for a short label and value. Keep an amount, currency and unit together.
+- <Col>: align="start|center|end|stretch", justify="start|center|end|between|around|evenly", surface="clear|subtle|elevated", radius="none|sm|md|lg|xl|full", clip — Vertical flex layout. Keep an image and its caption in the same column.
+- <Stack>: block — Overlay container (place base content first, then <StackItem> overlays)
+- <StackItem>: placement="top-start|top-center|top-end|center-start|center-center|center-end|bottom-start|bottom-center|bottom-end", decorative — Positioned overlay layer inside <Stack>
+- <Spacer>: (no props) — Flexible gap filler inside <Row>
+- <Card>: variant="default|soft|clear" — Bounded container surface (never nest). Reserve for an independent entity or task. Leave ordinary prose unboxed.
+- <Divider>: orientation="horizontal|vertical", variant="solid|dashed" — Visual separator
+- <MessageBreak>: (no props) — Optional boundary between complete ideas. Never start, finish or repeat a boundary. Keep a question with its controls.
+
+### Content
+- <Title>: level=1|2|3, maxLines, truncate, tabularNums, textAlign="start|center|end" — Section or card heading
+- <Text>: variant="body|caption|micro|number-sm|number-md|number-lg", color="default|secondary|tertiary|success|warning|danger|info|highlight", weight="normal|medium|semibold|bold", strong, italic, strikethrough, maxLines, minLines, truncate, textAlign="start|center|end", tabularNums — Styled text or tabular metric
+- <Badge>: color="secondary|success|danger|warning|info|discovery", variant="soft|solid", pill — Compact status or category pill for a meaningful difference
+- <Image>: src, alt, aspectRatio: number, fit="cover|contain", radius="none|sm|md|lg|xl|full", fallback, hideOnFailure — Remote/asset image (e.g. aspectRatio={16/9}). Use only a supplied source. Preserve the full subject if a crop would hide evidence.
+- <Icon>: name: string (Lucide kebab-case), color="default|secondary|tertiary|success|warning|danger|info" — Lucide icon
+
+### Actions
+- <Button>: variant="solid|soft|outline|ghost", color="primary|secondary|danger", pill, block, label, iconStart?: string (Lucide), disabled, loading, action: Action, onClick — Clickable action button
+- <Pressable>: action: Action, onClick, disabled, ariaLabel — Clickable wrapper around child content
+- <Tabs>: options=[{ value, label, disabled? }], value, defaultValue, block, disabled, onChange — Segmented tab bar (self-closing; no <Tab> child)
+
+### Interactive Controls & State
+Declare top-level `export const x = signal(init);` and optional `const y = computed(() => ...);` (no `import` or `export default`). Read signals ONLY via `.value` (never on plain values); update via `.set(next)`.
+- <Input>: value, defaultValue, placeholder, inputType="text|number|email", invalid, disabled, onChange — Single-line input. Keep the field label visible and explain invalid entries.
+- <Textarea>: value, defaultValue, placeholder, rows, maxRows, autoResize, invalid, disabled, onChange — Multi-line text input
+- <Checkbox>: checked, defaultChecked, label, lineThrough, disabled, onChange — Boolean toggle with label
+- <RadioGroup>: options=[{ value, label, disabled? }], direction="row|col", value, defaultValue, disabled, onChange — Single-choice option group
+- <Select>: options=[{ value, label, disabled? }], value, defaultValue, placeholder, clearable, searchable, disabled, onChange — Dropdown single-select menu
+- <Slider>: min, max, step, marks?: (number | string | { value, label? })[], value, defaultValue, disabled, onChange — Numeric range slider. Show its live value, range and result together.
+- <DatePicker>: value: "YYYY-MM-DD", defaultValue: "YYYY-MM-DD", min: "YYYY-MM-DD", max: "YYYY-MM-DD", placeholder, clearable, disabled, onChange — Calendar date input (YYYY-MM-DD)
+
+## Actions
+- `action` accepts `{ type: "continue_conversation", payload: { message, context? } }` to send a follow-up turn.
+- Use `onClick={() => ...}` for local `signal()` updates; call `useAction()({ type: "continue_conversation", payload: { message, context } })` inside `onClick` to pass live signal state to the next turn.

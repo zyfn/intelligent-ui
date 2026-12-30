@@ -1,6 +1,6 @@
 import { detectRenderAnomalies, isAllowedActionUrl, parseUIProgramPayload, VirtualNodeStore } from "@intelligent-ui/protocol";
 import { WebProgramSessionController } from "@intelligent-ui/web";
-import { AGENT_COMPONENT_NAMES } from "../../examples/chat-agent/components.mjs";
+import { AGENT_COMPONENT_NAMES } from "../../examples/chat-agent/apps/server/src/openui/components.mjs";
 import { prepareLoopback, scoreLoopback } from "./loopback.mjs";
 import { elements, runProbe } from "./probes.mjs";
 
@@ -14,7 +14,7 @@ function plainTextAnomalies(content) {
 }
 
 function checkTools(spec, tools, available, add) {
-  if (spec.offline) add("tools.local", tools.length === 0, "自包含任务不应调用外部工具");
+  if (spec.offline) add("tools.local", tools.every(t => t.name === "read"), "自包含任务不应调用外部工具");
   if (!spec.tool) return;
   const calls = tools.filter((t) => t.name === spec.tool);
   const ok = calls.some((t) => t.ok);

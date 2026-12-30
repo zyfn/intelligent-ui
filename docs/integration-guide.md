@@ -192,20 +192,9 @@ struct CustomSurfaceView: View {
 
 ---
 
-## 3. Try the Full-Stack Assistant (`IUIChat`) in 30 Seconds
+## 3. Run the Pi assistant
 
-Run the standalone zero-dependency full-stack AI Personal Assistant (`examples/chat-agent/server.mjs`) with persistent sessions, model catalog, 4 zero-key public tools, built-in Web Chat UI, and native iOS/macOS app:
-
-```bash
-npm run build
-npm run agent
-# Web App: http://127.0.0.1:8787
-# Standalone Native iOS & macOS App: open examples/chat-agent/apple/IUIChat.xcodeproj
-# Build iOS Simulator target via CLI: npm run agent:ios
-```
-
-- Works out of the box in **Zero-Key Demo Mode** (real chunked MDX + Tool Activity Pills compiled every ~150 ms through `@intelligent-ui/compiler` and persisted under `examples/chat-agent/.data/sessions/`), and switches seamlessly to **Live LLM** or **Local Ollama** via `examples/chat-agent/.env` or the in-memory Settings popover.
-- Verify all REST/SSE endpoints, persistence, 4 tools, and 4 standard host components with `npm run test:agent`.
+Follow the [Pi workspace guide](../examples/chat-agent/README.md) to install the app dependencies and configure model access. From the SDK root, run `npm run agent` for the Pi server and Web app or `npm run agent:ios` to build the iOS client. The model and tool loop runs in Pi. The server streams Restricted MDX through the compiler and sends compiled programs to both clients. Run `npm run test:agent` for integration tests.
 
 ---
 

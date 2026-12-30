@@ -40,6 +40,8 @@ function walkFiles(dir, extensions, out = []) {
       continue;
     }
     const full = join(dir, entry);
+    // The independent demo owns private session records and Vite output.
+    if (dir === join(REPO_ROOT, "examples/chat-agent") && ["data", "dist", ".data"].includes(entry)) continue;
     const st = statSync(full);
     if (st.isDirectory()) {
       walkFiles(full, extensions, out);
@@ -99,13 +101,17 @@ export function checkImportBoundaries(filesByLayer) {
 }
 
 function isBrandReferenceDoc(filePath) {
-  return filePath === "README.md" || filePath.startsWith("docs/");
+  return filePath === "README.md" || filePath.startsWith("docs/") ||
+    filePath.startsWith("examples/chat-agent/docs/") || filePath === "examples/chat-agent/README.md" ||
+    // Provider identifiers and dependency names are literal protocol metadata.
+    ["examples/chat-agent/config/models.json", "examples/chat-agent/tests/config.test.ts",
+     "examples/chat-agent/package-lock.json"].includes(filePath);
 }
 
 export function checkProductPurity(files) {
   const violations = [];
   for (const file of files) {
-    if (file.path === "package-lock.json") {
+    if (file.path === "package-lock.json" || file.path.endsWith("/package-lock.json")) {
       LOCKFILE_RESOLVED_URL_RE.lastIndex = 0;
       let match;
       while ((match = LOCKFILE_RESOLVED_URL_RE.exec(file.content)) !== null) {
@@ -114,7 +120,7 @@ export function checkProductPurity(files) {
           violations.push({
             ruleId: "PACKAGE_LOCK_REGISTRY",
             file: file.path,
-            message: `Non-public npm registry URL in package-lock.json ("${resolvedUrl}"); expected ${PUBLIC_NPM_REGISTRY_PREFIX}`,
+            message: `Non-public npm registry URL in ${file.path} ("${resolvedUrl}"); expected ${PUBLIC_NPM_REGISTRY_PREFIX}`,
           });
         }
       }

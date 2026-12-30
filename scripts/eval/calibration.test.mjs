@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createUISession } from "@intelligent-ui/compiler";
-import { AGENT_COMPONENTS } from "../../examples/chat-agent/components.mjs";
-import { SYSTEM_PROMPT } from "../../examples/chat-agent/prompt.mjs";
+import { AGENT_COMPONENTS } from "../../examples/chat-agent/apps/server/src/openui/components.mjs";
+import { SYSTEM_PROMPT } from "../../examples/chat-agent/apps/server/src/openui/prompt.mjs";
 import { builtInCases, customCases, suiteHash } from "./cases.mjs";
 import { REFERENCES } from "./references.mjs";
 import { evaluateCase, scoreTurn } from "./score.mjs";

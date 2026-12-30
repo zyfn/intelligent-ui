@@ -1,6 +1,6 @@
 import { detectRenderAnomalies } from "@intelligent-ui/protocol";
 import { renderStoreToVNode, WebProgramSessionController } from "@intelligent-ui/web";
-import { sanitizeClientContext } from "../../examples/chat-agent/prompt.mjs";
+import { sanitizeClientContext } from "../../examples/chat-agent/apps/server/src/openui/prompt.mjs";
 
 export const CHECKLIST_ITEMS = ["滑雪镜", "头盔", "手套", "雪袜", "护腕"];
 export const CHECKLIST_QUESTION = "只列出还没勾选的装备名称，不要解释。";

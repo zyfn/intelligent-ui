@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.deps/
+.env.local
+data/
+.DS_Store
+.build/
+apps/ios/.build/
+apps/ios/.swiftpm/
+*.xcuserstate
+xcuserdata/
+.env
+.artifacts/

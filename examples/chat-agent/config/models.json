@@ -1,43 +1,54 @@
 {
+  "defaultModel": "gpt-6.1-terra",
   "models": [
     {
-      "id": "demo-stream",
-      "label": "Demo",
-      "provider": "built-in",
-      "mode": "demo",
-      "modelName": "demo-stream"
-    },
-    {
-      "id": "llm-default",
-      "label": "Live Model",
-      "provider": "custom",
-      "mode": "live",
-      "defaultBaseUrl": "https://api.deepseek.com/v1",
-      "modelName": "deepseek-chat",
-      "envKey": "LLM_API_KEY",
-      "envBaseUrl": "LLM_BASE_URL",
-      "envModel": "LLM_MODEL"
-    },
-    {
-      "id": "deepseek-chat",
-      "label": "DeepSeek Chat",
+      "id": "deepseek",
       "provider": "deepseek",
-      "mode": "live",
-      "defaultBaseUrl": "https://api.deepseek.com/v1",
-      "modelName": "deepseek-chat",
-      "envKey": "DEEPSEEK_API_KEY",
-      "fallbackEnvKey": "LLM_API_KEY"
+      "model": "deepseek-flash",
+      "envPrefix": "LLM",
+      "name": "DeepSeek",
+      "thinkingLevel": "high",
+      "contextWindow": 1000000,
+      "maxTokens": 384000
     },
     {
-      "id": "local-ollama",
-      "label": "Local Ollama",
-      "provider": "ollama",
-      "mode": "live",
-      "defaultBaseUrl": "http://127.0.0.1:11434/v1",
-      "modelName": "qwen2.5:7b",
-      "envBaseUrl": "OLLAMA_BASE_URL",
-      "envModel": "OLLAMA_MODEL",
-      "keylessLocal": true
+      "id": "gpt-6.1-sol",
+      "provider": "openai",
+      "model": "gpt-6.1-sol",
+      "thinkingLevel": "medium",
+      "contextWindow": 1050000,
+      "maxTokens": 128000
+    },
+    {
+      "id": "gpt-6.1-terra",
+      "provider": "openai",
+      "model": "gpt-6.1-terra",
+      "thinkingLevel": "medium",
+      "contextWindow": 1050000,
+      "maxTokens": 128000,
+      "definition": {
+        "api": "openai-responses",
+        "compat": { "supportsStrictMode": true },
+        "reasoning": true,
+        "input": [
+          "text",
+          "image"
+        ],
+        "cost": {
+          "input": 1,
+          "output": 5,
+          "cacheRead": 0.05,
+          "cacheWrite": 1.25
+        }
+      }
+    },
+    {
+      "id": "gpt-6-astra",
+      "provider": "openai",
+      "model": "gpt-6-astra",
+      "thinkingLevel": "medium",
+      "contextWindow": 1050000,
+      "maxTokens": 128000
     }
   ]
 }

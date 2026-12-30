@@ -7,7 +7,9 @@ import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { createAgentServer } from "../../examples/chat-agent/server.mjs";
+import { randomUUID } from "node:crypto";
+import { createUISession } from "@intelligent-ui/compiler";
+import { formatClientContext } from "../../examples/chat-agent/apps/server/src/openui/prompt.mjs";
 import { readTurn } from "../eval-natural.mjs";
 import { builtInCases } from "./cases.mjs";
 import { REFERENCES } from "./references.mjs";
@@ -36,35 +38,31 @@ async function listen(t, server) {
   return "http://127.0.0.1:" + server.address().port;
 }
 
-test("CLI → IUIChat → local upstream records repair, fallback and action state without leaking the rubric", async (t) => {
+test("CLI consumes Pi native SSE, keeps the rubric local and forwards action state", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "iui-eval-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const seen = [];
-  const upstream = createServer(async (req, res) => {
+  const base = await listen(t, createServer(async (req, res) => {
+    const json = data => res.end(JSON.stringify(data));
+    if (req.url === "/api/health") return json({ mode: "live", model: "fixture", systemPromptHash: "a".repeat(64) });
+    if (req.url === "/api/sessions") return json({ id: randomUUID() });
     const chunks = [];
     for await (const part of req) chunks.push(part);
-    const { messages, tool_choice } = JSON.parse(Buffer.concat(chunks));
-    const user = messages.find((m) => m.role === "user").content;
-    const latest = messages.at(-1).content;
-    seen.push(latest);
-    let content = "<NotAComponent />";
-    if (user.includes("甲店一到三月") && tool_choice === "none") content = REFERENCES["04-data-compare"].good;
-    if (user.includes("滑雪装备")) {
-      const ref = REFERENCES["07-checklist-loopback"];
-      content = messages.length > 2 ? ref.next : ref.good;
-    }
-    if (user.includes("复利")) content = REFERENCES["09-prose-compound"].good;
+    const { content, context } = JSON.parse(Buffer.concat(chunks));
+    seen.push(formatClientContext(content, context));
+    const ref = REFERENCES["07-checklist-loopback"];
+    const reply = context ? ref.next : content.includes("滑雪装备") ? ref.good
+      : content.includes("甲店") ? REFERENCES["04-data-compare"].good : REFERENCES["09-prose-compound"].good;
+    const ui = createUISession({ programId: randomUUID(), onlyWhenRichUI: true });
+    ui.push(reply);
+    const uiProgram = ui.finish();
     res.writeHead(200, { "content-type": "text/event-stream" });
-    res.end("data: " + JSON.stringify({ choices: [{ delta: { content } }] }) + "\n\ndata: [DONE]\n\n");
-  });
-  const url = await listen(t, upstream);
-  const agent = createAgentServer({
-    sessionsDir: dir, skipDotEnv: true, throttleMs: 0,
-    env: { LLM_BASE_URL: url, LLM_API_KEY: "local-fixture", LLM_MODEL: "test-local", FLYAI_API_KEY: "" },
-  });
-  await agent.ready;
-  t.after(() => agent.close());
-  const base = await listen(t, agent.server);
+    const emit = event => res.write("data: " + JSON.stringify(event) + "\n\n");
+    emit({ type: "delta", text: reply });
+    if (uiProgram) emit({ type: "ui_program", uiProgram });
+    emit({ type: "done", session: { messages: [{ role: "assistant", content: reply, uiProgram }] } });
+    res.end();
+  }));
   const script = fileURLToPath(new URL("../eval-natural.mjs", import.meta.url));
   const output = join(dir, "run.json");
   const args = [script, "--suite", "full", "--base-url", base, "--no-save", "--out", output, "--gate"];
@@ -75,14 +73,11 @@ test("CLI → IUIChat → local upstream records repair, fallback and action sta
   assert.equal(report.summary.passCount, 3);
   assert.equal(report.summary.loopbackPassed, true);
   assert.equal(new Set(report.cases.map((c) => c.sessionId)).size, 4);
-  const [repaired, loop, fallback, plain] = report.cases;
-  assert.equal(repaired.repair, "repaired");
-  assert.equal(repaired.streamedMdx, "<NotAComponent />");
-  assert.ok(repaired.frameCount > 0);
-  assert.ok(repaired.diagnosticCodes.includes("UNKNOWN_PRIMITIVE"));
+  const [table, loop, moon, plain] = report.cases;
+  assert.equal(table.streamedMdx, undefined);
+  assert.ok(table.frameCount > 0 && table.compiled);
   assert.equal(loop.followUp.passed, true);
-  assert.equal(fallback.mode, "fallback");
-  assert.equal(fallback.pureProseRestrained, false);
+  assert.equal(moon.passed, false);
   assert.equal(plain.mode, "prose");
   assert.equal(plain.compiled, false);
   const action = seen.find((text) => text.includes("current interactive UI state"));

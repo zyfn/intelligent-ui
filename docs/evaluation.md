@@ -8,9 +8,9 @@ Use the layer that owns the claim. A model choosing the wrong hotel, a host comp
 | Do TypeScript and Swift agree? | `node scripts/verify.mjs` | Architecture checks, shared fixtures, TypeScript, offline evaluation tests and SwiftPM tests. |
 | Does the native UI look right? | `npm run gallery:export` | Simulator screenshots, scene manifest and a page for human review. |
 | What can the public library express from an open brief? | [Generative design evaluation](../evals/README.md) · `npm run eval` | The executing agent writes three responses per task, reviews native output and checks changed states against explicit criteria. |
-| Does IUIChat generate an appropriate reply? | `npm run eval:quick` or `npm run eval:full` | Separate HTTP sessions, model output, tools, repair, mounted content and task checks. |
+| Does Pi Assistant generate an appropriate reply? | `npm run eval:quick` or `npm run eval:full` | Separate HTTP sessions, model output, tools, repair, mounted content and task checks. |
 
-Run `npm install` first. The offline command builds the packages and needs no model, credentials or external tools. Its integration test starts an ephemeral local IUIChat server and a scripted upstream. Run `npm run test:agent` separately for the reference host's storage, tool and HTTP contracts.
+Run `npm install` first. The offline command builds the packages and needs no model, credentials or external tools. Its CLI integration test runs against scripted native SSE events. Run `npm run test:agent` separately for the reference host's storage, tool and HTTP contracts.
 
 ## Fixed regression cases
 
@@ -37,7 +37,7 @@ Review the original-size images in both themes. Check the first thing a reader s
 
 ## Agent evaluation
 
-Start [IUIChat](../examples/chat-agent/README.md) with a configured live model in a separate terminal. The default URL is `http://127.0.0.1:8787`. The host's built-in demo is useful for transport checks and is labeled separately.
+Start [Pi Assistant](../examples/chat-agent/README.md) with a configured live model in a separate terminal. The default URL is `http://127.0.0.1:8787`. Configure the model and relevant tool credentials before starting.
 
 ```sh
 npm run eval:quick -- --list
@@ -61,7 +61,7 @@ The [quick set](../scripts/eval/cases.mjs) contains eight cases. Full adds eight
 
 Reports live in `.eval-runs/<runId>/run.json` and `report.md`. `--runs-dir` changes the parent directory. `--no-save` suppresses the default run directory. `--out` and `--md` still write explicit copies. The timeout defaults to 180000 ms per request and can be set with `--timeout-ms`. After a successful health check, individual HTTP failures and missing final events count as failed cases and the run continues. `--gate` exits nonzero for any failed case or a non-live run.
 
-**Automated pass** uses all attempted cases. Every required turn and check must pass. Other metrics describe the first turn. **Response** requires a completed nonempty reply. **UI mount** divides successful clean mounts by replies carrying a program. **Required UI** divides clean structured answers by cases explicitly asking for UI. Prose success can never inflate either count. A zero denominator displays as `n/a`. Required tool failures remain in the totals, with configuration and invocation details. A failed repair counts as a failure. Older agents without validation telemetry report repair as unknown.
+**Automated pass** uses all attempted cases. Every required turn and check must pass. Other metrics describe the first turn. **Response** requires a completed nonempty reply. **UI mount** divides successful clean mounts by replies carrying a program. **Required UI** divides clean structured answers by cases explicitly asking for UI. Prose success can never inflate either count. A zero denominator displays as `n/a`. Required tool failures remain in the totals, with configuration and invocation details. The Pi server reports compiler errors as turn failures. It does not provide repair telemetry, so repair remains unknown.
 
 The dashboard compares runs sharing a suite hash and execution mode. Check the actual model, tools and prompt hash before attributing changes. The Git SHA describes the local evaluator checkout. An external server may run another revision. The run records MDX and tool summaries, so review it before sharing. Complete entity payloads stay with the host. Use the session ID to retrieve the saved answer.
 

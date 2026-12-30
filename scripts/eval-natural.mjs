@@ -68,6 +68,7 @@ export async function readTurn(response) {
     const event = JSON.parse(line.slice(5));
     switch (event.type) {
       case "ui_program": turn.frameCount++; break;
+      case "delta": turn.streamedMdx += event.text ?? ""; break;
       case "text_delta": turn.streamedMdx += event.delta ?? ""; break;
       case "tool_end":
         turn.toolEvents.push({ name: event.name, ok: event.ok === true, summary: event.summary });
@@ -75,7 +76,7 @@ export async function readTurn(response) {
       case "error": turn.error = event.message || "SSE error"; break;
       case "done":
         if (turn.done) throw new Error("Duplicate SSE done");
-        turn.done = event;
+        turn.done = event.session ? event.session.messages.at(-1) : event;
         break;
     }
   }
@@ -106,9 +107,9 @@ export async function main(args) {
     for (const s of specs) console.log([s.id, s.group ?? s.output, s.prompt].join("\t"));
     return;
   }
-  const { mode, model, toolCount, tools, components, promptHash } = await (await request(opts, "/api/health")).json();
+  const { mode, model, toolCount, tools, components, promptHash: hashFromServer, systemPromptHash } = await (await request(opts, "/api/health")).json();
   if (!mode || !model) throw new Error("Missing agent mode or model in /api/health");
-  const health = { mode, model, toolCount, tools, components, promptHash };
+  const health = { mode, model, toolCount, tools, components, promptHash: hashFromServer ?? systemPromptHash };
   const gitSha = localVersion();
   const runId = new Date().toISOString().replace(/[:.]/g, "-") + "-" + gitSha;
   const runDir = join(opts.runsDir, runId);
@@ -120,7 +121,7 @@ export async function main(args) {
     const result = await evaluateCase(spec, health, async (content, context) => {
       if (!sessionId) {
         const session = await (await request(opts, "/api/sessions", { title: "Eval · " + spec.id })).json();
-        sessionId = session.session?.id;
+        sessionId = session.id ?? session.session?.id;
         if (!sessionId) throw new Error("Session creation returned no ID");
       }
       return readTurn(await request(opts, `/api/sessions/${encodeURIComponent(sessionId)}/messages`, { content, context }));
