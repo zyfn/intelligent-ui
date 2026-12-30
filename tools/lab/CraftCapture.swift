@@ -138,6 +138,11 @@ extension IUIGallerySnapshotTests {
                     print("Unmeasurable frame \(key) \(e.localizedDescription)")
                 }
             }
+            if key.hasPrefix("portrait-limit-") {
+                let measured = try XCTUnwrap(height)
+                XCTAssertLessThanOrEqual(measured, 360 + 32, "Image and Gallery insets")
+                XCTAssertGreaterThan(measured, 32, "The media must remain present")
+            }
             results.append(CraftCapture(
                 key: key, width: width, height: height.map { Int($0) }, file: height != nil ? fileName : nil,
                 generation: store.generation, segments: store.messageSegments.count, nodes: store.nodeCount,
@@ -152,7 +157,7 @@ extension IUIGallerySnapshotTests {
             let id = sample.id
             let session = makeSession(id)
             var store = await session.load(payload: sample.payload, hostContext: light)
-            let widths = ["stay","product","train","ledger","chart","math","tool","reader","itinerary","lake","garden","lamp","red-eye","columns","weather","week","loss","notations","rooms","packing","agenda","study","flows","supper"].contains(id)
+            let widths = ["portrait-limit","action-equivalence","stay","product","train","ledger","chart","math","tool","reader","itinerary","lake","garden","lamp","red-eye","columns","weather","week","loss","notations","rooms","packing","agenda","study","flows","supper"].contains(id)
                 ? [280,320,350] : [320]
             for width in widths {
                 try await save("\(id)-\(width)-light", store: store, fallback: sample.payload.fallbackMarkdown, width: width, requireFit: id == "week")

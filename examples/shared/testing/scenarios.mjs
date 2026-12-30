@@ -164,6 +164,13 @@ export const photographic = [
 // Stress material for second-pass inspection. Keep the original feed and
 // fourteen streaming sequences comparable across revisions.
 export const diagnostics = [
+  {id:"portrait-limit", label:"极端竖幅高度上限", mdx:'<Image src="'+local("courtyard")+'" alt="庭院" aspectRatio={0.08} fit="contain" />'},
+  {id:"action-equivalence", label:"不同动作绑定保持相同层级", mdx:`const dispatch = useAction();
+<Card>
+  <Row justify="between"><Col><Text variant="number-lg">1280</Text></Col><Button label="查看明细" action={{type:"continue_conversation",payload:{message:"详情"}}}/></Row>
+  <Divider />
+  <Row justify="between"><Col><Text variant="number-lg">1280</Text></Col><Button label="查看明细" onClick={()=>dispatch({type:"continue_conversation",payload:{message:"详情"}})}/></Row>
+</Card>`},
   // Thirteen legs exceed the resolver budget. The route must remain
   // comprehensible without a network request or a fabricated road.
   {id:"unverified",label:"超出路线查询上限",mdx:'<Map crs="gcj02" routes={[{mode:"walking",points:' +
