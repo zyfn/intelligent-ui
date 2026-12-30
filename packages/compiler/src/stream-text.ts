@@ -1,4 +1,4 @@
-import { isLikelyInlineLatex } from "./mdx-inline-helpers.js";
+import { isLikelyInlineLatex, startsWithProse } from "./mdx-inline-helpers.js";
 
 // Streaming only. The final compiler always receives the original document.
 // Return the offset after a closed expression, -1 for a held suffix, or the
@@ -21,7 +21,9 @@ export function mathBoundary(text: string, at: number): number {
   }
   if (end < text.length) return at;
   const tail = text.slice(at+1);
-  if (/^[\d,.]+$/.test(tail)) return at;
+  // A complete price followed by prose, Markdown, or a percentage is
+  // independent of operators that occur later (including URL queries).
+  if (/^\d[\d,.]*(?:$|\s+(?![+*/^_-])|[，。；：!?)\]])/.test(tail)) return at;
   return (isLikelyInlineLatex(tail) || /^[\\({_^]/.test(tail) || /[\\^_=]$/.test(tail)) ? -1 : at;
 }
 
@@ -57,10 +59,10 @@ export function waitingForContent(text: string): boolean {
   if (DECLARATIONS.some(prefix => prefix.startsWith(text))) return true;
   const last = text.slice(text.lastIndexOf("\n")+1).trimStart();
   if (last && DECLARATIONS.some(prefix => prefix.startsWith(last))) return true;
-  if (/^(?:export\s+)?(?:const|let|var)\s/.test(last) && !/<[A-Za-z]/.test(last) &&
+  if (!startsWithProse(last) && /^(?:export\s+)?(?:const|let|var)\s/.test(last) && !/<[A-Za-z]/.test(last) &&
       !/[;)}\]]$/.test(last)) return true;
   const visible = text
-    .replace(/^[ \t]*(?:export\s+)?(?:const|let|var)\s+[^\n]*$/gm,"")
+    .replace(/^[ \t]*(?:export\s+)?(?:const|let|var)\s+[^\n]*$/gm, line => startsWithProse(line.trimStart()) ? line : "")
     .replace(/<\/?(?:Card|Col|Row|Grid|Carousel|Title|Text|Badge|MessageBreak|message_break|message-break|Spacer|Stack|StackItem)\b[^>]*>/g,"");
   return !visible.trim();
 }
@@ -68,7 +70,7 @@ export function waitingForContent(text: string): boolean {
 // Never use a partial program as a text fallback. Keep any preceding narrative
 // until a later successful compile supplies a complete, accessible summary.
 export function previewFallback(text: string): string {
-  const start = text.search(/(?:^|\n)\s*(?:(?:export|const|let|var|function)\b|[|]|\x60{3}|~{3})|<\/?[A-Za-z]|[{}]|\$\$|\\[[(]/);
+  const start = text.search(/(?:^|\n)\s*(?:(?:export\b|(?:const|let|var|function)\b(?!\s+[\p{L}_$][\p{L}\p{N}_$]*\s+\p{L}))|[|]|\x60{3}|~{3})|<\/?[A-Za-z]|[{}]|\$\$|\\[[(]/u);
   const visible = start < 0 ? text : text.slice(0,start);
   // A terminal failure can occur after a partial inline formula or link.
   // Never turn that source suffix into the user's visible error message.

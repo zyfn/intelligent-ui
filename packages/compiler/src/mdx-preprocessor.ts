@@ -31,6 +31,7 @@ import {
   extractDeclaredIdentifiers,
   extractReadableJsxText,
   isLikelyInlineLatex,
+  startsWithProse,
   renderInlinePartsAsJsxChildren,
   sanitizeMarkdownHtmlFragment,
   scanMalformedHtmlInMarkdown,
@@ -68,7 +69,7 @@ const SAFE_GLOBAL_EXPR_ROOTS = new Set([
 ]);
 
 function isLikelyJsStatementStart(trimmed: string): boolean {
-  return JS_STATEMENT_START_RE.test(trimmed) || EXPLICIT_SECURITY_CALL_RE.test(trimmed);
+  return (!startsWithProse(trimmed) && JS_STATEMENT_START_RE.test(trimmed)) || EXPLICIT_SECURITY_CALL_RE.test(trimmed);
 }
 
 type SentinelItem =

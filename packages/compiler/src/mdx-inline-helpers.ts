@@ -77,6 +77,12 @@ export function extractReadableJsxText(jsx: string): string {
     .trim();
 }
 
+// A reserved word followed by two prose words cannot start a binding.
+// Keep identifiers, destructuring patterns and initializers on the JS path.
+export function startsWithProse(text: string): boolean {
+  return /^(?:const|let|var|function)\s+[\p{L}_$][\p{L}\p{N}_$]*\s+[\p{L}]/u.test(text);
+}
+
 export function isLikelyInlineLatex(formula: string): boolean {
   if (formula.length === 0 || formula.length > 240) return false;
   if (/^\s|\s$/.test(formula)) return false;

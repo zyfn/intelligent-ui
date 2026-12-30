@@ -351,15 +351,12 @@ function salvagePartialJsxTag(rawFragment: string): string | null {
         i = b.end;
       } else {
         const inner = rawFragment.slice(i + 1).trimStart();
+        // Object-valued attributes are atomic. Only arrays and an explicit
+        // set of text props support partial publication.
         if (inner.startsWith("[")) {
           const completeRows = ["table", "chart", "map", "svg"].includes(tagName.toLowerCase());
           const salvaged = salvagePartialArray(inner, 0,
             attrName === "items" || attrName === "tags" || attrName === "marks", completeRows);
-          if (salvaged) {
-            attrs.push({ name: attrName, raw: `${attrName}={${salvaged}}` });
-          }
-        } else if (inner.startsWith("{") && !["price", "action"].includes(attrName)) {
-          const salvaged = salvagePartialObject(inner, 0);
           if (salvaged) {
             attrs.push({ name: attrName, raw: `${attrName}={${salvaged}}` });
           }

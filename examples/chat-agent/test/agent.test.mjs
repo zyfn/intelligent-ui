@@ -1426,7 +1426,7 @@ test("Plain previews protect unfinished markup, preserving prices, inline exampl
   for(const body of ["<Row", "<message_b", "$$\\sqrt", "export const state = signal(1);", "| A | B |", "{item.value", "`partial <Row"]) {
     assert.equal(visibleAssistantText("Ready.\n\n"+body),"Ready.",body);
   }
-  for(const prose of ["$100 or $105", "Use `<Row />` here", "2 < 10", "Given $x^2$", "```swift\nlet value = 2\n```"]) {
+  for(const prose of ["let me compare flights", "Flights from $299 — [View](https://example.com/?q=tokyo)", "Deposit: $100 = 20%", "$100 or $105", "Use `<Row />` here", "2 < 10", "Given $x^2$", "```swift\nlet value = 2\n```"]) {
     assert.equal(visibleAssistantText(prose),prose);
   }
   assert.equal(visibleAssistantText("See [details](https://exa"),"See details");

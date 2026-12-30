@@ -32,7 +32,7 @@ export function visibleAssistantText(source, complete = false) {
       continue;
     }
     if (/^(?:export\s+)?(?:const|let|var)\s+[\w$]+\s*=|^function\s+[\w$]+\s*\(/.test(line)) break;
-    if (!complete && statements.some((p) => line.startsWith(p) || p.startsWith(line))) break;
+    if (!complete && !/^(?:const|let|var|function)\s+[\p{L}_$][\p{L}\p{N}_$]*\s+\p{L}/u.test(line) && statements.some((p) => line.startsWith(p) || p.startsWith(line))) break;
     if (line.startsWith("|") && (!complete || /^\s*\|[\s:|-]*-/.test(lines[index + 1] ?? ""))) break;
     // Inline samples, comparisons and amounts remain text. No partial
     // component prop, expression, or formula enters the message preview.

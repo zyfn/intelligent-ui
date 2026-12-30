@@ -226,3 +226,16 @@ test("Adaptive grids wait for complete peers and can still stream long groups on
   assert.equal(published?.offset,two.length + "</Grid>".length);
   assert.equal(tree.findElementsByType("image").length,2);
 });
+
+test("Currency before query strings and English prose survive previews and strict final compilation", () => {
+  for (const source of ["Flights from $299 — [View](https://example.com/?q=tokyo)", "Deposit: $100 = 20%",
+                        "Cost $123.45 per_unit", "let me compare flights"]) {
+    const {snapshots} = streamAll(source);
+    assert.ok(snapshots.length > 1);
+    assert.equal(closeStreamingMdx(source).closed, source);
+    assert.doesNotThrow(() => compileMdx(source, {programId:"prose",fallbackMarkdown:"",
+      validateInitialRender:true,failOnRenderAnomaly:true}));
+  }
+  assert.equal(closeStreamingMdx("Result $3^2").closed.trim(), "Result");
+  assert.equal(closeStreamingMdx('<Quote terms={{amount:12').closed, "");
+});

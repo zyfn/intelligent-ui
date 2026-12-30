@@ -458,7 +458,10 @@ enum ChatStreamPreview {
                 visible.append(raw)
                 continue
             }
-            if !line.isEmpty && declarations.contains(where: { line.hasPrefix($0) || $0.hasPrefix(line) }) { break }
+            if !line.isEmpty, declarations.contains(where: { line.hasPrefix($0) || $0.hasPrefix(line) }),
+               line.range(of: #"^(?:const|let|var|function)\s+[\p{L}_$][\p{L}\p{N}_$]*\s+\p{L}"#, options: .regularExpression) == nil {
+                break
+            }
             if line.hasPrefix("|") { break }
             if let end = boundary(in: raw) {
                 visible.append(String(raw[..<end]))
@@ -510,6 +513,8 @@ enum ChatStreamPreview {
                     at = raw.index(after: close)
                     continue
                 }
+                if raw[next].isNumber, tail.prefix(240).range(of: #"^\d[\d,.]*(?:$|\s+(?![+*/^_-])|[，。；：!?)\]])"#,
+                                                            options: .regularExpression) != nil { break }
                 if raw[next].isLetter || raw[next] == "\\" ||
                     tail.prefix(240).contains(where: { "\\^_=".contains($0) }) { return at }
             default: break
