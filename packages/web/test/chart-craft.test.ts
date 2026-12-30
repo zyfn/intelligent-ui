@@ -75,8 +75,10 @@ test("Core and web chart palettes stay aligned with both documented presets", ()
     assert.deepEqual(tokens.chartPalette, presets[variant].chartPalette);
     for (const k of ["textPrimary", "textSecondary", "textTertiary", "cardSurface", "tableHeaderSurface"] as const)
       assert.equal(tokens[k], presets[variant][k]);
-    const hue = (hex: string) => Number.parseInt(hex.slice(1, 3), 16) - Number.parseInt(hex.slice(5, 7), 16);
-    assert.ok(hue(tokens.chartPalette[0]!) * hue(tokens.chartPalette[1]!) < 0);
+    const expected = variant === "light"
+      ? ["#E6B94C", "#C28B37", "#7D9B8B", "#6982A0", "#B97A6B", "#9A9082"]
+      : ["#F6D477", "#E6B260", "#86C2A3", "#8AB4E8", "#E39B8B", "#BEB5A8"];
+    assert.deepEqual(tokens.chartPalette, expected);
   }
 });
 

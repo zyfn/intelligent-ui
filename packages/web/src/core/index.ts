@@ -125,7 +125,7 @@ export const DEFAULT_WEB_THEME_TOKENS: WebThemeTokens = {
   textSecondary: "#585F67",
   textTertiary: "#686F77",
   linkColor: "#FF7C09",
-  chartPalette: ["#176A75", "#C97832", "#607BA3", "#8A6097", "#709067", "#BB5466"],
+  chartPalette: ["#E6B94C", "#C28B37", "#7D9B8B", "#6982A0", "#B97A6B", "#9A9082"],
 };
 
 export const DARK_WEB_THEME_TOKENS: WebThemeTokens = {
@@ -148,7 +148,7 @@ export const DARK_WEB_THEME_TOKENS: WebThemeTokens = {
   textSecondary: "#CCD0D5",
   textTertiary: "#ACB1BA",
   linkColor: "#FF9F43",
-  chartPalette: ["#69CDD0", "#F2B36F", "#9CBDF0", "#D5A6E4", "#AED094", "#FA91A8"],
+  chartPalette: ["#F6D477", "#E6B260", "#86C2A3", "#8AB4E8", "#E39B8B", "#BEB5A8"],
 };
 
 export function withWebSpacing(tokens: WebThemeTokens, spacing: WebSpacingTokens): WebThemeTokens {

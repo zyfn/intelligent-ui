@@ -185,12 +185,12 @@ public struct ThemeTokens: Sendable, Equatable {
         textTertiary: SemanticRGBA? = SemanticRGBA(r: 0.4078, g: 0.4353, b: 0.4667),
         linkColor: SemanticRGBA? = SemanticRGBA(r: 1.0, g: 0.4863, b: 0.0353),
         chartPalette: [SemanticRGBA] = [
-            SemanticRGBA(r: 0.0902, g: 0.4157, b: 0.4588),
-            SemanticRGBA(r: 0.7882, g: 0.4706, b: 0.1961),
-            SemanticRGBA(r: 0.3765, g: 0.4824, b: 0.6392),
-            SemanticRGBA(r: 0.5412, g: 0.3765, b: 0.5922),
-            SemanticRGBA(r: 0.4392, g: 0.5647, b: 0.4039),
-            SemanticRGBA(r: 0.7333, g: 0.3294, b: 0.4000),
+            SemanticRGBA(r: 0.9020, g: 0.7255, b: 0.2980),
+            SemanticRGBA(r: 0.7608, g: 0.5451, b: 0.2157),
+            SemanticRGBA(r: 0.4902, g: 0.6078, b: 0.5451),
+            SemanticRGBA(r: 0.4118, g: 0.5098, b: 0.6275),
+            SemanticRGBA(r: 0.7255, g: 0.4784, b: 0.4196),
+            SemanticRGBA(r: 0.6039, g: 0.5647, b: 0.5098),
         ]
     ) {
         self.spacing = spacing
@@ -258,12 +258,12 @@ public struct ThemeTokens: Sendable, Equatable {
         textTertiary: SemanticRGBA(r: 0.6745, g: 0.6941, b: 0.7294),
         linkColor: SemanticRGBA(r: 1.0, g: 0.6235, b: 0.2627),
         chartPalette: [
-            SemanticRGBA(r: 0.4118, g: 0.8039, b: 0.8157),
-            SemanticRGBA(r: 0.9490, g: 0.7020, b: 0.4353),
-            SemanticRGBA(r: 0.6118, g: 0.7412, b: 0.9412),
-            SemanticRGBA(r: 0.8353, g: 0.6510, b: 0.8941),
-            SemanticRGBA(r: 0.6824, g: 0.8157, b: 0.5804),
-            SemanticRGBA(r: 0.9804, g: 0.5686, b: 0.6588),
+            SemanticRGBA(r: 0.9647, g: 0.8314, b: 0.4667),
+            SemanticRGBA(r: 0.9020, g: 0.6980, b: 0.3765),
+            SemanticRGBA(r: 0.5255, g: 0.7608, b: 0.6392),
+            SemanticRGBA(r: 0.5412, g: 0.7059, b: 0.9098),
+            SemanticRGBA(r: 0.8902, g: 0.6078, b: 0.5451),
+            SemanticRGBA(r: 0.7451, g: 0.7098, b: 0.6588),
         ]
     )
 
