@@ -38,9 +38,20 @@ func viewLoaderLifetime() throws {
         func loadImageData(from url: URL) async throws -> Data { Data() }
     }
     let payload = UIProgramPayload(programId: "view", generation: 1, code: "", fallbackMarkdown: "")
-    let first = IntelligentUIView(payload: payload, imageLoader: Loader())
-    let scope = try #require(first.renderLoader.imageCacheScope)
-    #expect(first.renderLoader.imageCacheScope == scope)
-    let second = IntelligentUIView(payload: payload, imageLoader: Loader())
-    #expect(second.renderLoader.imageCacheScope != scope)
+    let runtime = IntelligentUISessionRuntime()
+    func reconstructedScope(_ owner: IntelligentUISessionRuntime) -> UUID? {
+        let view = IntelligentUIView(payload: payload, imageLoader: Loader())
+        return owner.scopedLoader(view.imageLoader, program: view.payload.programId).imageCacheScope
+    }
+    let first = try #require(reconstructedScope(runtime))
+    #expect(reconstructedScope(runtime) == first)
+    #expect(reconstructedScope(IntelligentUISessionRuntime()) != first)
+    #expect(runtime.scopedLoader(Loader(), program: "other").imageCacheScope != first)
+    struct Account: IntelligentUIImageLoader {
+        let imageCacheScope: UUID?
+        func loadImageData(from url: URL) async throws -> Data { Data() }
+    }
+    let account = UUID()
+    #expect(runtime.scopedLoader(Account(imageCacheScope: account), program: "view").imageCacheScope == account)
+    #expect(runtime.scopedLoader(Account(imageCacheScope: UUID()), program: "view").imageCacheScope != account)
 }

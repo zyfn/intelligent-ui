@@ -16,6 +16,7 @@ public actor ProgramSessionController {
     public private(set) var lastAnomalies: [RenderAnomaly] = []
     private var isMounted = false
     private var callbacks = CallbackHandles()
+    private var refreshNonce: UInt64 = 0
     private var lastPayload: UIProgramPayload?
     private var lastHostContext = HostContext()
     private var lastDefinitions: [String: String] = [:]
@@ -245,6 +246,8 @@ public actor ProgramSessionController {
     }
 
     private func showControlRefresh() {
+        refreshNonce &+= 1
+        store.refreshNonce = refreshNonce
         store.recordError(SandboxError(code: "CONTROL_REFRESHED", message: "A fresh interaction is required after recovery"))
     }
 

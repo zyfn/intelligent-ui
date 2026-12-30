@@ -110,7 +110,11 @@ func localOnlyRecovery() async throws {
     let next = await other.dispatchCallback(callbackId: originalHandle)
     #expect(await other.emittedActions.isEmpty)
     #expect(next.surfaceState.lastError?.code == "CONTROL_REFRESHED")
-    _ = await other.dispatchCallback(callbackId: try handle("Go", in: next))
+    await host.unmount(contextId: "other")
+    let repeated = await other.dispatchCallback(callbackId: try handle("Go", in: next))
+    #expect(repeated.surfaceState.lastError?.code == "CONTROL_REFRESHED")
+    #expect(repeated.refreshNonce == next.refreshNonce + 1)
+    _ = await other.dispatchCallback(callbackId: try handle("Go", in: repeated))
     #expect(await other.emittedActions.count == 1)
     await other.unmount()
 }

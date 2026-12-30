@@ -110,6 +110,7 @@ public struct VirtualNodeStore: Sendable, Equatable {
     public private(set) var rootIds: [Int] = []
     public private(set) var generation: Int = -1
     public private(set) var surfaceState = RenderSurfaceState()
+    package var refreshNonce: UInt64 = 0
 
     public init() {}
 

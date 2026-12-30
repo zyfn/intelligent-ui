@@ -40,6 +40,23 @@ public final class IntelligentUISessionRuntime: ObservableObject {
     private var lastComponentResults: [String: ComponentResultEnvelope]?
     private var deliveredActionCount: Int = 0
     private var lastReportedSignals: [String: PropValue]?
+    // A StateObject outlives reconstruction of the containing SwiftUI value.
+    // Keep only an identity here, never the loader or its credentials.
+    private var imageScope: (program: String, type: ObjectIdentifier, id: UUID)?
+    func scopedLoader(_ loader: any IntelligentUIImageLoader, program: String) -> any IntelligentUIImageLoader {
+        if type(of: loader) is AnyClass || loader.imageCacheScope != nil {
+            imageScope = nil
+            return loader
+        }
+        let typeID = ObjectIdentifier(type(of: loader))
+        if let scope = imageScope, scope.program == program, scope.type == typeID {
+            return ViewImageLoader(wrapped: loader, imageCacheScope: scope.id)
+        }
+        let id = UUID()
+        imageScope = (program, typeID, id)
+        return ViewImageLoader(wrapped: loader, imageCacheScope: id)
+    }
+
     private var loadTask: Task<Void, Never>?
     private var sideEffectTasks: [UInt64: Task<Void, Never>] = [:]
     private var nextTaskID: UInt64 = 0
@@ -243,11 +260,9 @@ public final class IntelligentUISessionRuntime: ObservableObject {
     }
 }
 
-// A value loader has no object identity. Scope it once per view input,
-// not once per body evaluation. Explicit host scope takes precedence.
 private struct ViewImageLoader: IntelligentUIImageLoader {
     let wrapped: any IntelligentUIImageLoader
-    let imageCacheScope: UUID? = UUID()
+    let imageCacheScope: UUID?
 
     func loadImageData(from url: URL) async throws -> Data {
         try await wrapped.loadImageData(from: url)
@@ -270,7 +285,6 @@ public struct IntelligentUIView: View {
     public let theme: IntelligentUITheme
     public let strings: IntelligentUIStrings
     public let imageLoader: any IntelligentUIImageLoader
-    let renderLoader: any IntelligentUIImageLoader
     public let mediaUrlPolicy: any MediaUrlPolicy
     public let baseURL: URL?
     public let enabledExtendedPrimitives: Set<PrimitiveTag>
@@ -306,8 +320,6 @@ public struct IntelligentUIView: View {
         self.theme = theme
         self.strings = strings
         self.imageLoader = imageLoader
-        self.renderLoader = type(of: imageLoader) is AnyClass || imageLoader.imageCacheScope != nil
-            ? imageLoader : ViewImageLoader(wrapped: imageLoader)
         self.mediaUrlPolicy = mediaUrlPolicy
         self.baseURL = baseURL
         self.enabledExtendedPrimitives = enabledExtendedPrimitives
@@ -361,7 +373,7 @@ public struct IntelligentUIView: View {
         let config = IntelligentUIRenderConfig(
             theme: theme,
             strings: strings,
-            imageLoader: renderLoader,
+            imageLoader: runtime.scopedLoader(imageLoader, program: payload.programId),
             mediaUrlPolicy: mediaUrlPolicy,
             baseURL: baseURL,
             enabledExtendedPrimitives: enabledExtendedPrimitives,

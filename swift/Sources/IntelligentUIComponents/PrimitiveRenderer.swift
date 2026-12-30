@@ -57,7 +57,7 @@ public struct IntelligentUISurfaceView: View {
         }
         .overlay(alignment: .top) {
             if store.hasValidTree, store.surfaceState.lastError?.code == "CONTROL_REFRESHED" {
-                RefreshNotice(message: activeConfig.strings.controlRefreshed, snapshot: store)
+                RefreshNotice(message: activeConfig.strings.controlRefreshed, nonce: store.refreshNonce)
             }
         }
         .tint(activeConfig.tokens.semanticForegroundColor(for: "link"))
@@ -95,11 +95,11 @@ public struct IntelligentUISurfaceView: View {
 
 private struct RefreshNotice: View {
     let message: String
-    let snapshot: VirtualNodeStore
+    let nonce: UInt64
     @State private var visible = true
 
     var body: some View {
-        Group {
+        ZStack {
             if visible {
                 Label(message, systemImage: "arrow.clockwise")
                     .font(.callout.weight(.medium))
@@ -110,7 +110,7 @@ private struct RefreshNotice: View {
                     .allowsHitTesting(false)
             }
         }
-        .task(id: snapshot) {
+        .task(id: nonce) {
             visible = true
             AccessibilityNotification.Announcement(message).post()
             do { try await Task.sleep(for: .seconds(3)) } catch { return }
