@@ -53,9 +53,12 @@ export function AssistantMessageView({ message, isStreaming }: {
   const frame = useFrame(last ? selected : null);
   const [image, setImage] = useState("");
   function onAction({ type, payload }: ActionEnvelope) {
-    if (type === "continue_conversation" && typeof payload?.message === "string") {
+    if (type === "issue_new_turn" && typeof payload?.message === "string") {
       const next = { role: "user" as const, content: payload.message, context: payload.context };
       void processMessage(next);
+    }
+    if (type === "copy" && typeof payload?.text === "string") {
+      void navigator.clipboard?.writeText(payload.text);
     }
     if (type === "open_url" && typeof payload?.url === "string" && /^https?:[/][/]/i.test(payload.url)) {
       window.open(payload.url, "_blank", "noopener,noreferrer");

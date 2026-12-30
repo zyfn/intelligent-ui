@@ -54,6 +54,8 @@ const SCENE_SPECS = [
     subtitleZh: "展示 Card 深度自适应、Row/Col、Grid、Stack/StackItem、Divider、Spacer 与 Pressable",
     subtitleEn: "Adaptive Card depth, Row/Col, Grid, Stack/StackItem, Divider, Spacer & Pressable",
     mdx: `
+const send = useAction();
+
 <Card variant="default">
   <Row align="center">
     <Icon name="sparkles" color="secondary" />
@@ -94,13 +96,13 @@ const SCENE_SPECS = [
   </Stack>
   <Pressable
     ariaLabel="Inspect surface spacing tokens"
-    action={{ type: \"continue_conversation\", payload: { message: "Explain adaptive surface depth rules" } }}
+    onClick={() => send({ type: "issue_new_turn", payload: { message: "Explain adaptive surface depth rules" } })}
   >
     <Card variant="soft">
       <Row align="center">
         <Col>
           <Text weight="semibold">Interactive Pressable Row</Text>
-          <Text variant="caption" color="secondary">Tap to trigger a declarative host ActionEnvelope</Text>
+          <Text variant="caption" color="secondary">Tap to dispatch a host ActionEnvelope via useAction()</Text>
         </Col>
         <Spacer />
         <Icon name="chevron-right" color="tertiary" />
@@ -120,6 +122,8 @@ const SCENE_SPECS = [
     subtitleZh: "Carousel 横向吸附滚动与等高内容卡片布局",
     subtitleEn: "Horizontal mandatory snap scrolling with aligned card footers",
     mdx: `
+const send = useAction();
+
 <Col>
   <Row align="center" justify="between">
     <Title level={2}>Curated Studio Objects</Title>
@@ -134,7 +138,7 @@ const SCENE_SPECS = [
       </Row>
       <Title level={3}>Solis Brass Desk Lamp</Title>
       <Text variant="caption" color="secondary">Machined anodized aluminum arm with stepless rotary dimmer.</Text>
-      <Button variant="solid" color="primary" block={true} label="Inspect Specs" action={{ type: \"continue_conversation\", payload: { message: "Compare Solis Lamp specs" } }} />
+      <Button variant="solid" color="primary" block={true} label="Inspect Specs" onClick={() => send({ type: "issue_new_turn", payload: { message: "Compare Solis Lamp specs" } })} />
     </Card>
     <Card variant="default">
       <Image src="${MEDIA.espresso}" alt="Compact Espresso Machine" aspectRatio={1.777} fit="cover" radius="lg" />
@@ -144,7 +148,7 @@ const SCENE_SPECS = [
       </Row>
       <Title level={3}>Linea Compact Brewer</Title>
       <Text variant="caption" color="secondary">Dual-boiler thermal stability in a quiet stainless chassis built for morning rituals.</Text>
-      <Button variant="outline" color="primary" block={true} label="Inspect Specs" action={{ type: \"continue_conversation\", payload: { message: "Compare Linea Brewer specs" } }} />
+      <Button variant="outline" color="primary" block={true} label="Inspect Specs" onClick={() => send({ type: "issue_new_turn", payload: { message: "Compare Linea Brewer specs" } })} />
     </Card>
     <Card variant="default">
       <Image src="${MEDIA.headphones}" alt="Studio Reference Headphones" aspectRatio={1.777} fit="cover" radius="lg" />
@@ -154,7 +158,7 @@ const SCENE_SPECS = [
       </Row>
       <Title level={3}>Aether Reference Monitor</Title>
       <Text variant="caption" color="secondary">Planar drivers with breathable velour earpads for long mastering sessions.</Text>
-      <Button variant="soft" color="primary" block={true} label="Inspect Specs" action={{ type: \"continue_conversation\", payload: { message: "Compare Aether Monitor specs" } }} />
+      <Button variant="soft" color="primary" block={true} label="Inspect Specs" onClick={() => send({ type: "issue_new_turn", payload: { message: "Compare Aether Monitor specs" } })} />
     </Card>
   </Carousel>
 </Col>
@@ -183,7 +187,7 @@ const SCENE_SPECS = [
       <Text variant="number-lg" color="default" tabularNums={true}>12,480</Text>
       <Text variant="number-md" tabularNums={true}>98.6%</Text>
       <Text variant="number-sm" color="success" tabularNums={true}>+14.2%</Text>
-      <Text variant="caption" color="tertiary" strikethrough={true} tabularNums={true}>10,920</Text>
+      <Text variant="caption" color="tertiary" lineThrough={true} tabularNums={true}>10,920</Text>
       <Text variant="caption" italic={true} color="secondary">italic emphasis</Text>
     </Row>
     <Row wrap="wrap">
@@ -249,13 +253,13 @@ Pure semantic primitives keep assistant prose crisp while preserving **native te
 Inline physics notation such as $E = mc^2$ renders seamlessly inside flowing narrative copy.
 
 1. Parse Restricted MDX with code-fence-aware streaming closure.
-2. Validate against the 33-primitive schema and two-level visibility guard.
+2. Validate against the 32-primitive schema and two-level visibility guard.
 3. Emit a flat step-guarded payload that diffs into minimal 6-op \`PatchOp[]\` [2].
 
 | Layer | Responsibility | Runtime Overhead |
 | --- | --- | ---: |
 | Tier 1 Core | 28 semantic primitives | Native view |
-| Tier 1 Extended | Chart, Map, Svg, Math, Timeline | Native view |
+| Tier 1 Extended | Chart, Map, Svg, Math | Native view |
 | Tier 2 Components | Host-defined JSX compositions | Unified JSC diff |
 
 \`\`\`ts
@@ -354,7 +358,7 @@ const { payload } = compileMdx(source, { programId: "brief-1", fallbackMarkdown:
   <Title level={3}>Revenue vs. Conversion (Dual-Axis Bar + Line)</Title>
   <Chart
     xAxis="month"
-    showValues={true}
+    showValueLabels={true}
     data={[
       { month: "Jan", revenue: 420, rate: 3.1 },
       { month: "Feb", revenue: 485, rate: 3.4 },
@@ -372,7 +376,7 @@ const { payload } = compileMdx(source, { programId: "brief-1", fallbackMarkdown:
   <Title level={3}>Daily Active Sessions (Smooth Area)</Title>
   <Chart
     xAxis="day"
-    showValues={true}
+    showValueLabels={true}
     valueSuffix="k"
     data={[
       { day: "Mon", sessions: 28.4 },
@@ -484,23 +488,22 @@ const { payload } = compileMdx(source, { programId: "brief-1", fallbackMarkdown:
   <Svg
     viewBox="0 0 360 128"
     alt="Diagram of Restricted MDX compiling into PatchOps and Native Primitives"
-    elements={[
-      { tag: "rect", x: 8, y: 24, width: 96, height: 68, rx: 12, fill: "#F3F4F6", stroke: "#334155", strokeWidth: 1.4 },
-      { tag: "text", x: 56, y: 52, text: "Restricted", textAnchor: "middle", fontSize: 11, fontWeight: "600", fill: "#0F172A" },
-      { tag: "text", x: 56, y: 70, text: "MDX + Components", textAnchor: "middle", fontSize: 10, fill: "#64748B" },
-      { tag: "line", x1: 104, y1: 58, x2: 132, y2: 58, stroke: "#64748B", strokeWidth: 1.5 },
-      { tag: "polygon", points: "132,53 140,58 132,63", fill: "#64748B" },
-      { tag: "rect", x: 140, y: 18, width: 100, height: 80, rx: 12, fill: "#F3F4F6", stroke: "#0F172A", strokeWidth: 1.6 },
-      { tag: "text", x: 190, y: 48, text: "Compiler", textAnchor: "middle", fontSize: 11, fontWeight: "700", fill: "#0F172A" },
-      { tag: "text", x: 190, y: 66, text: "AST Guard", textAnchor: "middle", fontSize: 10, fill: "#64748B" },
-      { tag: "text", x: 190, y: 82, text: "Step Guard", textAnchor: "middle", fontSize: 10, fill: "#475569" },
-      { tag: "line", x1: 240, y1: 58, x2: 266, y2: 58, stroke: "#64748B", strokeWidth: 1.5 },
-      { tag: "polygon", points: "266,53 274,58 266,63", fill: "#64748B" },
-      { tag: "rect", x: 274, y: 24, width: 78, height: 68, rx: 12, fill: "#F3F4F6", stroke: "#334155", strokeWidth: 1.4 },
-      { tag: "text", x: 313, y: 52, text: "${PRIMITIVES.length} Native", textAnchor: "middle", fontSize: 11, fontWeight: "600", fill: "#0F172A" },
-      { tag: "text", x: 313, y: 70, text: "Primitives", textAnchor: "middle", fontSize: 10, fill: "#64748B" }
-    ]}
-  />
+  >
+    <rect x={8} y={24} width={96} height={68} rx={12} fill="#F3F4F6" stroke="#334155" strokeWidth={1.4} />
+    <text x={56} y={52} textAnchor="middle" fontSize={11} fontWeight="600" fill="#0F172A">Restricted</text>
+    <text x={56} y={70} textAnchor="middle" fontSize={10} fill="#64748B">MDX + Components</text>
+    <line x1={104} y1={58} x2={132} y2={58} stroke="#64748B" strokeWidth={1.5} />
+    <polygon points="132,53 140,58 132,63" fill="#64748B" />
+    <rect x={140} y={18} width={100} height={80} rx={12} fill="#F3F4F6" stroke="#0F172A" strokeWidth={1.6} />
+    <text x={190} y={48} textAnchor="middle" fontSize={11} fontWeight="700" fill="#0F172A">Compiler</text>
+    <text x={190} y={66} textAnchor="middle" fontSize={10} fill="#64748B">AST Guard</text>
+    <text x={190} y={82} textAnchor="middle" fontSize={10} fill="#475569">Step Guard</text>
+    <line x1={240} y1={58} x2={266} y2={58} stroke="#64748B" strokeWidth={1.5} />
+    <polygon points="266,53 274,58 266,63" fill="#64748B" />
+    <rect x={274} y={24} width={78} height={68} rx={12} fill="#F3F4F6" stroke="#334155" strokeWidth={1.4} />
+    <text x={313} y={52} textAnchor="middle" fontSize={11} fontWeight="600" fill="#0F172A">${PRIMITIVES.length} Native</text>
+    <text x={313} y={70} textAnchor="middle" fontSize={10} fill="#64748B">Primitives</text>
+  </Svg>
   <Divider />
   <Row justify="between" align="center">
     <Title level={3}>Native Math Typesetting</Title>
@@ -519,8 +522,8 @@ const { payload } = compileMdx(source, { programId: "brief-1", fallbackMarkdown:
     sectionId: "interactive",
     titleZh: "响应式信号与实时估算器",
     titleEn: "Reactive Signals & Live Calculator",
-    subtitleZh: "signal / computed 驱动 Slider、Checkbox 与 Tabs 实时联动 Text、Table 与 Chart",
-    subtitleEn: "Live signal/computed calculator coupling Slider, Checkbox & Tabs to Text, Table & Chart",
+    subtitleZh: "signal / computed 驱动 Slider、Checkbox 与 SegmentedControl 实时联动 Text、Table 与 Chart",
+    subtitleEn: "Live signal/computed calculator coupling Slider, Checkbox & SegmentedControl to Text, Table & Chart",
     mdx: `
 const seats = signal(18);
 const annual = signal("annual");
@@ -538,7 +541,7 @@ const annualSavings = computed(() => (annual.value === "annual" ? seats.value * 
     <Title level={2}>Team Capacity Estimator</Title>
     <Badge color="secondary" pill={true}>Live Signals</Badge>
   </Row>
-  <Tabs
+  <SegmentedControl
     block={true}
     value={annual.value}
     onChange={(v) => { annual.value = v; }}
@@ -603,7 +606,7 @@ const annualSavings = computed(() => (annual.value === "annual" ? seats.value * 
   <Chart
     xAxis="bucket"
     valuePrefix="$"
-    showValues={true}
+    showValueLabels={true}
     data={[
       { bucket: "Seats", amount: baseCost.value },
       { bucket: "Add-ons", amount: addonCost.value },
@@ -726,10 +729,10 @@ const quickPreset = signal("Standard");
   {
     id: "12-tabs-inspector",
     sectionId: "interactive",
-    titleZh: "标签页与信号折叠面板",
-    titleEn: "Tabs & Signal-Driven Disclosure",
-    subtitleZh: "Tabs 分段切换 + 零冗余信号展开/收起面板",
-    subtitleEn: "Flat segmented Tabs with lightweight signal-driven detail disclosure",
+    titleZh: "分段选择器与信号折叠面板",
+    titleEn: "Segmented Control & Signal Disclosure",
+    subtitleZh: "SegmentedControl 分段切换 + 零冗余信号展开/收起面板",
+    subtitleEn: "Flat SegmentedControl with lightweight signal-driven detail disclosure",
     mdx: `
 const activeTab = signal("overview");
 const showLimits = signal(false);
@@ -741,10 +744,11 @@ const showLimits = signal(false);
       variant="soft"
       color="secondary"
       pill={true}
-      iconStart="info"
-      label={showLimits.value ? "Hide Limits" : "Show Limits"}
       onClick={() => { showLimits.value = !showLimits.value; }}
-    />
+    >
+      <Icon name="info" />
+      {showLimits.value ? "Hide Limits" : "Show Limits"}
+    </Button>
   </Row>
   {showLimits.value ? (
     <Card variant="soft">
@@ -753,7 +757,7 @@ const showLimits = signal(false);
       <Text variant="caption" color="secondary">Step budget: 50,000 steps per turn</Text>
     </Card>
   ) : null}
-  <Tabs
+  <SegmentedControl
     block={true}
     value={activeTab.value}
     onChange={(v) => { activeTab.value = v; }}
@@ -807,8 +811,6 @@ const showLimits = signal(false);
           description: "Glare-free machined anodized aluminum arm with solid brass counterweight and stepless dimmer.",
           tags: ["CRI 97+", "USB-C Dimmer", "5-Yr Warranty"],
           price: { amount: "340", currency: "$", original: "420", promotion: "Launch offer -$80", subtext: "Free studio delivery" },
-        },
-        meta: {
           image: { src: MEDIA.lamp, alt: "Solis Architectural Desk Lamp", position: "top" },
           action: { label: "View Lamp", url: "https://example.org/products/solis-lamp" },
         },
@@ -822,8 +824,6 @@ const showLimits = signal(false);
           description: "Thermal precision with quiet rotary pump built for daily espresso workflows.",
           tags: ["PID 93°C", "9-Bar"],
           price: { amount: "1,290", currency: "$", unit: " incl. kit", subtext: "2-year bench warranty" },
-        },
-        meta: {
           image: { src: MEDIA.espresso, alt: "Linea Compact Espresso", position: "top" },
           action: { label: "Inspect" },
         },
@@ -837,8 +837,6 @@ const showLimits = signal(false);
           description: "Tuned for neutral studio mixing with breathable velour earpads.",
           tags: ["32Ω", "Planar", "Balanced"],
           price: { amount: "680", currency: "$", original: "760", promotion: "Save $80", subtext: "Balanced cable included" },
-        },
-        meta: {
           image: { src: MEDIA.headphones, alt: "Aether Reference Headphones", position: "top" },
           action: { label: "Inspect" },
         },
@@ -876,8 +874,6 @@ const showLimits = signal(false);
           renderAs: "leading",
           tags: ["Solid Oak", "Made to Order"],
           price: { amount: "128,000", currency: "JPY", unit: "/piece", original: "145,000", subtext: "Tax-free export eligible" },
-        },
-        meta: {
           image: { src: MEDIA.chair, alt: "NORD Oak Lounge Chair", position: "leading" },
           action: { label: "Details" },
         },
@@ -892,8 +888,6 @@ const showLimits = signal(false);
           renderAs: "leading",
           tags: ["35mm f/2", "Brass Body"],
           price: { amount: "2,490", currency: "EUR", promotion: "2 units remaining", subtext: "Insured courier included" },
-        },
-        meta: {
           image: { src: MEDIA.camera, alt: "M-Range 35mm Classic Camera", position: "leading" },
           action: { label: "Details" },
         },
@@ -941,8 +935,6 @@ const showLimits = signal(false);
           ],
           bookingDetails: ["1×23kg checked bag · Carry-on included"],
           price: { amount: "940", currency: "EUR", unit: "/adult", original: "1,120", subtext: "1×23kg checked bag included" },
-        },
-        meta: {
           action: { label: "Select Fare" },
         },
       },
@@ -959,10 +951,10 @@ const showLimits = signal(false);
   {
     id: "16-component-timeline-weather-followup",
     sectionId: "host-components",
-    titleZh: "扩展原语 + 宿主组件：时间轴、天气与追问",
-    titleEn: "Extended Primitives & Host Components: Timeline, Weather & Follow-Up",
-    subtitleZh: "原生 Timeline + WeatherCard（id + componentResults）+ FollowUp 组合编排",
-    subtitleEn: "Native Timeline + ID-only WeatherCard + FollowUp composition",
+    titleZh: "宿主组件：时间轴、天气与追问",
+    titleEn: "Host Components: Timeline, Weather & Follow-Up",
+    subtitleZh: "Timeline + WeatherCard（id + componentResults）+ FollowUp 宿主组件组合编排",
+    subtitleEn: "Tier-2 Timeline + ID-only WeatherCard + FollowUp composition",
     componentResults: {
       "zurich-weather": {
         status: "resolved",
@@ -989,7 +981,7 @@ const showLimits = signal(false);
     title="Studio Design Review Schedule"
     subtitle="Coordinated cross-platform release verification"
     items={[
-      { time: "09:30", title: "Token & Contrast Audit", description: "Verify Light & Dark WCAG AA tokens across all 33 primitives.", tags: ["Done"] },
+      { time: "09:30", title: "Token & Contrast Audit", description: "Verify Light & Dark WCAG AA tokens across all 32 primitives.", tags: ["Done"] },
       { time: "11:00", title: "Tree Diff Benchmarks", description: "Measure singleton JSC incremental PatchOp[] latency across streaming ticks.", tags: ["Active"] },
       { time: "14:30", title: "Snapshot Sign-Off", description: "Review automated Light & Dark gallery export before release.", tags: ["Next"] }
     ]}
@@ -1194,10 +1186,6 @@ function buildDesignSpec() {
       purposeZh: "左侧缩略图固定尺寸档位（thumb 96×128 / sm / md / lg / full）",
       purposeEn: "Fixed leading thumbnail & container sizing tiers",
     },
-    button: {
-      purposeZh: "尾部引导图标（iconEnd），用于追问建议行与导向操作",
-      purposeEn: "Trailing directional icon (`iconEnd`) for follow-up rows and guided CTAs",
-    },
     loading: {
       purposeZh: "骨架屏防跳动占位比例（aspectRatio）与行数（lines），仅在宿主组件 pending 态使用",
       purposeEn: "CLS-safe skeleton media aspectRatio and line count inside host component pending states",
@@ -1216,11 +1204,11 @@ function buildDesignSpec() {
   }));
 
   return {
-    primitiveCount: 33,
+    primitiveCount: 32,
     coreCount: 28,
-    extendedCount: 5,
-    summaryZh: "28 个核心原语 + 5 个扩展原语，由渲染器掌控自动间距、自适应深浅色令牌与两层编译可见性。",
-    summaryEn: "28 Core + 5 Extended pure native semantic primitives with renderer-owned auto-spacing, adaptive Light/Dark tokens, and two-level compiler visibility.",
+    extendedCount: 4,
+    summaryZh: "28 个核心原语 + 4 个扩展原语，由渲染器掌控自动间距、自适应深浅色令牌与两层编译可见性。",
+    summaryEn: "28 Core + 4 Extended pure native semantic primitives with renderer-owned auto-spacing, adaptive Light/Dark tokens, and two-level compiler visibility.",
     colors: {
       light: colorRoles.map((r) => ({
         name: r.key,
@@ -1298,7 +1286,7 @@ function buildDesignSpec() {
         titleEn: "Recessed Soft Panels",
         titleZh: "柔和内嵌分组",
         ruleEn: "Use <Card variant=\"soft\"> for quiet secondary containers such as KPI metric tiles, switched tab panel bodies, or subtle callouts.",
-        ruleZh: "KPI 指标块、Tabs 切换面板内容区或轻量次级提示区使用 <Card variant=\"soft\">。",
+        ruleZh: "KPI 指标块、SegmentedControl 切换面板内容区或轻量次级提示区使用 <Card variant=\"soft\">。",
       },
     ],
   };
@@ -1379,13 +1367,13 @@ function main() {
   }
 
   const missingComponents = [...canonicalTags].filter((t) => !seenCompTags.has(t)).sort();
-  if (missingComponents.length > 0 || components.length !== 33) {
+  if (missingComponents.length > 0 || components.length !== 32) {
     throw new Error(
-      `Component library must cover all 33 canonical primitives 1:1! count=${components.length}, missing=[${missingComponents.join(", ")}]`
+      `Component library must cover all 32 canonical primitives 1:1! count=${components.length}, missing=[${missingComponents.join(", ")}]`
     );
   }
 
-  // 1b. Compile all 4 standard Tier-2 host components (`hostComponents`)
+  // 1b. Compile all 5 standard Tier-2 host components (`hostComponents`)
   const publicComponentNames = new Set(PUBLIC_COMPONENT_NAMES);
   const seenHostTags = new Set();
   const hostComponents = [];
@@ -1454,9 +1442,9 @@ function main() {
   }
 
   const missingHostComponents = [...publicComponentNames].filter((n) => !seenHostTags.has(n)).sort();
-  if (missingHostComponents.length > 0 || hostComponents.length !== 4) {
+  if (missingHostComponents.length > 0 || hostComponents.length !== 5) {
     throw new Error(
-      `Host component library must cover all 4 standard Tier-2 components 1:1! count=${hostComponents.length}, missing=[${missingHostComponents.join(", ")}]`
+      `Host component library must cover all 5 standard Tier-2 components 1:1! count=${hostComponents.length}, missing=[${missingHostComponents.join(", ")}]`
     );
   }
 
@@ -1517,7 +1505,7 @@ function main() {
   const missingPrimitives = [...canonicalTags].filter((t) => !globalCovered.has(t)).sort();
   if (missingPrimitives.length > 0) {
     throw new Error(
-      `Scenarios do not cover all 33 canonical primitives! Missing: ${missingPrimitives.join(", ")}`
+      `Scenarios do not cover all 32 canonical primitives! Missing: ${missingPrimitives.join(", ")}`
     );
   }
 

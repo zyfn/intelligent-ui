@@ -32,8 +32,8 @@ const price = (value) => text(value, 'variant="number-lg" tabularNums={true} wei
 const badge = (value, color = "secondary") => `<Badge color="${color}" pill={true}>${jsx(value)}</Badge>`;
 const image = (asset, fit = "cover", radius = "lg") => `<Image src=${jsx(url(asset))} alt=${jsx(asset[1])} aspectRatio={${asset[2]}} fit="${fit}" radius="${radius}" />`;
 const figure = (asset, legend = asset[1]) => col(image(asset), caption(legend));
-const action = (message) => jsx({ type: "continue_conversation", payload: { message } });
-const button = (label, message) => `<Button label=${jsx(label)} variant="soft" action=${action(message)} />`;
+const onAction = (message) => `{() => useAction()(${JSON.stringify({ type: "issue_new_turn", payload: { message } })})}`;
+const button = (label, message) => `<Button label=${jsx(label)} variant="soft" onClick=${onAction(message)} />`;
 const carousel = (nodes, active = 0) => block("Carousel", `activeIndex={${active}} snap="mandatory" snapAlign="start"`, nodes);
 const table = (labels, values) => {
   const columns = labels.map((label, index) => ({ key: `c${index}`, label, align: index === 0 ? "start" : "end" }));
@@ -56,8 +56,8 @@ const productName = (item, i) => i === 3 ? item.en : item.name;
 function envelope(item, i, renderAs) {
   return {
     status: "resolved",
-    state: { title: productName(item, i) },
-    meta: {
+    state: {
+      title: productName(item, i),
       image: { src: url(item.asset), alt: item.asset[1] }, renderAs,
       ...(i === 4 ? {} : {
         subtitle: item === products.lamp ? "2700 K 暖光 · 旋钮调光" : "日光工作室选品",
@@ -83,7 +83,7 @@ const commerce = [
     ][i];
     const item = products[key];
     const entry = envelope(item, i, "top");
-    if (i === 0) delete entry.meta.commentary;
+    if (i === 0) delete entry.state.commentary;
     return { ...scene(col(title(heading), text(lead), '<ProductCard id="item" />'), ["image", "card", "title"], heading, productName(item, i)),
       tier: "macro", componentResults: { item: entry } };
   }),
@@ -133,13 +133,13 @@ const commerce = [
     ][i];
     const prices = names.map((_, n) => `¥${(489 + n * (i === 3 ? 49.95 : 80)).toFixed(i === 3 ? 2 : 0)}`);
     const mdx = 'export const spec = signal("0");\n\n' + col(title("给床头选一款灯光"), image(art.lamp),
-      `<Tabs options=${jsx(names.map((label, n) => ({ label, value: String(n) })))} value={spec.value} onChange={(value) => spec.set(value)} />`,
+      `<SegmentedControl options=${jsx(names.map((label, n) => ({ label, value: String(n) })))} value={spec.value} onChange={(value) => spec.set(value)} />`,
       block("Row", 'justify="between" align="baseline"',[
         `<Text>{${JSON.stringify(names)}[Number(spec.value)]}</Text>`,
         `<Text variant="number-lg" tabularNums={true}>{${JSON.stringify(prices)}[Number(spec.value)]}</Text>`
       ]),
       i === 0 ? '<Text variant="caption" color="secondary">{["只在睡前翻书，选这一款就够了。","晚间也在桌边写字，可以选中性光。","想换灯罩颜色，套装比单款多 ¥160。"][Number(spec.value)]}</Text>' : caption("同一灯型的不同规格，图片仅示外观。"));
-    return { ...scene(mdx, ["image", "tabs", "text"], "给床头选一款灯光", prices[0]), interaction: { event: "onChange", args: ["1"], text: [prices[1], names[1]] } };
+    return { ...scene(mdx, ["image", "segmented-control", "text"], "给床头选一款灯光", prices[0]), interaction: { event: "onChange", args: ["1"], text: [prices[1], names[1]] } };
   }),
   family("折扣和到手价", "把标价、优惠、运费和应付金额放在同一阅读顺序里。", "应付金额最醒目。核对优惠名称和条件，即使看不到颜色也应能区分几种金额。", (i) => {
     const [key, original, discount, shipping, total, rule] = [
@@ -223,9 +223,9 @@ const next = computed(() => items.find(item => item.amount > budget.value));
       ["12 月 31 日 18:00（UTC+8）", "扣 ¥479.50", "¥479.50", "¥429.50"],
       ["入住前一天 18:00", "扣费金额待确认", "¥529", "¥469"], ["入住当天 00:00", "扣首晚房费", "¥529", "¥529"],
     ][i];
-    return scene(col(title("哪档房价能免费取消"), card(timeline([[`${deadline} 前`, "弹性价免费取消", "房费原路退回。"], ["截止之后", "弹性价逾期取消", fee]])),
+    return { ...scene(col(title("哪档房价能免费取消"), timeline([[`${deadline} 前`, "弹性价免费取消", "房费原路退回。"], ["截止之后", "弹性价逾期取消", fee]]),
       table(["费率", "每晚", "退款规则"], [["弹性价", flexible, `${deadline} 前免费`], ["限时价", fixed, "付款后不可退"]])),
-    ["timeline", "table", "card"], "哪档房价能免费取消");
+    ["card", "table"], "哪档房价能免费取消"), tier: "macro" };
   }, numeric),
   family("住宿总价", "按晚展示不同房价，再给出住宿总价和到店押金。", "汇总金额与可退押金视觉分开。费用未确认时仍能理解合计包含什么。", (i) => {
     const [nightly, cleaning, deposit] = [
@@ -254,7 +254,7 @@ const next = computed(() => items.find(item => item.amount > budget.value));
       [["岬角步道口咖啡摊", "外带意式咖啡。", "36"], ["岬角咖啡室", "可以坐一会儿。", "48"], ["拱墙下的面包房", "买完可以转入步道。", "38"]],
     ][i];
     return scene(col(title("散步结束，去哪家坐一会儿"), i === 0 ? image(art.noodles) : figure(i === 5 ? art.sea : art.coffee, i === 5 ? "从步道口继续往里走，会遇到几家小店。" : "咖啡器具陈列示意。"),
-      ...shops.map(([name, why, amount]) => `<Pressable ariaLabel=${jsx(`了解${name}`)} action=${action(`想看${name}的营业时间和推荐餐品。`)}>${card(title(name, 3), text(why), amount ? caption(`人均 ¥${amount}`) : "")}</Pressable>`)),
+      ...shops.map(([name, why, amount]) => `<Pressable ariaLabel=${jsx(`了解${name}`)} onClick=${onAction(`想看${name}的营业时间和推荐餐品。`)}>${card(title(name, 3), text(why), amount ? caption(`人均 ¥${amount}`) : "")}</Pressable>`)),
     ["image", "pressable", "title"], shops[0][0], shops[0][1]);
   }),
   family("票种权益", "在一份权益表内比较普通、导览与夜场票。", "每列能连续读到价格、含展览和额外权益，长权益描述不应造成表头错位。", (i) => {
@@ -410,9 +410,9 @@ const editorial = [
       ["15:30 · Studio", "17:10 · Coast", "18:00 · Lighthouse"], ["先在工作室", "走到海边", "返回时刻待定"],
       ["15:30 等室内光", "17:10 看海面全景", "18:00 记下最后一缕光"],
     ][i];
-    return scene(col(title("半天从工作室走到海边"), timeline([
+    return { ...scene(col(title("半天从工作室走到海边"), timeline([
       ["下午", first, i === 1 ? "" : "日光落到桌面。"], ["傍晚", second, "从入口向海岸转弯。"], ["入夜", third, "从灯塔向来路回望。"],
-    ]), grid(figure(art.room, first), figure(art.sea, third))), ["timeline", "image", "grid"], first, third);
+    ]), grid(figure(art.room, first), figure(art.sea, third))), ["card", "image", "grid"], first, third), tier: "macro" };
   }),
   family("图片与表格", "用一张场景图引出便于查询的拍摄条件表。", "在长图下滚动到表格，核对表头和参数能同行读到。未知值需显示为待确认。", (i) => {
     const p = passages[i];
@@ -462,7 +462,7 @@ const editorial = [
       "1/250 s 快门可以减少边走边拍时出现的晃动，继续看 ISO 与光圈的选择。", "台灯的生产批次暂时没有记录。", "全景的灯塔在画面偏右，海岸线长。先看海平面，再找日落的余光。",
     ][i];
     const mdx = 'export const expanded = signal(false);\n\n' + col(title(p.title), figure(p.asset, p.legend), text(p.intro),
-      '<Button label={expanded.value ? "收起补充说明" : "展开补充说明"} variant="soft" iconStart={expanded.value ? "chevron-up" : "chevron-down"} onClick={() => expanded.set(!expanded.value)} />',
+      '<Button variant="soft" onClick={() => expanded.set(!expanded.value)}><Icon name={expanded.value ? "chevron-up" : "chevron-down"} />{expanded.value ? "收起补充说明" : "展开补充说明"}</Button>',
       `{expanded.value ? <Markdown>${jsx(hidden)}</Markdown> : null}`);
     return { ...scene(mdx, ["image", "button", "text"], p.title, "展开补充说明"), interaction: { event: "onClick", args: [], text: [hidden] } };
   }),
@@ -470,7 +470,7 @@ const editorial = [
     const p = passages[i];
     const buttonLabel = ["继续读海岸手记", "继续读", "继续读工作室的下午", "继续读街角拍摄手记", "继续阅读", "继续读全景拍摄笔记"][i];
     const message = `请接着展示《${p.title}》的完整正文。`;
-    const next = i === 5 ? `<Pressable ariaLabel=${jsx(buttonLabel)} action=${action(message)}>${card(image(p.asset), title(p.title, 2), text(p.intro), bold(buttonLabel))}</Pressable>` :
+    const next = i === 5 ? `<Pressable ariaLabel=${jsx(buttonLabel)} onClick=${onAction(message)}>${card(image(p.asset), title(p.title, 2), text(p.intro), bold(buttonLabel))}</Pressable>` :
       card(image(p.asset), title(p.title, 2), i === 4 ? "" : text(p.intro), button(buttonLabel, message));
     return scene(col(title("下一篇"), next), ["card", "image", i === 5 ? "pressable" : "button"], p.title, buttonLabel);
   }),

@@ -1,7 +1,7 @@
 import IntelligentUICore
 import SwiftUI
 
-struct TabsPrimitiveView: View {
+struct SegmentedControlPrimitiveView: View {
     let element: VirtualElementNode
     let config: IntelligentUIRenderConfig
 
@@ -46,16 +46,16 @@ struct TabsPrimitiveView: View {
             } else {
                 ViewThatFits(in: .horizontal) {
                     if useEqualSegments {
-                        EqualTabLayout {
+                        EqualSegmentLayout {
                             ForEach(options) { opt in
-                                tabSegmentButton(opt: opt, binding: binding, fillsSegment: true)
+                                segmentButton(opt: opt, binding: binding, fillsSegment: true)
                             }
                         }
                         .padding(.horizontal, 3)
                     }
                     HStack(spacing: 2) {
                         ForEach(options) { opt in
-                            tabSegmentButton(opt: opt, binding: binding, fillsSegment: false)
+                            segmentButton(opt: opt, binding: binding, fillsSegment: false)
                         }
                     }
                     .fixedSize(horizontal: true, vertical: false)
@@ -64,7 +64,7 @@ struct TabsPrimitiveView: View {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 2) {
                                 ForEach(options) { opt in
-                                    tabSegmentButton(opt: opt, binding: binding, fillsSegment: false)
+                                    segmentButton(opt: opt, binding: binding, fillsSegment: false)
                                         .id(opt.value)
                                 }
                             }
@@ -92,7 +92,7 @@ struct TabsPrimitiveView: View {
     }
 
     @ViewBuilder
-    private func tabSegmentButton(opt: ChoiceOption, binding: Binding<String>, fillsSegment: Bool) -> some View {
+    private func segmentButton(opt: ChoiceOption, binding: Binding<String>, fillsSegment: Bool) -> some View {
         let selected = optimistic.value == opt.value
         let fgColor = selected
             ? config.tokens.semanticForegroundColor(for: "default")
@@ -137,7 +137,7 @@ struct TabsPrimitiveView: View {
 
 /// Require the real widest label to fit every segment, including Dynamic
 /// Type and localization. ViewThatFits can then choose the scrolling strip.
-private struct EqualTabLayout: Layout {
+private struct EqualSegmentLayout: Layout {
     private let gap: CGFloat = 2
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {

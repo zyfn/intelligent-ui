@@ -1,9 +1,9 @@
 /**
- * All 4 standard Tier-2 host component definitions & curated presets
- * for the IUIGallery workbench `Components (4)` library.
+ * All 5 standard Tier-2 host component definitions & curated presets
+ * for the IUIGallery workbench `Components (5)` library.
  *
  * Each item mirrors the exact `GalleryComponentDoc` schema used by `components`
- * (`Primitives · 33`) so SwiftUI renders, documents, and live-compiles Tier-2 host
+ * (`Primitives · 32`) so SwiftUI renders, documents, and live-compiles Tier-2 host
  * components alongside Tier-1 primitives.
  */
 import { MEDIA } from "./gallery-components.mjs";
@@ -43,8 +43,6 @@ export const HOST_COMPONENT_SPECS = [
               badge: "Editor's Pick",
               tags: ["Dimmable", "USB-C Base", "In Stock"],
               price: { amount: 189, currency: "$", original: 239, promotion: "Studio rate · Save 21%", subtext: "Free 2-day shipping" },
-            },
-            meta: {
               image: { src: MEDIA.lamp, alt: "Linen Studio Desk Lamp", position: "top" },
               action: { label: "Inspect Specs", message: "Show full dimensions and lighting specs for Linen Studio Desk Lamp" },
             },
@@ -67,8 +65,6 @@ export const HOST_COMPONENT_SPECS = [
               renderAs: "leading",
               tags: ["FSC Oak", "5-Yr Warranty"],
               price: { amount: 420, currency: "$", original: 495, subtext: "Ships assembled" },
-            },
-            meta: {
               image: { src: MEDIA.chair, alt: "Bentwood Lounge Chair", position: "leading" },
               action: { label: "View Details", message: "Compare finish options for Bentwood Lounge Chair" },
             },
@@ -89,8 +85,6 @@ export const HOST_COMPONENT_SPECS = [
               badge: "Popular",
               tags: ["Dimmable", "2700K"],
               price: { amount: 189, currency: "$", original: 239 },
-            },
-            meta: {
               image: { src: MEDIA.lamp, alt: "Linen Desk Lamp" },
               action: { label: "Select", message: "Compare Linen Desk Lamp" },
             },
@@ -103,8 +97,6 @@ export const HOST_COMPONENT_SPECS = [
               badge: "9-Bar",
               tags: ["PID Control", "Dual Steam"],
               price: { amount: 649, currency: "$", subtext: "2-year warranty" },
-            },
-            meta: {
               image: { src: MEDIA.espresso, alt: "Compact Espresso Machine" },
               action: { label: "Select", message: "Compare Compact Espresso Machine" },
             },
@@ -116,8 +108,6 @@ export const HOST_COMPONENT_SPECS = [
               subtitle: "Open-Back · Planar Driver",
               tags: ["Open-Back", "280g"],
               price: { amount: 329, currency: "$", original: 379 },
-            },
-            meta: {
               image: { src: MEDIA.headphones, alt: "Acoustic Studio Headphones" },
               action: { label: "Select", message: "Compare Acoustic Studio Headphones" },
             },
@@ -176,8 +166,6 @@ export const HOST_COMPONENT_SPECS = [
               bookingDetails: ["2×23kg checked bags · Free date changes"],
               tags: ["2 Checked Bags", "Free Changes", "Wi-Fi"],
               price: { amount: 890, currency: "$", original: 1040, subtext: "Taxes & carrier fees included" },
-            },
-            meta: {
               action: { label: "Check Seats", message: "Inspect seat map and fare rules for NH 7 + NH 35" },
             },
           },
@@ -202,8 +190,6 @@ export const HOST_COMPONENT_SPECS = [
                 },
               ],
               price: { amount: 141, currency: "¥", subtext: "二等座" },
-            },
-            meta: {
               action: { label: "查看详情", message: "查看 G1450 车次详情与余票" },
             },
           },
@@ -306,7 +292,86 @@ export const HOST_COMPONENT_SPECS = [
     ],
   },
 
-  // 4. FollowUp
+  // 4. Timeline
+  {
+    tag: "Timeline",
+    jsxName: "Timeline",
+    titleZh: "时间轴与步骤轨",
+    titleEn: "Timeline & Milestones",
+    signature: '<Timeline title="..." subtitle="..." items={[{ time, step, title, subtitle, description, tags }]} />',
+    summaryZh:
+      "面向行程安排与里程碑步骤的宿主组合组件：由 Card、Col、Row、Divider、Icon、Badge、Title 与 Text 纯原语编排，支持时间刻度或自动序号徽章。",
+    summaryEn:
+      "Host-composed chronology and milestone card built from Card, Col, Row, Divider, Icon, Badge, Title, and Text primitives—supporting timed schedules or numbered step sequences.",
+    allowedProps: ["title", "subtitle", "items"],
+    enumProps: {},
+    presets: [
+      {
+        id: "day-itinerary",
+        labelZh: "单日行程时间轴",
+        labelEn: "Day itinerary",
+        mdx: `<Timeline
+  title="Day 1 · Higashiyama Walk"
+  subtitle="Paced for early morning light and minimal transit transfers"
+  items={[
+    {
+      time: "08:00",
+      title: "Kiyomizu-dera Morning Entry",
+      subtitle: "East Kyoto · 15 min taxi from station",
+      description: "Arrive ahead of tour coaches for quiet views over the cedar terrace.",
+      tags: ["90 min", "Cash entry"]
+    },
+    {
+      time: "10:15",
+      title: "Ninenzaka & Sannenzaka Lanes",
+      description: "Descend stone-paved alleys toward Yasaka Pagoda with a matcha stop.",
+      tags: ["Walkable", "Photo spot"]
+    },
+    {
+      time: "13:00",
+      title: "Obanzai Lunch in Gion",
+      description: "Seasonal Kyoto home-style small plates along Shirakawa Canal.",
+      tags: ["Reservation"]
+    },
+    {
+      time: "17:30",
+      title: "Philosopher's Path Sunset Stroll",
+      description: "Unwind along the canal walk before dinner near Nanzen-ji.",
+      tags: ["45 min"]
+    }
+  ]}
+/>`,
+      },
+      {
+        id: "milestone-steps",
+        labelZh: "阶段里程碑步骤",
+        labelEn: "Milestone steps",
+        mdx: `<Timeline
+  title="Two-Tier Integration Checklist"
+  subtitle="Ship server-driven UI components without client releases"
+  items={[
+    {
+      title: "Register Host Components",
+      description: "Define reusable domain components with defineComponent() over the 32 pure primitives.",
+      tags: ["Server", "AST Guarded"]
+    },
+    {
+      title: "Inject Deterministic Prompt Schema",
+      description: "Call generateSystemPromptSchema() so internal props stay hidden from LLM output.",
+      tags: ["SSOT"]
+    },
+    {
+      title: "Compile & Diff Automatically",
+      description: "Host component definitions ship deduplicated and execute in the singleton sandbox for 100% incremental Tree Diff.",
+      tags: ["Zero Release", "Pure Native"]
+    }
+  ]}
+/>`,
+      },
+    ],
+  },
+
+  // 5. FollowUp
   {
     tag: "FollowUp",
     jsxName: "FollowUp",
@@ -314,9 +379,9 @@ export const HOST_COMPONENT_SPECS = [
     titleEn: "Follow-Up Suggestion",
     signature: '<FollowUp value="..." query?="..." />',
     summaryZh:
-      "单个可流式独立输出的后续追问建议项，采用无边框 ghost 按钮与尾部右箭头，轻触后以 continue_conversation 动作发出 query（默认等于 value）衔接下一轮对话。",
+      "单个可流式独立输出的后续追问建议项，采用无边框 ghost 按钮与尾部右箭头，轻触后以 issue_new_turn 动作发出 query（默认等于 value）衔接下一轮对话。",
     summaryEn:
-      "Atomic streamable follow-up suggestion row rendered as a borderless ghost button with a trailing arrow cue that dispatches continue_conversation with query (or value) on tap.",
+      "Atomic streamable follow-up suggestion row rendered as a borderless ghost button with a trailing arrow cue that dispatches issue_new_turn with query (or value) on tap.",
     allowedProps: ["value", "query"],
     enumProps: {},
     presets: [

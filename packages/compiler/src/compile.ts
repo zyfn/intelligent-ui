@@ -537,9 +537,12 @@ export function compileMdx(source: string, options: CompileOptions): CompileOutp
     guardReport.usedComponents,
     options.components
   );
+  const rawStaticRefs = extractStaticComponentResultRefs(ast, publicComponents);
   const staticComponentResultRefs =
-    guardReport.usedComponents.length > 0
-      ? extractStaticComponentResultRefs(ast, publicComponents)
+    guardReport.usedComponents.length > 0 ||
+    rawStaticRefs.ids.length > 0 ||
+    rawStaticRefs.hasDynamicProps
+      ? rawStaticRefs
       : undefined;
 
   const requiredPrimitives = [

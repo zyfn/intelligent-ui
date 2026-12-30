@@ -376,7 +376,7 @@
         "weight",
         "strong",
         "italic",
-        "strikethrough",
+        "lineThrough",
         "maxLines",
         "minLines",
         "truncate",
@@ -418,8 +418,7 @@
       tier: "core",
       category: "interactive",
       copySemantics: "label_omit_decorative",
-      allowedProps: ["variant", "color", "pill", "block", "label", "iconStart", "iconEnd", "disabled", "loading", "action", "onClick", "key"],
-      internalProps: ["iconEnd"],
+      allowedProps: ["variant", "color", "pill", "block", "label", "disabled", "loading", "onClick", "key"],
       enumProps: {
         variant: ["solid", "soft", "outline", "ghost"],
         color: ["primary", "secondary", "danger"]
@@ -431,7 +430,7 @@
       tier: "core",
       category: "interactive",
       copySemantics: "transparent",
-      allowedProps: ["action", "onClick", "disabled", "ariaLabel", "key"]
+      allowedProps: ["onClick", "disabled", "ariaLabel", "key"]
     },
     {
       tag: "input",
@@ -483,8 +482,8 @@
       }
     },
     {
-      tag: "tabs",
-      jsxName: "Tabs",
+      tag: "segmented-control",
+      jsxName: "SegmentedControl",
       tier: "core",
       category: "interactive",
       copySemantics: "selected_option",
@@ -531,7 +530,7 @@
       tier: "core",
       category: "media_overlay",
       copySemantics: "image_alt",
-      allowedProps: ["src", "alt", "size", "aspectRatio", "fit", "radius", "fallback", "hideOnFailure", "key"],
+      allowedProps: ["id", "src", "alt", "size", "aspectRatio", "fit", "radius", "fallback", "hideOnFailure", "key"],
       internalProps: ["size"],
       enumProps: {
         size: ["thumb", "sm", "md", "lg", "full"],
@@ -564,7 +563,7 @@
         variant: ["skeleton", "spinner"]
       }
     },
-    // Extended (5)
+    // Extended (4)
     {
       tag: "chart",
       jsxName: "Chart",
@@ -575,15 +574,15 @@
         "data",
         "xAxis",
         "series",
-        "orientation",
+        "layout",
         "stacked",
-        "showValues",
+        "showValueLabels",
         "valuePrefix",
         "valueSuffix",
         "key"
       ],
       enumProps: {
-        orientation: ["vertical", "horizontal"]
+        layout: ["vertical", "horizontal"]
       }
     },
     {
@@ -603,7 +602,7 @@
       tier: "extended",
       category: "extended",
       copySemantics: "image_alt",
-      allowedProps: ["viewBox", "alt", "elements", "key"]
+      allowedProps: ["viewBox", "alt", "key"]
     },
     {
       tag: "math",
@@ -612,14 +611,6 @@
       category: "extended",
       copySemantics: "math_raw",
       allowedProps: ["value", "block", "key"]
-    },
-    {
-      tag: "timeline",
-      jsxName: "Timeline",
-      tier: "extended",
-      category: "extended",
-      copySemantics: "timeline_list",
-      allowedProps: ["title", "subtitle", "items", "key"]
     }
   ];
   var PRIMITIVE_BY_TAG = new Map(PRIMITIVES.map((p) => [p.tag, p]));
@@ -660,7 +651,6 @@
     "onClick",
     "onChange",
     "onMarkerClick",
-    "action",
     "html",
     "src",
     "url"
@@ -1576,10 +1566,7 @@
   var COMPONENT_NAME_RE = /^[A-Z][A-Za-z0-9_]*$/;
   var GESTURE_REQUIRED_ACTIONS = /* @__PURE__ */ new Set([
     "open_url",
-    "request_permission",
-    "share",
-    "voice_input",
-    "payment"
+    "share"
   ]);
   var FORBIDDEN_ACCESS_KEYS = /* @__PURE__ */ new Set(["__proto__", "constructor", "prototype"]);
   function clonePlainJsonValue(val, depth = 0, seen) {
@@ -1698,7 +1685,7 @@
             message: "open_image_lightbox action requires http://, https://, or single-slash relative image URLs"
           };
         }
-      } else if ((actionType === "share" || actionType === "open_citation") && clonedPayload?.url !== void 0 && !isAllowedActionUrl(clonedPayload.url)) {
+      } else if (actionType === "share" && clonedPayload?.url !== void 0 && !isAllowedActionUrl(clonedPayload.url)) {
         return {
           ok: false,
           code: "ACTION_UNSAFE_URL",
@@ -1764,11 +1751,82 @@
       }
       return strKey;
     };
+    const parseFiniteCoord = (raw, min, max) => {
+      if (raw === null || raw === void 0 || raw === "") return void 0;
+      const n = typeof raw === "number" ? raw : Number(String(raw).trim());
+      return Number.isFinite(n) && n >= min && n <= max ? n : void 0;
+    };
+    const nonEmptyString = (raw) => {
+      if (typeof raw !== "string") return void 0;
+      const trimmed = raw.trim();
+      return trimmed.length > 0 ? trimmed : void 0;
+    };
+    const hydrateMapProps = (ctx, props) => {
+      if (!Array.isArray(props.markers)) return props;
+      let changed = false;
+      const hydratedMarkers = props.markers.map((rawMarker) => {
+        if (!rawMarker || typeof rawMarker !== "object" || Array.isArray(rawMarker)) return rawMarker;
+        const marker = rawMarker;
+        const id = nonEmptyString(marker.id);
+        if (!id || !Object.prototype.hasOwnProperty.call(ctx.componentResults, id)) return rawMarker;
+        ctx.accessedComponentResultIds.add(id);
+        const env = ctx.componentResults[id];
+        if (!env || env.status !== "resolved" || !env.state || typeof env.state !== "object" || Array.isArray(env.state)) {
+          return rawMarker;
+        }
+        const s = env.state;
+        const stateLat = parseFiniteCoord(s.lat ?? s.latitude, -90, 90);
+        const stateLng = parseFiniteCoord(s.lng ?? s.lon ?? s.longitude, -180, 180);
+        const hasStateCoords = stateLat !== void 0 && stateLng !== void 0;
+        const stateTitle = nonEmptyString(s.title) ?? nonEmptyString(s.name);
+        const stateSubtitle = nonEmptyString(s.subtitle) ?? nonEmptyString(s.address);
+        const stateCrs = nonEmptyString(s.crs);
+        const rawImg = s.imageUrl ?? s.image;
+        const stateImage = nonEmptyString(rawImg) ?? (rawImg && typeof rawImg === "object" && !Array.isArray(rawImg) ? nonEmptyString(rawImg.src) ?? nonEmptyString(rawImg.url) : void 0);
+        const rawAction = s.action && typeof s.action === "object" && !Array.isArray(s.action) ? s.action : null;
+        const stateUrl = nonEmptyString(s.bookingUrl) ?? nonEmptyString(s.url) ?? (rawAction ? nonEmptyString(rawAction.url) : void 0);
+        const next = { ...marker };
+        if (hasStateCoords) {
+          next.lat = stateLat;
+          next.lng = stateLng;
+        }
+        if (!nonEmptyString(next.title) && stateTitle) next.title = stateTitle;
+        if (!nonEmptyString(next.subtitle) && stateSubtitle) next.subtitle = stateSubtitle;
+        if (!nonEmptyString(next.crs) && stateCrs) next.crs = stateCrs;
+        if (!nonEmptyString(next.imageUrl) && !nonEmptyString(next.image) && stateImage) next.imageUrl = stateImage;
+        if (!nonEmptyString(next.url) && stateUrl) next.url = stateUrl;
+        changed = true;
+        return next;
+      });
+      return changed ? { ...props, markers: hydratedMarkers } : props;
+    };
+    const hydrateImageProps = (ctx, props) => {
+      const id = nonEmptyString(props.id);
+      if (!id || !Object.prototype.hasOwnProperty.call(ctx.componentResults, id)) return props;
+      ctx.accessedComponentResultIds.add(id);
+      const env = ctx.componentResults[id];
+      if (!env || env.status !== "resolved" || !env.state || typeof env.state !== "object" || Array.isArray(env.state)) {
+        return props;
+      }
+      const s = env.state;
+      const rawImg = s.imageUrl ?? s.src ?? s.image;
+      const stateSrc = nonEmptyString(rawImg) ?? (rawImg && typeof rawImg === "object" && !Array.isArray(rawImg) ? nonEmptyString(rawImg.src) ?? nonEmptyString(rawImg.url) : void 0);
+      const stateAlt = nonEmptyString(s.alt) ?? nonEmptyString(s.title) ?? nonEmptyString(s.name);
+      if (!stateSrc && (!stateAlt || nonEmptyString(props.alt))) return props;
+      const next = { ...props };
+      if (stateSrc) next.src = stateSrc;
+      if (!nonEmptyString(next.alt) && stateAlt) next.alt = stateAlt;
+      return next;
+    };
     const buildRuntimeApi = (ctx) => {
       let capturedRender = null;
       const components = /* @__PURE__ */ Object.create(null);
+      const runtimeJsx = (type, props, ...children) => {
+        const resolvedProps = props && type === "map" ? hydrateMapProps(ctx, props) : props && type === "image" ? hydrateImageProps(ctx, props) : props;
+        return jsx(type, resolvedProps, ...children);
+      };
       const runtime = Object.assign(/* @__PURE__ */ Object.create(null), {
-        jsx,
+        jsx: runtimeJsx,
         Fragment: FRAGMENT_TYPE,
         safeKey,
         components,

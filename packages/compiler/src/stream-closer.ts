@@ -29,6 +29,7 @@ const CONTAINER_PRIMITIVE_TAGS = new Set([
   "Stack", "stack",
   "StackItem", "stack-item",
   "Pressable", "pressable",
+  "Svg", "svg",
 ]);
 
 const ATOMIC_VOID_TAGS = new Set([
@@ -354,7 +355,7 @@ function salvagePartialJsxTag(rawFragment: string): string | null {
         // Object-valued attributes are atomic. Only arrays and an explicit
         // set of text props support partial publication.
         if (inner.startsWith("[")) {
-          const completeRows = ["table", "chart", "map", "svg"].includes(tagName.toLowerCase());
+          const completeRows = ["table", "chart", "map"].includes(tagName.toLowerCase());
           const salvaged = salvagePartialArray(inner, 0,
             attrName === "items" || attrName === "tags" || attrName === "marks", completeRows);
           if (salvaged) {
@@ -382,7 +383,6 @@ function salvagePartialJsxTag(rawFragment: string): string | null {
   if (lowerTag === "table" && (!attrNames.has("columns") || !attrNames.has("rows"))) return null;
   if (lowerTag === "chart" && (!attrNames.has("data") || !attrNames.has("series"))) return null;
   if (lowerTag === "map" && !attrNames.has("markers")) return null;
-  if (lowerTag === "svg" && (!attrNames.has("viewBox") || !attrNames.has("elements"))) return null;
 
   return `<${tagName} ${attrs.map((a) => a.raw).join(" ")} />`;
 }

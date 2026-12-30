@@ -1,8 +1,8 @@
 {
   "version": 1,
   "coreCount": 28,
-  "extendedCount": 5,
-  "totalCount": 33,
+  "extendedCount": 4,
+  "totalCount": 32,
   "forbiddenProps": [
     "gap",
     "padding",
@@ -234,7 +234,7 @@
         "weight": { "type": "enum", "values": ["normal", "medium", "semibold", "bold"] },
         "strong": { "type": "boolean" },
         "italic": { "type": "boolean" },
-        "strikethrough": { "type": "boolean" },
+        "lineThrough": { "type": "boolean" },
         "maxLines": { "type": "number" },
         "minLines": { "type": "number" },
         "truncate": { "type": "boolean" },
@@ -270,18 +270,14 @@
       "tier": "core",
       "category": "interactive",
       "copySemantics": "label_omit_decorative",
-      "internalProps": ["iconEnd"],
       "props": {
         "variant": { "type": "enum", "values": ["solid", "soft", "outline", "ghost"] },
         "color": { "type": "enum", "values": ["primary", "secondary", "danger"] },
         "pill": { "type": "boolean" },
         "block": { "type": "boolean" },
         "label": { "type": "string" },
-        "iconStart": { "type": "string" },
-        "iconEnd": { "type": "string" },
         "disabled": { "type": "boolean" },
         "loading": { "type": "boolean" },
-        "action": { "type": "object", "$ref": "./actions.schema.json" },
         "onClick": { "type": "callback", "payload": "void" }
       }
     },
@@ -292,7 +288,6 @@
       "category": "interactive",
       "copySemantics": "transparent",
       "props": {
-        "action": { "type": "object", "$ref": "./actions.schema.json" },
         "onClick": { "type": "callback", "payload": "void" },
         "disabled": { "type": "boolean" },
         "ariaLabel": { "type": "string" }
@@ -374,8 +369,8 @@
       }
     },
     {
-      "tag": "tabs",
-      "jsxName": "Tabs",
+      "tag": "segmented-control",
+      "jsxName": "SegmentedControl",
       "tier": "core",
       "category": "interactive",
       "copySemantics": "selected_option",
@@ -485,6 +480,7 @@
       "copySemantics": "image_alt",
       "internalProps": ["size"],
       "props": {
+        "id": { "type": "string" },
         "src": { "type": "string" },
         "alt": { "type": "string" },
         "size": { "type": "enum", "values": ["thumb", "sm", "md", "lg", "full"] },
@@ -551,9 +547,9 @@
             }
           }
         },
-        "orientation": { "type": "enum", "values": ["vertical", "horizontal"] },
+        "layout": { "type": "enum", "values": ["vertical", "horizontal"] },
         "stacked": { "type": "boolean" },
-        "showValues": { "type": "boolean" },
+        "showValueLabels": { "type": "boolean" },
         "valuePrefix": { "type": "string" },
         "valueSuffix": { "type": "string" }
       }
@@ -614,17 +610,7 @@
       "copySemantics": "image_alt",
       "props": {
         "viewBox": { "type": "string" },
-        "alt": { "type": "string" },
-        "elements": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "required": ["tag"],
-            "properties": {
-              "tag": { "type": "enum", "values": ["path", "circle", "rect", "line", "polyline", "polygon", "g", "text"] }
-            }
-          }
-        }
+        "alt": { "type": "string" }
       }
     },
     {
@@ -636,35 +622,6 @@
       "props": {
         "value": { "type": "string" },
         "block": { "type": "boolean" }
-      }
-    },
-    {
-      "tag": "timeline",
-      "jsxName": "Timeline",
-      "tier": "extended",
-      "category": "extended",
-      "copySemantics": "timeline_list",
-      "props": {
-        "title": { "type": "string" },
-        "subtitle": { "type": "string" },
-        "items": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "required": ["title"],
-            "properties": {
-              "time": { "type": "string" },
-              "step": { "type": "string" },
-              "title": { "type": "string" },
-              "subtitle": { "type": "string" },
-              "description": { "type": "string" },
-              "tags": {
-                "type": "array",
-                "items": { "type": "string" }
-              }
-            }
-          }
-        }
       }
     }
   ]

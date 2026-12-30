@@ -105,7 +105,7 @@ export const FORBIDDEN_NODE_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 export const INTERNAL_ACTION_TYPES: ReadonlySet<string> = new Set(["open_url"]);
-export const INTERNAL_MAP_MARKER_KEYS: ReadonlySet<string> = new Set(["image", "url"]);
+export const INTERNAL_MAP_MARKER_KEYS: ReadonlySet<string> = new Set(["image", "imageUrl", "url"]);
 export const INTERNAL_RUNTIME_IDENTIFIERS: ReadonlySet<string> = new Set(["useComponentResult"]);
 
 interface PolicyAstNode {

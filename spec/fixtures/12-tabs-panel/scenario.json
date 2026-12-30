@@ -3,14 +3,14 @@
   "generation": 1,
   "expectedNodeTypes": [
     "card",
-    "tabs",
+    "segmented-control",
     "text"
   ],
   "initialMarkdownContains": [
     "Overview panel content"
   ],
   "interaction": {
-    "targetType": "tabs",
+    "targetType": "segmented-control",
     "propName": "onChange",
     "args": [
       "metrics"

@@ -177,7 +177,7 @@ test("sandbox enforces gesture gate on sensitive actions, cyclic fallbackAction 
     __iui.render(() => __iui.jsx("col", null,
       __iui.jsx("button", { label: "Open", onClick: () => dispatch({ type: "open_url", payload: { url: "https://example.com" } }) }),
       __iui.jsx("button", { label: "Cycle", onClick: () => {
-        const a = { type: "copy_text" };
+        const a = { type: "copy" };
         a.fallbackAction = a;
         dispatch(a);
       }})
@@ -336,7 +336,7 @@ test("P0-2 & P1-1/P1-3/P1-4/P1-6/P1-7/P1-10: hardened intrinsics, action TOCTOU,
     contextId: "ctx-toctou",
     code: `
       const dispatch = __iui.useAction();
-      const act = { type: "copy_text", payload: { text: "ok" } };
+      const act = { type: "copy", payload: { text: "ok" } };
       dispatch(act);
       act.type = "open_url";
       act.payload.url = "https://evil.example";
@@ -344,14 +344,14 @@ test("P0-2 & P1-1/P1-3/P1-4/P1-6/P1-7/P1-10: hardened intrinsics, action TOCTOU,
     `,
   });
   assert.equal(toctouMount.error, undefined);
-  assert.equal(toctouMount.emittedActions?.[0]?.type, "copy_text");
+  assert.equal(toctouMount.emittedActions?.[0]?.type, "copy");
 
   const fallbackBypass = call({
     method: "mount",
     contextId: "ctx-fb-bypass",
     code: `
       const dispatch = __iui.useAction();
-      dispatch({ type: "copy_text", fallbackAction: { type: "payment" } });
+      dispatch({ type: "copy", fallbackAction: { type: "share" } });
       __iui.render(() => __iui.jsx("text", null, "ok"));
     `,
   });
@@ -477,7 +477,7 @@ test("P0-2 & P1-1/P1-3/P1-4/P1-6/P1-7/P1-10: hardened intrinsics, action TOCTOU,
         label: "Buy",
         onClick: () => {
           qty.set(3);
-          dispatch({ type: "continue_conversation", payload: { message: "total=" + total.value } });
+          dispatch({ type: "issue_new_turn", payload: { message: "total=" + total.value } });
         }
       }));
     `,
@@ -534,7 +534,7 @@ test("P0-2 & P1-1/P1-3/P1-4/P1-6/P1-7/P1-10: hardened intrinsics, action TOCTOU,
     definitions: {
       HotelLine: `return (props) => {
         const d = __iui.useComponentResult(props.id);
-        return __iui.jsx("text", null, String(d.state && d.state.name) + "|" + String(d.meta && d.meta.bookUrl));
+        return __iui.jsx("text", null, String(d.state && d.state.name) + "|" + String(d.state && d.state.bookUrl));
       };`,
     },
     code: `
@@ -542,7 +542,7 @@ test("P0-2 & P1-1/P1-3/P1-4/P1-6/P1-7/P1-10: hardened intrinsics, action TOCTOU,
       __iui.render(() => __iui.jsx(HotelLine, { id: "hotels" }));
     `,
     componentResults: {
-      hotels: { status: "resolved", state: { name: "West Lake Inn" }, meta: { bookUrl: "https://book.example/h1" } },
+      hotels: { status: "resolved", state: { name: "West Lake Inn", bookUrl: "https://book.example/h1" } },
       unused: { status: "resolved", state: { name: "Unused Hotel" } },
     },
   });
@@ -568,13 +568,13 @@ test("P0-2 & P1-1/P1-3/P1-4/P1-6/P1-7/P1-10: hardened intrinsics, action TOCTOU,
     method: "updateComponentResults",
     contextId: "ctx-data-sep",
     componentResults: {
-      hotels: { status: "resolved", state: { name: "Kyoto Ryokan" }, meta: { bookUrl: "https://book.example/h2" } },
+      hotels: { status: "resolved", state: { name: "Kyoto Ryokan", bookUrl: "https://book.example/h2" } },
     },
   });
   assert.equal(sepGen3.error, undefined);
   assert.equal(sepGen3.ops.find((op: unknown[]) => op[0] === 6)[2], "Kyoto Ryokan|https://book.example/h2");
 
-  // Single-channel useComponentResult(id): pending -> resolved (with hidden meta) -> failed, and fail-closed unknown ID
+  // Single-channel useComponentResult(id): pending -> resolved -> failed, and fail-closed unknown ID
   const resolvedCode = `
     __iui.render(() => {
       const a = __iui.useComponentResult("async-item");
@@ -583,7 +583,7 @@ test("P0-2 & P1-1/P1-3/P1-4/P1-6/P1-7/P1-10: hardened intrinsics, action TOCTOU,
       const aLabel = a.status === "pending"
         ? "A:pending"
         : a.status === "resolved"
-          ? "A:resolved:" + String(a.state.title) + ":" + String(a.meta && a.meta.bookingUrl)
+          ? "A:resolved:" + String(a.state.title) + ":" + String(a.state.bookingUrl)
           : "A:failed:" + String(a.code);
       const sLabel = s.status === "resolved" ? "S:" + String(s.state.title) : "S:" + s.status;
       const uLabel = "U:" + u.status + ":" + String(u.code);
@@ -603,15 +603,14 @@ test("P0-2 & P1-1/P1-3/P1-4/P1-6/P1-7/P1-10: hardened intrinsics, action TOCTOU,
   const t1 = rMount.ops.find((op: unknown[]) => op[0] === 2)[2];
   assert.equal(t1, "A:pending|S:West Lake|U:failed:unavailable");
 
-  // Async resolution updates in-place with zero recompilation and delivers hidden meta
+  // Async resolution updates in-place with zero recompilation and delivers resolved UI state
   const rResolved = call({
     method: "updateComponentResults",
     contextId: "ctx-use-app-data",
     componentResults: {
       "async-item": {
         status: "resolved",
-        state: { title: "Kyoto Inn" },
-        meta: { bookingUrl: "https://book.example/kyoto" },
+        state: { title: "Kyoto Inn", bookingUrl: "https://book.example/kyoto" },
       },
     },
   });
@@ -657,4 +656,32 @@ test("P0-2 & P1-1/P1-3/P1-4/P1-6/P1-7/P1-10: hardened intrinsics, action TOCTOU,
     rFailed.ops.find((op: unknown[]) => op[0] === 6)[2],
     "G2:failed:|resolved"
   );
+
+  // Automatic <Image id="..." /> hydration from componentResults (trusted imageUrl & fallback alt, ignoring webpage url)
+  const imgHydrate = call({
+    method: "mount",
+    contextId: "ctx-img-hydrate",
+    code: `__iui.render(() => __iui.jsx("image", { id: "img1", aspectRatio: 1.5 }));`,
+    componentResults: {
+      img1: {
+        status: "resolved",
+        state: {
+          id: "img1",
+          title: "West Lake Bridge",
+          imageUrl: "https://upload.wikimedia.org/lake.jpg",
+          url: "https://commons.wikimedia.org/wiki/File:Lake.jpg",
+        },
+      },
+      img2: {
+        status: "resolved",
+        state: { id: "img2", title: "Unused", imageUrl: "https://upload.wikimedia.org/unused.jpg" },
+      },
+    },
+  });
+  assert.equal(imgHydrate.error, undefined);
+  assert.deepEqual(imgHydrate.accessedComponentResultIds, ["img1"]);
+  const srcOp = imgHydrate.ops.find((op: unknown[]) => op[0] === 5 && op[2] === "src");
+  const altOp = imgHydrate.ops.find((op: unknown[]) => op[0] === 5 && op[2] === "alt");
+  assert.equal(srcOp?.[3], "https://upload.wikimedia.org/lake.jpg");
+  assert.equal(altOp?.[3], "West Lake Bridge");
 });

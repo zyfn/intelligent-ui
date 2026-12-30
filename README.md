@@ -9,7 +9,7 @@ Compile streaming Restricted MDX into native **SwiftUI** & **Web** UI—with **o
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-171717?style=flat-square" alt="MIT License" /></a>
   <img src="https://img.shields.io/badge/Swift_6-iOS_17%2B_%7C_macOS_14%2B-27272A?style=flat-square" alt="Swift 6 iOS 17+ and macOS 14+" />
   <img src="https://img.shields.io/badge/TypeScript-Node_22%2B-3F3F46?style=flat-square" alt="TypeScript Node 22+" />
-  <img src="https://img.shields.io/badge/Primitives-28_Core_%2B_5_Extended-52525B?style=flat-square" alt="33 Pure Native Primitives" />
+  <img src="https://img.shields.io/badge/Primitives-28_Core_%2B_4_Extended-52525B?style=flat-square" alt="32 Pure Native Primitives" />
 </p>
 
 <br />
@@ -22,8 +22,8 @@ Compile streaming Restricted MDX into native **SwiftUI** & **Web** UI—with **o
 
 ## Core Capabilities
 
-- **Server-Side Data Separation (MCP `CallToolResult` + `componentResults` + `useComponentResult(id)`)** — Tools return standard MCP `CallToolResult` (`content` / `structuredContent` for the model, `_meta.componentResults` for trusted UI media, checkout links, and forecasts). The host feeds `_meta.componentResults` out-of-band into `UISession.setComponentResults(...)` (and a session store such as Redis or SQL `tool_artifacts` for stateless multi-turn continuity). Models pass only a short `id` (`<ProductCard id="h1" />`, `<TransportCard id="t1" />`, `<WeatherCard id="w1" />`) hydrated via three-state `useComponentResult(id)` (`pending` skeleton → `resolved` → `failed`), while AST guards block model-authored `open_url` links and raw map marker URLs—eliminating URL hallucination, lazily streaming only referenced IDs, and pruning unreferenced IDs by exact runtime `accessedComponentResultIds`.
-- **Zero-Release Host Components (`defineComponent`)** — Ship 33 pure native primitives (`28 Core + 5 Extended`, zero WebViews) once on iOS/macOS/Web, and author or update reusable `.jsx` domain components (`ProductCard`, `TransportCard`, `WeatherCard`, `FollowUp`, calculators) purely on the server, shipped as deduplicated `UIProgramPayload.definitions` with zero mobile releases.
+- **Server-Side Data Separation (MCP `CallToolResult` + `componentResults` + `useComponentResult(id)`)** — Tools return standard MCP `CallToolResult` (`content` for the model, `structuredContent.componentResults` for trusted UI media, coordinates, checkout links, and forecasts). The host feeds `structuredContent.componentResults` out-of-band into `UISession.setComponentResults(...)` (and a session store such as Redis or SQL `tool_artifacts` for stateless multi-turn continuity). Models pass only a short `id` (`<Image id="img1" />`, `<Map markers={[{ id: "h1" }]} />`, `<ProductCard id="h1" />`, `<TransportCard id="t1" />`, `<WeatherCard id="w1" />`) hydrated via three-state `useComponentResult(id)` (`pending` skeleton → `resolved` → `failed`), while AST guards block model-authored `open_url` links and raw map marker URLs—eliminating URL hallucination, lazily streaming only referenced IDs, and pruning unreferenced IDs by exact runtime `accessedComponentResultIds`.
+- **Zero-Release Host Components (`defineComponent`)** — Ship 32 pure native primitives (`28 Core + 4 Extended`, zero WebViews) once on iOS/macOS/Web, and author or update reusable `.jsx` domain components (`ProductCard`, `TransportCard`, `WeatherCard`, `Timeline`, `FollowUp`, calculators) purely on the server, shipped as deduplicated `UIProgramPayload.definitions` with zero mobile releases.
 - **Unified Incremental Sandbox** — Single straight pipeline (no `static`/`interactive` split) executing in a hardened singleton `JavaScriptCore` / isolated `node:vm` / Web Worker runtime with 100% incremental 6-op Tree Diff, 60 fps local `signal()` interactivity, `programState` persistence, frozen built-ins/intrinsics, and a 50k step budget.
 
 ---
@@ -42,8 +42,8 @@ Historical captures from the previous `IUIChat.app` on iPhone Simulator with a l
   <tr>
     <td valign="top"><strong>Live Search &amp; Map</strong><br />Verified hotel photography, pricing cards, and native MapKit pins.</td>
     <td valign="top"><strong>Local JSC Reactivity</strong><br />Triple-slider calculator running <code>signal()</code> / <code>computed()</code> locally at 60 fps.</td>
-    <td valign="top"><strong>Real Media &amp; Tabs</strong><br />Remote photography with native segmented <code>&lt;Tabs&gt;</code> and comparison tables.</td>
-    <td valign="top"><strong>Multi-Control Program</strong><br /><code>RadioGroup</code>, dual <code>Slider</code>s, and native <code>Timeline</code> in one payload.</td>
+    <td valign="top"><strong>Real Media &amp; SegmentedControl</strong><br />Remote photography with native <code>&lt;SegmentedControl&gt;</code> and comparison tables.</td>
+    <td valign="top"><strong>Multi-Control Program</strong><br /><code>RadioGroup</code>, dual <code>Slider</code>s, and Tier-2 <code>Timeline</code> in one payload.</td>
   </tr>
 </table>
 
@@ -53,16 +53,16 @@ Historical captures from the previous `IUIChat.app` on iPhone Simulator with a l
 
 ```mermaid
 flowchart LR
-  TOOLS["MCP CallToolResult<br/>(structuredContent + _meta.componentResults)"]
-  MDX["LLM Restricted MDX<br/>(33 Primitives + Short-ID Components)"]
+  TOOLS["MCP CallToolResult<br/>(content + structuredContent.componentResults)"]
+  MDX["LLM Restricted MDX<br/>(32 Primitives + Short-ID Components)"]
   subgraph Server["Server · @intelligent-ui/compiler"]
     direction TB
     BIND["setComponentResults() — Out-of-Band<br/>componentResults Channel"]
     PIPE["Streaming Closer → AST Guard<br/>→ Component Definitions &amp; Step-Guard → Runtime Pruning"]
     BIND --> PIPE
   end
-  TOOLS -->|"structuredContent (zero URLs/_meta)"| MDX
-  TOOLS -->|"_meta.componentResults"| BIND
+  TOOLS -->|"content (compact IDs, zero URLs)"| MDX
+  TOOLS -->|"structuredContent.componentResults"| BIND
   MDX --> Server
   PIPE -->|"Code + Deduplicated Definitions + componentResults"| SBX["Singleton Sandbox<br/>(JavaScriptCore / Isolated VM / Worker)"]
   SBX -->|"6-op PatchOp[] Tree Diff"| STORE["VirtualNodeStore"]
@@ -88,15 +88,16 @@ const components = {
     description: "Commerce card hydrated by short tool id",
     props: { id: { type: "string", required: true } },
     source: `(props) => {
+      const send = useAction();
       const res = useComponentResult(props.id);
       if (res.status === "pending") return <Card><Loading variant="skeleton" /></Card>;
       if (res.status !== "resolved") return null;
-      const item = { ...(res.state || {}), ...(res.meta || {}) };
+      const item = res.state || {};
       return (
         <Card variant="default">
           <Image src={String(item.imageUrl || "")} aspectRatio={16 / 9} radius="lg" />
           <Title level={3}>{String(item.title || "")}</Title>
-          <Button label="Book" action={{ type: "open_url", payload: { url: String(item.bookingUrl || "") } }} />
+          <Button label="Book" onClick={() => send({ type: "open_url", payload: { url: String(item.bookingUrl || "") } })} />
         </Card>
       );
     }`,
@@ -106,12 +107,14 @@ const components = {
 const systemPrompt = generateSystemPromptSchema({ components });
 const ui = createUISession({ programId: messageId, components });
 
-// 1. Extract `_meta.componentResults` from MCP CallToolResult (keeping URLs/secrets out of LLM context)
+// 1. Extract `structuredContent.componentResults` from MCP CallToolResult (keeping URLs/secrets out of LLM context)
 ui.setComponentResults({
   h1: {
     status: "resolved",
-    state: { id: "h1", title: "West Lake Villa", price: 1880 },
-    meta: {
+    state: {
+      id: "h1",
+      title: "West Lake Villa",
+      price: 1880,
       imageUrl: "https://cdn.example/signed-long-photo.jpg",
       bookingUrl: "https://book.example/order?id=h1&sig=...",
     },
@@ -155,7 +158,7 @@ Only host-registered components may opt into the structural `Card.layout`, `Row.
 npm install && npm run build
 npm ci --prefix examples/chat-agent  # Separate Pi workspace, see its README for credentials
 npm run agent          # Pi server on 8787 and Web chat on 5173
-npm run gallery        # macOS/iOS native Primitive & Component Studio (33 primitives, 4 host components)
+npm run gallery        # macOS/iOS native Primitive & Component Studio (32 primitives, 5 host components)
 npm run eval:golden    # Offline compiler, Web replay, entity and grading regression tests
 node scripts/verify.mjs && npm run test:agent   # Cross-language gates & tests
 ```

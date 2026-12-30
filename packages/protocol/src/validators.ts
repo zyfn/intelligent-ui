@@ -19,10 +19,7 @@ export const STATE_LIMITS = {
 
 export const GESTURE_REQUIRED_ACTIONS: ReadonlySet<string> = new Set([
   "open_url",
-  "request_permission",
   "share",
-  "voice_input",
-  "payment",
 ]);
 
 export const FORBIDDEN_STATE_KEYS: ReadonlySet<string> = new Set([
@@ -251,7 +248,7 @@ export function validateActionEnvelope(action: ActionEnvelope): { ok: boolean; c
         };
       }
     } else if (
-      (actionType === "share" || actionType === "open_citation") &&
+      actionType === "share" &&
       payloadObj?.url !== undefined &&
       !isAllowedActionUrl(payloadObj.url)
     ) {
@@ -280,14 +277,6 @@ export function parseStandardAction(action: ActionEnvelope): StandardAction {
     case "open_url": {
       const url = str("url");
       if (url) return { type: "open_url", url };
-      break;
-    }
-    case "open_citation": {
-      const index = str("index");
-      if (index) {
-        const url = str("url");
-        return { type: "open_citation", index, ...(url ? { url } : {}) };
-      }
       break;
     }
     case "open_image_lightbox": {
@@ -320,20 +309,20 @@ export function parseStandardAction(action: ActionEnvelope): StandardAction {
       }
       break;
     }
-    case "continue_conversation": {
+    case "issue_new_turn": {
       const message = str("message");
       if (message) {
         const ctx =
           payload.context && typeof payload.context === "object" && !Array.isArray(payload.context)
             ? (payload.context as Record<string, PropValue>)
             : undefined;
-        return { type: "continue_conversation", message, ...(ctx ? { context: ctx } : {}) };
+        return { type: "issue_new_turn", message, ...(ctx ? { context: ctx } : {}) };
       }
       break;
     }
-    case "copy_text": {
+    case "copy": {
       const text = str("text");
-      if (text) return { type: "copy_text", text };
+      if (text) return { type: "copy", text };
       break;
     }
     case "share": {
@@ -347,15 +336,6 @@ export function parseStandardAction(action: ActionEnvelope): StandardAction {
         ...(url ? { url } : {}),
       };
     }
-    case "request_permission": {
-      const permission = str("permission");
-      if (permission) return { type: "request_permission", permission };
-      break;
-    }
-    case "voice_input":
-      return { type: "voice_input" };
-    case "payment":
-      return { type: "payment" };
   }
   return {
     type: "custom",
@@ -369,10 +349,12 @@ function isComponentResultEnvelope(value: unknown): value is ComponentResultEnve
   const obj = value as Record<string, unknown>;
   if (obj.status === "pending") return true;
   if (obj.status === "resolved") {
-    const validState = typeof obj.state === "object" && obj.state !== null && !Array.isArray(obj.state);
-    const validMeta =
-      obj.meta === undefined || (typeof obj.meta === "object" && obj.meta !== null && !Array.isArray(obj.meta));
-    return validState && validMeta;
+    return (
+      typeof obj.state === "object" &&
+      obj.state !== null &&
+      !Array.isArray(obj.state) &&
+      Object.keys(obj).every((k) => k === "status" || k === "state")
+    );
   }
   if (obj.status === "failed") {
     return (

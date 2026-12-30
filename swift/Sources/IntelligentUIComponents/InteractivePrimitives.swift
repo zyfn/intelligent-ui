@@ -31,21 +31,18 @@ struct ButtonPrimitiveView: View {
         let parent = element.parentId.flatMap { store.element(for: $0) }
         let inline = !block && parent?.type == "row"
         let metrics = ButtonMetrics(inline: inline)
-        let label = element.props["label"]?.stringValue ?? store.collectPlainText(nodeId: element.id)
+        let rawLabel = element.props["label"]?.stringValue ?? ""
+        let label = rawLabel.isEmpty ? store.collectPlainText(nodeId: element.id) : rawLabel
         let trimmedLabel = label.trimmingCharacters(in: .whitespacesAndNewlines)
-        let iconStartName = element.props["iconStart"]?.stringValue.flatMap { name in
-            IconPrimitiveView.canRenderGlyph(named: name, config: config) ? name : nil
-        }
-        let iconEndName = element.props["iconEnd"]?.stringValue.flatMap { name in
-            IconPrimitiveView.canRenderGlyph(named: name, config: config) ? name : nil
-        }
+        let childElements = element.children.compactMap { store.element(for: $0) }
+        let hasElementChildren = !childElements.isEmpty
+        let iconOnlyElement: VirtualElementNode? = (
+            !block && trimmedLabel.isEmpty && childElements.count == 1 && childElements[0].type == "icon"
+        ) ? childElements[0] : nil
         let isDisabled = element.props["disabled"]?.boolValue ?? false
         let loading = element.props["loading"]?.boolValue ?? false
         let interactionDisabled = isDisabled || loading
         let onClickCb = element.props["onClick"]?.callbackId
-        let declarativeAction = ActionEnvelope.from(propValue: element.props["action"])
-        let iconOnlyName = iconStartName ?? iconEndName
-        let isIconOnly = !block && trimmedLabel.isEmpty && iconOnlyName != nil
 
         let baseSolidFill = config.tokens.actionFill(colorName)
         let solidFill: Color = loading ? baseSolidFill.opacity(0.82) : baseSolidFill
@@ -53,6 +50,7 @@ struct ButtonPrimitiveView: View {
         let nonSolidForeground: Color = colorName == "danger"
             ? config.tokens.semanticForegroundColor(for: "danger")
             : config.tokens.semanticForegroundColor(for: "default")
+        let defaultForeground = variant == "solid" ? solidForeground : nonSolidForeground
         let spinnerScheme: ColorScheme = (variant == "solid")
             ? (colorScheme == .dark ? .light : .dark)
             : colorScheme
@@ -66,24 +64,21 @@ struct ButtonPrimitiveView: View {
             guard !loading && !isDisabled else { return }
             if let onClickCb {
                 config.onCallback(onClickCb, [])
-            } else if let declarativeAction,
-                      (try? ActionValidator.validate(declarativeAction, isUserInteraction: true)) != nil {
-                config.onAction(declarativeAction)
             }
         } label: {
-            if isIconOnly, let iconOnlyName {
+            if let iconOnlyElement {
                 Group {
                     if loading {
                         ProgressView()
                             .controlSize(.small)
-                            .tint(variant == "solid" ? solidForeground : nonSolidForeground)
+                            .tint(defaultForeground)
                             .colorScheme(spinnerScheme)
                     } else {
-                        ButtonIconGlyphView(name: iconOnlyName, size: 16, lineWidth: 1.9, config: config)
+                        buttonIconView(iconOnlyElement, defaultSize: 16, lineWidth: 1.9, fallbackColor: defaultForeground)
                     }
                 }
                 .frame(width: 44, height: 44)
-                .foregroundStyle(variant == "solid" ? solidForeground : nonSolidForeground)
+                .foregroundStyle(defaultForeground)
                 .background(buttonBackground(variant: variant, colorName: colorName, solidFill: solidFill), in: shape)
                 .overlay {
                     if variant == "outline" {
@@ -96,28 +91,39 @@ struct ButtonPrimitiveView: View {
                     }
                 }
                 .contentShape(shape)
-            } else if variant == "ghost" && block && iconEndName != nil {
+            } else if variant == "ghost" && block {
+                let ghostFontSize = CGFloat(max(13.5, config.tokens.bodySize - 0.5))
                 HStack(spacing: 10) {
                     if loading {
                         ProgressView()
                             .controlSize(.small)
                             .tint(nonSolidForeground)
-                    } else if let iconStartName {
-                        ButtonIconGlyphView(name: iconStartName, size: 14, lineWidth: 1.75, config: config)
-                            .foregroundStyle(config.tokens.semanticForegroundColor(for: "secondary"))
                     }
-                    SwiftUI.Text(label)
-                        .font(.system(
-                            size: CGFloat(max(13.5, config.tokens.bodySize - 0.5)),
-                            weight: .regular
-                        ))
-                        .multilineTextAlignment(.leading)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 8)
-                    if let iconEndName {
-                        ButtonIconGlyphView(name: iconEndName, size: 13, lineWidth: 1.75, config: config)
-                            .foregroundStyle(config.tokens.semanticForegroundColor(for: "tertiary"))
+                    if !rawLabel.isEmpty {
+                        SwiftUI.Text(rawLabel)
+                            .font(.system(size: ghostFontSize, weight: .regular))
+                            .multilineTextAlignment(.leading)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if hasElementChildren {
+                        ForEach(element.children, id: \.self) { cid in
+                            buttonChildView(
+                                cid,
+                                fontSize: ghostFontSize,
+                                fontWeight: .regular,
+                                iconSize: 13.5,
+                                iconLineWidth: 1.75,
+                                fallbackColor: nonSolidForeground,
+                                isBlockGhost: true
+                            )
+                        }
+                    } else if rawLabel.isEmpty {
+                        SwiftUI.Text(label)
+                            .font(.system(size: ghostFontSize, weight: .regular))
+                            .multilineTextAlignment(.leading)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 .padding(.horizontal, 2)
@@ -126,23 +132,36 @@ struct ButtonPrimitiveView: View {
                 .foregroundStyle(nonSolidForeground)
                 .contentShape(Rectangle())
             } else {
+                let textSize = CGFloat(max(14, config.tokens.captionSize))
+                let textWeight: Font.Weight = (variant == "solid" && !inline) ? .semibold : .medium
                 HStack(spacing: 6) {
                     if loading {
                         ProgressView()
                             .controlSize(.small)
-                            .tint(variant == "solid" ? solidForeground : nonSolidForeground)
+                            .tint(defaultForeground)
                             .colorScheme(spinnerScheme)
-                    } else if let iconStartName {
-                        ButtonIconGlyphView(name: iconStartName, size: 14, lineWidth: 1.85, config: config)
                     }
-                    SwiftUI.Text(label)
-                        .font(.system(
-                            size: CGFloat(max(14, config.tokens.captionSize)),
-                            weight: variant == "solid" && !inline ? .semibold : .medium
-                        ))
-                        .lineLimit(2)
-                    if let iconEndName {
-                        ButtonIconGlyphView(name: iconEndName, size: 14, lineWidth: 1.85, config: config)
+                    if !rawLabel.isEmpty {
+                        SwiftUI.Text(rawLabel)
+                            .font(.system(size: textSize, weight: textWeight))
+                            .lineLimit(2)
+                    }
+                    if hasElementChildren {
+                        ForEach(element.children, id: \.self) { cid in
+                            buttonChildView(
+                                cid,
+                                fontSize: textSize,
+                                fontWeight: textWeight,
+                                iconSize: 14,
+                                iconLineWidth: 1.85,
+                                fallbackColor: defaultForeground,
+                                isBlockGhost: false
+                            )
+                        }
+                    } else if rawLabel.isEmpty {
+                        SwiftUI.Text(label)
+                            .font(.system(size: textSize, weight: textWeight))
+                            .lineLimit(2)
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true)
@@ -150,7 +169,7 @@ struct ButtonPrimitiveView: View {
                 .padding(.vertical, metrics.verticalInset)
                 .frame(minWidth: block ? nil : 38, maxWidth: block ? .infinity : nil,
                        minHeight: metrics.visibleHeight)
-                .foregroundStyle(variant == "solid" ? solidForeground : nonSolidForeground)
+                .foregroundStyle(defaultForeground)
                 .background(buttonBackground(variant: variant, colorName: colorName, solidFill: solidFill), in: shape)
                 .overlay {
                     if variant == "outline" {
@@ -171,6 +190,54 @@ struct ButtonPrimitiveView: View {
         .allowsHitTesting(!interactionDisabled)
         .opacity(isDisabled && !loading ? 0.38 : 1.0)
         .accessibilityValue(loading ? config.strings.buttonLoading : "")
+    }
+
+    @ViewBuilder
+    private func buttonChildView(
+        _ nodeId: Int,
+        fontSize: CGFloat,
+        fontWeight: Font.Weight,
+        iconSize: CGFloat,
+        iconLineWidth: CGFloat,
+        fallbackColor: Color,
+        isBlockGhost: Bool
+    ) -> some View {
+        switch store.node(for: nodeId) {
+        case nil:
+            EmptyView()
+        case let .text(t):
+            SwiftUI.Text(t.text)
+                .font(.system(size: fontSize, weight: fontWeight))
+                .multilineTextAlignment(isBlockGhost ? .leading : .center)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+        case let .element(el):
+            if el.type == "icon" {
+                buttonIconView(el, defaultSize: iconSize, lineWidth: iconLineWidth, fallbackColor: fallbackColor)
+            } else if el.type == "spacer" {
+                Spacer(minLength: 8)
+            } else {
+                PrimitiveNodeView(store: store, nodeId: nodeId, config: config)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func buttonIconView(
+        _ iconEl: VirtualElementNode,
+        defaultSize: CGFloat,
+        lineWidth: CGFloat,
+        fallbackColor: Color
+    ) -> some View {
+        let name = iconEl.props["name"]?.stringValue ?? ""
+        if IconPrimitiveView.canRenderGlyph(named: name, config: config) {
+            let explicitColor = iconEl.props["color"]?.stringValue
+            let fgColor = explicitColor != nil
+                ? config.tokens.semanticForegroundColor(for: explicitColor)
+                : fallbackColor
+            ButtonIconGlyphView(name: name, size: defaultSize, lineWidth: lineWidth, config: config)
+                .foregroundStyle(fgColor)
+        }
     }
 
     private struct PressFeedback: ButtonStyle {
@@ -212,7 +279,6 @@ struct PressablePrimitiveView: View {
         let disabled = element.props["disabled"]?.boolValue ?? false
         let ariaLabel = element.props["ariaLabel"]?.stringValue
         let onClickCb = element.props["onClick"]?.callbackId
-        let declarativeAction = ActionEnvelope.from(propValue: element.props["action"])
 
         let content = AutoSpacedVStack(
             store: store,
@@ -221,16 +287,13 @@ struct PressablePrimitiveView: View {
             config: config
         )
 
-        if insidePressable || disabled || (onClickCb == nil && declarativeAction == nil) {
+        if insidePressable || disabled || onClickCb == nil {
             content
                 .opacity(disabled ? 0.45 : 1.0)
         } else {
             let button = Button {
                 if let onClickCb {
                     config.onCallback(onClickCb, [])
-                } else if let declarativeAction,
-                          (try? ActionValidator.validate(declarativeAction, isUserInteraction: true)) != nil {
-                    config.onAction(declarativeAction)
                 }
             } label: {
                 content

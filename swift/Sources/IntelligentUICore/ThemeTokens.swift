@@ -413,11 +413,11 @@ public struct IntelligentUITheme: Sendable, Equatable {
 public enum AutoSpacingResolver {
     private static let formControlTypes: Set<String> = [
         "button", "input", "textarea", "checkbox", "radio-group",
-        "tabs", "select", "slider", "date-picker",
+        "segmented-control", "select", "slider", "date-picker",
     ]
 
     public static let majorBlockTypes: Set<String> = [
-        "card", "table", "chart", "map", "carousel", "timeline",
+        "card", "table", "chart", "map", "carousel",
     ]
 
     public static func verticalSpacing(

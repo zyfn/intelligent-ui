@@ -13,7 +13,7 @@ function render(type: string, data: Record<string, PropValue>[], extra: Record<s
       [5, 1, "data", data],
       [5, 1, "xAxis", "x"],
       [5, 1, "series", [{ type, dataKey: "y", label: "Observed" }]],
-      [5, 1, "showValues", true],
+      [5, 1, "showValueLabels", true],
       [5, 1, "valuePrefix", "¥"],
     ],
     1,
@@ -39,7 +39,7 @@ test("Signed bars share a zero line, retain cents and distinguish missing from z
   assert.ok(neg!.height > pos!.height);
   assert.equal(zero!.height, 0);
   assert.ok(Math.abs(neg!.y - pos!.y - pos!.height) < 1e-6);
-  const horizontal = render("bar", rows, { orientation: "horizontal", stacked: true });
+  const horizontal = render("bar", rows, { layout: "horizontal", stacked: true });
   assert.match(horizontal, /−¥74.50/);
   assert.match(horizontal, /Observed —/);
   assert.doesNotMatch(horizontal, /width:-/);
@@ -91,7 +91,7 @@ test("Scale finite extremes before computing geometry or totals", () => {
   ];
   for (const type of ["bar", "line", "area", "scatter", "pie"]) render(type, rows);
   render("bar", rows, {
-    orientation: "horizontal",
+    layout: "horizontal",
     stacked: true,
     series: [
       { type: "bar", dataKey: "y" },

@@ -28,10 +28,20 @@ test("image search preserves image provenance and license and excludes non-image
   if (block.type !== "text") throw new Error("Missing tool text");
   const payload = JSON.parse(block.text);
   assert.equal(payload.images.length, 1);
-  assert.equal(payload.images[0].url, "https://upload.wikimedia.org/thumb/lake.jpg");
-  assert.equal(payload.images[0].pageUrl, "https://commons.wikimedia.org/wiki/File:Lake.jpg");
+  assert.equal(typeof payload.images[0].id, "string");
+  assert.match(payload.images[0].id, /^img\d+_[0-9a-f]{12}$/);
+  assert.equal("url" in payload.images[0], false);
+  assert.equal("imageUrl" in payload.images[0], false);
   assert.equal(payload.images[0].artistHtml, "Photo author");
   assert.equal(payload.images[0].license, "CC BY-SA 4.0");
+  const sc = result.structuredContent as Record<string, any>;
+  assert.equal(sc.images[0].imageUrl, "https://upload.wikimedia.org/thumb/lake.jpg");
+  assert.equal(sc.images[0].pageUrl, "https://commons.wikimedia.org/wiki/File:Lake.jpg");
+  const env = sc.componentResults[payload.images[0].id];
+  assert.equal(env.status, "resolved");
+  assert.equal(env.state.imageUrl, "https://upload.wikimedia.org/thumb/lake.jpg");
+  assert.equal(env.state.url, "https://commons.wikimedia.org/wiki/File:Lake.jpg");
+  assert.equal(Object.hasOwn(result.details, "structuredContent"), false);
 });
 
 test("upstream image search failures are errors, while valid empty results remain empty", async (t) => {

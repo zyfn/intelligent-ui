@@ -39,11 +39,11 @@ test("Moving children never duplicates a node or changes the source of an invali
 });
 const REPO_ROOT = resolve(__dirname, "../../..");
 
-test("33 primitives match spec/schema/primitives.schema.json 1:1", () => {
+test("32 primitives match spec/schema/primitives.schema.json 1:1", () => {
   const spec = JSON.parse(readFileSync(resolve(REPO_ROOT, "spec/schema/primitives.schema.json"), "utf8"));
   assert.equal(CORE_PRIMITIVE_TAGS.length, 28);
-  assert.equal(EXTENDED_PRIMITIVE_TAGS.length, 5);
-  assert.equal(PRIMITIVES.length, 33);
+  assert.equal(EXTENDED_PRIMITIVE_TAGS.length, 4);
+  assert.equal(PRIMITIVES.length, 32);
 
   const specTags = spec.primitives.map((p: { tag: string }) => p.tag).sort();
   const codeTags = PRIMITIVES.map((p) => p.tag).sort();
@@ -114,12 +114,13 @@ test("validateStateSnapshot enforces hard quotas (8KB, depth 8, keys 128, lone s
 
 test("validateActionEnvelope detects fallback cycles and gesture requirements", () => {
   const a: { type: string; fallbackAction?: ActionEnvelope } = { type: "open_url" };
-  const b: { type: string; fallbackAction?: ActionEnvelope } = { type: "copy_text", fallbackAction: a };
+  const b: { type: string; fallbackAction?: ActionEnvelope } = { type: "copy", fallbackAction: a };
   a.fallbackAction = b;
 
   assert.equal(validateActionEnvelope(a).code, "ACTION_CYCLE");
   assert.equal(isGestureRequiredAction("open_url"), true);
-  assert.equal(isGestureRequiredAction("copy_text"), false);
+  assert.equal(isGestureRequiredAction("share"), true);
+  assert.equal(isGestureRequiredAction("copy"), false);
 });
 
 test("parseUIProgramPayload accepts valid flat payload and rejects malformed ones", () => {
@@ -204,26 +205,15 @@ test("detectRenderAnomalies catches malformed runtime text without false positiv
   );
 
   const chartSpec = PRIMITIVE_BY_TAG.get("chart");
-  assert.ok(chartSpec?.allowedProps.includes("orientation"));
+  assert.ok(chartSpec?.allowedProps.includes("layout"));
+  assert.ok(chartSpec?.allowedProps.includes("showValueLabels"));
   assert.ok(chartSpec?.allowedProps.includes("stacked"));
-  assert.deepEqual(chartSpec?.enumProps?.orientation, ["vertical", "horizontal"]);
-
-  // Timeline exportMarkdown() parity
-  const ptStore = new VirtualNodeStore();
-  ptStore.apply(
-    [
-      [1, 1, "col"],
-      [1, 3, "timeline"],
-      [5, 3, "title", "Day 1"],
-      [5, 3, "items", [{ time: "08:30", title: "Morning Walk", description: "Quiet temple path" }]],
-      [4, 3, 1, 0],
-      [4, 1, 0, 0],
-    ],
-    1
-  );
-  const ptMd = ptStore.exportMarkdown();
-  assert.ok(ptMd.includes("### Day 1"));
-  assert.ok(ptMd.includes("- **08:30** Morning Walk — Quiet temple path"));
+  assert.deepEqual(chartSpec?.enumProps?.layout, ["vertical", "horizontal"]);
+  assert.equal(PRIMITIVE_BY_TAG.get("timeline"), undefined);
+  assert.ok(PRIMITIVE_BY_TAG.get("segmented-control"));
+  assert.ok(PRIMITIVE_BY_TAG.get("image")?.allowedProps.includes("id"));
+  assert.ok(PRIMITIVE_BY_TAG.get("text")?.allowedProps.includes("lineThrough"));
+  assert.equal(PRIMITIVE_BY_TAG.get("svg")?.allowedProps.includes("elements"), false);
 });
 
 test("P1 security & integrity: forbidden state keys, action URL scheme allowlist, and VirtualNodeStore cycle/duplicate guards", () => {
@@ -252,7 +242,7 @@ test("P1 security & integrity: forbidden state keys, action URL scheme allowlist
     );
     assert.equal(
       validateActionEnvelope({
-        type: "continue_conversation",
+        type: "issue_new_turn",
         payload: { message: "hi" },
         fallbackAction: { type: "open_url", payload: { url: badUrl } },
       }).code,
@@ -381,27 +371,29 @@ test("MessageBreak partitions top-level segments, ignores empty groups, keeps Di
   emptyBreakStore.apply([[6,4,"Ready"]],3);
   assert.deepEqual(emptyBreakStore.getMessageSegments(), [{index:0,nodeIds:[2]}]);
 
-  // ComponentResultEnvelope accepts optional out-of-band meta & definitions
-  const withMeta = parseUIProgramPayload({
+  // ComponentResultEnvelope resolved carries flat UI state only (rejects legacy meta) & definitions
+  const withResolved = parseUIProgramPayload({
     version: 1,
-    programId: "meta-payload",
+    programId: "resolved-payload",
     generation: 1,
     code: '__iui.render(() => __iui.jsx("text", null, "ok"));',
     definitions: { SampleCard: 'return () => __iui.jsx("card", null);' },
     componentResults: {
-      hotels: { status: "resolved", state: { count: 1 }, meta: { secretUrl: "https://book.example/1" } },
+      hotels: { status: "resolved", state: { count: 1, secretUrl: "https://book.example/1" } },
     },
     fallbackMarkdown: "ok",
   });
-  assert.equal((withMeta.componentResults?.hotels as { meta?: Record<string, unknown> })?.meta?.secretUrl, "https://book.example/1");
-  assert.ok(withMeta.definitions?.SampleCard?.includes("__iui.jsx"));
+  const hotelsEnv = withResolved.componentResults?.hotels;
+  assert.equal(hotelsEnv?.status, "resolved");
+  if (hotelsEnv?.status === "resolved") assert.equal(hotelsEnv.state.secretUrl, "https://book.example/1");
+  assert.ok(withResolved.definitions?.SampleCard?.includes("__iui.jsx"));
   assert.throws(() =>
     parseUIProgramPayload({
       version: 1,
-      programId: "bad-meta",
+      programId: "bad-envelope-meta",
       generation: 1,
       code: '__iui.render(() => __iui.jsx("text", null, "ok"));',
-      componentResults: { hotels: { status: "resolved", state: {}, meta: ["not-an-object"] } },
+      componentResults: { hotels: { status: "resolved", state: {}, meta: { extra: 1 } } },
       fallbackMarkdown: "ok",
     })
   );

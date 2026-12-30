@@ -45,7 +45,7 @@ export interface GuardOptions {
   /**
    * When true, validates a host-registered component body: permits `internalProps`,
    * `internalEnumValues`, `useComponentResult`, and external `open_url` actions while still
-   * enforcing the 33-primitive allowlist, enums, and security rules.
+   * enforcing the 32-primitive allowlist, enums, and security rules.
    * Defaults to `false` (strict LLM-authored MDX).
    */
   readonly allowInternalProps?: boolean;
@@ -325,7 +325,7 @@ export function validateAst(program: AstNode, options: GuardOptions = {}): AstGu
         if (!spec) {
           throw makeError(
             "UNKNOWN_PRIMITIVE",
-            `Unknown or disallowed JSX tag "<${rawTag}>". Only the 28 Core + 5 Extended primitives are allowed.`,
+            `Unknown or disallowed JSX tag "<${rawTag}>". Only the 28 Core + 4 Extended primitives are allowed.`,
             opening
           );
         }
@@ -432,17 +432,6 @@ export function validateAst(program: AstNode, options: GuardOptions = {}): AstGu
             }
           }
           if (strippedEnumAttr) continue;
-
-          if (!allowInternal && propName === "action" && (spec.tag === "button" || spec.tag === "pressable") && attr.value) {
-            const badAction = findDisallowedLlmAction(attr.value as AstNode);
-            if (badAction) {
-              throw makeError(
-                "INTERNAL_ACTION_DISALLOWED",
-                `Action "${badAction.actionType}" is reserved for host-registered components and cannot be authored directly by LLM output.`,
-                badAction.node as AstNode
-              );
-            }
-          }
 
           if (!allowInternal && spec.tag === "map" && propName === "markers" && attr.value) {
             enforceMapMarkersPolicy(

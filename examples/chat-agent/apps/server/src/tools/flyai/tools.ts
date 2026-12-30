@@ -1,4 +1,3 @@
-import { withEntities } from "../ui-results";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { Type, type TSchema } from "@earendil-works/pi-ai";
 import { createAgentTool } from "../define-tool";
@@ -11,7 +10,7 @@ const usageBoundary = "用返回的短 id 展示匹配项。住宿和景点用 P
 export function createFlyaiTools(client: FlyaiClient): AgentTool[] {
   function tool(command: FlyaiCommand, label: string, description: string, fields: Record<string, TSchema>) {
     return createAgentTool(`flyai_${command}`, label, `${description}\n${usageBoundary}`, Type.Object(fields, { additionalProperties: false }),
-      (args, signal) => client(command, args, signal), withEntities(command, flyaiResultAdapter(command)));
+      (args, signal) => client(command, args, signal), flyaiResultAdapter(command));
   }
   return [
     tool("search_poi", "FlyAI 门票景点查询", "查询景点、门票、真实图片与详情；未返回票价不等于免费。", {

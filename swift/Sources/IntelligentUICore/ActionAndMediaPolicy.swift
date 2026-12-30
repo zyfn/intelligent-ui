@@ -21,21 +21,6 @@ public final class ActionEnvelope: Sendable, Equatable, Codable {
             && lhs.fallbackAction == rhs.fallbackAction
     }
 
-    /// Parses a declarative `action` prop (`{ type, payload?, fallbackAction? }`)
-    /// from a `VirtualElementNode`'s `PropValue` so declarative buttons and pressables can dispatch
-    /// host actions (`open_url`, `continue_conversation`, etc.) directly on user gesture.
-    public static func from(propValue: PropValue?, maxDepth: Int = ActionValidator.maxFallbackDepth) -> ActionEnvelope? {
-        guard maxDepth >= 0,
-              let obj = propValue?.objectValue,
-              let type = obj["type"]?.stringValue,
-              !type.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            return nil
-        }
-        let payload = obj["payload"]?.objectValue
-        let fallback = obj["fallbackAction"].flatMap { from(propValue: $0, maxDepth: maxDepth - 1) }
-        return ActionEnvelope(type: type, payload: payload, fallbackAction: fallback)
-    }
-
     /// Strongly-typed decoding of standard built-in host actions (`spec/schema/actions.schema.json`).
     public var standardAction: StandardAction {
         let p = payload ?? [:]
@@ -48,10 +33,6 @@ public final class ActionEnvelope: Sendable, Equatable, Codable {
         case "open_url":
             if let url = nonEmpty("url") {
                 return .openURL(url)
-            }
-        case "open_citation":
-            if let index = nonEmpty("index") {
-                return .openCitation(index: index, url: nonEmpty("url"))
             }
         case "open_image_lightbox":
             if let src = nonEmpty("src") {
@@ -71,24 +52,16 @@ public final class ActionEnvelope: Sendable, Equatable, Codable {
                 }
                 return .openImageLightbox(src: src, alt: nonEmpty("alt"), images: items)
             }
-        case "continue_conversation":
+        case "issue_new_turn":
             if let message = nonEmpty("message") {
-                return .continueConversation(message: message, context: p["context"]?.objectValue)
+                return .issueNewTurn(message: message, context: p["context"]?.objectValue)
             }
-        case "copy_text":
+        case "copy":
             if let text = nonEmpty("text") {
-                return .copyText(text)
+                return .copy(text)
             }
         case "share":
             return .share(title: nonEmpty("title"), text: nonEmpty("text"), url: nonEmpty("url"))
-        case "request_permission":
-            if let permission = nonEmpty("permission") {
-                return .requestPermission(permission)
-            }
-        case "voice_input":
-            return .voiceInput
-        case "payment":
-            return .payment
         default:
             break
         }
@@ -108,14 +81,10 @@ public struct LightboxImageItem: Sendable, Equatable, Codable {
 
 public enum StandardAction: Sendable, Equatable {
     case openURL(String)
-    case openCitation(index: String, url: String?)
     case openImageLightbox(src: String, alt: String?, images: [LightboxImageItem])
-    case continueConversation(message: String, context: [String: PropValue]?)
-    case copyText(String)
+    case issueNewTurn(message: String, context: [String: PropValue]?)
+    case copy(String)
     case share(title: String?, text: String?, url: String?)
-    case requestPermission(String)
-    case voiceInput
-    case payment
     case custom(type: String, payload: [String: PropValue]?)
 }
 
@@ -131,10 +100,7 @@ public enum ActionValidator {
     public static let maxFallbackDepth: Int = 8
     public static let gestureRequiredTypes: Set<String> = [
         "open_url",
-        "request_permission",
         "share",
-        "voice_input",
-        "payment",
     ]
 
     /// Allows only `https://`, `http://`, or single-slash host-relative paths (`/...`, excluding `//...` and `/\...`).
@@ -211,7 +177,7 @@ public enum ActionValidator {
                         }
                     }
                 }
-            } else if (trimmedType == "share" || trimmedType == "open_citation"),
+            } else if trimmedType == "share",
                       let urlProp = node.payload?["url"],
                       urlProp != .null {
                 if !isAllowedActionURL(urlProp.stringValue) {

@@ -33,12 +33,12 @@
 | --- | --- |
 | 正文章节与自然分组 | Markdown、Title、Col，章节本身无需边框。 |
 | 文字角色与关键判断 | Text、Badge、Icon，清晰区分标题、数值与说明。 |
-| 主图、照片与图注 | Image 搭配邻近文字，完整构图需要 contain，多张图片可用 Carousel。 |
+| 主图、照片与图注 | `<Image id="..." />` 绑定工具短 id 自动水合，搭配邻近文字，完整构图需要 contain，多张图片可用 Carousel。 |
 | 独立对象与候选浏览 | 用工具返回的短 id 绑定 ProductCard、WeatherCard、TransportCard。多项可用 Carousel 或 Grid，单项直接展示。 |
 | 数量与关系 | Table、Chart、Math，用同一口径让用户核实关键判断。 |
 | 顺序与位置 | Timeline、Map，使用有依据的时间与点位，区分示意线和导航。 |
-| 选择、条件与联动 | Tabs、RadioGroup、Checkbox、Input、Slider。相关指标、图表和说明由同一份状态计算。 |
-| 操作与继续 | Button、Pressable、FollowUp，用 continue_conversation 携带实际选择。 |
+| 选择、条件与联动 | SegmentedControl、RadioGroup、Checkbox、Input、Slider。相关指标、图表和说明由同一份状态计算。 |
+| 操作与继续 | Button、Pressable、FollowUp，用 `onClick` + `useAction()` 派发 `issue_new_turn` 携带实际选择。 |
 | 需要独立边界的任务区域 | Card 按需使用，避免套在专用卡片外面。 |
 
 ## 4. 形成阅读节奏与有用交互

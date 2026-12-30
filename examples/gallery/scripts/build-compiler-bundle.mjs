@@ -103,7 +103,7 @@ async function main() {
     setup(build) {
       build.onLoad({ filter: /examples\/shared\/components\/sources\.mjs$/ }, (args) => {
         const compDir = dirname(args.path);
-        const names = ["PriceDisplay", "ProductCard", "TransportCard", "WeatherCard", "FollowUp"];
+        const names = ["PriceDisplay", "ProductCard", "TransportCard", "WeatherCard", "Timeline", "FollowUp"];
         const map = {};
         for (const n of names) {
           map[n] = readFileSync(resolve(compDir, `${n}.jsx`), "utf8").trim();
@@ -208,7 +208,7 @@ async function main() {
 
   const sizeKb = (statSync(OUTPUT_PATH).size / 1024).toFixed(1);
   console.log(
-    `[gallery:compiler-bundle] Built ${sizeKb} KB pure-ES2020 JSC bundle (bare vm smoke + 4 host components + streaming + pinpoint error PASSED) -> ${OUTPUT_PATH}`
+    `[gallery:compiler-bundle] Built ${sizeKb} KB pure-ES2020 JSC bundle (bare vm smoke + 5 host components + streaming + pinpoint error PASSED) -> ${OUTPUT_PATH}`
   );
 }
 

@@ -338,8 +338,13 @@ export function createUISession(options: UISessionOptions): UISession {
         }
 
         // Lazily attach only referenced componentResults on stream (exact AST refs, fail-open on dynamic props).
-        if (currentComponentResults && (hasCompiledDefs || sentDefinitions.size > 0)) {
-          const refs = compiledOut.staticComponentResultRefs;
+        const refs = compiledOut.staticComponentResultRefs;
+        const hasResultRef = Boolean(
+          hasCompiledDefs ||
+            sentDefinitions.size > 0 ||
+            (refs && (refs.ids.length > 0 || refs.hasDynamicProps))
+        );
+        if (currentComponentResults && hasResultRef) {
           const slice =
             !pruneUnusedComponentResults || !refs || refs.hasDynamicProps
               ? currentComponentResults

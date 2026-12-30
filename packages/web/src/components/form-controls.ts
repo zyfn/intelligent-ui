@@ -157,9 +157,9 @@ export function renderFormControl<T>(
       h("span", { style: { textDecoration: p.lineThrough && checked ? "line-through" : undefined } }, text(p.label)),
     );
   }
-  if (["tabs", "radio-group", "select"].includes(el.type)) {
+  if (["segmented-control", "radio-group", "select"].includes(el.type)) {
     const options = Array.isArray(p.options) ? p.options.filter(record) : [];
-    const selected = text(p.value, text(p.defaultValue, el.type === "tabs" ? text(options[0]?.value) : ""));
+    const selected = text(p.value, text(p.defaultValue, el.type === "segmented-control" ? text(options[0]?.value) : ""));
     if (el.type === "select") {
       return h(
         "select",
@@ -195,21 +195,21 @@ export function renderFormControl<T>(
         ),
       );
     }
-    const tabs = el.type === "tabs";
-    const vertical = !tabs && p.direction !== "row";
+    const segmented = el.type === "segmented-control";
+    const vertical = !segmented && p.direction !== "row";
     const group = {
       display: "flex",
       flexDirection: vertical ? "column" : "row",
-      gap: tabs ? "2px" : "8px",
+      gap: segmented ? "2px" : "8px",
       alignItems: "stretch",
-      flexWrap: tabs ? "nowrap" : "wrap",
+      flexWrap: segmented ? "nowrap" : "wrap",
       maxWidth: "100%",
       width: p.block === false ? "fit-content" : "100%",
-      overflowX: tabs ? "auto" : undefined,
+      overflowX: segmented ? "auto" : undefined,
       boxSizing: "border-box",
-      background: tabs ? t.cardSoftSurface : undefined,
+      background: segmented ? t.cardSoftSurface : undefined,
       borderRadius: "12px",
-      padding: tabs ? "3px" : 0,
+      padding: segmented ? "3px" : 0,
     };
     return h(
       "div",
@@ -232,25 +232,25 @@ export function renderFormControl<T>(
             style: {
               padding: "6px 12px",
               minWidth: "44px",
-              minHeight: tabs ? "38px" : "44px",
+              minHeight: segmented ? "38px" : "44px",
               boxSizing: "border-box",
               font: "inherit",
               fontSize: t.captionSize + "px",
               fontWeight: active ? 600 : 500,
               opacity: locked ? 0.46 : 1,
-              borderRadius: tabs ? "9px" : "16px",
-              border: tabs ? "none" : "1px solid " + (active ? t.accentColor : t.cardBorder),
-              whiteSpace: tabs ? "nowrap" : undefined,
-              flex: tabs ? "1 0 auto" : undefined,
-              boxShadow: tabs && active ? "0px 1px 3px rgba(0,0,0,.11)" : undefined,
-              background: tabs
+              borderRadius: segmented ? "9px" : "16px",
+              border: segmented ? "none" : "1px solid " + (active ? t.accentColor : t.cardBorder),
+              whiteSpace: segmented ? "nowrap" : undefined,
+              flex: segmented ? "1 0 auto" : undefined,
+              boxShadow: segmented && active ? "0px 1px 3px rgba(0,0,0,.11)" : undefined,
+              background: segmented
                 ? active
                   ? t.cardSurface
                   : "transparent"
                 : active
                   ? t.accentColor
                   : t.cardSoftSurface,
-              color: tabs ? (active ? t.textPrimary : t.textSecondary) : active ? t.onAccentColor : t.textPrimary,
+              color: segmented ? (active ? t.textPrimary : t.textSecondary) : active ? t.onAccentColor : t.textPrimary,
             },
           },
           text(o.label, option),

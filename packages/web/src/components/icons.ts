@@ -130,17 +130,25 @@ export function renderIconElement<TNode>(
   key: string,
   h: VNodeCreateElement<TNode>,
   tokens: WebThemeTokens,
-  iconResolver?: (name: string) => TNode | null | undefined
+  iconResolver?: (name: string) => TNode | null | undefined,
+  options?: { readonly inheritColor?: boolean; readonly defaultSizePx?: number }
 ): TNode {
   const iconName = str(el.props.name).trim();
-  const sizeToken = str(el.props.size, "md");
+  const explicitSize = str(el.props.size);
+  const sizeToken = explicitSize || "md";
   const isWeatherHero = sizeToken === "lg" && Boolean(WEATHER_ACCENT_COLORS[iconName]);
-  const sizePx = isWeatherHero ? 36 : (ICON_SIZE_PX[sizeToken] ?? 18);
+  const sizePx = isWeatherHero
+    ? 36
+    : explicitSize
+      ? (ICON_SIZE_PX[sizeToken] ?? 18)
+      : (options?.defaultSizePx ?? ICON_SIZE_PX[sizeToken] ?? 18);
   const explicitColor = str(el.props.color);
   const resolvedColor =
-    (!explicitColor || explicitColor === "default") && WEATHER_ACCENT_COLORS[iconName]
-      ? WEATHER_ACCENT_COLORS[iconName]!
-      : resolveSemanticColor(explicitColor || undefined, tokens);
+    !explicitColor && options?.inheritColor
+      ? "currentColor"
+      : (!explicitColor || explicitColor === "default") && WEATHER_ACCENT_COLORS[iconName]
+        ? WEATHER_ACCENT_COLORS[iconName]!
+        : resolveSemanticColor(explicitColor || undefined, tokens);
 
   const custom = iconResolver?.(iconName);
   if (custom !== undefined && custom !== null) {

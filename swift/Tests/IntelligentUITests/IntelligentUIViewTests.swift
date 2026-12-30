@@ -22,7 +22,7 @@ func intelligentUIViewFacadeEndToEnd() async throws {
         const dispatch = __iui.useAction();
         __iui.render(() => __iui.jsx("col", null,
           __iui.jsx("text", null, "Theme=" + __iui.theme + "|Count=" + count.value),
-          __iui.jsx("button", { label: "Bump", onClick: () => { count.set(count.value + 1); dispatch({ type: "continue_conversation", payload: { message: "next" } }); } })
+          __iui.jsx("button", { label: "Bump", onClick: () => { count.set(count.value + 1); dispatch({ type: "issue_new_turn", payload: { message: "next" } }); } })
         ));
         """,
         fallbackMarkdown: "Count 1"
@@ -49,7 +49,7 @@ func intelligentUIViewFacadeEndToEnd() async throws {
     }
     #expect(runtime.store.exportMarkdown().contains("Count=2"))
     #expect(receivedActions.count == 1)
-    #expect(receivedActions.first?.type == "continue_conversation")
+    #expect(receivedActions.first?.type == "issue_new_turn")
     #expect(reportedStates.last?["count"] == .number(2))
 
     // Generation 2 streaming update -> runs incremental Tree Diff & preserves live signal count=2!
@@ -62,7 +62,7 @@ func intelligentUIViewFacadeEndToEnd() async throws {
         __iui.render(() => __iui.jsx("col", null,
           __iui.jsx("text", null, "Theme=" + __iui.theme + "|Count=" + count.value),
           __iui.jsx("text", null, "Streamed footer"),
-          __iui.jsx("button", { label: "Bump", onClick: () => { count.set(count.value + 1); dispatch({ type: "continue_conversation", payload: { message: "next" } }); } })
+          __iui.jsx("button", { label: "Bump", onClick: () => { count.set(count.value + 1); dispatch({ type: "issue_new_turn", payload: { message: "next" } }); } })
         ));
         """,
         fallbackMarkdown: "Count 2"

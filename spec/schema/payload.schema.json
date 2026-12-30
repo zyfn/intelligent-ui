@@ -76,10 +76,6 @@
             "state": {
               "type": "object",
               "additionalProperties": true
-            },
-            "meta": {
-              "type": "object",
-              "additionalProperties": true
             }
           }
         },

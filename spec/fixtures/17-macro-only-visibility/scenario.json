@@ -7,6 +7,6 @@
     "<Col grow={true}><Text>A</Text></Col>",
     "<Icon name=\"circle\" size=\"xs\" />",
     "<Image src=\"https://example.com/a.jpg\" size=\"thumb\" />",
-    "<Button label=\"Next\" iconEnd=\"arrow-right\" />"
+    "<Row gap=\"sm\"><Text>A</Text></Row>"
   ]
 }

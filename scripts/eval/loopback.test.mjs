@@ -4,20 +4,19 @@ import { compileMdx } from "@intelligent-ui/compiler";
 import { CHECKLIST_ITEMS, CHECKLIST_QUESTION, prepareLoopback, scoreLoopback } from "./loopback.mjs";
 
 function checklist({
-  callback = false,
   context = "{ packed: selected.value }",
   message = CHECKLIST_QUESTION,
   checked = "selected.value.includes(item)",
   disabled = false,
 } = {}) {
-  const action = `{ type: "continue_conversation", payload: { message: ${JSON.stringify(message)}, context: ${context} } }`;
+  const action = `{ type: "issue_new_turn", payload: { message: ${JSON.stringify(message)}, context: ${context} } }`;
   const mdx = `export const selected = signal([]);
 const items = ${JSON.stringify([...CHECKLIST_ITEMS].reverse())};
 const send = useAction();
 <Card>
   {items.map((item) => <Checkbox key={item} label={item} checked={${checked}}
     onChange={(v) => selected.set(v ? selected.value.concat([item]) : selected.value.filter((x) => x !== item))} />)}
-  <Button label="检查遗漏" disabled={${disabled}} ${callback ? `onClick={() => send(${action})}` : `action={${action}}`} />
+  <Button label="检查遗漏" disabled={${disabled}} onClick={() => send(${action})} />
 </Card>`;
   return compileMdx(mdx, { programId: "checklist-test", fallbackMarkdown: "Checklist" }).payload;
 }
@@ -29,11 +28,9 @@ const expected = {
   uncheckedItems: ["头盔", "雪袜"],
 };
 
-for (const callback of [false, true]) {
-  test(`checklist forwards the live ${callback ? "useAction" : "declarative"} payload after independent toggles`, async () => {
-    assert.deepEqual(await prepareLoopback(checklist({ callback })), expected);
-  });
-}
+test("checklist forwards the live useAction payload after independent toggles", async () => {
+  assert.deepEqual(await prepareLoopback(checklist()), expected);
+});
 
 test("checklist rejects missing, inert, coupled and blocked controls", async () => {
   await assert.rejects(prepareLoopback(null), /missing first-turn/);

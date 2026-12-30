@@ -24,9 +24,9 @@ function inspect(store) {
     if (n.kind === "text") return;
     const p = n.props;
     const event = ["button","pressable"].includes(n.type) ? "onClick" : "onChange";
-    if (["slider","select","radio-group","tabs","checkbox","button","pressable","input","textarea","date-picker"].includes(n.type)
+    if (["slider","select","radio-group","segmented-control","checkbox","button","pressable","input","textarea","date-picker"].includes(n.type)
       || p[event]?.$cb !== undefined) controls.push({tag:n.type,props:p,event});
-    if (["chart","table","timeline","image"].includes(n.type)) graphics.push({tag:n.type,props:p});
+    if (["chart","table","image"].includes(n.type)) graphics.push({tag:n.type,props:p});
     n.children.forEach(visit);
   }
   store.rootIds.forEach(visit);
@@ -62,7 +62,7 @@ function argumentsFor({tag,props:p}) {
     const indices = count <= 8 ? Array.from({length:count+1},(_,i) => i) : [0,Math.floor(count/2),count];
     values = indices.map(i => Number((min+i*step).toPrecision(12)));
     current ??= min;
-  } else if (["radio-group","tabs","select"].includes(tag)) {
+  } else if (["radio-group","segmented-control","select"].includes(tag)) {
     values = (p.options ?? []).filter(o => !o.disabled).map(o => o.value);
     if (values.length > 9) values = [values[0],values[Math.floor(values.length/2)],values.at(-1)];
   } else return [];

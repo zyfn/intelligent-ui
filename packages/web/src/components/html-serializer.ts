@@ -106,17 +106,6 @@ export function renderSvgElement<TNode>(
 ): TNode {
   const strVal = (v: PropValue | undefined, fallback = ""): string =>
     typeof v === "string" ? v : typeof v === "number" ? String(v) : fallback;
-  const elems = Array.isArray(el.props.elements) ? (el.props.elements as Record<string, PropValue>[]) : [];
-  const safeElems = elems
-    .filter((item) => item && typeof item === "object" && SVG_ALLOWED_TAGS.has(strVal(item.tag).toLowerCase()))
-    .map((item, i) => {
-      const safeAttrs = sanitizeSvgChildAttrs(item);
-      return h(
-        strVal(item.tag).toLowerCase(),
-        { key: `s-${i}`, ...safeAttrs },
-        typeof item.text === "string" ? item.text : undefined
-      );
-    });
   const renderSvgChild = (cid: number, idx: number): TNode | null => {
     const child = store.getNode(cid);
     if (!child || child.kind !== "element") return null;
@@ -137,7 +126,6 @@ export function renderSvgElement<TNode>(
   return h(
     "svg",
     { key, "data-iui": "svg", viewBox: strVal(el.props.viewBox, "0 0 100 100"), role: "img", "aria-label": strVal(el.props.alt) },
-    ...safeElems,
     ...childElems
   );
 }

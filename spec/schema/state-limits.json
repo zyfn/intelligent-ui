@@ -65,10 +65,7 @@
     "forbidCycles": true,
     "gestureRequiredActionTypes": [
       "open_url",
-      "request_permission",
-      "share",
-      "voice_input",
-      "payment"
+      "share"
     ]
   }
 }

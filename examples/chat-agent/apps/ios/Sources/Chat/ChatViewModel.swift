@@ -131,16 +131,16 @@ final class ChatViewModel: ObservableObject {
 
     func handle(_ action: ActionEnvelope) {
         switch action.standardAction {
-        case let .continueConversation(message, context):
+        case let .issueNewTurn(message, context):
             Task { _ = await send(message, context: context) }
         case let .openURL(raw):
             open(raw)
-        case let .openCitation(_, raw):
-            if let raw { open(raw) }
         case let .openImageLightbox(src, _, _):
             open(src)
-        case let .copyText(text):
+        case let .copy(text):
             UIPasteboard.general.string = text
+        case let .custom(type, payload) where type == "open_citation":
+            if let raw = payload?["url"]?.stringValue { open(raw) }
         default:
             if let fallback = action.fallbackAction { handle(fallback) }
         }

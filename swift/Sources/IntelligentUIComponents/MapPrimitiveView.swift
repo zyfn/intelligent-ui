@@ -591,7 +591,7 @@ struct MapPrimitiveView: View {
         return min(max(40_000_000.0 / pow(2.0, zoom), 600), 2_000_000)
     }
 
-    private func parseMarkers(crs: String) -> [MarkerPlace] {
+    func parseMarkers(crs: String) -> [MarkerPlace] {
         guard let arr = element.props["markers"]?.arrayValue else { return [] }
         var out: [MarkerPlace] = []
         for (idx, item) in arr.enumerated() {
@@ -602,35 +602,24 @@ struct MapPrimitiveView: View {
                 continue
             }
             let id = obj["id"]?.displayString ?? "pin-\(idx)"
-            let rawTitle = obj["title"]?.stringValue
-                ?? obj["label"]?.stringValue
-                ?? obj["name"]?.stringValue
-                ?? id
+            let trim: (PropValue?) -> String? = { val in
+                guard let s = val?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty else { return nil }
+                return s
+            }
+            let rawTitle = obj["title"]?.stringValue ?? obj["label"]?.stringValue ?? obj["name"]?.stringValue ?? id
             let title = stripLeadingOrdinalPrefix(rawTitle).trimmingCharacters(in: .whitespacesAndNewlines)
             guard !title.isEmpty else { continue }
-            let subtitle = (obj["subtitle"]?.stringValue ?? obj["description"]?.stringValue)?
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            let rawImage = (obj["image"]?.stringValue ?? obj["imageUrl"]?.stringValue)?
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            let resolvedImg = resolveMediaURL(rawImage)
-            let detailURL = obj["url"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
-            let rawGroup = (obj["group"]?.stringValue ?? obj["day"]?.stringValue)?
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            let group = (rawGroup?.isEmpty == true) ? nil : rawGroup
-            let number = out.count + 1
-            let displayCoord = MapCoordinateTransform.toDisplay(lat: lat, lng: lng, sourceCRS: crs)
-            let routingCoord = MapRouteCoord(MapCoordinateTransform.toRoutingWgs84(lat: lat, lng: lng, sourceCRS: crs))
+            let subtitle = trim(obj["subtitle"]) ?? trim(obj["description"])
+            let resolvedImg = resolveMediaURL(trim(obj["image"]) ?? trim(obj["imageUrl"]))
+            let detailURL = trim(obj["url"])
+            let group = trim(obj["group"]) ?? trim(obj["day"])
+            let markerCRS = trim(obj["crs"]) ?? crs
+            let displayCoord = MapCoordinateTransform.toDisplay(lat: lat, lng: lng, sourceCRS: markerCRS)
+            let routingCoord = MapRouteCoord(MapCoordinateTransform.toRoutingWgs84(lat: lat, lng: lng, sourceCRS: markerCRS))
             out.append(MarkerPlace(
-                index: out.count,
-                id: id,
-                number: number,
-                group: group,
-                coordinate: displayCoord,
-                routingCoordinate: routingCoord,
-                title: title,
-                subtitle: (subtitle?.isEmpty == true) ? nil : subtitle,
-                imageURL: resolvedImg,
-                detailURL: (detailURL?.isEmpty == true) ? nil : detailURL
+                index: out.count, id: id, number: out.count + 1, group: group,
+                coordinate: displayCoord, routingCoordinate: routingCoord,
+                title: title, subtitle: subtitle, imageURL: resolvedImg, detailURL: detailURL
             ))
         }
         return out

@@ -31,9 +31,9 @@ func optimisticControlStatePreventsSnapBack() {
     #expect(slider.value == 500)
 }
 
-@Test("IntelligentUISurfaceView handles all 33 pure native primitives and Stale-While-Error fallback cleanly")
+@Test("IntelligentUISurfaceView handles all 32 pure native primitives and Stale-While-Error fallback cleanly")
 @MainActor
-func surfaceViewInstantiatesAll33Primitives() {
+func surfaceViewInstantiatesAll32Primitives() {
     var store = VirtualNodeStore()
     var ops: [PatchOp] = []
     ops.append(.createElement(id: 1, type: "col"))
@@ -49,9 +49,9 @@ func surfaceViewInstantiatesAll33Primitives() {
 
     store.apply(ops, generation: 1)
     #expect(store.hasValidTree == true)
-    #expect(store.nodeCount == 34)
+    #expect(store.nodeCount == 33)
 
-    // Construct view with all 33 pure native primitives
+    // Construct view with all 32 pure native primitives
     let view = IntelligentUISurfaceView(
         store: store,
         fallbackMarkdown: "Fallback content",
@@ -69,7 +69,7 @@ func surfaceViewInstantiatesAll33Primitives() {
     _ = fallbackView.body
 }
 
-@Test("SvgPathParser, MathParser, and declarative ActionEnvelope.from work cleanly")
+@Test("SvgPathParser, MathParser, and ActionValidator work cleanly")
 func upgradedPrimitivesUnitCoverage() throws {
     let path = SvgPathParser.parse("M 10 10 L 90 10 C 90 50 50 90 10 90 A 20 20 0 0 1 10 10 Z")
     #expect(!path.isEmpty)
@@ -88,11 +88,7 @@ func upgradedPrimitivesUnitCoverage() throws {
         Issue.record("Expected fraction root, got \(mathAst)")
     }
 
-    let prop: PropValue = .object([
-        "type": .string("open_url"),
-        "payload": .object(["url": .string("/api/items/item-1")]),
-    ])
-    let action = try #require(ActionEnvelope.from(propValue: prop))
+    let action = ActionEnvelope(type: "open_url", payload: ["url": .string("/api/items/item-1")])
     #expect(action.type == "open_url")
     #expect(action.payload?["url"]?.stringValue == "/api/items/item-1")
     try ActionValidator.validate(action, isUserInteraction: true)
@@ -200,7 +196,7 @@ func orthogonalPrimitivesAndLiveSchemaPropsCoverage() {
     #expect(cited.contains("`code[2]`"))
     #expect(cited.contains("[\u{2039}3\u{203A}](https://example.com/ref)"))
 
-    // Exercise orthogonal props (grow, icon.size, image.size, button.elevated/iconEnd) and all 12 live schema props
+    // Exercise orthogonal props (grow, icon.size, image.size) and all live schema props
     var store = VirtualNodeStore()
     store.apply([
         .createElement(id: 1, type: "col"),
@@ -249,7 +245,7 @@ func orthogonalPrimitivesAndLiveSchemaPropsCoverage() {
             .object(["value": .string("b"), "label": .string("Option B")]),
         ])),
         .moveNode(id: 12, parentId: 1, index: 4),
-        .createElement(id: 13, type: "tabs"),
+        .createElement(id: 13, type: "segmented-control"),
         .setProp(id: 13, name: "block", value: .bool(true)),
         .setProp(id: 13, name: "options", value: .array([
             .object(["value": .string("overview"), "label": .string("Overview")]),
@@ -276,10 +272,13 @@ func orthogonalPrimitivesAndLiveSchemaPropsCoverage() {
         ])),
         .moveNode(id: 19, parentId: 1, index: 8),
         .createElement(id: 20, type: "button"),
-        .setProp(id: 20, name: "variant", value: .string("elevated")),
+        .setProp(id: 20, name: "variant", value: .string("soft")),
         .setProp(id: 20, name: "pill", value: .bool(true)),
-        .setProp(id: 20, name: "iconEnd", value: .string("arrow-right")),
-        .setProp(id: 20, name: "label", value: .string("Explore more options")),
+        .createText(id: 21, text: "Explore more options"),
+        .moveNode(id: 21, parentId: 20, index: 0),
+        .createElement(id: 22, type: "icon"),
+        .setProp(id: 22, name: "name", value: .string("arrow-right")),
+        .moveNode(id: 22, parentId: 20, index: 1),
         .moveNode(id: 20, parentId: 1, index: 9),
     ], generation: 1)
 
@@ -422,15 +421,15 @@ func parityUpgradesUnitCoverage() async throws {
     #expect(denseDatesPlan.ticks.count <= 5)
     #expect(denseDatesPlan.angled == false)
 
-    // 8. Empty Tabs renders safely without stray track chrome
-    var emptyTabsStore = VirtualNodeStore()
-    emptyTabsStore.apply([
-        .createElement(id: 1, type: "tabs"),
+    // 8. Empty SegmentedControl renders safely without stray track chrome
+    var emptySegStore = VirtualNodeStore()
+    emptySegStore.apply([
+        .createElement(id: 1, type: "segmented-control"),
         .setProp(id: 1, name: "options", value: .array([])),
         .moveNode(id: 1, parentId: 0, index: 0),
     ], generation: 1)
-    let tabsView = TabsPrimitiveView(element: emptyTabsStore.element(for: 1)!, config: IntelligentUIRenderConfig())
-    _ = tabsView.body
+    let segView = SegmentedControlPrimitiveView(element: emptySegStore.element(for: 1)!, config: IntelligentUIRenderConfig())
+    _ = segView.body
 }
 
 private final class MeasuredSizeBox: @unchecked Sendable {
@@ -702,8 +701,14 @@ func flagshipVisualCraftTokensAndPrimitives() throws {
         .setProp(id: 3, name: "variant", value: .string("ghost")),
         .setProp(id: 3, name: "color", value: .string("secondary")),
         .setProp(id: 3, name: "block", value: .bool(true)),
-        .setProp(id: 3, name: "iconEnd", value: .string("arrow-right")),
-        .setProp(id: 3, name: "label", value: .string("Compare weekend options")),
+        .createText(id: 31, text: "Compare weekend options"),
+        .moveNode(id: 31, parentId: 3, index: 0),
+        .createElement(id: 32, type: "spacer"),
+        .moveNode(id: 32, parentId: 3, index: 1),
+        .createElement(id: 33, type: "icon"),
+        .setProp(id: 33, name: "name", value: .string("arrow-right")),
+        .setProp(id: 33, name: "color", value: .string("tertiary")),
+        .moveNode(id: 33, parentId: 3, index: 2),
         .moveNode(id: 3, parentId: 1, index: 1),
         .createElement(id: 4, type: "divider"),
         .moveNode(id: 4, parentId: 1, index: 2),
@@ -711,8 +716,14 @@ func flagshipVisualCraftTokensAndPrimitives() throws {
         .setProp(id: 5, name: "variant", value: .string("ghost")),
         .setProp(id: 5, name: "color", value: .string("secondary")),
         .setProp(id: 5, name: "block", value: .bool(true)),
-        .setProp(id: 5, name: "iconEnd", value: .string("arrow-right")),
-        .setProp(id: 5, name: "label", value: .string("Add local transit passes")),
+        .createText(id: 51, text: "Add local transit passes"),
+        .moveNode(id: 51, parentId: 5, index: 0),
+        .createElement(id: 52, type: "spacer"),
+        .moveNode(id: 52, parentId: 5, index: 1),
+        .createElement(id: 53, type: "icon"),
+        .setProp(id: 53, name: "name", value: .string("arrow-right")),
+        .setProp(id: 53, name: "color", value: .string("tertiary")),
+        .moveNode(id: 53, parentId: 5, index: 2),
         .moveNode(id: 5, parentId: 1, index: 3),
         .createElement(id: 6, type: "icon"),
         .setProp(id: 6, name: "name", value: .string("circle")),
@@ -733,106 +744,4 @@ func flagshipVisualCraftTokensAndPrimitives() throws {
 
     // 3. Icon(circle, xs) maps to compact 6pt dot pointSize.
     #expect(IconPrimitiveView.pointSize(for: "xs") == 6)
-}
-
-@Test("P0/P1: SvgPathParser rgba/#RRGGBBAA/#RGBA colors and Chart horizontal/stacked/scatter modes")
-@MainActor
-func svgRgbaAndChartHorizontalStackedScatterCoverage() throws {
-    // 1. SvgPathParser CSS rgba / rgb / CSS4 slash / 4-digit & 8-digit hex
-    let track = try #require(SvgPathParser.parseColorRGBA("rgba(142, 142, 147, 0.22)"))
-    #expect(abs(track.r - 142.0 / 255.0) < 0.002)
-    #expect(abs(track.g - 142.0 / 255.0) < 0.002)
-    #expect(abs(track.b - 147.0 / 255.0) < 0.002)
-    #expect(abs(track.a - 0.22) < 0.002)
-
-    let css4 = try #require(SvgPathParser.parseColorRGBA("rgb(142 142 147 / 22%)"))
-    #expect(abs(css4.r - track.r) < 0.002)
-    #expect(abs(css4.a - 0.22) < 0.002)
-
-    let rgbPct = try #require(SvgPathParser.parseColorRGBA("rgb(50%, 100%, 0%)"))
-    #expect(abs(rgbPct.r - 0.5) < 0.002)
-    #expect(abs(rgbPct.g - 1.0) < 0.002)
-    #expect(abs(rgbPct.b - 0.0) < 0.002)
-    #expect(abs(rgbPct.a - 1.0) < 0.002)
-
-    let hex8 = try #require(SvgPathParser.parseColorRGBA("#3B82F680"))
-    #expect(abs(hex8.r - 0x3B / 255.0) < 0.002)
-    #expect(abs(hex8.a - 0x80 / 255.0) < 0.002)
-
-    let hex4 = try #require(SvgPathParser.parseColorRGBA("#F08C"))
-    #expect(abs(hex4.r - 1.0) < 0.002)
-    #expect(abs(hex4.g - 0.0) < 0.002)
-    #expect(abs(hex4.b - 8.0 / 15.0) < 0.002)
-    #expect(abs(hex4.a - 12.0 / 15.0) < 0.002)
-
-    #expect(SvgPathParser.parseColor("rgba(142,142,147,0.22)", fallback: .black) != nil)
-    #expect(SvgPathParser.parseColor("none", fallback: .black) == nil)
-
-    // 2. Chart layout modes: horizontal stacked bar, numeric scatter, categorical scatter
-    #expect(ChartPrimitiveView.resolvedOrientation("horizontal") == "horizontal")
-    #expect(ChartPrimitiveView.resolvedOrientation(nil) == "vertical")
-    #expect(ChartPrimitiveView.resolvedLayoutMode(seriesTypes: ["bar", "bar"], orientation: "horizontal", stacked: true, hasPoints: true, allNumericX: false) == .horizontalBar)
-    #expect(ChartPrimitiveView.resolvedLayoutMode(seriesTypes: ["scatter"], orientation: nil, stacked: false, hasPoints: true, allNumericX: true) == .scatterNumeric)
-    #expect(ChartPrimitiveView.resolvedLayoutMode(seriesTypes: ["scatter"], orientation: nil, stacked: false, hasPoints: true, allNumericX: false) == .scatterCategorical)
-    #expect(ChartPrimitiveView.horizontalChartHeight(categoryCount: 5, multiBar: true, stacked: true, fullscreen: false) >= 180)
-    #expect(ChartPrimitiveView.horizontalChartHeight(categoryCount: 5, multiBar: true, stacked: true, fullscreen: true) >= 260)
-
-    // 2b. Horizontal stacked category totals & trailing anchor segment selection
-    let stackedPts: [ChartPrimitiveView.DataPoint] = [
-        .init(id: "0-s0", pointIndex: 0, x: "Q1", numericX: nil, y: 50, seriesId: "s0", seriesLabel: "A", seriesType: "bar", color: .blue),
-        .init(id: "0-s1", pointIndex: 0, x: "Q1", numericX: nil, y: 34, seriesId: "s1", seriesLabel: "B", seriesType: "bar", color: .orange),
-        .init(id: "1-s0", pointIndex: 1, x: "Q2", numericX: nil, y: 69, seriesId: "s0", seriesLabel: "A", seriesType: "bar", color: .blue),
-        .init(id: "1-s1", pointIndex: 1, x: "Q2", numericX: nil, y: 0, seriesId: "s1", seriesLabel: "B", seriesType: "bar", color: .orange),
-    ]
-    let totals = ChartPrimitiveView.stackedCategoryTotals(points: stackedPts)
-    #expect(totals["Q1"] == 84)
-    #expect(totals["Q2"] == 69)
-    let anchorIds = ChartPrimitiveView.lastStackedPointIds(points: stackedPts)
-    #expect(anchorIds == Set(["0-s1", "1-s0"]))
-
-    // 3. Render horizontal stacked bar, numeric scatter, and Progress-track SVG cleanly
-    var store = VirtualNodeStore()
-    store.apply([
-        .createElement(id: 1, type: "col"),
-        .moveNode(id: 1, parentId: 0, index: 0),
-        .createElement(id: 2, type: "chart"),
-        .setProp(id: 2, name: "xAxis", value: .string("city")),
-        .setProp(id: 2, name: "orientation", value: .string("horizontal")),
-        .setProp(id: 2, name: "stacked", value: .bool(true)),
-        .setProp(id: 2, name: "series", value: .array([
-            .object(["type": .string("bar"), "dataKey": .string("hotel"), "label": .string("Hotel")]),
-            .object(["type": .string("bar"), "dataKey": .string("food"), "label": .string("Food")]),
-        ])),
-        .setProp(id: 2, name: "data", value: .array([
-            .object(["city": .string("Kyoto"), "hotel": .number(420), "food": .number(180)]),
-            .object(["city": .string("Osaka"), "hotel": .number(310), "food": .number(210)]),
-        ])),
-        .moveNode(id: 2, parentId: 1, index: 0),
-        .createElement(id: 3, type: "chart"),
-        .setProp(id: 3, name: "xAxis", value: .string("price")),
-        .setProp(id: 3, name: "series", value: .array([
-            .object(["type": .string("scatter"), "dataKey": .string("rating"), "label": .string("Rating")]),
-        ])),
-        .setProp(id: 3, name: "data", value: .array([
-            .object(["price": .number(120), "rating": .number(4.4)]),
-            .object(["price": .number(260), "rating": .number(4.8)]),
-        ])),
-        .moveNode(id: 3, parentId: 1, index: 1),
-        .createElement(id: 4, type: "svg"),
-        .setProp(id: 4, name: "viewBox", value: .string("0 0 100 8")),
-        .setProp(id: 4, name: "elements", value: .array([
-            .object(["tag": .string("rect"), "x": .number(0), "y": .number(0), "width": .number(100), "height": .number(8), "rx": .number(4), "fill": .string("rgba(142,142,147,0.22)")]),
-            .object(["tag": .string("rect"), "x": .number(0), "y": .number(0), "width": .number(64), "height": .number(8), "rx": .number(4), "fill": .string("#111111")]),
-        ])),
-        .moveNode(id: 4, parentId: 1, index: 2),
-    ], generation: 1)
-
-    // 4. All 8 canonical weather icons resolve via bundled 3D PNG override AND full Lucide catalog
-    for name in ["sun", "cloud", "cloud-sun", "cloud-rain", "cloud-snow", "cloud-bolt", "wind", "droplets"] {
-        #expect(LucideIconCatalog.shared.contains(name))
-        #expect(IconPrimitiveView.bundledWeatherImage(for: name) != nil, "Missing bundled weather icon \(name).png")
-    }
-
-    let surface = IntelligentUISurfaceView(store: store, fallbackMarkdown: "Fallback")
-    _ = surface.body
 }

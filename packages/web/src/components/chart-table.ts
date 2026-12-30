@@ -273,9 +273,9 @@ export function renderChartElement<TNode>(
     ? el.props.data.map(row => isRecord(row) ? row : {})
     : [];
   const xAxis = str(el.props.xAxis, "x");
-  const orientation = str(el.props.orientation) === "horizontal" ? "horizontal" : "vertical";
+  const layout = str(el.props.layout) === "horizontal" ? "horizontal" : "vertical";
   const stacked = bool(el.props.stacked);
-  const showValues = bool(el.props.showValues);
+  const showValueLabels = bool(el.props.showValueLabels);
   const prefix = str(el.props.valuePrefix);
   const suffix = str(el.props.valueSuffix);
   const rawSeries = Array.isArray(el.props.series) ? el.props.series.filter(isRecord) : [];
@@ -401,7 +401,7 @@ export function renderChartElement<TNode>(
         ),
       ),
     );
-  } else if (orientation === "horizontal" && bars.length) {
+  } else if (layout === "horizontal" && bars.length) {
     const lanes = data.map((row, i) => {
       const group = str(row[xAxis], String(i + 1));
       let pos = 0,
@@ -473,7 +473,7 @@ export function renderChartElement<TNode>(
         ),
         stack,
         ...individual,
-        stacked && showValues
+        stacked && showValueLabels
           ? h(
               "div",
               { style: { color: tokens.textSecondary, fontSize: tokens.microSize + 1 + "px" } },
@@ -563,7 +563,7 @@ export function renderChartElement<TNode>(
     const slot = Math.max(
       52,
       248 / Math.max(1, data.length),
-      (stacked ? 1 : bars.length) * (showValues ? Math.max(41, longestValue) : 16),
+      (stacked ? 1 : bars.length) * (showValueLabels ? Math.max(41, longestValue) : 16),
     );
     const axisLabels = [high, (high + low) / 2, low].map((v) => fmt(v * unit));
     const gutter = Math.max(30, ...axisLabels.map((label) => label.length * 6 + 8));
@@ -646,7 +646,7 @@ export function renderChartElement<TNode>(
             h("title", {}, label),
           ),
         );
-        if (showValues && (!stacked || height > 17)) {
+        if (showValueLabels && (!stacked || height > 17)) {
           marks.push(
             h(
               "text",
@@ -736,7 +736,7 @@ export function renderChartElement<TNode>(
             h("title", {}, label),
           ),
         );
-        if (showValues && series.length === 1)
+        if (showValueLabels && series.length === 1)
           marks.push(
             h(
               "text",
@@ -809,7 +809,7 @@ export function renderChartElement<TNode>(
     {
       key,
       "data-iui": "chart",
-      "data-orientation": orientation,
+      "data-layout": layout,
       "data-stacked": stacked ? "true" : "false",
       "data-series-types": types.join(","),
       style: {

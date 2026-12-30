@@ -15,6 +15,7 @@ const hostComponentTargets = {
   ProductCard: ["card", "image", "title", "button"],
   TransportCard: ["card", "icon", "button"],
   WeatherCard: ["card", "text", "icon"],
+  Timeline: ["card", "title", "text"],
   FollowUp: ["button", "divider"],
 };
 const presets = [...catalog.components, ...catalog.hostComponents].flatMap(({ tag, presets }) =>

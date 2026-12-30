@@ -96,7 +96,7 @@
           {unitText ? <Text variant="micro" weight="normal" color="secondary">{unitText}</Text> : null}
         </Text>
         {origText ? (
-          <Text variant="micro" color="tertiary" strikethrough={true} tabularNums={true} maxLines={1}>{origText}</Text>
+          <Text variant="micro" color="tertiary" lineThrough={true} tabularNums={true} maxLines={1}>{origText}</Text>
         ) : null}
       </Row>
       {promotion ? <Text variant="caption" color="warning">{promotion}</Text> : null}

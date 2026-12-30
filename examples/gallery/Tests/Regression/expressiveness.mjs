@@ -7,8 +7,10 @@ const rooms = {
 };
 const results = Object.fromEntries(Object.entries(rooms).map(([id, room]) => [id, {
   status: "resolved",
-  state: { title: room.name, subtitle: room.policy, price: { amount: room.price, currency: "CNY" } },
-  meta: {
+  state: {
+    title: room.name,
+    subtitle: room.policy,
+    price: { amount: room.price, currency: "CNY" },
     image: { src: `https://gallery.intelligent-ui.local/media/${room.asset}`, alt: room.name, position: "top" },
     action: { label: "查看房型", message: `查看${room.name}的完整报价` },
   },
@@ -26,7 +28,7 @@ const tabOptions = (a, b) =>
 const choose = (name, a, b, first, second) =>
   `const choice = signal("a");
 
-<Col>${title(name)}<Tabs value={choice.value} options={${tabOptions(a, b)}} onChange={(v) => { choice.set(v); }} />
+<Col>${title(name)}<SegmentedControl value={choice.value} options={${tabOptions(a, b)}} onChange={(v) => { choice.set(v); }} />
 {choice.value === "a" ? (${first}) : (${second})}</Col>`;
 
 const families = [
@@ -35,7 +37,7 @@ const families = [
     ["两图共用价格表", "两张房型图下面只呈现一张两晚合计价表", "对照图序和价格表房型行，不得出现第二份价格表", col(pair("海湾双床房","东岸露台套房"),rateTable("¥840", "¥1,360")), ["image","table"], ["两晚总价"]],
     ["只显示条款差异", "保留取消差异，省去两家共用的入住规则", "两条文字分别绑定对应房型，避免读错", row(col(title(rooms.cove.name,3),text(rooms.cove.policy)),col(title(rooms.terrace.name,3),text(rooms.terrace.policy))), ["row","title","text"], ["免费取消","不可取消"]],
     ["改晚数重算", "晚数切换后两家总价按同一晚数重算", "初始价正确，操作后两处金额使用同一晚数", 'const nights = signal(2);\n\n<Col><Title>按晚数重算</Title><Button label="改为三晚" onClick={() => { nights.set(3); }} /><Text>海湾双床房 ¥{420 * nights.value}</Text><Text>东岸露台套房 ¥{680 * nights.value}</Text></Col>', ["title","button","text"], ["¥840","¥1360"]],
-    ["选择后回看", "选房后可回看两间房的对照内容并保留选中态", "切换房型后核对摘要、图片和选中控件同指一间房", choose("住哪间房", "海湾", "东岸", figure("studio-square", rooms.cove.name,"已选择海湾双床房"), figure("coastal-wide", rooms.terrace.name,"已选择东岸露台套房")), ["tabs","image","text"], ["已选择海湾"]],
+    ["选择后回看", "选房后可回看两间房的对照内容并保留选中态", "切换房型后核对摘要、图片和选中控件同指一间房", choose("住哪间房", "海湾", "东岸", figure("studio-square", rooms.cove.name,"已选择海湾双床房"), figure("coastal-wide", rooms.terrace.name,"已选择东岸露台套房")), ["segmented-control","image","text"], ["已选择海湾"]],
   ]],
   ["只有实体 ID 和公开摘要", [
     ["公开摘要可用", "模型只有 ID、公开房名与报价时仍能组织成摘要", "价格与摘要可读且不会依赖受控图片", col(title(rooms.cove.name),text("公开参考价 ¥420 / 晚")), ["title","text"], ["¥420"], scope("普通 MDX 仅能使用公开摘要和报价；受控图像留在实体结果中。")],
@@ -47,14 +49,14 @@ const families = [
   ["稳定媒体轨道与可伸缩文栏", [
     ["零售列表", "固定 2:3 缩略图，文本可伸缩且价格与操作同排", "对照窄屏下的价格/按钮可达性与缩略轨固定宽度", row(image("chair-portrait","橡木躺椅",'aspectRatio={0.6667}'),col(title("白橡木编织靠背躺椅",3),breakdown("限时价","¥998"),button("查看规格"))), ["row","image","col","button"], ["编织靠背"], scope("公开 Image.aspectRatio 可设比例，固定缩略尺寸与分配剩余宽度需分别验证宏内属性。",["Image.size","Col.grow"])],
     ["左图右文的现有宏", "可信宏提供稳定左轨缩略图并让详情区域继续折行", "验证行为不依赖模型手填图片链接或尺寸", product("cove"), ["row","image","title"], ["海湾双床房"], { ...macro("使用现有 ProductCard 的 leading 分支。"), componentResults: {
-      cove: { ...results.cove, state:{...results.cove.state, renderAs:"leading"},meta:{...results.cove.meta,image:{...results.cove.meta.image,position:"leading"}} },
+      cove: { ...results.cove, state: { ...results.cove.state, renderAs: "leading", image: { ...results.cove.state.image, position: "leading" } } },
     } }],
     ["无图但保宽", "有图和缺图状态使用同宽的左轨", "失败占位可见时两条内容起点应重合", col(row(image("lamp-top","有图灯具",'aspectRatio={1}'),text("可调光台灯")),row(image("missing","缺图灯具",'aspectRatio={1} fallback="暂无照片"'),text("暂无样图的壁灯"))), ["row","image","text"], ["暂无样图"], scope("公开回退可固定比例。跨条目共用绝对轨宽仍要验证。",["Image.size"])],
     ["窄屏由横转纵", "超窄屏采用上下布局，较宽屏采用图文并排", "分别复核两种宽度下的内容读序与图片比例", `<Col>{breakpoint.value === "compact" ? (${col(image("lamp-top","纸罩台灯"),title("桌面布光"),text("暖光与纸罩"))}) : (${row(image("lamp-top","纸罩台灯"),col(title("桌面布光"),text("暖光与纸罩")))})}</Col>`, ["col","image","title","text"], ["桌面布光"]],
     ["图下额外计数", "左轨在缩略图正下方标出图片计数，长正文独立折行", "图数说明应与图像对齐，与右侧正文不串行", row(figure("headphones-top","监听耳机","共 4 张"),col(title("开放式监听耳机"),text("耳罩布料和内置吸音件可拆洗。"))), ["row","image","title","text"], ["共 4 张","可拆洗"], scope("图注层级可公开嵌套；固定左轨尺寸需另行验证。",["Image.size"])],
   ]],
   ["同一商品的价格关系", [
-    ["原价与成交价", "原价、成交价和满减各有视觉语义", "核对删除线只覆盖原价，优惠标签指向正确金额", col(row(text("¥599",'strikethrough={true}'),text("¥479",'variant="number-lg"'),badge("省 ¥120","success")),text("含税价")), ["row","badge","text"], ["¥599","¥479","省 ¥120"]],
+    ["原价与成交价", "原价、成交价和满减各有视觉语义", "核对删除线只覆盖原价，优惠标签指向正确金额", col(row(text("¥599",'lineThrough={true}'),text("¥479",'variant="number-lg"'),badge("省 ¥120","success")),text("含税价")), ["row","badge","text"], ["¥599","¥479","省 ¥120"]],
     ["总价与单位价", "共同显示包价和每千克单价", "不同用量下货币、计价单位和总量始终成对", col(breakdown("两袋共 1.5 kg","¥81.00"),breakdown("每 kg","¥54.00")), ["row","text"], ["1.5 kg","¥54.00"]],
     ["价格区间", "同列对齐最低和最高可订价", "价格变长时不能与高低语义或货币符号拆开", table([["type","类型"],["cost","价位","end"]],[{type:"非高峰",cost:"¥99–¥138"},{type:"周末",cost:"¥110–¥1,230"}]), ["table"], ["¥1,230"]],
     ["小数点与脚注", "小数点纵向对齐，价格标记与脚注可跳转", "检查窄屏金额小数点是否垂直统一，以及脚注有无操作入口", col(breakdown("需预授权¹","¥100.00"),breakdown("优惠后成交","¥89.90"),text("¹ 预授权将在入住后撤销。")), ["row","text"], ["¥89.90","预授权"], scope("只设等宽数字。小数位的对齐规则与脚注跳转尚待验证。")],
@@ -68,17 +70,17 @@ const families = [
     ["图片预览保持上下文", "点开第二图预览后返回原阅读位置和当前图注", "返回后仍显示第二张图的选择与文案", `<Carousel activeIndex={1}>${figure("coastal-wide","旧码头","全景")}${figure("studio-square","修复节点","节点特写")}</Carousel>`, ["carousel","image","text"], ["节点特写"], scope("只提供轮播和内容归属，实际预览与返回位置由渲染端和宿主验收。")],
   ]],
   ["条件选择与多处联动", [
-    ["规格更新图价", "规格切换同时更新图片、价格与操作对象", "切到第二项后核对三处都指向第二规格", choose("选择表面颜色","原木","黄铜",card(image("chair-portrait","原木"),text("原木款 ¥420"),button("选择原木款")),card(image("lamp-top","黄铜"),text("黄铜款 ¥450"),button("选择黄铜款"))), ["tabs","image","button"], ["原木款 ¥420"]],
+    ["规格更新图价", "规格切换同时更新图片、价格与操作对象", "切到第二项后核对三处都指向第二规格", choose("选择表面颜色","原木","黄铜",card(image("chair-portrait","原木"),text("原木款 ¥420"),button("选择原木款")),card(image("lamp-top","黄铜"),text("黄铜款 ¥450"),button("选择黄铜款"))), ["segmented-control","image","button"], ["原木款 ¥420"]],
     ["有货筛选", "库存切换只隐藏缺货款且保留选中关系", "启用筛选后缺货项消失，未被隐藏项顺序保持", 'const inStock = signal(false);\n\n<Col><Checkbox label="只看有货" checked={inStock.value} onChange={(v) => { inStock.set(v); }} /><Text>北门取票 · 有货</Text>{!inStock.value && <Text>西门取票 · 无货</Text>}</Col>', ["checkbox","text"], ["北门取票","西门取票"]],
     ["区间界线", "预算控件更新金额摘要并能到精确端点", "0 到 2000 的步长和摘要金额应一致", 'const budget = signal(600);\n\n<Col><Slider min={0} max={2000} step={50} value={budget.value} onChange={(v) => { budget.set(v); }} /><Text>预算 ¥{budget.value}</Text></Col>', ["slider","text"], ["预算 ¥600"]],
-    ["选房后查看条款", "条款面板保留所选房型的明文摘要并提供继续操作", "选中后点详情，确认房型名称与动作对象一致", choose("选择房型","海湾","东岸",card(text(rooms.cove.policy),button("打开海湾房型条款")),card(text(rooms.terrace.policy),button("打开露台套房条款"))), ["tabs","card","button"], ["免费取消"]],
+    ["选房后查看条款", "条款面板保留所选房型的明文摘要并提供继续操作", "选中后点详情，确认房型名称与动作对象一致", choose("选择房型","海湾","东岸",card(text(rooms.cove.policy),button("打开海湾房型条款")),card(text(rooms.terrace.policy),button("打开露台套房条款"))), ["segmented-control","card","button"], ["免费取消"]],
     ["全局复位", "同一个复位操作让相互依赖的两个筛选和摘要恢复初始值", "修改任意控件后复位，检查每一处可见状态", 'const nights = signal(2);\nconst breakfast = signal(false);\n\n<Col><Slider min={1} max={7} value={nights.value} onChange={(v) => { nights.set(v); }} /><Checkbox label="含早餐" checked={breakfast.value} onChange={(v) => { breakfast.set(v); }} /><Button label="复位" onClick={() => { nights.set(2); breakfast.set(false); }} /><Text>{nights.value} 晚 · {breakfast.value ? "含早" : "无早"}</Text></Col>', ["slider","checkbox","button","text"], ["2 晚","无早"]],
   ]],
   ["地点、顺序、标记联动", [
     ["两点地图与图片", "同时给两处地图标记和对应的实景照片", "地图标记命名与图注去重后可一一对应", col('<Map crs="wgs84" center={[47.37,8.54]} markers={[{id:"a",title:"东入口",lat:47.37,lng:8.54},{id:"b",title:"北展台",lat:47.376,lng:8.546}]} />',figure("coastal-wide","东入口","东入口"),figure("studio-square","北展台","北展台")), ["map","image","text"], ["东入口","北展台"]],
-    ["时间线配实景", "图文和三段时间线相互关联", "时间线条目符合事件顺序，照片标题可定位到指定条目", col('<Timeline title="轮渡当天" items={[{title:"08:30 集合"},{title:"09:00 开船"},{title:"10:15 抵达"}]} />',figure("coastal-wide","抵达后码头","10:15 抵达后码头")), ["timeline","image","text"], ["08:30","抵达后码头"]],
+    ["时间线配实景", "图文和三段时间线相互关联", "时间线条目符合事件顺序，照片标题可定位到指定条目", col('<Timeline title="轮渡当天" items={[{title:"08:30 集合"},{title:"09:00 开船"},{title:"10:15 抵达"}]} />',figure("coastal-wide","抵达后码头","10:15 抵达后码头")), ["card","image","text"], ["08:30","抵达后码头"], { tier: "macro" }],
     ["地图点带动大图", "点标记切换大图和详细说明", "点第二地标后图片、文字和选择状态同时迁移", 'const marker = signal("东入口");\n\n<Col><Map center={[47.37,8.54]} markers={[{id:"east",title:"东入口",lat:47.37,lng:8.54},{id:"north",title:"北展台",lat:47.376,lng:8.546}]} onMarkerClick={(v) => { marker.set(v === \"north\" ? \"北展台\" : \"东入口\"); }} /><Text>{marker.value}</Text></Col>', ["map","text"], ["东入口"], scope("可编译示例只联动说明；联动主图及平台事件形状需复测。")],
-    ["无地理坐标", "坐标不足时仍保留路线顺序和入口说明", "缺失地图仍可导航到标明的展区顺序", col(title("目录路线"),'<Timeline title="从南门开始" items={[{title:"先到图书室"},{title:"再到旧船展区"}]} />',text("室内无定位，按展区指示牌依次通行。")), ["title","timeline","text"], ["旧船展区","按展区指示牌"]],
+    ["无地理坐标", "坐标不足时仍保留路线顺序和入口说明", "缺失地图仍可导航到标明的展区顺序", col(title("目录路线"),'<Timeline title="从南门开始" items={[{title:"先到图书室"},{title:"再到旧船展区"}]} />',text("室内无定位，按展区指示牌依次通行。")), ["title","card","text"], ["旧船展区","按展区指示牌"], { tier: "macro" }],
     ["地图路线旁无障碍提示", "每个障碍点对应地理位置和可执行说明", "停靠第三点后仍可定位无障碍绕行入口", col('<Map center={[47.37,8.54]} markers={[{id:"ramp",title:"缓坡入口",lat:47.37,lng:8.54}]} routes={[{id:"accessible",points:[[47.37,8.54],[47.375,8.548]]}]} />',title("无障碍绕行"),text("从缓坡入口进入，再沿扶手直行。")), ["map","title","text"], ["无障碍绕行","扶手"]],
   ]],
   ["栏目长文的阅读节奏", [
@@ -103,7 +105,7 @@ const families = [
     ["过期价格单独标记", "已过期参考价收到可见提示，独立区域保留当前更新时间", "主操作不会当作已确认交易，过期状态不依赖颜色", card(title("台灯参考报价"),row(text("¥189"),badge("报价过期","warning")),text("最后更新 10:35"),button("刷新当前报价")), ["card","badge","button"], ["报价过期","10:35"]],
   ]],
   ["操作归属与焦点", [
-    ["整卡详情加独立操作", "整卡可进入详情，独立收藏动作可聚焦并避免冒泡", "点击收藏不触发详情；触达和读屏顺序与视觉顺序保持一致", '<Pressable ariaLabel="打开耳机详情" action={{type:"continue_conversation",payload:{message:"打开耳机详情"}}}><Card><Title>开放式耳机</Title><Button label="收藏耳机" action={{type:"continue_conversation",payload:{message:"收藏耳机"}}} /></Card></Pressable>', ["pressable","card","title","button"], ["开放式耳机"]],
+    ["整卡详情加独立操作", "整卡可进入详情，独立收藏动作可聚焦并避免冒泡", "点击收藏不触发详情；触达和读屏顺序与视觉顺序保持一致", '<Pressable ariaLabel="打开耳机详情" onClick={() => useAction()({type:"issue_new_turn",payload:{message:"打开耳机详情"}})}><Card><Title>开放式耳机</Title><Button label="收藏耳机" onClick={() => useAction()({type:"issue_new_turn",payload:{message:"收藏耳机"}})} /></Card></Pressable>', ["pressable","card","title","button"], ["开放式耳机"]],
     ["滚动横排里的操作", "各项均有独立的明确操作，滑动时不误触", "滑至最后一张卡再点击，动作仍只对应当前卡", `<Carousel>${card(title("东入口票"),button("选择东入口票"))}${card(title("西入口票"),button("选择西入口票"))}${card(title("夜间通票"),button("选择夜间通票"))}</Carousel>`, ["carousel","card","button"], ["夜间通票"]],
     ["不可用动作解释", "主操作禁用时提供完整原因和可执行的下一步", "禁用态语义可读，替代按钮可打开下一场详情", card(title("本场已满"),text("下一场 17:40 还有三张。"),row(button("预约本场","预约本场",'disabled={true}'),button("查看下一场"))), ["card","row","button","text"], ["本场已满","17:40"]],
     ["跨区撤销状态", "从另一操作区撤销选择时回到初始状态", "记录两个按钮动作之间的状态变化及触达顺序", 'const saved = signal(false);\n\n<Col><Button label="保存当前选择" onClick={() => { saved.set(true); }} /><Text>{saved.value ? "已保存当前选择" : "选择尚未保存"}</Text><Divider /><Button label="撤销保存" onClick={() => { saved.set(false); }} /></Col>', ["text","divider","button"], ["选择尚未保存"]],

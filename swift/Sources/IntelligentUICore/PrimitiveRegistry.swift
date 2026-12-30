@@ -1,6 +1,6 @@
 import Foundation
 
-/// Exact 28 Core + 5 Extended = 33 pure native primitives aligned with `spec/schema/primitives.schema.json`.
+/// Exact 28 Core + 4 Extended = 32 pure native primitives aligned with `spec/schema/primitives.schema.json`.
 public enum PrimitiveTag: String, CaseIterable, Sendable, Hashable, Codable {
     // Core: Layout (11)
     case row = "row"
@@ -28,7 +28,7 @@ public enum PrimitiveTag: String, CaseIterable, Sendable, Hashable, Codable {
     case textarea = "textarea"
     case checkbox = "checkbox"
     case radioGroup = "radio-group"
-    case tabs = "tabs"
+    case segmentedControl = "segmented-control"
     case select = "select"
     case slider = "slider"
     case datePicker = "date-picker"
@@ -38,12 +38,11 @@ public enum PrimitiveTag: String, CaseIterable, Sendable, Hashable, Codable {
     case icon = "icon"
     case loading = "loading"
 
-    // Extended (5)
+    // Extended (4)
     case chart = "chart"
     case map = "map"
     case svg = "svg"
     case math = "math"
-    case timeline = "timeline"
 }
 
 public enum PrimitiveTier: String, Sendable, Equatable {
@@ -70,7 +69,6 @@ public enum CopySemantics: String, Sendable, Equatable {
     case chartSummary = "chart_summary"
     case mapMarkers = "map_markers"
     case mathRaw = "math_raw"
-    case timelineList = "timeline_list"
 }
 
 public struct PrimitiveDescriptor: Sendable, Equatable {
@@ -121,7 +119,7 @@ public enum PrimitiveRegistry {
             .init(tag: .textarea, tier: .core, copySemantics: .inputValue),
             .init(tag: .checkbox, tier: .core, copySemantics: .checkboxTask),
             .init(tag: .radioGroup, tier: .core, copySemantics: .selectedOption),
-            .init(tag: .tabs, tier: .core, copySemantics: .selectedOption),
+            .init(tag: .segmentedControl, tier: .core, copySemantics: .selectedOption),
             .init(tag: .select, tier: .core, copySemantics: .selectedOption),
             .init(tag: .slider, tier: .core, copySemantics: .sliderValue),
             .init(tag: .datePicker, tier: .core, copySemantics: .inputValue),
@@ -131,12 +129,11 @@ public enum PrimitiveRegistry {
             .init(tag: .icon, tier: .core, copySemantics: .omit),
             .init(tag: .loading, tier: .core, copySemantics: .omit),
 
-            // Extended (5)
+            // Extended (4)
             .init(tag: .chart, tier: .extended, copySemantics: .chartSummary),
             .init(tag: .map, tier: .extended, copySemantics: .mapMarkers),
             .init(tag: .svg, tier: .extended, copySemantics: .imageAlt),
             .init(tag: .math, tier: .extended, copySemantics: .mathRaw),
-            .init(tag: .timeline, tier: .extended, copySemantics: .timelineList),
         ]
         return Dictionary(uniqueKeysWithValues: list.map { ($0.tag, $0) })
     }()
@@ -155,27 +152,26 @@ public enum PrimitiveRegistry {
         "divider": ["orientation", "variant"],
         "message-break": [],
         "title": ["level", "maxLines", "truncate", "tabularNums", "textAlign"],
-        "text": ["variant", "color", "weight", "strong", "italic", "strikethrough", "maxLines", "minLines", "truncate", "textAlign", "tabularNums"],
+        "text": ["variant", "color", "weight", "strong", "italic", "lineThrough", "maxLines", "minLines", "truncate", "textAlign", "tabularNums"],
         "badge": ["color", "variant", "pill"],
         "markdown": ["children"],
-        "button": ["variant", "color", "pill", "block", "label", "iconStart", "iconEnd", "disabled", "loading", "action", "onClick"],
-        "pressable": ["action", "onClick", "disabled", "ariaLabel"],
+        "button": ["variant", "color", "pill", "block", "label", "disabled", "loading", "onClick"],
+        "pressable": ["onClick", "disabled", "ariaLabel"],
         "input": ["value", "defaultValue", "placeholder", "inputType", "invalid", "disabled", "onChange"],
         "textarea": ["value", "defaultValue", "placeholder", "rows", "maxRows", "autoResize", "invalid", "disabled", "onChange"],
         "checkbox": ["checked", "defaultChecked", "label", "lineThrough", "disabled", "onChange"],
         "radio-group": ["options", "direction", "value", "defaultValue", "disabled", "onChange"],
-        "tabs": ["options", "value", "defaultValue", "block", "disabled", "onChange"],
+        "segmented-control": ["options", "value", "defaultValue", "block", "disabled", "onChange"],
         "select": ["options", "value", "defaultValue", "placeholder", "clearable", "searchable", "disabled", "onChange"],
         "slider": ["min", "max", "step", "marks", "value", "defaultValue", "disabled", "onChange"],
         "date-picker": ["value", "defaultValue", "min", "max", "placeholder", "clearable", "disabled", "onChange"],
-        "image": ["src", "alt", "aspectRatio", "fit", "size", "radius", "fallback", "hideOnFailure"],
+        "image": ["id", "src", "alt", "aspectRatio", "fit", "size", "radius", "fallback", "hideOnFailure"],
         "icon": ["name", "color", "size"],
         "loading": ["variant", "label", "aspectRatio", "lines"],
-        "chart": ["data", "xAxis", "series", "showValues", "valuePrefix", "valueSuffix", "orientation", "stacked"],
+        "chart": ["data", "xAxis", "series", "showValueLabels", "valuePrefix", "valueSuffix", "layout", "stacked"],
         "map": ["markers", "routes", "center", "zoom", "crs", "onMarkerClick"],
-        "svg": ["viewBox", "alt", "elements"],
+        "svg": ["viewBox", "alt"],
         "math": ["value", "block"],
-        "timeline": ["title", "subtitle", "items"],
     ]
 
     /// Machine-checked enum values synced 1:1 with `spec/schema/primitives.schema.json`.
@@ -224,7 +220,7 @@ public enum PrimitiveRegistry {
         "icon.color": ["default", "secondary", "tertiary", "success", "warning", "danger", "info"],
         "icon.size": ["xs", "sm", "md", "lg"],
         "loading.variant": ["skeleton", "spinner"],
-        "chart.orientation": ["vertical", "horizontal"],
+        "chart.layout": ["vertical", "horizontal"],
         "map.crs": ["gcj02", "wgs84"],
     ]
 
@@ -235,7 +231,6 @@ public enum PrimitiveRegistry {
         "col": ["grow", "gap", "padding", "border"],
         "icon": ["size"],
         "image": ["size"],
-        "button": ["iconEnd"],
         "loading": ["aspectRatio", "lines"],
     ]
 

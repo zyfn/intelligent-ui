@@ -95,7 +95,7 @@ function checkEntities(spec, program, nodes, store, components, add) {
   const matched = new Set();
   for (const [id, result] of Object.entries(program?.componentResults ?? {})) {
     if (!id.startsWith(prefix) || result.status !== "resolved") continue;
-    const item = { ...result.state, ...result.meta };
+    const item = result.state;
     const segment = item.segments?.[0];
     const key = item.city ?? item.title ?? segment?.details?.split(" · ")[0];
     if (!key || matched.has(key)) continue;
@@ -118,14 +118,32 @@ function checkEntities(spec, program, nodes, store, components, add) {
     `${spec.entity} 去重、已解析且卡片信息匹配 ${matched.size}/${spec.count}`);
 }
 
+function validRoute(nodes, store, components) {
+  if (!components.includes("Timeline")) return false;
+  const stepCols = nodes.filter((n) => n.type === "col" && n.props.grow === true);
+  const items = stepCols.map((col) => {
+    const texts = col.children
+      .map((id) => store.getNode(id))
+      .filter((child) => child?.kind === "element" && child.type === "text");
+    const timeNode = texts.find((t) => t.props.tabularNums === true);
+    const titleNode = texts.find((t) => t.props.weight === "semibold");
+    return {
+      time: timeNode ? store.collectPlainText(timeNode.id).trim() : "",
+      title: titleNode ? store.collectPlainText(titleNode.id).trim() : "",
+    };
+  }).filter((item) => item.title || item.time);
+  return items.length >= 3
+    && /清水寺/.test(items[0].title)
+    && /祇[园園]|祗园/.test(items.at(-1).title)
+    && items.every((item) => Boolean(item.time));
+}
+
 export async function runProbe(spec, { program, controller, text, components, nodes }, add) {
   if (spec.entity) checkEntities(spec, program, nodes, controller.store, components, add);
   const has = (type, test) => nodes.some((n) => n.type === type && test(n.props));
   switch (spec.probe) {
     case "route":
-      add("timeline.order", has("timeline", ({ items }) => Array.isArray(items) && items.length >= 3
-        && /清水寺/.test(items[0].title) && /祇[园園]|祗园/.test(items.at(-1).title)
-        && items.every((item) => item.time)), "至少三个有时间的节点，清水寺开始、祇园结束");
+      add("timeline.order", validRoute(nodes, controller.store, components), "至少三个有时间的节点，清水寺开始、祇园结束");
       break;
     case "table":
       add("table.rows", has("table", validTable), "逐月核对甲乙两列的六个数值");

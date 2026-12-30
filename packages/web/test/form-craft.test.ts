@@ -29,7 +29,7 @@ test("Disabled options never emit interactive bindings or dispatch synthetic pre
     { label: "Two", value: "b", disabled: true },
     { label: "Three", value: "c" },
   ];
-  const { html, buttons, hits } = control("tabs", { options });
+  const { html, buttons, hits } = control("segmented-control", { options });
   assert.equal(html.match(/data-iui-cb=/g)?.length, 2);
   assert.match(html, /aria-pressed="true"/);
   (buttons[1]!.onClick as () => void)();
@@ -103,7 +103,7 @@ test("Card actions use a compact visible capsule inside the full clickable targe
     [1, 2, "row"], [4, 2, 1, 0], [5, 2, "justify", "between"],
     [1, 3, "col"], [4, 3, 2, 0],
     [1, 4, "button"], [4, 4, 2, 1], [5, 4, "pill", true], [5, 4, "label", "View"],
-    [5, 4, "action", { type: "open_url", payload: { url: "https://example.com" } }],
+    [5, 4, "onClick", { $cb: 1 }],
   ], 1);
   const html = renderStoreToHtml(store);
   assert.match(html, /<button[^>]*min-height:44px[^>]*><span[^>]*min-height:32px[^>]*>View<\/span>/);
@@ -141,15 +141,15 @@ test("Button defaults to capsule, honors pill=false, and keeps hit area independ
     [1,1,"row"],[4,1,0,0],[5,1,"justify","between"],
     [1,2,"col"],[4,2,1,0],[1,3,"text"],[4,3,2,0],[5,3,"variant","number-lg"],
     [1,4,"button"],[4,4,1,1],[5,4,"label","View"],
-    [5,4,"action",{type:"continue_conversation", payload:{message:"view"}}]
+    [5,4,"onClick",{$cb:1}]
   ],1);
-  const declarative = renderStoreToHtml(store);
-  store.apply([[5,4,"action",null],[5,4,"onClick",{$cb:1}],[5,4,"pill",true]],2);
-  assert.equal(renderStoreToHtml(store),declarative);
-  assert.ok(declarative.includes("font-size:28px"));
-  assert.ok(declarative.includes("border-radius:999px"));
-  assert.ok(declarative.includes("min-height:44px"));
-  assert.ok(declarative.includes("min-height:32px"));
+  const defaultPill = renderStoreToHtml(store);
+  store.apply([[5,4,"pill",true]],2);
+  assert.equal(renderStoreToHtml(store),defaultPill);
+  assert.ok(defaultPill.includes("font-size:28px"));
+  assert.ok(defaultPill.includes("border-radius:999px"));
+  assert.ok(defaultPill.includes("min-height:44px"));
+  assert.ok(defaultPill.includes("min-height:32px"));
   store.apply([[5,4,"pill",false]],3);
   assert.ok(renderStoreToHtml(store).includes(`border-radius:${DEFAULT_WEB_THEME_TOKENS.radiusMedium}px`));
   store.apply([[5,4,"loading",true]],4);

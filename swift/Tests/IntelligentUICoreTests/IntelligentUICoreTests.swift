@@ -35,16 +35,17 @@ func movePreservesUniqueChildren() throws {
     }
 }
 
-@Test("Registry exposes exact 28 Core + 5 Extended = 33 pure native primitives")
+@Test("Registry exposes exact 28 Core + 4 Extended = 32 pure native primitives")
 func registryCountsAndCapabilities() {
-    #expect(PrimitiveTag.allCases.count == 33)
+    #expect(PrimitiveTag.allCases.count == 32)
     #expect(PrimitiveRegistry.coreTags.count == 28)
-    #expect(PrimitiveRegistry.extendedTags.count == 5)
-    #expect(PrimitiveRegistry.defaultEnabledExtendedTags.count == 5)
-    #expect(PrimitiveRegistry.defaultEnabledExtendedTags.contains(.timeline))
+    #expect(PrimitiveRegistry.extendedTags.count == 4)
+    #expect(PrimitiveRegistry.defaultEnabledExtendedTags.count == 4)
+    #expect(PrimitiveRegistry.defaultEnabledExtendedTags.contains(.math))
+    #expect(PrimitiveRegistry.coreTags.contains(.segmentedControl))
     #expect(PrimitiveRegistry.coreTags.contains(.messageBreak))
 
-    #expect(PrimitiveRegistry.missingCapabilities(requiredPrimitives: ["chart", "map", "timeline"]).isEmpty)
+    #expect(PrimitiveRegistry.missingCapabilities(requiredPrimitives: ["chart", "map", "math"]).isEmpty)
     #expect(PrimitiveRegistry.missingCapabilities(requiredPrimitives: ["custom-future-primitive"]) == ["custom-future-primitive"])
 }
 
@@ -150,9 +151,9 @@ func actionAndMediaSecurityPolicies() throws {
     try ActionValidator.validate(openUrl, isUserInteraction: true)
 
     // Deep fallback chain > maxFallbackDepth (8)
-    var chain = ActionEnvelope(type: "copy_text")
+    var chain = ActionEnvelope(type: "copy")
     for _ in 0..<10 {
-        chain = ActionEnvelope(type: "copy_text", fallbackAction: chain)
+        chain = ActionEnvelope(type: "copy", fallbackAction: chain)
     }
     #expect(throws: ActionValidationError.fallbackDepthExceeded(limit: 8)) {
         try ActionValidator.validate(chain, isUserInteraction: true)
@@ -236,9 +237,17 @@ func themeTokensAndPropRegistryCoverage() {
     #expect(ThemeTokens.light.scaledTypography(by: 1.0) == ThemeTokens.light)
 
     // Orthogonal prop additions and pruned dead props stay synced
-    #expect(PrimitiveRegistry.allowedPropsByTag.count == 33)
-    #expect(PrimitiveRegistry.allowedProps(for: .timeline) == Set(["title", "subtitle", "items"]))
-    #expect(PrimitiveRegistry.allowedProps(for: .button).contains("iconStart"))
+    #expect(PrimitiveRegistry.allowedPropsByTag.count == 32)
+    #expect(PrimitiveRegistry.allowedProps(for: .image).contains("id"))
+    #expect(PrimitiveRegistry.allowedProps(for: .text).contains("lineThrough"))
+    #expect(!PrimitiveRegistry.allowedProps(for: .text).contains("strikethrough"))
+    #expect(!PrimitiveRegistry.allowedProps(for: .button).contains("action"))
+    #expect(!PrimitiveRegistry.allowedProps(for: .button).contains("iconStart"))
+    #expect(!PrimitiveRegistry.allowedProps(for: .button).contains("iconEnd"))
+    #expect(!PrimitiveRegistry.allowedProps(for: .pressable).contains("action"))
+    #expect(PrimitiveRegistry.allowedProps(for: .chart).contains("layout"))
+    #expect(PrimitiveRegistry.allowedProps(for: .chart).contains("showValueLabels"))
+    #expect(!PrimitiveRegistry.allowedProps(for: .svg).contains("elements"))
     #expect(!PrimitiveRegistry.allowedProps(for: .col).contains("wrap"))
     #expect(PrimitiveRegistry.allowedProps(for: .row).contains("grow"))
     #expect(PrimitiveRegistry.allowedProps(for: .col).contains("grow"))
@@ -262,7 +271,7 @@ func themeTokensAndPropRegistryCoverage() {
     }
     #expect(PrimitiveRegistry.internalProps(for: .icon) == Set(["size"]))
     #expect(PrimitiveRegistry.internalProps(for: .image) == Set(["size"]))
-    #expect(PrimitiveRegistry.internalProps(for: .button) == Set(["iconEnd"]))
+    #expect(PrimitiveRegistry.internalProps(for: .button).isEmpty)
     #expect(PrimitiveRegistry.internalProps(for: .loading) == Set(["aspectRatio", "lines"]))
     #expect(!PrimitiveRegistry.llmVisibleProps(for: .loading).contains("aspectRatio"))
     #expect(!PrimitiveRegistry.llmVisibleProps(for: .loading).contains("lines"))
@@ -271,22 +280,21 @@ func themeTokensAndPropRegistryCoverage() {
     #expect(!PrimitiveRegistry.llmVisibleProps(for: .row).contains("scrollable"))
     #expect(!PrimitiveRegistry.llmVisibleProps(for: .row).contains("gap"))
     #expect(!PrimitiveRegistry.llmVisibleProps(for: .col).contains("padding"))
-    #expect(PrimitiveRegistry.llmVisibleProps(for: .button).contains("iconStart"))
     #expect(PrimitiveRegistry.llmVisibleProps(for: .button).contains("variant"))
 
     // Strongly-typed StandardAction parsing
-    let continueAction = ActionEnvelope(
-        type: "continue_conversation",
+    let turnAction = ActionEnvelope(
+        type: "issue_new_turn",
         payload: ["message": .string("Show cheaper options"), "context": .object(["budget": .number(500)])]
     )
-    if case let .continueConversation(message, context) = continueAction.standardAction {
+    if case let .issueNewTurn(message, context) = turnAction.standardAction {
         #expect(message == "Show cheaper options")
         #expect(context?["budget"] == .number(500))
     } else {
-        Issue.record("Expected .continueConversation standardAction")
+        Issue.record("Expected .issueNewTurn standardAction")
     }
-    let copyAction = ActionEnvelope(type: "copy_text", payload: ["text": .string("hello")])
-    #expect(copyAction.standardAction == .copyText("hello"))
+    let copyAction = ActionEnvelope(type: "copy", payload: ["text": .string("hello")])
+    #expect(copyAction.standardAction == .copy("hello"))
     let customAction = ActionEnvelope(type: "custom_event", payload: ["x": .number(1)])
     #expect(customAction.standardAction == .custom(type: "custom_event", payload: ["x": .number(1)]))
 }
@@ -318,7 +326,7 @@ func coreHardeningRegressions() throws {
         #expect(throws: ActionValidationError.unsafeURL(actionType: "open_url")) {
             try ActionValidator.validate(
                 ActionEnvelope(
-                    type: "continue_conversation",
+                    type: "issue_new_turn",
                     payload: ["message": .string("hi")],
                     fallbackAction: ActionEnvelope(type: "open_url", payload: ["url": .string(bad)])
                 ),
@@ -443,16 +451,15 @@ func coreHardeningRegressions() throws {
     onlyBreaks.apply([.setText(id: 4, text: "Ready")], generation: 3)
     #expect(onlyBreaks.messageSegments == [MessageSegment(index: 0, nodeIds: [2])])
 
-    // ComponentResultEnvelope.resolved optional meta round-trip & backward-compatible decode
-    let withMeta = ComponentResultEnvelope.resolved(
-        state: ["count": .number(2)],
-        meta: ["bookingUrl": .string("https://book.example/h1")]
+    // ComponentResultEnvelope.resolved flat state round-trip
+    let resolvedEnv = ComponentResultEnvelope.resolved(
+        state: ["count": .number(2), "bookingUrl": .string("https://book.example/h1")]
     )
-    let encodedWithMeta = try JSONEncoder().encode(withMeta)
-    let decodedWithMeta = try JSONDecoder().decode(ComponentResultEnvelope.self, from: encodedWithMeta)
-    #expect(decodedWithMeta == withMeta)
+    let encodedEnv = try JSONEncoder().encode(resolvedEnv)
+    let decodedEnv = try JSONDecoder().decode(ComponentResultEnvelope.self, from: encodedEnv)
+    #expect(decodedEnv == resolvedEnv)
 
-    let legacyResolvedJSON = Data(#"{"status":"resolved","state":{"count":2}}"#.utf8)
-    let decodedLegacy = try JSONDecoder().decode(ComponentResultEnvelope.self, from: legacyResolvedJSON)
-    #expect(decodedLegacy == .resolved(state: ["count": .number(2)], meta: nil))
+    let resolvedJSON = Data(#"{"status":"resolved","state":{"count":2}}"#.utf8)
+    let decodedJSON = try JSONDecoder().decode(ComponentResultEnvelope.self, from: resolvedJSON)
+    #expect(decodedJSON == .resolved(state: ["count": .number(2)]))
 }

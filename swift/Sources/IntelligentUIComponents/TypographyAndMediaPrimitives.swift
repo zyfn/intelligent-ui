@@ -51,7 +51,7 @@ struct TextPrimitiveView: View {
             strong: element.props["strong"]?.boolValue ?? false
         )
         let isItalic = element.props["italic"]?.boolValue ?? false
-        let isStrikethrough = element.props["strikethrough"]?.boolValue ?? false
+        let isLineThrough = element.props["lineThrough"]?.boolValue ?? false
         let maxLines = element.props["maxLines"]?.intValue
         let minLines = element.props["minLines"]?.intValue
         let truncate = element.props["truncate"]?.boolValue ?? false
@@ -90,7 +90,7 @@ struct TextPrimitiveView: View {
                     weight: weight,
                     color: color,
                     italic: isItalic,
-                    strikethrough: isStrikethrough,
+                    strikethrough: isLineThrough,
                     tabular: tabular
                 )
             }
@@ -155,7 +155,7 @@ struct TextPrimitiveView: View {
                 ? mapFontWeight(weight: el.props["weight"]?.stringValue, strong: el.props["strong"]?.boolValue ?? false)
                 : inheritedWeight
             let it = el.props["italic"]?.boolValue ?? false
-            let st = el.props["strikethrough"]?.boolValue ?? false
+            let st = el.props["lineThrough"]?.boolValue ?? false
             let tab = (el.props["tabularNums"]?.boolValue ?? false) || inheritedTabular || v.hasPrefix("number-")
             let hasNestedElement = el.children.contains { store.element(for: $0) != nil }
             if !hasNestedElement {

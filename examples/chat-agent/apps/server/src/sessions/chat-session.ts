@@ -1,4 +1,5 @@
 import type { Agent, AgentMessage } from "@earendil-works/pi-agent-core";
+import type { ComponentResultEnvelope } from "@intelligent-ui/protocol";
 import type { ChatMessage, ChatSession } from "@open-ui-pi/chat-contract";
 
 export interface ChatSessionRecord {
@@ -7,6 +8,7 @@ export interface ChatSessionRecord {
   updatedAt: string;
   messages: ChatMessage[];
   agentMessages: AgentMessage[];
+  componentResults: Record<string, ComponentResultEnvelope>;
   modelId?: string;
 }
 

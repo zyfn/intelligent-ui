@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://intelligent-ui.dev/spec/v1/actions.schema.json",
   "title": "IntelligentUI ActionEnvelope",
-  "description": "Declarative and sandbox-emitted host action contract with bounded fallback chains and user-gesture enforcement.",
+  "description": "Sandbox-emitted host action contract (`useAction()`) with bounded fallback chains and user-gesture enforcement.",
   "type": "object",
   "required": ["type"],
   "additionalProperties": false,
@@ -10,7 +10,7 @@
     "type": {
       "type": "string",
       "minLength": 1,
-      "description": "Action identifier. Built-in standard types include open_url, open_citation, open_image_lightbox, continue_conversation, copy_text, share, request_permission, voice_input, and payment; host applications may define additional namespaced types."
+      "description": "Action identifier. Built-in standard types are open_url, open_image_lightbox, issue_new_turn, copy, and share; host applications may define additional namespaced types."
     },
     "payload": {
       "type": "object",
@@ -26,10 +26,6 @@
       "gestureRequired": true,
       "payload": { "url": "string (http/https or host-relative path)" }
     },
-    "open_citation": {
-      "gestureRequired": false,
-      "payload": { "index": "string" }
-    },
     "open_image_lightbox": {
       "gestureRequired": false,
       "payload": {
@@ -38,29 +34,17 @@
         "images": "array?"
       }
     },
-    "continue_conversation": {
+    "issue_new_turn": {
       "gestureRequired": false,
       "payload": { "message": "string", "context": "object?" }
     },
-    "copy_text": {
+    "copy": {
       "gestureRequired": false,
       "payload": { "text": "string" }
     },
     "share": {
       "gestureRequired": true,
       "payload": { "title": "string?", "text": "string?", "url": "string?" }
-    },
-    "request_permission": {
-      "gestureRequired": true,
-      "payload": { "permission": "string" }
-    },
-    "voice_input": {
-      "gestureRequired": true,
-      "payload": {}
-    },
-    "payment": {
-      "gestureRequired": true,
-      "payload": {}
     }
   },
   "constraints": {
@@ -68,10 +52,7 @@
     "forbidCycles": true,
     "gestureRequiredActionTypes": [
       "open_url",
-      "request_permission",
-      "share",
-      "voice_input",
-      "payment"
+      "share"
     ]
   }
 }

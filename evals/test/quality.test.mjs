@@ -183,7 +183,8 @@ test("Compare only reviewed original-task pairs, even when the changed task pass
 
 test("Real sandbox trace preserves previous chart values, reversal, stale recommendation and return",async t=>{
   const original=contents("../baselines/exploration-01/results.json").results.find(c=>c.id==="G04-02");
-  const c=(await replay(t,"G04",[original.mdx]))[0];
+  const mdx=original.mdx.replace(/\bshowValues\b/g,"showValueLabels");
+  const c=(await replay(t,"G04",[mdx]))[0];
   assert.equal(c.interaction.status,"replayed");
   const {before,steps}=c.interaction;
   const five=steps.find(s=>s.args[0]===5).after;

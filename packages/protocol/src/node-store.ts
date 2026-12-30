@@ -452,26 +452,6 @@ export class VirtualNodeStore {
         if (!val) return "";
         return node.props.block === true ? `$$\n${val}\n$$` : `$${val}$`;
       }
-      case "timeline_list": {
-        const lines: string[] = [];
-        const title = typeof node.props.title === "string" ? node.props.title.trim() : "";
-        const subtitle = typeof node.props.subtitle === "string" ? node.props.subtitle.trim() : "";
-        if (title) lines.push(`### ${title}`);
-        if (subtitle) lines.push(subtitle);
-        const items = Array.isArray(node.props.items) ? node.props.items : [];
-        for (const raw of items) {
-          if (typeof raw !== "object" || raw === null || Array.isArray(raw)) continue;
-          const item = raw as Record<string, PropValue>;
-          const itemTitle = typeof item.title === "string" ? item.title.trim() : "";
-          const time = typeof item.time === "string" ? item.time.trim() : typeof item.step === "string" ? item.step.trim() : "";
-          const desc = typeof item.description === "string" ? item.description.trim() : "";
-          const head = time ? `**${time}** ${itemTitle}` : itemTitle;
-          if (head || desc) {
-            lines.push(`- ${head}${desc ? ` — ${desc}` : ""}`.trim());
-          }
-        }
-        return lines.join("\n");
-      }
     }
   }
 }

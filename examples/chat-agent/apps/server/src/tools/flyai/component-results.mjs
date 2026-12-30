@@ -45,10 +45,17 @@ function normalizeFlyaiTransportSegments(item, mode) {
   return out;
 }
 
+function parseCoord(raw, min, max) {
+  if (raw === null || raw === undefined || raw === "") return undefined;
+  const n = typeof raw === "number" ? raw : Number(String(raw).trim());
+  return Number.isFinite(n) && n >= min && n <= max ? n : undefined;
+}
+
 /**
  * Projects a normalized FlyAI result into a standard MCP `CallToolResult`:
  * - `content`: compact model-safe facts + short resource IDs (zero image/booking URLs).
- * - `structuredContent.componentResults`: verified UI envelopes hydrated into `<ProductCard>` / `<TransportCard>`.
+ * - `structuredContent.componentResults`: flat UI state envelopes (`{ status: "resolved", state }`)
+ *   hydrated into `<ProductCard>`, `<TransportCard>`, and `<Map>`.
  */
 export function projectFlyaiCallToolResult(commandOrToolName, rawResult, options = {}) {
   if (!rawResult || typeof rawResult !== "object" || rawResult.ok === false) {
@@ -76,24 +83,27 @@ export function projectFlyaiCallToolResult(commandOrToolName, rawResult, options
       const id = ids[idx];
       const price = item.price != null ? { amount: item.price, currency: "¥", unit: "/晚" } : undefined;
       const tags = [item.star, item.brandName].filter(Boolean).slice(0, 3);
+      const lat = parseCoord(item.lat ?? item.latitude, -90, 90);
+      const lng = parseCoord(item.lng ?? item.longitude, -180, 180);
+      const hasCoords = lat !== undefined && lng !== undefined;
       const compact = {
         id,
         name: item.name,
         ...(item.address ? { address: item.address } : {}),
         ...(item.star ? { star: item.star } : {}),
         ...(item.price != null ? { price: item.price } : {}),
-        ...(item.latitude != null ? { latitude: item.latitude } : {}),
-        ...(item.longitude != null ? { longitude: item.longitude } : {}),
+        ...(hasCoords ? { lat, lng } : {}),
         hasImage: Boolean(item.imageUrl),
         hasBookingLink: Boolean(item.bookingUrl),
       };
       componentResults[id] = {
         status: "resolved",
-        state: compact,
-        meta: {
+        state: {
           id,
           title: item.name || "",
           subtitle: item.address || item.interestsPoi || "",
+          ...(hasCoords ? { lat, lng } : {}),
+          ...(typeof item.crs === "string" && item.crs ? { crs: item.crs } : {}),
           ...(price ? { price } : {}),
           ...(tags.length > 0 ? { tags } : {}),
           ...(item.imageUrl ? { imageUrl: item.imageUrl } : {}),
@@ -115,24 +125,27 @@ export function projectFlyaiCallToolResult(commandOrToolName, rawResult, options
       const rawTicketPrice = item.ticketPrice ?? item.price;
       const price = rawTicketPrice != null ? { amount: rawTicketPrice, currency: "¥" } : undefined;
       const tags = [item.poiLevel, item.category].filter(Boolean).slice(0, 3);
+      const lat = parseCoord(item.lat ?? item.latitude, -90, 90);
+      const lng = parseCoord(item.lng ?? item.longitude, -180, 180);
+      const hasCoords = lat !== undefined && lng !== undefined;
       const compact = {
         id,
         name: item.name,
         ...(item.address ? { address: item.address } : {}),
         ...(item.poiLevel ? { poiLevel: item.poiLevel } : {}),
         ...(rawTicketPrice != null ? { ticketPrice: rawTicketPrice } : {}),
-        ...(item.latitude != null ? { latitude: item.latitude } : {}),
-        ...(item.longitude != null ? { longitude: item.longitude } : {}),
+        ...(hasCoords ? { lat, lng } : {}),
         hasImage: Boolean(item.imageUrl),
         hasBookingLink: Boolean(item.bookingUrl),
       };
       componentResults[id] = {
         status: "resolved",
-        state: compact,
-        meta: {
+        state: {
           id,
           title: item.name || "",
           subtitle: item.address || item.openTime || "",
+          ...(hasCoords ? { lat, lng } : {}),
+          ...(typeof item.crs === "string" && item.crs ? { crs: item.crs } : {}),
           ...(item.description ? { description: item.description } : {}),
           ...(price ? { price } : {}),
           ...(tags.length > 0 ? { tags } : {}),
@@ -171,11 +184,11 @@ export function projectFlyaiCallToolResult(commandOrToolName, rawResult, options
       };
       componentResults[id] = {
         status: "resolved",
-        state: compact,
-        meta: {
+        state: {
           id,
           ...(carrierName ? { carrierName } : {}),
           segments,
+          ...(item.totalDuration != null ? { totalDuration: item.totalDuration } : {}),
           ...(Array.isArray(item.tags) && item.tags.length > 0 ? { tags: item.tags } : {}),
           ...(price ? { price } : {}),
           ...(item.bookingUrl ? { bookingUrl: item.bookingUrl } : {}),

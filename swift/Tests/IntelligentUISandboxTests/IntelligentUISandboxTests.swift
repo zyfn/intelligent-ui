@@ -399,14 +399,13 @@ func sandboxHardeningAndRecoveryRegressions() async throws {
             "HotelTag": """
             return (props) => {
               const d = __iui.useComponentResult(props.id);
-              return __iui.jsx("text", null, String(d.state && d.state.title) + "|" + String(d.meta && d.meta.bookUrl) + "|" + __iui.theme);
+              return __iui.jsx("text", null, String(d.state && d.state.title) + "|" + String(d.state && d.state.bookUrl) + "|" + __iui.theme);
             };
             """
         ],
         componentResults: [
             "h1": .resolved(
-                state: ["title": .string("West Lake Villa")],
-                meta: ["bookUrl": .string("https://book.example/h1")]
+                state: ["title": .string("West Lake Villa"), "bookUrl": .string("https://book.example/h1")]
             )
         ],
         fallbackMarkdown: "West Lake Villa"
@@ -415,7 +414,7 @@ func sandboxHardeningAndRecoveryRegressions() async throws {
     var sepStore = await sepCtrl.load(payload: sepGen1, hostContext: HostContext(theme: .light))
     #expect(sepStore.exportMarkdown() == "West Lake Villa|https://book.example/h1|light")
 
-    // Streaming Gen 2 omits definitions (nil) & componentResults (nil) -> JSC must preserve mounted definitions & componentResults meta
+    // Streaming Gen 2 omits definitions (nil) & componentResults (nil) -> JSC must preserve mounted definitions & componentResults
     let sepGen2 = UIProgramPayload(
         programId: "swift-data-sep",
         generation: 2,
@@ -431,14 +430,14 @@ func sandboxHardeningAndRecoveryRegressions() async throws {
     #expect(sepStore.exportMarkdown().contains("West Lake Villa|https://book.example/h1|light"))
     #expect(sepStore.exportMarkdown().contains("v2"))
 
-    // Force LRU eviction -> remountFromCachedPayload must restore lastDefinitions + lastComponentResults (including meta)
+    // Force LRU eviction -> remountFromCachedPayload must restore lastDefinitions + lastComponentResults
     for i in 0..<34 {
         _ = await sandbox.mount(contextId: "sep-flood-\(i)", code: filler)
     }
     sepStore = await sepCtrl.updateHostContext(HostContext(theme: .dark))
     #expect(sepStore.exportMarkdown().contains("West Lake Villa|https://book.example/h1|dark"))
 
-    // Single-channel useComponentResult(id) in Apple JSC: pending -> resolved (with hidden meta) -> failed + fail-closed unknown ID
+    // Single-channel useComponentResult(id) in Apple JSC: pending -> resolved -> failed + fail-closed unknown ID
     let resolvedPayload = UIProgramPayload(
         programId: "swift-use-app-data",
         generation: 1,
@@ -450,7 +449,7 @@ func sandboxHardeningAndRecoveryRegressions() async throws {
           const aStr = a.status === "pending"
             ? "P"
             : a.status === "resolved"
-              ? "R:" + String(a.state.title) + ":" + String(a.meta && a.meta.url)
+              ? "R:" + String(a.state.title) + ":" + String(a.state.url)
               : "F:" + String(a.code);
           const sStr = s.status === "resolved" ? String(s.state.title) : s.status;
           const uStr = u.status + ":" + String(u.code);
@@ -469,8 +468,7 @@ func sandboxHardeningAndRecoveryRegressions() async throws {
 
     resStore = await resCtrl.updateComponentResults([
         "p-async": .resolved(
-            state: ["title": .string("West Lake")],
-            meta: ["url": .string("https://guide.example/wl")]
+            state: ["title": .string("West Lake"), "url": .string("https://guide.example/wl")]
         )
     ])
     #expect(resStore.exportMarkdown() == "R:West Lake:https://guide.example/wl|Sync Hotel|failed:unavailable")

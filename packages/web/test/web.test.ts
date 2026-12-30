@@ -19,11 +19,11 @@ import {
   withWebSpacing,
 } from "../dist-ts/index.js";
 
-test("@intelligent-ui/web renders all 33 primitives safely through unified sandbox and reactive callbacks", async () => {
-  assert.equal(WEB_SUPPORTED_PRIMITIVES.length, 33);
+test("@intelligent-ui/web renders all 32 primitives safely through unified sandbox and reactive callbacks", async () => {
+  assert.equal(WEB_SUPPORTED_PRIMITIVES.length, 32);
   assert.deepEqual([...WEB_SUPPORTED_PRIMITIVES].sort(), PRIMITIVES.map((p) => p.tag).sort());
 
-  // Render every single one of the 33 primitives into safe HTML5
+  // Render every single one of the 32 primitives into safe HTML5
   const store = new VirtualNodeStore();
   const ops: PatchOp[] = [[1, 1, "col"], [4, 1, 0, 0]];
   let nextId = 2;
@@ -35,12 +35,12 @@ test("@intelligent-ui/web renders all 33 primitives safely through unified sandb
   const html = renderStoreToHtml(store);
   assert.ok(html.includes('data-iui="card"'));
   assert.ok(html.includes('data-iui="button"'));
+  assert.ok(html.includes('data-iui="segmented-control"'));
   assert.ok(html.includes('data-iui="svg"'));
   assert.ok(html.includes('data-iui="map"'));
   assert.ok(html.includes('data-iui="math"'));
-  assert.ok(html.includes('data-iui="timeline"'));
 
-  // Declarative button action dispatches cleanly on Web (open_url via trusted host macro)
+  // Button onClick + useAction() dispatches cleanly on Web (open_url via trusted host component)
   const { payload } = compileMdx(
     '<TeaCard />',
     {
@@ -48,7 +48,7 @@ test("@intelligent-ui/web renders all 33 primitives safely through unified sandb
       fallbackMarkdown: "Tea House",
       components: {
         TeaCard: {
-          source: '() => <Card variant="default"><Title level={3}>Tea House</Title><Button label="Open" action={{ type: "open_url", payload: { url: "/api/redir/tea" } }} /></Card>',
+          source: '() => { const send = useAction(); return <Card variant="default"><Title level={3}>Tea House</Title><Button label="Open" onClick={() => send({ type: "open_url", payload: { url: "/api/redir/tea" } })} /></Card>; }',
         },
       },
     }
@@ -58,6 +58,7 @@ test("@intelligent-ui/web renders all 33 primitives safely through unified sandb
   await ctrl.load(payload);
 
   const actions: unknown[] = [];
+  const callbacks: number[] = [];
   const handlers: Array<() => void> = [];
   renderStoreToVNode(
     ctrl.store,
@@ -67,10 +68,13 @@ test("@intelligent-ui/web renders all 33 primitives safely through unified sandb
       }
       return { tag, props, children };
     },
-    { onAction: (a) => actions.push(a) }
+    { onCallback: (cb) => callbacks.push(cb) }
   );
   assert.equal(handlers.length, 1);
   handlers[0]!();
+  assert.equal(callbacks.length, 1);
+  const clickRes = await ctrl.dispatchCallback(callbacks[0]!, []);
+  actions.push(...(clickRes.emittedActions ?? []));
   assert.deepEqual(actions, [{ type: "open_url", payload: { url: "/api/redir/tea" } }]);
 
   // Clicking an <Image> dispatches standard open_image_lightbox via onAction (or calls onImagePreview if provided)
@@ -139,7 +143,7 @@ test("@intelligent-ui/web renders all 33 primitives safely through unified sandb
   // Horizontal stacked bar chart, scatter plot, and Table/Chart expand toggles render cleanly on Web
   const { payload: vizPayload } = compileMdx(
     `<Col>
-      <Chart xAxis="region" orientation="horizontal" stacked={true} data={[{ region: "APAC", a: 40, b: 25 }]} series={[{ type: "bar", dataKey: "a", label: "Core" }, { type: "bar", dataKey: "b", label: "Cloud" }]} />
+      <Chart xAxis="region" layout="horizontal" stacked={true} data={[{ region: "APAC", a: 40, b: 25 }]} series={[{ type: "bar", dataKey: "a", label: "Core" }, { type: "bar", dataKey: "b", label: "Cloud" }]} />
       <Chart xAxis="x" data={[{ x: 10, y: 90 }, { x: 20, y: 75 }]} series={[{ type: "scatter", dataKey: "y", label: "Latency" }]} />
       <Table columns={[{ key: "k", label: "Item" }]} rows={[{ k: "Row 1" }]} />
     </Col>`,
@@ -148,7 +152,7 @@ test("@intelligent-ui/web renders all 33 primitives safely through unified sandb
   const vizCtrl = new WebProgramSessionController("web-viz");
   await vizCtrl.load(vizPayload);
   const vizHtml = renderStoreToHtml(vizCtrl.store);
-  assert.ok(vizHtml.includes('data-orientation="horizontal"'));
+  assert.ok(vizHtml.includes('data-layout="horizontal"'));
   assert.ok(vizHtml.includes('data-stacked="true"'));
   assert.ok(vizHtml.includes('data-series-types="scatter"'));
   assert.ok(!vizHtml.includes('data-iui-expand="chart"'));
@@ -182,16 +186,19 @@ test("@intelligent-ui/web renders all 33 primitives safely through unified sandb
       fallbackMarkdown: "Step 1",
       components: {
         ActionRow: {
-          source: `(props) => (
-            <Row align="stretch">
-              <Image src="https://example.com/a.jpg" alt="Thumb" size="thumb" aspectRatio={0.67} radius="md" />
-              <Col grow={true} justify="between">
-                <Row grow={true} align="center"><Icon name="circle" size="xs" /><Text>{String(props.title)}</Text></Row>
-                <Button variant="ghost" block={true} iconEnd="arrow-right" label={String(props.cta)} action={{ type: "continue_conversation", payload: { message: String(props.cta) } }} />
-              </Col>
-              <Divider orientation="vertical" />
-            </Row>
-          )`,
+          source: `(props) => {
+            const send = useAction();
+            return (
+              <Row align="stretch">
+                <Image src="https://example.com/a.jpg" alt="Thumb" size="thumb" aspectRatio={0.67} radius="md" />
+                <Col grow={true} justify="between">
+                  <Row grow={true} align="center"><Icon name="circle" size="xs" /><Text>{String(props.title)}</Text></Row>
+                  <Button variant="ghost" block={true} onClick={() => send({ type: "issue_new_turn", payload: { message: String(props.cta) } })}>{String(props.cta)}<Spacer /><Icon name="arrow-right" size="sm" color="tertiary" /></Button>
+                </Col>
+                <Divider orientation="vertical" />
+              </Row>
+            );
+          }`,
         },
       },
     }
@@ -200,7 +207,7 @@ test("@intelligent-ui/web renders all 33 primitives safely through unified sandb
   await orthoCtrl.load(orthogonalPayload);
   const orthoHtml = renderStoreToHtml(orthoCtrl.store);
   assert.ok(orthoHtml.includes('data-variant="ghost"'));
-  assert.ok(orthoHtml.includes('data-icon-end="arrow-right"'));
+  assert.ok(orthoHtml.includes('data-icon="arrow-right"'));
   assert.ok(orthoHtml.includes('data-size="thumb"'));
   assert.ok(orthoHtml.includes('data-size="xs"'));
   assert.ok(orthoHtml.includes("flex:1 1 0%"));
@@ -228,45 +235,27 @@ test("@intelligent-ui/web renders all 33 primitives safely through unified sandb
     tokens: withWebSpacing(DEFAULT_WEB_THEME_TOKENS, RELAXED_WEB_SPACING),
   });
   assert.notEqual(compactHtml, relaxedHtml);
-  const { payload: ptPayload } = compileMdx(
-    `<Col>
-      <Timeline title="Schedule" items={[{ time: "09:00", title: "Kickoff", tags: ["30m"] }]} />
-    </Col>`,
-    { programId: "web-timeline", fallbackMarkdown: "Timeline" }
-  );
-  const ptCtrl = new WebProgramSessionController("web-timeline");
-  await ptCtrl.load(ptPayload);
-  const ptHtml = renderStoreToHtml(ptCtrl.store);
-  assert.ok(ptHtml.includes('data-iui="timeline"') && ptHtml.includes("Kickoff") && ptHtml.includes("09:00"));
 });
 
 test("P0-4 & P1-12: Web SVG/HTML XSS sanitization, CSS injection guard, protocol-relative URL block, and session auto-remount", async () => {
-  // P0-4 & P1-12: SVG elements array + JSX children strip dangerous attrs, url(...), and invalid attr names
+  // P0-4 & P1-12: SVG JSX children strip dangerous attrs, url(...), and invalid attr names
   const store = new VirtualNodeStore();
   store.apply(
     [
       [1, 1, "col"],
       [1, 2, "svg"],
       [5, 2, "viewBox", "0 0 40 40"],
-      [
-        5,
-        2,
-        "elements",
-        [
-          {
-            tag: "rect",
-            x: 0,
-            y: 0,
-            width: 20,
-            height: 20,
-            fill: "url(https://evil.example/x)",
-            stroke: "#111111",
-            ONMOUSEOVER: "alert(1)",
-            "x=1 onfocus": "alert(1)",
-            dangerouslySetInnerHTML: { __html: "<img src=x onerror=alert(1)>" },
-          },
-        ],
-      ],
+      [1, 20, "rect"],
+      [5, 20, "x", 0],
+      [5, 20, "y", 0],
+      [5, 20, "width", 20],
+      [5, 20, "height", 20],
+      [5, 20, "fill", "url(https://evil.example/x)"],
+      [5, 20, "stroke", "#111111"],
+      [5, 20, "ONMOUSEOVER", "alert(1)"],
+      [5, 20, "x=1 onfocus", "alert(1)"],
+      [5, 20, "dangerouslySetInnerHTML", { __html: "<img src=x onerror=alert(1)>" }],
+      [4, 20, 2, 0],
       [1, 3, "chart"],
       [5, 3, "xAxis", "k"],
       [5, 3, "data", [{ k: "A", v: 10 }]],
@@ -280,15 +269,11 @@ test("P0-4 & P1-12: Web SVG/HTML XSS sanitization, CSS injection guard, protocol
       [1, 6, "image"],
       [5, 6, "src", "/\\evil.example/img.png"],
       [5, 6, "alt", "BlockedSlash"],
-      [1, 7, "button"],
-      [5, 7, "label", "BadLink"],
-      [5, 7, "action", { type: "open_url", payload: { url: "javascript:alert(1)" } }],
       [4, 2, 1, 0],
       [4, 3, 1, 1],
       [4, 4, 1, 2],
       [4, 5, 1, 3],
       [4, 6, 1, 4],
-      [4, 7, 1, 5],
       [4, 1, 0, 0],
     ],
     1
@@ -296,8 +281,6 @@ test("P0-4 & P1-12: Web SVG/HTML XSS sanitization, CSS injection guard, protocol
 
   // Verify VNode props never carry dangerouslySetInnerHTML or ONMOUSEOVER
   let sawUnsafeVNodeProp = false;
-  const dispatchedActions: unknown[] = [];
-  const clickHandlers: Array<() => void> = [];
   renderStoreToVNode(
     store,
     (tag, props, ...children) => {
@@ -307,17 +290,11 @@ test("P0-4 & P1-12: Web SVG/HTML XSS sanitization, CSS injection guard, protocol
             sawUnsafeVNodeProp = true;
           }
         }
-        if (tag === "button" && typeof props.onClick === "function") {
-          clickHandlers.push(props.onClick as () => void);
-        }
       }
       return { tag, props, children };
-    },
-    { onAction: (a) => dispatchedActions.push(a) }
+    }
   );
   assert.equal(sawUnsafeVNodeProp, false);
-  for (const fn of clickHandlers) fn();
-  assert.deepEqual(dispatchedActions, [], "javascript: declarative action must never dispatch");
 
   const html = renderStoreToHtml(store);
   assert.ok(!html.toLowerCase().includes("onmouseover"));
@@ -442,9 +419,14 @@ test("Production Web Icon (full Lucide library), LaTeX Math typesetter, Vector M
       [1, 3, "icon"],
       [5, 3, "name", "sun"],
       [1, 4, "button"],
-      [5, 4, "label", "Reserve"],
-      [5, 4, "iconStart", "coffee"],
-      [5, 4, "iconEnd", "arrow-right"],
+      [1, 40, "icon"],
+      [5, 40, "name", "coffee"],
+      [2, 41, "Reserve"],
+      [1, 42, "icon"],
+      [5, 42, "name", "arrow-right"],
+      [4, 40, 4, 0],
+      [4, 41, 4, 1],
+      [4, 42, 4, 2],
       [1, 5, "icon"],
       [5, 5, "name", "warning"],
       [1, 6, "icon"],
@@ -464,7 +446,7 @@ test("Production Web Icon (full Lucide library), LaTeX Math typesetter, Vector M
   assert.ok(iconHtml.includes('data-icon="utensils"'));
   assert.ok(iconHtml.includes('data-icon="warning"') && !iconHtml.includes('data-icon="warning" aria-hidden="true" style="display:none"'));
   assert.ok(iconHtml.includes("#F59E0B"), "Weather sun icon should use warm amber accent");
-  assert.ok(iconHtml.includes('data-iui-icon="coffee"') && iconHtml.includes('data-iui-icon="arrow-right"'));
+  assert.ok(iconHtml.includes('data-icon="coffee"') && iconHtml.includes('data-icon="arrow-right"'));
   assert.ok(iconHtml.includes('data-icon="not-a-real-icon-xyz" aria-hidden="true" style="display:none"'));
   assert.ok(!iconHtml.includes(">•<"), "Lucide icons must render real SVG paths, never bullet placeholders");
 
@@ -561,4 +543,45 @@ test("Production Web Icon (full Lucide library), LaTeX Math typesetter, Vector M
   assert.ok(skelHtml.includes('data-variant="skeleton"') && skelHtml.includes('data-lines="3"'));
   assert.ok(skelHtml.includes('data-iui="skeleton-media"') && skelHtml.includes("Fetching..."));
   await skelCtrl.unmount();
+
+  // 5. Web Map renders hydrated entity thumbnail + safe open_url link action from componentResults
+  const { payload: hydratedMapPayload } = compileMdx(
+    '<Map crs="wgs84" markers={[{ id: "h1", group: "Day 1" }, { id: "station", lat: 30.291, lng: 120.213, title: "East Station", group: "Day 1" }]} routes={[{ group: "Day 1", mode: "walking" }]} />',
+    {
+      programId: "web-map-hydrated",
+      fallbackMarkdown: "Hangzhou Map",
+      componentResults: {
+        h1: {
+          status: "resolved",
+          state: {
+            id: "h1",
+            title: "West Lake Villa",
+            subtitle: "Beishan Rd 18",
+            lat: 30.261,
+            lng: 120.145,
+            imageUrl: "https://cdn.example/villa.jpg",
+            bookingUrl: "https://book.example/villa",
+          },
+        },
+      },
+    }
+  );
+  const hydratedMapCtrl = new WebProgramSessionController("web-map-hydrated");
+  await hydratedMapCtrl.load(hydratedMapPayload);
+  const hydratedHtml = renderStoreToHtml(hydratedMapCtrl.store);
+  assert.ok(hydratedHtml.includes('data-iui="map-poi-image"') && hydratedHtml.includes("https://cdn.example/villa.jpg"));
+  assert.ok(hydratedHtml.includes('data-iui="map-poi-link"') && hydratedHtml.includes("West Lake Villa"));
+  const emittedMapActions: unknown[] = [];
+  renderStoreToVNode(
+    hydratedMapCtrl.store,
+    (tag, props, ...children) => {
+      if (tag === "button" && props?.["data-iui"] === "map-poi-link" && typeof props.onClick === "function") {
+        (props.onClick as () => void)();
+      }
+      return { tag, props, children };
+    },
+    { onAction: (action) => emittedMapActions.push(action) }
+  );
+  assert.deepEqual(emittedMapActions, [{ type: "open_url", payload: { url: "https://book.example/villa" } }]);
+  await hydratedMapCtrl.unmount();
 });

@@ -3,14 +3,14 @@ import GalleryShared
 import IntelligentUICore
 import Testing
 
-@Test("Gallery keeps the original 18 technical scenes and covers 33 primitives and 4 host components")
+@Test("Gallery keeps the original 18 technical scenes and covers 32 primitives and 5 host components")
 func galleryCatalogDecodesRealSchemaV2() throws {
     let catalog = try GalleryCatalogLoader.load()
     #expect(catalog.schemaVersion == 2)
     let primitiveTags = PrimitiveTag.allCases.map(\.rawValue).sorted()
     #expect(catalog.coveredPrimitives.sorted() == primitiveTags)
     #expect(catalog.components.map(\.tag).sorted() == primitiveTags)
-    #expect(catalog.hostComponents.count == 4)
+    #expect(catalog.hostComponents.count == 5)
     #expect(catalog.items.count == 18)
     #expect(catalog.componentGroups().count == 4)
     #expect(!catalog.hostComponentGroups().isEmpty)
@@ -20,7 +20,7 @@ func galleryCatalogDecodesRealSchemaV2() throws {
     #expect(colDoc.presets.count >= 2)
     #expect(colDoc.internalProps.contains("grow"))
 
-    let expectedHostComponents = Set(["ProductCard", "TransportCard", "WeatherCard", "FollowUp"])
+    let expectedHostComponents = Set(["ProductCard", "TransportCard", "WeatherCard", "Timeline", "FollowUp"])
     let actualHostComponents = Set(catalog.hostComponents.map(\.jsxName))
     #expect(actualHostComponents == expectedHostComponents)
     for comp in catalog.hostComponents {
@@ -136,7 +136,7 @@ func galleryDemoImageLoaderOfflineArtworks() async throws {
 @Test("GalleryLiveCompiler compiles standard Tier-2 host components in-process via JavaScriptCore")
 func galleryLiveCompilerCompilesStandardHostComponents() async throws {
     let catalog = try GalleryCatalogLoader.load()
-    #expect(catalog.hostComponents.count == 4)
+    #expect(catalog.hostComponents.count == 5)
 
     let dataSeparatedComponents = Set(["ProductCard", "TransportCard", "WeatherCard"])
     for comp in catalog.hostComponents {

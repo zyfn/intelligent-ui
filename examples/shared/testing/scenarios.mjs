@@ -2,11 +2,10 @@
 // finished layout into earlier frames. All frames come from createUISession.
 const local = name => "https://gallery.intelligent-ui.local/media/" + name;
 const museum = name => "https://media.intelligent-ui.local/" + name;
-const resolved = (state, meta = {}) => ({status:"resolved",state,meta});
+const resolved = (state) => ({status:"resolved",state});
 
 export const stay = resolved({
   title:"杭州西湖湖滨步行街音乐喷泉店 · 湖景家庭房",
-}, {
   image:{src:local("coastal-wide"),alt:"沿湖落日与远处的灯塔"},
   subtitle:"步行至湖边 6 分钟 · 38 m²",
   tags:["双早","可免费取消","近地铁"],
@@ -16,13 +15,13 @@ export const stay = resolved({
 const rail = resolved({carrierName:"城际列车 · G106",segments:[{
   mode:"train",tag:"direct",from:{name:"杭州东",time:"06:08",date:"周六 10 月 17 日"},
   to:{name:"上海虹桥",time:"07:38",date:"周六 10 月 17 日"},duration:"1 小时 30 分",details:"二等座 · 余票 6 张",
-}]},{price:{amount:74.50,currency:"CNY",unit:"/人"},action:{label:"看座位",message:"看看可选座位"}});
+}],price:{amount:74.50,currency:"CNY",unit:"/人"},action:{label:"看座位",message:"看看可选座位"}});
 const weather = resolved({city:"杭州",date:"周六，10 月 17 日",condition:"阵雨",temp:19,tempRange:"16–22°C",
   tip:"傍晚有阵雨，沿湖散步尽量安排在午后。",
   hourly:[["现在",19,"阴"],["14:00",21,"多云"],["16:00",22,"多云"],["18:00",19,"阵雨"],["20:00",17,"雨"]]
     .map(([time,temp,condition])=>({label:time,time,temp,condition}))});
 
-const chart = '<Chart data={[{month:"一月",a:86,b:105},{month:"二月",a:114,b:97},{month:"三月",a:128,b:122}]} xAxis="month" series={[{type:"bar",dataKey:"a",label:"计划"},{type:"bar",dataKey:"b",label:"实际"}]} showValues valuePrefix="¥" />';
+const chart = '<Chart data={[{month:"一月",a:86,b:105},{month:"二月",a:114,b:97},{month:"三月",a:128,b:122}]} xAxis="month" series={[{type:"bar",dataKey:"a",label:"计划"},{type:"bar",dataKey:"b",label:"实际"}]} showValueLabels valuePrefix="¥" />';
 const table = [
   "| 类目 | 十月 | 十一月 | 环比 | 年累计 | 备注 |",
   "| --- | ---: | ---: | ---: | ---: | --- |",
@@ -60,7 +59,7 @@ export const mode = signal("all");
 
 <Title level={2}>周末练习室</Title>
 
-<Tabs value={mode.value} options={[{value:"all",label:"全部"},{value:"single",label:"按人付"},{value:"room",label:"包场"}]} onChange={m=>mode.set(m)} />
+<SegmentedControl value={mode.value} options={[{value:"all",label:"全部"},{value:"single",label:"按人付"},{value:"room",label:"包场"}]} onChange={m=>mode.set(m)} />
 
 <Row justify="between" align="baseline">
   <Text>参加人数</Text><Text variant="number-md" tabularNums>{people.value + " 人"}</Text>
@@ -93,6 +92,7 @@ export const fixtures = [
   {id:"chart",label:"图例与数值",mdx:"## 一季度预算\n\n一月高于计划，二、三月都有结余。\n\n"+chart+"\n\n**三个月合计**，实际花费为 ¥324，计划 ¥328。",stream:true},
   {id:"tool",label:"实时人数与筛选",mdx:tool,stream:true},
   {id:"tasks",label:"行前清单",mdx:`export const packed = signal(false);
+const send = useAction();
 
 <Title level={2}>出发前的最后十分钟</Title>
 
@@ -104,7 +104,7 @@ export const fixtures = [
 
 <Input placeholder="再记一件事" />
 
-<Button label="继续整理" block action={{type:"continue_conversation",payload:{message:"帮我复核出发清单"}}} />`},
+<Button label="继续整理" block onClick={()=>send({type:"issue_new_turn",payload:{message:"帮我复核出发清单"}})} />`},
   {id:"itinerary",label:"一条消息，两段计划",stream:true,mdx:`## 早起，但不用赶
 
 **06:08 → 07:38** 这班车留出了充裕的早餐时间。二等座 ¥74.50，建议提前到站。
@@ -134,7 +134,7 @@ export const fixtures = [
   {id:"feed",label:"聊天图文",mdx:`<Image src="${local("lamp-top")}" alt="台灯" aspectRatio={16/9} />
 
 **灯罩的高光**和桌面的反光并不一样。灯下书页更亮，选择时留意光照范围。`},
-  {id:"stress",label:"局部交互与静态内容",mdx:tool+"\n\n"+math+"\n\n"+table+"\n\n"+chart+'\n\n<Svg viewBox="0 0 240 56" alt="曲线" elements={[{tag:"path",d:"M 2 50 C 60 10 80 48 128 22 S 205 2 238 10",stroke:"#478A83",strokeWidth:3,fill:"none"}]} />'},
+  {id:"stress",label:"局部交互与静态内容",mdx:tool+"\n\n"+math+"\n\n"+table+"\n\n"+chart+'\n\n<Svg viewBox="0 0 240 56" alt="曲线"><path d="M 2 50 C 60 10 80 48 128 22 S 205 2 238 10" stroke="#478A83" strokeWidth={3} fill="none" /></Svg>'},
 ];
 
 export const probes = [
@@ -150,14 +150,13 @@ export const probes = [
 // 14-stream or chat benchmark denominator.
 export const photographic = [
   {id:"lake",label:"临湖 · 单房型",mdx:'<ProductCard id="a" />',componentResults:{a:resolved(
-    stay.state, {...stay.meta,image:{src:local("lakeside"),alt:"湖景客房示意"},price:{amount:"1,280",currency:"CNY",unit:"/晚",original:1599,subtext:"双早 · 已含税费"}}
+    {...stay.state,image:{src:local("lakeside"),alt:"湖景客房示意"},price:{amount:"1,280",currency:"CNY",unit:"/晚",original:1599,subtext:"双早 · 已含税费"}}
   )}},
   {id:"garden",label:"内院 · 紧凑房型",mdx:'<ProductCard id="b" />',componentResults:{b:resolved(
-    {title:"西湖畔 · 竹影庭院大床房（带独立露台与早餐）"},
-    {...stay.meta,image:{src:local("courtyard"),alt:"庭院客房示意"},renderAs:"leading",subtitle:"距湖滨步行 12 分钟",price:{amount:980,currency:"CNY",unit:"/晚",original:1280}}
+    {...stay.state,title:"西湖畔 · 竹影庭院大床房（带独立露台与早餐）",image:{src:local("courtyard"),alt:"庭院客房示意"},renderAs:"leading",subtitle:"距湖滨步行 12 分钟",price:{amount:980,currency:"CNY",unit:"/晚",original:1280}}
   )}},
   {id:"lamp",label:"黄铜阅读灯",mdx:'<ProductCard id="c" />',componentResults:{c:resolved(
-    {title:"Solis 黄铜阅读灯"}, {image:{src:local("brass-lamp"),alt:"床头黄铜阅读灯"},subtitle:"2700 K 暖光 · 旋钮调光",badge:"有货",price:{amount:489,currency:"CNY",original:549},action:{label:"查看规格",message:"查看规格"}}
+    {title:"Solis 黄铜阅读灯",image:{src:local("brass-lamp"),alt:"床头黄铜阅读灯"},subtitle:"2700 K 暖光 · 旋钮调光",badge:"有货",price:{amount:489,currency:"CNY",original:549},action:{label:"查看规格",message:"查看规格"}}
   )}},
 ];
 
@@ -165,11 +164,11 @@ export const photographic = [
 // fourteen streaming sequences comparable across revisions.
 export const diagnostics = [
   {id:"portrait-limit", label:"极端竖幅高度上限", mdx:'<Image src="'+local("courtyard")+'" alt="庭院" aspectRatio={0.08} fit="contain" />'},
-  {id:"action-equivalence", label:"不同动作绑定保持相同层级", mdx:`const dispatch = useAction();
+  {id:"action-equivalence", label:"label 与子文本按钮保持相同层级", mdx:`const dispatch = useAction();
 <Card>
-  <Row justify="between"><Col><Text variant="number-lg">1280</Text></Col><Button label="查看明细" action={{type:"continue_conversation",payload:{message:"详情"}}}/></Row>
+  <Row justify="between"><Col><Text variant="number-lg">1280</Text></Col><Button label="查看明细" onClick={()=>dispatch({type:"issue_new_turn",payload:{message:"详情"}})}/></Row>
   <Divider />
-  <Row justify="between"><Col><Text variant="number-lg">1280</Text></Col><Button label="查看明细" onClick={()=>dispatch({type:"continue_conversation",payload:{message:"详情"}})}/></Row>
+  <Row justify="between"><Col><Text variant="number-lg">1280</Text></Col><Button onClick={()=>dispatch({type:"issue_new_turn",payload:{message:"详情"}})}>查看明细</Button></Row>
 </Card>`},
   // Thirteen legs exceed the resolver budget. The route must remain
   // comprehensible without a network request or a fabricated road.
@@ -202,7 +201,7 @@ export const diagnostics = [
     ]},{price:{amount:1124.5,currency:"CNY",unit:"/人"},action:{label:"核对换乘",message:"两段如何换乘"}})}},
   {id:"loss",label:"盈亏与缺失月",mdx:`## 五月和七月超支了
 
-<Chart data={[{m:"四月",v:525},{m:"五月",v:-182.50},{m:"六月",v:340},{m:"七月",v:-79}]} xAxis="m" series={[{type:"bar",dataKey:"v",label:"月度结余"}]} valuePrefix="¥" showValues />
+<Chart data={[{m:"四月",v:525},{m:"五月",v:-182.50},{m:"六月",v:340},{m:"七月",v:-79}]} xAxis="m" series={[{type:"bar",dataKey:"v",label:"月度结余"}]} valuePrefix="¥" showValueLabels />
 
 **周三没有记录**，不能算成零。
 
@@ -229,13 +228,13 @@ $$
 几何里，$\overline{AB}$ 表示线段，向量则写成 $\vec{v}$。`},
   {id:"diagram",label:"居中图注与窄矩形",mdx:`<Title level={2}>记录怎样变成结论</Title>
 
-<Svg viewBox="0 0 310 128" alt="从样本记录到统计分析" elements={[
-    {tag:"rect",x:6,y:12,width:120,height:100,rx:15,fill:"#E0F1EE"},
-    {tag:"text",x:66,y:53,text:"收集样本",textAnchor:"middle",fontSize:16,fontWeight:"600",fill:"#104940"},
-    {tag:"text",x:66,y:76,text:"Observations (n = 12)",textAnchor:"middle",fontSize:13,fill:"#27554E"},
-    {tag:"path",d:"M 132 62 H 174 M 166 55 L 174 62 L 166 69",stroke:"#5D8881",strokeWidth:2,fill:"none"},
-    {tag:"rect",x:185,y:12,width:120,height:100,rx:15,fill:"#F8EBCD"},
-    {tag:"text",x:245,y:53,text:"分组比较",textAnchor:"middle",fontSize:16,fontWeight:"600",fill:"#5E3708"},
-    {tag:"text",x:245,y:76,text:"Comparative analysis",textAnchor:"middle",fontSize:13,fill:"#7D5012"}
-]} />`},
+<Svg viewBox="0 0 310 128" alt="从样本记录到统计分析">
+  <rect x={6} y={12} width={120} height={100} rx={15} fill="#E0F1EE" />
+  <text x={66} y={53} textAnchor="middle" fontSize={16} fontWeight="600" fill="#104940">收集样本</text>
+  <text x={66} y={76} textAnchor="middle" fontSize={13} fill="#27554E">Observations (n = 12)</text>
+  <path d="M 132 62 H 174 M 166 55 L 174 62 L 166 69" stroke="#5D8881" strokeWidth={2} fill="none" />
+  <rect x={185} y={12} width={120} height={100} rx={15} fill="#F8EBCD" />
+  <text x={245} y={53} textAnchor="middle" fontSize={16} fontWeight="600" fill="#5E3708">分组比较</text>
+  <text x={245} y={76} textAnchor="middle" fontSize={13} fill="#7D5012">Comparative analysis</text>
+</Svg>`},
 ];

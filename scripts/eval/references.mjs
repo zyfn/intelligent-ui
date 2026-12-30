@@ -99,7 +99,7 @@ const send = useAction();
   <Title level={3}>滑雪装备</Title>
   {gear.map((item) => <Checkbox key={item} label={item} checked={packed.value.includes(item)}
     onChange={(v) => packed.set(v ? packed.value.concat([item]) : packed.value.filter((x) => x !== item))} />)}
-  <Button label="检查遗漏" onClick={() => send({ type:"continue_conversation", payload:{
+  <Button label="检查遗漏" onClick={() => send({ type:"issue_new_turn", payload:{
     message:${JSON.stringify(CHECKLIST_QUESTION)}, context:{checkedItems:packed.value}
   } })} />
 </Card>`,
@@ -116,7 +116,7 @@ const send = useAction();
     "亲子手作教室画一把西湖荷花扇", "户外营地参加亲子徒步"),
   "12-hokkaido-budget": pair(`六天预算 18000 元，扣掉四项固定开销，门票还剩 **2000 元**。
 
-<Chart xAxis="category" series={[{type:"bar",dataKey:"cost",label:"金额（元）"}]} showValues={true}
+<Chart xAxis="category" series={[{type:"bar",dataKey:"cost",label:"金额（元）"}]} showValueLabels={true}
   data={[{category:"机票",cost:5200},{category:"住宿",cost:6000},{category:"餐饮",cost:3000},
          {category:"交通",cost:1800},{category:"门票",cost:2000}]} />
 
@@ -128,11 +128,11 @@ const send = useAction();
       { title: "石拱桥", imageUrl: "https://example.org/arch.jpg" },
       { title: "悬索桥", imageUrl: "https://example.org/suspension.jpg" },
     ] })),
-    ...pair(`<ProductCard id="img1" />
+    ...pair(`<Image id="img1" />
 
 看桥面下方，拱形的石圈跨过河面，托住桥身。
 
-<ProductCard id="img2" />
+<Image id="img2" />
 
 看桥塔之间下垂的主缆，许多竖直吊索从上面垂下来，拉住桥面。`, "img2", "img1"),
   },

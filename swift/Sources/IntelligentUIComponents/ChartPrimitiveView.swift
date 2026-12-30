@@ -106,11 +106,11 @@ struct ChartPrimitiveView: View {
     func chartCore(fullscreen: Bool) -> some View {
         let model = datasetCache.resolve(self)
         let xAxis = model.axis
-        let showValues = element.props["showValues"]?.boolValue ?? false
+        let showValues = element.props["showValueLabels"]?.boolValue ?? false
         let valuePrefix = element.props["valuePrefix"]?.stringValue ?? ""
         let valueSuffix = element.props["valueSuffix"]?.stringValue ?? ""
-        let orientation = Self.resolvedOrientation(element.props["orientation"]?.stringValue)
-        let isHorizontal = orientation == "horizontal"
+        let layout = Self.resolvedLayout(element.props["layout"]?.stringValue)
+        let isHorizontal = layout == "horizontal"
         let stacked = element.props["stacked"]?.boolValue ?? false
         let seriesList = model.series
         let points = model.points
@@ -673,7 +673,7 @@ struct ChartPrimitiveView: View {
         }
     }
 
-    nonisolated static func resolvedOrientation(_ raw: String?) -> String {
+    nonisolated static func resolvedLayout(_ raw: String?) -> String {
         raw?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "horizontal"
             ? "horizontal"
             : "vertical"
@@ -693,14 +693,14 @@ struct ChartPrimitiveView: View {
 
     nonisolated static func resolvedLayoutMode(
         seriesTypes: [String],
-        orientation: String?,
+        layout: String?,
         stacked: Bool,
         hasPoints: Bool,
         allNumericX: Bool
     ) -> ChartLayoutMode {
         guard hasPoints, !seriesTypes.isEmpty else { return .empty }
         if seriesTypes.allSatisfy({ $0 == "pie" }) { return .pie }
-        if resolvedOrientation(orientation) == "horizontal", seriesTypes.contains("bar") {
+        if resolvedLayout(layout) == "horizontal", seriesTypes.contains("bar") {
             return .horizontalBar
         }
         if seriesTypes.allSatisfy({ $0 == "scatter" }) {

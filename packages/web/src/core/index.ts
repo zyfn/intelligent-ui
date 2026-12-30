@@ -1,9 +1,4 @@
 import { readableInk } from "./semantic-ink.js";
-import {
-  validateActionEnvelope,
-  type ActionEnvelope,
-  type PropValue,
-} from "@intelligent-ui/protocol";
 
 /**
  * Clean 5-step linear spacing ruler (`xs / sm / md / lg / xl`) + reading line spacing,
@@ -174,13 +169,13 @@ const FORM_CONTROL_TAGS = new Set([
   "textarea",
   "checkbox",
   "radio-group",
-  "tabs",
+  "segmented-control",
   "select",
   "slider",
   "date-picker",
 ]);
 
-const MAJOR_VISUAL_TAGS = new Set(["card", "table", "chart", "map", "carousel", "timeline"]);
+const MAJOR_VISUAL_TAGS = new Set(["card", "table", "chart", "map", "carousel"]);
 
 /**
  * Pure deterministic auto-spacing resolver mapping to the 5-step linear ruler,
@@ -218,34 +213,6 @@ export function resolveHorizontalSpacing(
   if (prevType === "icon" && nextType === "icon") return Math.max(2, spacing.xs / 2);
   if (FORM_CONTROL_TAGS.has(prevType) && FORM_CONTROL_TAGS.has(nextType)) return Math.max(spacing.xs, spacing.sm - 2);
   return spacing.sm;
-}
-
-export function parseDeclarativeAction(
-  prop: PropValue | undefined,
-  seen: Set<object> = new Set(),
-  depth = 0
-): ActionEnvelope | null {
-  if (!prop || typeof prop !== "object" || Array.isArray(prop) || depth > 8 || seen.has(prop)) {
-    return null;
-  }
-  seen.add(prop);
-  const obj = prop as Record<string, PropValue>;
-  if (typeof obj.type !== "string" || obj.type.trim().length === 0) return null;
-  let fallback: ActionEnvelope | undefined;
-  if (obj.fallbackAction !== undefined) {
-    const parsedFallback = parseDeclarativeAction(obj.fallbackAction, seen, depth + 1);
-    if (!parsedFallback) return null;
-    fallback = parsedFallback;
-  }
-  const envelope: ActionEnvelope = {
-    type: obj.type,
-    ...(obj.payload && typeof obj.payload === "object" && !Array.isArray(obj.payload)
-      ? { payload: obj.payload as Record<string, PropValue> }
-      : {}),
-    ...(fallback ? { fallbackAction: fallback } : {}),
-  };
-  const check = validateActionEnvelope(envelope);
-  return check.ok ? envelope : null;
 }
 
 export function resolveSemanticColor(name: string | undefined, tokens: WebThemeTokens): string {

@@ -106,7 +106,6 @@ struct AutoSpacedVStack: View {
         guard let el = store.element(for: id), el.type == "button" else { return false }
         return el.props["variant"]?.stringValue == "ghost"
             && el.props["block"]?.boolValue == true
-            && el.props["iconEnd"]?.stringValue != nil
     }
 
     private func nodeType(_ id: Int) -> String {

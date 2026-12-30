@@ -21,7 +21,6 @@ const IGNORED_PROP_KEYS: ReadonlySet<string> = new Set([
   "onClick",
   "onChange",
   "onMarkerClick",
-  "action",
   "html",
   "src",
   "url",

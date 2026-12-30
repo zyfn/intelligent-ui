@@ -17,10 +17,7 @@ const DEFAULT_MAX_STEPS = 50000;
 const COMPONENT_NAME_RE = /^[A-Z][A-Za-z0-9_]*$/;
 const GESTURE_REQUIRED_ACTIONS = new Set([
   "open_url",
-  "request_permission",
   "share",
-  "voice_input",
-  "payment",
 ]);
 const FORBIDDEN_ACCESS_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
@@ -208,7 +205,7 @@ function validateAndCloneActionChain(
         };
       }
     } else if (
-      (actionType === "share" || actionType === "open_citation") &&
+      actionType === "share" &&
       clonedPayload?.url !== undefined &&
       !isAllowedActionUrl(clonedPayload.url)
     ) {
@@ -330,11 +327,109 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
     return strKey;
   };
 
+  const parseFiniteCoord = (raw: unknown, min: number, max: number): number | undefined => {
+    if (raw === null || raw === undefined || raw === "") return undefined;
+    const n = typeof raw === "number" ? raw : Number(String(raw).trim());
+    return Number.isFinite(n) && n >= min && n <= max ? n : undefined;
+  };
+
+  const nonEmptyString = (raw: unknown): string | undefined => {
+    if (typeof raw !== "string") return undefined;
+    const trimmed = raw.trim();
+    return trimmed.length > 0 ? trimmed : undefined;
+  };
+
+  const hydrateMapProps = (ctx: MountedContext, props: Record<string, unknown>): Record<string, unknown> => {
+    if (!Array.isArray(props.markers)) return props;
+    let changed = false;
+    const hydratedMarkers = props.markers.map((rawMarker) => {
+      if (!rawMarker || typeof rawMarker !== "object" || Array.isArray(rawMarker)) return rawMarker;
+      const marker = rawMarker as Record<string, unknown>;
+      const id = nonEmptyString(marker.id);
+      if (!id || !Object.prototype.hasOwnProperty.call(ctx.componentResults, id)) return rawMarker;
+      ctx.accessedComponentResultIds.add(id);
+      const env = ctx.componentResults[id];
+      if (!env || env.status !== "resolved" || !env.state || typeof env.state !== "object" || Array.isArray(env.state)) {
+        return rawMarker;
+      }
+      const s = env.state as Record<string, unknown>;
+      const stateLat = parseFiniteCoord(s.lat ?? s.latitude, -90, 90);
+      const stateLng = parseFiniteCoord(s.lng ?? s.lon ?? s.longitude, -180, 180);
+      const hasStateCoords = stateLat !== undefined && stateLng !== undefined;
+      const stateTitle = nonEmptyString(s.title) ?? nonEmptyString(s.name);
+      const stateSubtitle = nonEmptyString(s.subtitle) ?? nonEmptyString(s.address);
+      const stateCrs = nonEmptyString(s.crs);
+      const rawImg = s.imageUrl ?? s.image;
+      const stateImage =
+        nonEmptyString(rawImg) ??
+        (rawImg && typeof rawImg === "object" && !Array.isArray(rawImg)
+          ? nonEmptyString((rawImg as Record<string, unknown>).src) ?? nonEmptyString((rawImg as Record<string, unknown>).url)
+          : undefined);
+      const rawAction = s.action && typeof s.action === "object" && !Array.isArray(s.action)
+        ? (s.action as Record<string, unknown>)
+        : null;
+      const stateUrl =
+        nonEmptyString(s.bookingUrl) ??
+        nonEmptyString(s.url) ??
+        (rawAction ? nonEmptyString(rawAction.url) : undefined);
+
+      const next: Record<string, unknown> = { ...marker };
+      if (hasStateCoords) {
+        next.lat = stateLat;
+        next.lng = stateLng;
+      }
+      if (!nonEmptyString(next.title) && stateTitle) next.title = stateTitle;
+      if (!nonEmptyString(next.subtitle) && stateSubtitle) next.subtitle = stateSubtitle;
+      if (!nonEmptyString(next.crs) && stateCrs) next.crs = stateCrs;
+      if (!nonEmptyString(next.imageUrl) && !nonEmptyString(next.image) && stateImage) next.imageUrl = stateImage;
+      if (!nonEmptyString(next.url) && stateUrl) next.url = stateUrl;
+      changed = true;
+      return next;
+    });
+    return changed ? { ...props, markers: hydratedMarkers } : props;
+  };
+
+  const hydrateImageProps = (ctx: MountedContext, props: Record<string, unknown>): Record<string, unknown> => {
+    const id = nonEmptyString(props.id);
+    if (!id || !Object.prototype.hasOwnProperty.call(ctx.componentResults, id)) return props;
+    ctx.accessedComponentResultIds.add(id);
+    const env = ctx.componentResults[id];
+    if (!env || env.status !== "resolved" || !env.state || typeof env.state !== "object" || Array.isArray(env.state)) {
+      return props;
+    }
+    const s = env.state as Record<string, unknown>;
+    const rawImg = s.imageUrl ?? s.src ?? s.image;
+    const stateSrc =
+      nonEmptyString(rawImg) ??
+      (rawImg && typeof rawImg === "object" && !Array.isArray(rawImg)
+        ? nonEmptyString((rawImg as Record<string, unknown>).src) ?? nonEmptyString((rawImg as Record<string, unknown>).url)
+        : undefined);
+    const stateAlt = nonEmptyString(s.alt) ?? nonEmptyString(s.title) ?? nonEmptyString(s.name);
+    if (!stateSrc && (!stateAlt || nonEmptyString(props.alt))) return props;
+    const next: Record<string, unknown> = { ...props };
+    if (stateSrc) next.src = stateSrc;
+    if (!nonEmptyString(next.alt) && stateAlt) next.alt = stateAlt;
+    return next;
+  };
+
   const buildRuntimeApi = (ctx: MountedContext) => {
     let capturedRender: (() => VNodeChild) | null = null;
     const components: Record<string, ComponentFn> = Object.create(null);
+    const runtimeJsx = (
+      type: string | ComponentFn,
+      props: Record<string, unknown> | null,
+      ...children: VNodeChild[]
+    ) => {
+      const resolvedProps =
+        props && type === "map"
+          ? hydrateMapProps(ctx, props)
+          : props && type === "image"
+            ? hydrateImageProps(ctx, props)
+            : props;
+      return jsx(type, resolvedProps, ...children);
+    };
     const runtime = Object.assign(Object.create(null), {
-      jsx,
+      jsx: runtimeJsx,
       Fragment: FRAGMENT_TYPE,
       safeKey,
       components,

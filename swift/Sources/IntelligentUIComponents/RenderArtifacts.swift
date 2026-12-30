@@ -49,7 +49,6 @@ extension VisualLeaf {
 
 extension ChartPrimitiveView: VisualLeaf {}
 extension TablePrimitiveView: VisualLeaf {}
-extension TimelinePrimitiveView: VisualLeaf {}
 extension MathPrimitiveView: VisualLeaf {}
 
 extension MarkdownBlockContentView: Equatable {

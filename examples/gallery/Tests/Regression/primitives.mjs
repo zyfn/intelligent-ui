@@ -22,12 +22,12 @@ const baselines = [
   ["image", "ratios", "常见图片比例清晰呈现", "同一照片区域保留预期裁切和替代文本", null],
   ["icon", "status-list", "状态图标与文本配对", "三种图形清楚可辨，避免重复朗读状态", "Adaptive Light"],
   ["button", "interactive-counter", "按钮能改变计数和重置", "按减号、加号和重置分别核对计数", "Live Signal Counter"],
-  ["pressable", "declarative-row", "整行作为单个点击区域", "核对语义标签与发出的继续对话动作", "Explore Two-Tier Architecture"],
+  ["pressable", "action-row", "整行作为单个点击区域", "核对语义标签与发出的继续对话动作", "Explore Two-Tier Architecture"],
   ["input", "number-disabled", "数字键盘与禁用态", "第一个字段可编辑，第二个字段保持只读", "390"],
   ["textarea", "invalid-disabled", "多行输入区的错误和只读状态", "错误提示和已归档内容均可理解", "archived and read-only"],
   ["checkbox", "feature-options", "独立复选项保留选中与禁用状态", "点击未选项并确认其他选项不被改变", "TLS 1.3 Encryption"],
   ["radio-group", "col-list", "竖排单选组标记当前选项", "改选测试互斥，并检查长选项可读", "Next-Day Express"],
-  ["tabs", "scrollable-tabs", "多标签保持当前选择", "滑到末项并核对下方所选区文字", "Selected region"],
+  ["segmented-control", "scrollable-segments", "多选项保持当前选择", "滑到末项并核对下方所选区文字", "Selected region"],
   ["select", "standard-menu", "下拉选择以货币描述为标签", "当前项与菜单内容对应并可改选", "Japanese Yen"],
   ["slider", "decimal-step", "滑块按小数步长变更", "改变滑块时的展示数值与步长匹配", "Streaming Speed"],
   ["date-picker", "bounded", "日期选项按固定边界约束", "首尾日期可选，超范围日期不可选", "2026-11-15"],
@@ -36,7 +36,6 @@ const baselines = [
   ["map", "single-focus", "地图标记和地理中心对应", "确认苏黎世标记说明及默认视图定位", "Zurich Design Atelier"],
   ["svg", "progress-rings", "矢量进度轨道拥有可读描述", "检查进度和替代文本均表达 85%", "Progress 85%"],
   ["math", "inline-math", "行内公式伴随正文排版", "保留公式可读性和行内基线", "E = mc^2"],
-  ["timeline", "milestone-steps", "时序事件有清楚标题和顺序", "首、中、末项以输入时序排列", "Two-Tier Integration Checklist"],
 ].map(([tag, presetId, target, check, expected]) => {
   const component = catalog.components.find((entry) => entry.tag === tag);
   const preset = component.presets.find((entry) => entry.id === presetId);
@@ -60,7 +59,7 @@ const boundaries = [
   ["text", "语义文字", [
     ["数值位宽", "高低金额共享等宽数字的节奏", "核对 1 和 8 的进位列可垂直比较", col(text("¥111.10", 'variant="number-lg" tabularNums={true}'), text("¥888.80", 'variant="number-lg" tabularNums={true}')), ["¥111.10", "¥888.80"]],
     ["双行上限", "长项目说明最多两行", "检查折行与截断提示，文字复制保持完整", text("折叠收纳后可放进两侧靠窗处的储物格，出发前请将卡扣压紧再装入行李。", 'maxLines={2} truncate={true}'), ["卡扣压紧"]],
-    ["文字效果", "原价和优惠提示可通过视觉语义区分", "同时检查删除线、颜色和辅助字号的可辨性", row(text("原价 ¥699", 'strikethrough={true} color="tertiary"'), text("已减 ¥100", 'weight="bold" color="success"')), ["原价", "已减"]],
+    ["文字效果", "原价和优惠提示可通过视觉语义区分", "同时检查删除线、颜色和辅助字号的可辨性", row(text("原价 ¥699", 'lineThrough={true} color="tertiary"'), text("已减 ¥100", 'weight="bold" color="success"')), ["原价", "已减"]],
     ["末端对齐", "在窄行宽内保留中英文混排和逻辑对齐", "大字号下复制应保留组合小数与单位", text("合计 12.75 kWh · Peak B", 'textAlign="end" minLines={2}'), ["12.75 kWh"]],
   ]],
   ["title", "标题", [
@@ -112,16 +111,16 @@ const boundaries = [
     ["符号和数字", "窄胶囊里的短计数可识别", "使用大字号时加号与数字都不贴边", '<Badge pill={true} variant="soft">+99</Badge>', ["+99"]],
   ]],
   ["button", "按钮", [
-    ["长块按钮", "整宽主操作可读且触达区域合理", "确认换行后的文字、图标和点击区域", button("确认使用剩余的全部优惠额度", "确认使用优惠", 'block={true} iconStart="check"'), ["确认使用剩余"]],
+    ["长块按钮", "整宽主操作可读且触达区域合理", "确认换行后的文字、图标和点击区域", '<Button block={true} onClick={() => useAction()({type:"issue_new_turn",payload:{message:"确认使用优惠"}})}><Icon name="check" />确认使用剩余的全部优惠额度</Button>', ["确认使用剩余"]],
     ["显式禁用", "禁用态保留说明性标签", "尝试触发时事件应被禁用", button("库存不足", "加入购物车", 'disabled={true}'), ["库存不足"]],
     ["等待确认", "加载态提示操作在进行", "等待期间重复点击不会造成额外提交", button("确认票种", "购买确认", 'loading={true}'), ["确认票种"]],
     ["回调更新", "动作后附近立即展示结果", "点击一次得到一次状态变化且文案匹配", 'const done = signal(false);\n\n<Col><Button label="确认地址" onClick={() => { done.set(true); }} /><Text>{done.value ? "已确认" : "等待确认"}</Text></Col>', ["等待确认"]],
   ]],
   ["pressable", "可点击容器", [
-    ["图片和替代语义", "图像与说明组成单个操作节点", "点击图和文字都跳向相同航线，读屏朗读自定义标签", `<Pressable ariaLabel="查看海岸线" action={{type:"continue_conversation",payload:{message:"查看海岸线"}}}>${image("coastal-wide", "海岸照片")}${text("查看航线")}</Pressable>`, ["查看航线"]],
-    ["临时禁用", "条目禁用时其说明仍可读", "触发动作应被禁用，保留原因", '<Pressable disabled={true} ariaLabel="停用入口" action={{type:"continue_conversation",payload:{message:"打开入口"}}}><Text>维护中，周二开放</Text></Pressable>', ["周二开放"]],
+    ["图片和替代语义", "图像与说明组成单个操作节点", "点击图和文字都跳向相同航线，读屏朗读自定义标签", `<Pressable ariaLabel="查看海岸线" onClick={() => useAction()({type:"issue_new_turn",payload:{message:"查看海岸线"}})}>${image("coastal-wide", "海岸照片")}${text("查看航线")}</Pressable>`, ["查看航线"]],
+    ["临时禁用", "条目禁用时其说明仍可读", "触发动作应被禁用，保留原因", '<Pressable disabled={true} ariaLabel="停用入口" onClick={() => useAction()({type:"issue_new_turn",payload:{message:"打开入口"}})}><Text>维护中，周二开放</Text></Pressable>', ["周二开放"]],
     ["恢复回调选择", "整条的点击改变所选说明", "状态提示跟随所选项，同时只触发一次回调", 'const picked = signal(false);\n\n<Pressable ariaLabel="选择段落" onClick={() => { picked.set(true); }}><Text>{picked.value ? "已选择" : "可选择"}</Text></Pressable>', ["可选择"]],
-    ["多同行邻居", "多条并列卡具有独立可定位动作", "点第一条和第二条，核对动作载荷与文字一致", '<Col><Pressable ariaLabel="开东门地图" action={{type:"continue_conversation",payload:{message:"东门地图"}}}><Text>东门入口</Text></Pressable><Pressable ariaLabel="开西门地图" action={{type:"continue_conversation",payload:{message:"西门地图"}}}><Text>西门入口</Text></Pressable></Col>', ["东门入口", "西门入口"]],
+    ["多同行邻居", "多条并列卡具有独立可定位动作", "点第一条和第二条，核对动作载荷与文字一致", '<Col><Pressable ariaLabel="开东门地图" onClick={() => useAction()({type:"issue_new_turn",payload:{message:"东门地图"}})}><Text>东门入口</Text></Pressable><Pressable ariaLabel="开西门地图" onClick={() => useAction()({type:"issue_new_turn",payload:{message:"西门地图"}})}><Text>西门入口</Text></Pressable></Col>', ["东门入口", "西门入口"]],
   ]],
 ].map(([primitive, name, variants]) => [name, variants.map(([variant, target, check, mdx, expected]) =>
   [variant, target, check, mdx, [primitive], expected, { primitive }])]);

@@ -10,7 +10,6 @@ import {
 } from "@intelligent-ui/protocol";
 import {
   DEFAULT_WEB_THEME_TOKENS,
-  parseDeclarativeAction,
   resolvedBodyLineHeight,
   resolvedCaptionLineHeight,
   resolveHorizontalSpacing,
@@ -20,7 +19,7 @@ import {
 } from "../core/index.js";
 import { renderChartElement, renderTableElement } from "./chart-table.js";
 import { htmlCreateElement, renderSvgElement, resolveUrl } from "./html-serializer.js";
-import { renderIconElement, renderIconSvg, WEB_ICON_NAMES } from "./icons.js";
+import { renderIconElement, WEB_ICON_NAMES } from "./icons.js";
 import { parseMathLatex, renderMapElement, renderMathElement } from "./math-map.js";
 import {
   containerStyle,
@@ -34,7 +33,6 @@ import {
 } from "./layout.js";
 import { renderFormControl } from "./form-controls.js";
 import { measuredText, renderMarkdown } from "./markdown.js";
-import { renderTimelineElement } from "./timeline.js";
 
 export { parseMathLatex, WEB_ICON_NAMES };
 
@@ -75,7 +73,7 @@ function bool(val: PropValue | undefined, fallback = false): boolean {
 }
 
 /**
- * Framework-agnostic Web VNode renderer covering all 28 Core + 5 Extended = 33 pure native primitives.
+ * Framework-agnostic Web VNode renderer covering all 28 Core + 4 Extended = 32 pure native primitives.
  * Works directly with React (`React.createElement`), Preact (`h`), or the built-in HTML5 serializer.
  */
 export function renderStoreToVNode<TNode>(
@@ -216,16 +214,12 @@ export function renderStoreToVNode<TNode>(
   const emitAttrs = Boolean(config.emitInteractiveAttributes);
   const interactiveAttrs = (
     cb?: number,
-    action?: ActionEnvelope | null,
     args?: readonly PropValue[]
   ): Record<string, string> => {
-    if (!emitAttrs) return {};
-    if (cb !== undefined) {
-      return args
-        ? { "data-iui-cb": String(cb), "data-iui-args": JSON.stringify(args) }
-        : { "data-iui-cb": String(cb) };
-    }
-    return action ? { "data-iui-action": JSON.stringify(action) } : {};
+    if (!emitAttrs || cb === undefined) return {};
+    return args
+      ? { "data-iui-cb": String(cb), "data-iui-args": JSON.stringify(args) }
+      : { "data-iui-cb": String(cb) };
   };
 
   const renderElement = (el: VirtualElementNode, insideRow: boolean, insideGrid: boolean): TNode => {
@@ -474,7 +468,7 @@ export function renderStoreToVNode<TNode>(
           fontWeight,
           color: resolveSemanticColor(str(el.props.color) || undefined, tokens),
           fontStyle: bool(el.props.italic) ? "italic" : undefined,
-          textDecoration: bool(el.props.strikethrough) ? "line-through" : undefined,
+          textDecoration: bool(el.props.lineThrough) ? "line-through" : undefined,
           fontVariantNumeric: bool(el.props.tabularNums) || isNum ? "tabular-nums" : undefined,
           minHeight: rawMinLines > 0 ? `${Math.round(rawMinLines * pxSize * 1.38)}px` : undefined,
           lineHeight: variant === "body" ? resolvedBodyLineHeight(tokens) : variant === "caption" ? resolvedCaptionLineHeight(tokens) : 1.2,
@@ -518,12 +512,11 @@ export function renderStoreToVNode<TNode>(
       case "markdown":
         return renderMarkdown(el, key, str(el.props.children) || store.collectPlainText(el.id), h, tokens, config);
       case "button": {
-        const label = str(el.props.label) || store.collectPlainText(el.id);
+        const rawLabel = str(el.props.label);
+        const label = rawLabel || store.collectPlainText(el.id);
         const variant = str(el.props.variant, "solid");
         const colorName = str(el.props.color, "primary");
         const pill = el.props.pill !== false;
-        const iconStart = str(el.props.iconStart);
-        const iconEnd = str(el.props.iconEnd);
         const tint = colorName === "danger" ? resolveSemanticColor("danger", tokens) : colorName === "secondary" ? tokens.textSecondary : tokens.accentColor;
         const isBlockGhost = variant === "ghost" && bool(el.props.block);
         const inline = insideRow && !bool(el.props.block);
@@ -531,10 +524,35 @@ export function renderStoreToVNode<TNode>(
         const disabled = busy || bool(el.props.disabled);
         const foreground = variant === "solid" ? onFill(tint, tokens.onAccentColor) : colorName === "danger" ? tint : tokens.textPrimary;
         const cb = isCallbackHandle(el.props.onClick) ? el.props.onClick.$cb : undefined;
-        const declAction = parseDeclarativeAction(el.props.action);
-        const iconColor = isBlockGhost ? tokens.textTertiary : foreground;
-        const startIconNode = iconStart ? renderIconSvg(iconStart, 14, iconColor, h, { "data-iui-icon": iconStart }) : null;
-        const endIconNode = iconEnd ? renderIconSvg(iconEnd, 14, iconColor, h, { "data-iui-icon": iconEnd }) : null;
+        const childElements = el.children
+          .map((cid) => store.getNode(cid))
+          .filter((n): n is VirtualElementNode => n?.kind === "element");
+        const hasElementChildren = childElements.length > 0;
+        const iconOnlyEl =
+          !bool(el.props.block) && !label.trim() && childElements.length === 1 && childElements[0]!.type === "icon"
+            ? childElements[0]!
+            : null;
+        const firstIconEl = childElements.find((n) => n.type === "icon");
+        const firstIconName = firstIconEl ? str(firstIconEl.props.name) : "";
+        const renderButtonChild = (cid: number): TNode | string | null => {
+          const child = store.getNode(cid);
+          if (!child) return null;
+          if (child.kind === "text") return child.text;
+          if (child.type === "icon") {
+            return renderIconElement(
+              child,
+              `btn-ico-${child.id}`,
+              h,
+              tokens,
+              config.iconResolver as ((name: string) => TNode | null | undefined) | undefined,
+              { inheritColor: true, defaultSizePx: iconOnlyEl ? 16 : 14 }
+            );
+          }
+          return renderNode(cid, true, false);
+        };
+        const contentChildren: (TNode | string | null)[] = hasElementChildren
+          ? [busy ? "… " : null, rawLabel || null, ...el.children.map(renderButtonChild)]
+          : [busy ? "… " : null, label];
         const appearance = {
           display: "inline-flex",
           minHeight: inline ? "32px" : "44px",
@@ -544,8 +562,8 @@ export function renderStoreToVNode<TNode>(
           alignItems: "center",
           justifyContent: isBlockGhost ? "flex-start" : "center",
           textAlign: isBlockGhost ? "left" : "center",
-          gap: iconStart || iconEnd ? "8px" : undefined,
-          padding: isBlockGhost ? "10px 2px" : inline ? "6px 12px" : "8px 14px",
+          gap: hasElementChildren ? "8px" : undefined,
+          padding: isBlockGhost ? "10px 2px" : iconOnlyEl ? "0" : inline ? "6px 12px" : "8px 14px",
           borderRadius: pill ? "999px" : `${tokens.radiusMedium}px`,
           border: variant === "outline" ? `1px solid ${colorName === "danger" ? tint : tokens.cardBorder}` : "none",
           background: variant === "solid" ? tint : variant === "soft" ? (colorName === "danger" ? tintSurface(tint, 12) : tokens.cardSoftSurface) : "transparent",
@@ -564,9 +582,6 @@ export function renderStoreToVNode<TNode>(
           minWidth: "44px", minHeight: "44px", maxWidth: "100%", padding: "0", border: "none",
           background: "transparent", font: "inherit", cursor: disabled ? "default" : "pointer",
         } : appearance;
-        const trailingEnd = isBlockGhost && endIconNode
-          ? h("span", { style: { marginInlineStart: "auto", display: "inline-flex", flexShrink: 0 } }, endIconNode)
-          : endIconNode;
         return h(
           "button",
           {
@@ -574,41 +589,36 @@ export function renderStoreToVNode<TNode>(
             type: "button",
             "data-iui": "button",
             "data-variant": variant,
-            "aria-label": label || iconStart || iconEnd || undefined,
-            "data-icon-start": iconStart || undefined,
-            "data-icon-end": iconEnd || undefined,
-            ...interactiveAttrs(cb, declAction),
+            "aria-label": label.trim() || firstIconName || undefined,
+            ...interactiveAttrs(cb),
             disabled, "aria-busy": busy ? "true" : undefined,
             onClick: () => {
               if (disabled) return;
               if (cb !== undefined) config.onCallback?.(cb, []);
-              else if (declAction) config.onAction?.(declAction);
             },
             style: target,
           },
-          ...(inline ? [h("span", { style: appearance }, busy ? "… " : startIconNode, label, trailingEnd)] : [busy ? "… " : startIconNode, label, trailingEnd])
+          ...(inline ? [h("span", { style: appearance }, ...contentChildren)] : contentChildren)
         );
       }
       case "pressable": {
         const disabled = bool(el.props.disabled);
         const cb = isCallbackHandle(el.props.onClick) ? el.props.onClick.$cb : undefined;
-        const declAction = parseDeclarativeAction(el.props.action);
-        const interactive = !disabled && (cb !== undefined || declAction !== null);
+        const interactive = !disabled && cb !== undefined;
         const fire = () => {
-          if (!interactive) return;
-          if (cb !== undefined) config.onCallback?.(cb, []);
-          else if (declAction) config.onAction?.(declAction);
+          if (!interactive || cb === undefined) return;
+          config.onCallback?.(cb, []);
         };
         return h(
           "div",
           {
             key,
-            role: cb !== undefined || declAction !== null ? "button" : undefined,
+            role: cb !== undefined ? "button" : undefined,
             tabIndex: interactive ? 0 : undefined,
             "aria-disabled": disabled ? "true" : undefined,
             "aria-label": str(el.props.ariaLabel) || undefined,
             "data-iui": "pressable",
-            ...interactiveAttrs(cb, declAction),
+            ...interactiveAttrs(cb),
             onClick: fire,
             onKeyDown: (ev: { key?: string; preventDefault?: () => void }) => {
               if (ev?.key === "Enter" || ev?.key === " ") {
@@ -625,7 +635,7 @@ export function renderStoreToVNode<TNode>(
       case "textarea":
       case "checkbox":
       case "radio-group":
-      case "tabs":
+      case "segmented-control":
       case "select":
       case "slider":
       case "date-picker":
@@ -762,13 +772,11 @@ export function renderStoreToVNode<TNode>(
       case "chart":
         return renderChartElement(el, key, h, tokens, config.chartLabels);
       case "map":
-        return renderMapElement(el, key, h, tokens, config.onCallback, emitAttrs);
+        return renderMapElement(el, key, h, tokens, config.onCallback, emitAttrs, config.onAction, config.baseUrl);
       case "svg":
         return renderSvgElement(el, key, store, h);
       case "math":
         return renderMathElement(el, key, h, tokens);
-      case "timeline":
-        return renderTimelineElement(el, key, h, tokens);
       default:
         return h("span", { key });
     }

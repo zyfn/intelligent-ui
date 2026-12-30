@@ -209,8 +209,8 @@ struct PrimitiveNodeView: View {
                 CheckboxPrimitiveView(element: el, config: config)
             case .radioGroup: // tag:radio-group
                 RadioGroupPrimitiveView(element: el, config: config)
-            case .tabs: // tag:tabs
-                TabsPrimitiveView(element: el, config: config)
+            case .segmentedControl: // tag:segmented-control
+                SegmentedControlPrimitiveView(element: el, config: config)
             case .select: // tag:select
                 SelectPrimitiveView(element: el, config: config)
             case .slider: // tag:slider
@@ -226,7 +226,7 @@ struct PrimitiveNodeView: View {
             case .loading: // tag:loading
                 LoadingPrimitiveView(element: el, config: config)
 
-            // Extended (5)
+            // Extended (4)
             case .chart: // tag:chart
                 ChartPrimitiveView(element: el, config: config).equatable()
             case .map: // tag:map
@@ -235,8 +235,6 @@ struct PrimitiveNodeView: View {
                 SvgPrimitiveView(store: store, element: el, config: config).equatable()
             case .math: // tag:math
                 MathPrimitiveView(element: el, config: config).equatable()
-            case .timeline: // tag:timeline
-                TimelinePrimitiveView(element: el, config: config).equatable()
             }
         } else {
             // Node-level isolation: unknown tags degrade safely to empty without crashing siblings.

@@ -5,6 +5,7 @@ import { createAssistantMessageEventStream, type AssistantMessage, type ToolResu
 import { builtinModels } from "@earendil-works/pi-ai/providers/all";
 import { createFlyaiTools } from "../src/tools/flyai/tools";
 import { createWebTools } from "../src/tools/web/tools";
+import { extractComponentResults } from "../src/tools/mcp-tool-bridge.mjs";
 
 test("Pi dispatches a named model tool call through the client and result adapter before the next model turn", { timeout: 5000 }, async () => {
   const calls: unknown[] = [];
@@ -17,6 +18,7 @@ test("Pi dispatches a named model tool call through the client and result adapte
   const model = builtinModels().getModel("deepseek", "deepseek-flash")!;
   let requests = 0;
   let received: ToolResultMessage | undefined;
+  let executedResult: unknown;
   const agent = new Agent({
     initialState: { systemPrompt: "Controlled tool dispatch test", model, tools },
     streamFn: (_model, context) => {
@@ -39,6 +41,9 @@ test("Pi dispatches a named model tool call through the client and result adapte
       return stream;
     },
   });
+  agent.subscribe(event => {
+    if (event.type === "tool_execution_end") executedResult = event.result;
+  });
   await agent.prompt("受控测试：查询酒店");
   assert.equal(requests, 2);
   assert.deepEqual(calls, [{ command: "search_hotels", args: { destName: "杭州" } }]);
@@ -51,8 +56,13 @@ test("Pi dispatches a named model tool call through the client and result adapte
     const item = JSON.parse(content.text).items[0];
     assert.ok(item.id && item.hasImage);
     assert.ok(!content.text.includes(raw.data.itemList[0].mainPic));
-    assert.equal((received.details as any).componentResults[item.id].meta.imageUrl, raw.data.itemList[0].mainPic);
+    const envelope = extractComponentResults(executedResult)[item.id];
+    assert.equal(envelope.status, "resolved");
+    if (envelope.status === "resolved") {
+      assert.equal(envelope.state.imageUrl, raw.data.itemList[0].mainPic);
+    }
   }
+  assert.equal(Object.hasOwn(received.details as object, "structuredContent"), false);
   assert.deepEqual((received.details as { rawResult: unknown }).rawResult, raw);
 });
 
@@ -68,5 +78,8 @@ test("web fetch owns its response adapter and keeps the original response outsid
     assert.equal(model.content.length, 30_000);
     assert.equal(model.truncated, true);
   }
+  assert.equal((result.structuredContent as any).url, "https://pages.example.test/guide");
+  assert.equal((result.structuredContent as any).originalLength, 30_001);
+  assert.equal(Object.hasOwn(result.details, "structuredContent"), false);
   assert.deepEqual((result.details as { rawResult: unknown }).rawResult, raw);
 });

@@ -167,7 +167,7 @@ test("A generated heading waits for a complete first value instead of mounting a
 test("Interactive tags never expose a guessed value, action or enabled state before the opening tag closes", () => {
   for (const source of [
     '<Slider min={1} max={6} step={1} value={3} onChange={v=>set(v)} />',
-    '<Tabs options={[{label:"a",value:"1"},{label:"b",value:"2"}]} value="2" disabled />',
+    '<SegmentedControl options={[{label:"a",value:"1"},{label:"b",value:"2"}]} value="2" disabled />',
     '<Button label="Confirm" onClick={()=>set(3)} disabled />',
     '<Checkbox label="Include" checked={true} disabled />',
     '<Input placeholder="Note" defaultValue="a" disabled />',

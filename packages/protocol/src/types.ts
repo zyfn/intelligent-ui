@@ -3,7 +3,6 @@ export type ComponentResultEnvelope =
   | {
       readonly status: "resolved";
       readonly state: Record<string, unknown>;
-      readonly meta?: Record<string, unknown>;
     }
   | {
       readonly status: "failed";
@@ -89,14 +88,10 @@ export interface UIProgramPayload {
 
 export type BuiltInActionType =
   | "open_url"
-  | "open_citation"
   | "open_image_lightbox"
-  | "continue_conversation"
-  | "copy_text"
-  | "share"
-  | "request_permission"
-  | "voice_input"
-  | "payment";
+  | "issue_new_turn"
+  | "copy"
+  | "share";
 
 export interface ActionEnvelope {
   readonly type: string;
@@ -111,7 +106,6 @@ export interface LightboxImageItem {
 
 export type StandardAction =
   | { readonly type: "open_url"; readonly url: string }
-  | { readonly type: "open_citation"; readonly index: string; readonly url?: string }
   | {
       readonly type: "open_image_lightbox";
       readonly src: string;
@@ -119,15 +113,12 @@ export type StandardAction =
       readonly images?: readonly LightboxImageItem[];
     }
   | {
-      readonly type: "continue_conversation";
+      readonly type: "issue_new_turn";
       readonly message: string;
       readonly context?: Record<string, PropValue>;
     }
-  | { readonly type: "copy_text"; readonly text: string }
+  | { readonly type: "copy"; readonly text: string }
   | { readonly type: "share"; readonly title?: string; readonly text?: string; readonly url?: string }
-  | { readonly type: "request_permission"; readonly permission: string }
-  | { readonly type: "voice_input" }
-  | { readonly type: "payment" }
   | { readonly type: "custom"; readonly actionType: string; readonly payload?: Record<string, PropValue> };
 
 export type HostThemeMode = "light" | "dark";

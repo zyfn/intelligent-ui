@@ -161,6 +161,53 @@ export function extractStaticComponentResultRefs(
   const ids = new Set<string>();
   let hasDynamicProps = false;
 
+  const readStaticString = (node: AstNode | undefined): string | null => {
+    if (!node) return null;
+    if (node.type === "Literal" && typeof node.value === "string") return node.value;
+    if (
+      node.type === "TemplateLiteral" &&
+      Array.isArray(node.expressions) &&
+      node.expressions.length === 0 &&
+      Array.isArray(node.quasis) &&
+      node.quasis.length === 1
+    ) {
+      const quasi = (node.quasis[0] as { value?: { cooked?: string; raw?: string } })?.value;
+      return quasi?.cooked ?? quasi?.raw ?? null;
+    }
+    return null;
+  };
+
+  const collectMapMarkerIds = (attrValue: AstNode): void => {
+    const expr = attrValue.type === "JSXExpressionContainer" ? (attrValue.expression as AstNode | undefined) : attrValue;
+    if (!expr || expr.type !== "ArrayExpression") {
+      hasDynamicProps = true;
+      return;
+    }
+    for (const elem of ((expr.elements as (AstNode | null)[]) ?? [])) {
+      if (!elem || elem.type !== "ObjectExpression") {
+        hasDynamicProps = true;
+        continue;
+      }
+      for (const prop of ((elem.properties as AstNode[]) ?? [])) {
+        if (prop.type !== "Property") {
+          hasDynamicProps = true;
+          continue;
+        }
+        const keyNode = prop.key as AstNode | undefined;
+        const propName =
+          !prop.computed && keyNode?.type === "Identifier"
+            ? String(keyNode.name)
+            : keyNode?.type === "Literal" && typeof keyNode.value === "string"
+              ? keyNode.value
+              : null;
+        if (propName !== "id") continue;
+        const staticId = readStaticString(prop.value as AstNode | undefined);
+        if (staticId !== null) ids.add(staticId);
+        else hasDynamicProps = true;
+      }
+    }
+  };
+
   const visit = (node: unknown): void => {
     if (!node || typeof node !== "object") return;
     if (Array.isArray(node)) {
@@ -173,7 +220,36 @@ export function extractStaticComponentResultRefs(
       const tagName = opening?.name && typeof (opening.name as AstNode).name === "string"
         ? String((opening.name as AstNode).name)
         : "";
-      if (publicComponents.has(tagName)) {
+      if (tagName === "Map" || tagName === "map") {
+        for (const attr of ((opening?.attributes as AstNode[]) ?? [])) {
+          if (attr.type === "JSXSpreadAttribute") {
+            hasDynamicProps = true;
+            continue;
+          }
+          if (attr.type !== "JSXAttribute" || !attr.value) continue;
+          const attrName = String((attr.name as AstNode | undefined)?.name ?? "");
+          if (attrName === "markers") collectMapMarkerIds(attr.value as AstNode);
+        }
+      } else if (tagName === "Image" || tagName === "image") {
+        for (const attr of ((opening?.attributes as AstNode[]) ?? [])) {
+          if (attr.type === "JSXSpreadAttribute") {
+            hasDynamicProps = true;
+            continue;
+          }
+          if (attr.type !== "JSXAttribute" || !attr.value) continue;
+          const attrName = String((attr.name as AstNode | undefined)?.name ?? "");
+          if (attrName !== "id") continue;
+          const val = attr.value as AstNode;
+          if (val.type === "Literal" && typeof val.value === "string") {
+            ids.add(val.value);
+          } else if (val.type === "JSXExpressionContainer") {
+            const expr = val.expression as AstNode | undefined;
+            const staticId = readStaticString(expr);
+            if (staticId !== null) ids.add(staticId);
+            else if (expr && expr.type !== "JSXEmptyExpression") hasDynamicProps = true;
+          }
+        }
+      } else if (publicComponents.has(tagName)) {
         for (const attr of ((opening?.attributes as AstNode[]) ?? [])) {
           if (attr.type === "JSXSpreadAttribute") {
             hasDynamicProps = true;
@@ -187,18 +263,13 @@ export function extractStaticComponentResultRefs(
             const expr = val.expression as AstNode | undefined;
             if (expr?.type === "Literal") {
               if (typeof expr.value === "string") ids.add(expr.value);
-            } else if (
-              expr?.type === "TemplateLiteral" &&
-              Array.isArray(expr.expressions) &&
-              expr.expressions.length === 0 &&
-              Array.isArray(expr.quasis) &&
-              expr.quasis.length === 1
-            ) {
-              const quasi = (expr.quasis[0] as { value?: { cooked?: string; raw?: string } })?.value;
-              const str = quasi?.cooked ?? quasi?.raw;
-              if (typeof str === "string") ids.add(str);
-            } else if (expr && expr.type !== "JSXEmptyExpression") {
-              hasDynamicProps = true;
+            } else {
+              const staticId = readStaticString(expr);
+              if (staticId !== null) {
+                ids.add(staticId);
+              } else if (expr && expr.type !== "JSXEmptyExpression") {
+                hasDynamicProps = true;
+              }
             }
           }
         }

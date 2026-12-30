@@ -53,7 +53,7 @@ const CONTENT_CORE_TAGS: ReadonlySet<string> = new Set(["title", "text", "badge"
 const ACTION_CORE_TAGS: ReadonlySet<string> = new Set([
   "button",
   "pressable",
-  "tabs",
+  "segmented-control",
 ]);
 const INTERACTIVE_FORM_TAGS: ReadonlySet<string> = new Set([
   "input",
@@ -73,11 +73,8 @@ const INTERACTIVE_FORM_TAGS: ReadonlySet<string> = new Set([
 const STRUCTURED_PROP_SHAPES: Readonly<Record<string, string>> = {
   "table.columns": 'columns=[{ key, label, align?: "start"|"center"|"end" }]',
   "table.rows": "rows=[{ [key]: string|number }]",
-  "button.action": "action: Action",
-  "button.iconStart": "iconStart?: string (Lucide)",
-  "pressable.action": "action: Action",
   "radio-group.options": "options=[{ value, label, disabled? }]",
-  "tabs.options": "options=[{ value, label, disabled? }]",
+  "segmented-control.options": "options=[{ value, label, disabled? }]",
   "select.options": "options=[{ value, label, disabled? }]",
   "slider.marks": "marks?: (number | string | { value, label? })[]",
   "image.aspectRatio": "aspectRatio: number",
@@ -88,11 +85,9 @@ const STRUCTURED_PROP_SHAPES: Readonly<Record<string, string>> = {
   "date-picker.max": 'max: "YYYY-MM-DD"',
   "chart.data": "data=[{ [xAxis]: string|number, [dataKey]: number }]",
   "chart.series": 'series=[{ type: "line"|"bar"|"area"|"pie"|"scatter", dataKey, label?, color?, yAxis?: "left"|"right" }]',
-  "map.markers": "markers=[{ id, lat, lng, title, subtitle?, group? }]",
+  "map.markers": "markers=[{ id, lat?, lng?, title?, subtitle?, group? }]",
   "map.routes": 'routes=[{ points?: [[lat, lng], ...], mode?: "line"|"walking"|"driving" (default "line"), group?, color? }]',
   "map.center": "center=[lat, lng]",
-  "svg.elements": `elements=[{ tag, ...attrs }] (tags: ${[...SVG_ALLOWED_TAGS].filter((t) => t !== "g").join(", ")}; use JSX <g> for grouping)`,
-  "timeline.items": "items=[{ time?, step?, title, subtitle?, description?, tags?: string[] }]",
 };
 
 /**
@@ -101,10 +96,9 @@ const STRUCTURED_PROP_SHAPES: Readonly<Record<string, string>> = {
  */
 const PRIMITIVE_DESCRIPTIONS: Readonly<Record<string, string>> = {
   chart: "Native chart for a pattern or trend. Use named numeric series, consistent units and real observations. Leave missing samples absent.",
-  map: "Interactive map. Use supplied coordinates and CRS. Use pins alone when route geometry is unknown.",
-  svg: "Script-free inline vector graphic",
+  map: "Interactive map. For tool entities with a short id, pass { id, group? } (coordinates, photo, and link hydrate automatically); supply lat/lng/title and CRS for other places. Use pins alone when route geometry is unknown.",
+  svg: `Script-free inline vector graphic using standard SVG JSX children (${[...SVG_ALLOWED_TAGS].join(", ")})`,
   math: "LaTeX math (default inline block=false; inline `$...$` and display `$$...$$` also work in Markdown)",
-  timeline: "Chronological or numbered step sequence",
   grid: "Equal-width grid (sm=3 cols, md=2 cols, lg=1 col). Counts are approximate. Pair comparable items that also read well stacked.",
   carousel: "Horizontal swipeable strip of sibling cards",
   table: "Data table (Markdown pipe tables also compile to <Table>). Put row names first and right-align measures. Omit redundant prose.",
@@ -119,11 +113,11 @@ const PRIMITIVE_DESCRIPTIONS: Readonly<Record<string, string>> = {
   title: "Section or card heading",
   text: "Styled text or tabular metric",
   badge: "Compact status or category pill for a meaningful difference",
-  image: "Remote/asset image (e.g. aspectRatio={16/9}). Use only a supplied source. Preserve the full subject if a crop would hide evidence.",
+  image: "Remote/asset image (e.g. aspectRatio={16/9}). For tool images with a short id, pass id (src and alt hydrate automatically); never invent URLs. Preserve the full subject if a crop would hide evidence.",
   icon: "Lucide icon",
-  button: "Clickable action button",
+  button: "Clickable action button (accepts label prop or text/<Icon> children)",
   pressable: "Clickable wrapper around child content",
-  tabs: "Segmented tab bar (self-closing; no <Tab> child)",
+  "segmented-control": "Segmented control bar (self-closing; no child elements)",
   input: "Single-line input. Keep the field label visible and explain invalid entries.",
   textarea: "Multi-line text input",
   checkbox: "Boolean toggle with label",
@@ -156,7 +150,6 @@ function formatEnumProp(propName: string, values: readonly (string | number)[]):
 function formatPrimitiveLine(p: PrimitiveSpec, includeInteractiveForms: boolean): string {
   const hiddenProps = new Set<string>(["key", ...(p.internalProps ?? [])]);
   if (!includeInteractiveForms) {
-    hiddenProps.add("onClick");
     hiddenProps.add("onChange");
     hiddenProps.add("onMarkerClick");
   }
@@ -202,7 +195,7 @@ function formatPrimitiveLine(p: PrimitiveSpec, includeInteractiveForms: boolean)
  */
 export function generateSystemPromptSchema(options: PromptGeneratorOptions = {}): string {
   const enabledExtended = new Set(
-    options.enabledExtendedPrimitives ?? ["chart", "map", "svg", "math", "timeline"]
+    options.enabledExtendedPrimitives ?? ["chart", "map", "svg", "math"]
   );
   const includeInteractiveForms = options.includeInteractiveForms !== false;
   const components = options.components;
@@ -232,7 +225,7 @@ export function generateSystemPromptSchema(options: PromptGeneratorOptions = {})
     "- Emit UI JSX and top-level `signal()` directly — NEVER wrap UI tags or signals in ```jsx / ```mdx code fences (use fenced code blocks only for non-UI programming snippets).",
     `- FORBIDDEN props: ${[...FORBIDDEN_PROPS].sort().join(", ")}.`,
     "- FORBIDDEN syntax: `import`, `require`, `eval`, `Function`, `while`, `do-while`, `async/await`, raw HTML (`<div>`, `<span>`, `<font>`, `<br>`, `<b>`, `<script>`, `<style>`).",
-    "- Never nest `<Card>`; `<Tabs />` is self-closing (no `<Tab>` child); omit unavailable optional fields instead of fabricating values."
+    "- Never nest `<Card>`; `<SegmentedControl />` is self-closing (no child elements); omit unavailable optional fields instead of fabricating values."
   );
 
   for (const extraRule of options.additionalRules ?? []) {
@@ -320,11 +313,11 @@ export function generateSystemPromptSchema(options: PromptGeneratorOptions = {})
   lines.push(
     "",
     "## Actions",
-    '- `action` accepts `{ type: "continue_conversation", payload: { message, context? } }` to send a follow-up turn.'
+    '- Use `onClick={() => useAction()({ type: "issue_new_turn", payload: { message, context? } })}` on `<Button>` or `<Pressable>` to send a follow-up turn (also supports `{ type: "copy", payload: { text } }` and `{ type: "share", payload: { title?, text?, url? } }`).'
   );
   if (includeInteractiveForms) {
     lines.push(
-      '- Use `onClick={() => ...}` for local `signal()` updates; call `useAction()({ type: "continue_conversation", payload: { message, context } })` inside `onClick` to pass live signal state to the next turn.'
+      "- Use `onClick={() => ...}` for local `signal()` updates, and pass live signal values in `context` when calling `issue_new_turn`."
     );
   }
 

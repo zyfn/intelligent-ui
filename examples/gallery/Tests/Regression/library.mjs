@@ -10,9 +10,9 @@ export const col = (...children) => `<Col>${children.join("\n")}</Col>`;
 export const row = (...children) => `<Row>${children.join("\n")}</Row>`;
 export const card = (...children) => `<Card>${children.join("\n")}</Card>`;
 export const button = (label, message = label, attrs = "") =>
-  `<Button label={${JSON.stringify(label)}} action={${JSON.stringify({
-    type: "continue_conversation", payload: { message },
-  })}}${attrs ? " " + attrs : ""} />`;
+  `<Button label={${JSON.stringify(label)}} onClick={() => useAction()(${JSON.stringify({
+    type: "issue_new_turn", payload: { message },
+  })})}${attrs ? " " + attrs : ""} />`;
 export const table = (columns, rows, attrs = "") =>
   `<Table columns={${JSON.stringify(columns.map(([key, label, align]) =>
     ({ key, label, ...(align ? { align } : {}) })))}} rows={${JSON.stringify(rows)}}${attrs ? " " + attrs : ""} />`;

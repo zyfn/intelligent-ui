@@ -8,7 +8,7 @@ This guide walks through integrating `@intelligent-ui/compiler` on your backend 
 
 ### Step 1: Register Host Components
 
-Define reusable vertical domain components once with `defineComponent(...)` (backed by real `.jsx` files). Host components run under `allowInternalProps: true`, unlocking orthogonal micro-layout props (`Row.grow`, `Row.scrollable`, `Row/Col.gap`, `Row/Col.padding`, `Row/Col.border`, `Icon.size`, `Image.size`, `Button.iconEnd`) while keeping those props hidden from raw LLM output:
+Define reusable vertical domain components once with `defineComponent(...)` (backed by real `.jsx` files). Host components run under `allowInternalProps: true`, unlocking orthogonal micro-layout props (`Row.grow`, `Row.scrollable`, `Row/Col.gap`, `Row/Col.padding`, `Row/Col.border`, `Icon.size`, `Image.size`, `Loading.aspectRatio`, `Loading.lines`) while keeping those props hidden from raw LLM output:
 
 ```ts
 import {
@@ -26,10 +26,11 @@ export const hostComponents: ComponentRegistry = {
       id: { type: "string", required: true },
     },
     source: `(props) => {
+      const send = useAction();
       const res = useComponentResult(props.id);
       if (res.status === "pending") return <Card variant="default"><Loading variant="skeleton" /></Card>;
       if (res.status !== "resolved") return null;
-      const item = { ...(res.state || {}), ...(res.meta || {}) };
+      const item = res.state;
       return (
         <Card variant="default">
           <Row align="stretch">
@@ -42,7 +43,7 @@ export const hostComponents: ComponentRegistry = {
               <Row justify="between" align="end">
                 <Text variant="number-md" weight="bold" tabularNums={true}>{"$" + String(item.amount || "")}</Text>
                 {item.bookingUrl ? (
-                  <Button variant="solid" color="primary" pill={true} label="View" action={{ type: "open_url", payload: { url: String(item.bookingUrl) } }} />
+                  <Button variant="solid" color="primary" pill={true} label="View" onClick={() => send({ type: "open_url", payload: { url: String(item.bookingUrl) } })} />
                 ) : null}
               </Row>
             </Col>
@@ -56,11 +57,11 @@ export const hostComponents: ComponentRegistry = {
 
 ### Step 2: Inject the Prompt Schema
 
-Generate a compact, deterministic system prompt straight from the 33-primitive SSOT and your registered host components (automatically hiding `internalProps` and `internal: true` helper components while documenting flat-first `<Card>` and color discipline):
+Generate a compact, deterministic system prompt straight from the 32-primitive SSOT and your registered host components (automatically hiding `internalProps` and `internal: true` helper components while documenting flat-first `<Card>` and color discipline):
 
 ```ts
 const systemPrompt = generateSystemPromptSchema({
-  enabledExtendedPrimitives: ["chart", "map", "svg", "math", "timeline"],
+  enabledExtendedPrimitives: ["chart", "map", "svg", "math"],
   components: hostComponents,
 });
 ```
@@ -79,8 +80,10 @@ const ui = createUISession({
 ui.setComponentResults({
   p1: {
     status: "resolved",
-    state: { id: "p1", title: "Studio Lamp", amount: "189" },
-    meta: {
+    state: {
+      id: "p1",
+      title: "Studio Lamp",
+      amount: "189",
       imageUrl: "https://cdn.example/signed-photo.jpg",
       bookingUrl: "https://book.example/order?id=p1&sig=...",
     },
@@ -186,9 +189,9 @@ struct CustomSurfaceView: View {
 1. **Adaptive Theming (`IntelligentUITheme`)**: Pass `.standard` for built-in Light & Dark tokens, or construct a custom `IntelligentUITheme(light: ..., dark: ...)` with brand typography and surface overrides.
 2. **Localization (`IntelligentUIStrings`)**: Choose `.chinese` (default), `.english`, or customize any UI string label on `IntelligentUIRenderConfig.strings`.
 3. **Authenticated Media (`IntelligentUIImageLoader` & `MediaUrlPolicy`)**: Inject a custom `IntelligentUIImageLoader` for authenticated headers/cookies or local caches, and configure `MediaUrlPolicy` to restrict external hosts in shared/read-only views.
-4. **Action Handling (`onAction`)**: Handle validated `ActionEnvelope`s (`open_url`, `open_citation`, `open_image_lightbox`, `continue_conversation`, `copy_text`, or custom host action types).
+4. **Action Handling (`onAction`)**: Handle validated `ActionEnvelope`s (`open_url`, `open_image_lightbox`, `issue_new_turn`, `copy`, `share`, or custom host action types).
 5. **Async Data Hydration**: Push tool results without recompiling JS via `await controller.updateComponentResults(["key": .resolved(state: ...)])`.
-6. **Extended Primitives**: All 5 pure native extended primitives (`chart`, `map`, `svg`, `math`, `timeline`) are enabled by default and require zero WebViews.
+6. **Extended Primitives**: All 4 pure native extended primitives (`chart`, `map`, `svg`, `math`) are enabled by default and require zero WebViews.
 
 ---
 
@@ -206,7 +209,7 @@ Follow the [Pi workspace guide](../examples/chat-agent/README.md) to install the
 npm run gallery
 ```
 
-Builds the JavaScriptCore compiler bundle and catalog, then launches [Gallery](../examples/gallery/README.md). Explore 12 featured shopping and editorial scenes with three examples each, the 18 technical scenes, 33 primitives and four host components. Edit MDX in the inspector and press ⌘↩ to preview. Use `npm run test:gallery` for the fixed regression checks.
+Builds the JavaScriptCore compiler bundle and catalog, then launches [Gallery](../examples/gallery/README.md). Explore 12 featured shopping and editorial scenes with three examples each, the 18 technical scenes, 32 primitives and five host components. Edit MDX in the inspector and press ⌘↩ to preview. Use `npm run test:gallery` for the fixed regression checks.
 
 ### Universal Xcode Project (macOS + iOS Simulator)
 
@@ -230,4 +233,4 @@ Exports the home screen and the default presentation of all 30 scenes in light a
 node scripts/verify.mjs
 ```
 
-Runs runtime bundle sync, `scripts/check-architecture.mjs` (import boundaries, 33-primitive tag/prop/enum/internal-prop SSOT sync, SHA-256 parity, localization hygiene, file-length budgets), strict TypeScript build + unit/conformance tests, and SwiftPM tests.
+Runs runtime bundle sync, `scripts/check-architecture.mjs` (import boundaries, 32-primitive tag/prop/enum/internal-prop SSOT sync, SHA-256 parity, localization hygiene, file-length budgets), strict TypeScript build + unit/conformance tests, and SwiftPM tests.

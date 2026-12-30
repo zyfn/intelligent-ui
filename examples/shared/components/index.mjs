@@ -1,6 +1,6 @@
 /**
  * Single Source of Truth for the standard Tier-2 host components
- * (`ProductCard`, `TransportCard`, `WeatherCard`, `FollowUp`, plus internal `PriceDisplay`)
+ * (`ProductCard`, `TransportCard`, `WeatherCard`, `Timeline`, `FollowUp`, plus internal `PriceDisplay`)
  * backed by real `.jsx` source files and shared across `examples/gallery/` and `examples/chat-agent/`.
  */
 import { COMPONENT_SOURCES } from "./sources.mjs";
@@ -51,6 +51,20 @@ export function createStandardComponents(defineComponent) {
       },
       propsSummary: "id: string",
       source: COMPONENT_SOURCES.WeatherCard,
+    }),
+
+    Timeline: defineComponent({
+      version: "1.0.0",
+      priority: 2,
+      description:
+        "Chronological itinerary or numbered milestone sequence composed from Tier-1 primitives.",
+      props: {
+        title: { type: "string" },
+        subtitle: { type: "string" },
+        items: { type: "array", required: true },
+      },
+      propsSummary: "title?: string, subtitle?: string, items: [{ time?, step?, title, subtitle?, description?, tags?: string[] }]",
+      source: COMPONENT_SOURCES.Timeline,
     }),
 
     FollowUp: defineComponent({

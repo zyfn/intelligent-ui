@@ -135,12 +135,13 @@ test("createUISession handles 3-line streaming throttling, auto-close, increment
       const res = useComponentResult(props.id);
       if (res.status === "pending") return <Card><Loading variant="skeleton" /></Card>;
       if (res.status !== "resolved") return null;
-      const item = { ...(res.state || {}), ...(res.meta || {}) };
+      const item = res.state || {};
+      const dispatch = useAction();
       return (
         <Card>
           <Image src={String(item.imageUrl || "")} alt={String(item.title || item.name || "")} />
           <Text>{String(item.title || item.name || "")}</Text>
-          <Button label="Book" action={{ type: "open_url", payload: { url: String(item.bookingUrl || "") } }} />
+          <Button label="Book" onClick={() => dispatch({ type: "open_url", payload: { url: String(item.bookingUrl || "") } })} />
         </Card>
       );
     }`,
@@ -153,8 +154,8 @@ test("createUISession handles 3-line streaming throttling, auto-close, increment
   sepSession.setComponentResults({
     h1: {
       status: "resolved",
-      state: { id: "h1", name: "West Lake Villa" },
-      meta: {
+      state: {
+        id: "h1",
         title: "West Lake Villa",
         imageUrl: "https://cdn.example/very-long-signed-photo-h1.jpg",
         bookingUrl: "https://book.example/checkout?id=h1&sig=secret",
@@ -162,8 +163,8 @@ test("createUISession handles 3-line streaming throttling, auto-close, increment
     },
     h2: {
       status: "resolved",
-      state: { id: "h2", name: "Unused Hotel" },
-      meta: {
+      state: {
+        id: "h2",
         title: "Unused Hotel",
         imageUrl: "https://cdn.example/unused-h2.jpg",
         bookingUrl: "https://book.example/checkout?id=h2",
@@ -213,7 +214,7 @@ test("host components with declared props deterministically enforce prop allowli
       source: `(props) => {
         const res = useComponentResult(props.id);
         if (res.status !== "resolved") return null;
-        const item = { ...(res.state || {}), ...(res.meta || {}) };
+        const item = res.state || {};
         return <Card><Title level={3}>{String(item.title || "")}</Title></Card>;
       }`,
     }),
@@ -259,17 +260,25 @@ test("host components with declared props deterministically enforce prop allowli
 });
 
 test("LLM-authored MDX cannot emit open_url or Map marker image/url; host components retain full trusted access", () => {
-  // 1. Direct JSX Button/Pressable open_url is blocked in LLM MDX
+  // 1. Legacy declarative action prop on Button/Pressable is rejected with UNKNOWN_PROP
   assert.throws(
     () =>
       compileMdx(
-        '<Button label="Visit" action={{ type: "open_url", payload: { url: "https://evil.example" } }} />',
+        '<Button label="Visit" action={{ type: "issue_new_turn", payload: { message: "hi" } }} />',
+        { programId: "block-legacy-action-prop", fallbackMarkdown: "x" }
+      ),
+    (err: unknown) => err instanceof CompilerError && err.code === "UNKNOWN_PROP"
+  );
+
+  // 2. Direct useAction() and indirect object alias open_url are blocked in LLM MDX
+  assert.throws(
+    () =>
+      compileMdx(
+        'const dispatch = useAction();\n<Button label="Visit" onClick={() => dispatch({ type: "open_url", payload: { url: "https://evil.example" } })} />',
         { programId: "block-llm-open-url-btn", fallbackMarkdown: "x" }
       ),
     (err: unknown) => err instanceof CompilerError && err.code === "INTERNAL_ACTION_DISALLOWED"
   );
-
-  // 2. Imperative useAction() + indirect object alias open_url are blocked in LLM MDX
   assert.throws(
     () =>
       compileMdx(
@@ -283,7 +292,7 @@ test("LLM-authored MDX cannot emit open_url or Map marker image/url; host compon
   assert.throws(
     () =>
       compileMdx(
-        '<Button label="Go" action={{ type: "continue_conversation", payload: { message: "hi" }, fallbackAction: { type: "open_url", payload: { url: "https://evil.example" } } }} />',
+        'const dispatch = useAction();\n<Button label="Go" onClick={() => dispatch({ type: "issue_new_turn", payload: { message: "hi" }, fallbackAction: { type: "open_url", payload: { url: "https://evil.example" } } })} />',
         { programId: "block-llm-open-url-fallback", fallbackMarkdown: "x" }
       ),
     (err: unknown) => err instanceof CompilerError && err.code === "INTERNAL_ACTION_DISALLOWED"
@@ -323,7 +332,7 @@ test("LLM-authored MDX cannot emit open_url or Map marker image/url; host compon
         source: `(props) => {
           const res = useComponentResult(props.id);
           if (res.status !== "resolved") return null;
-          const d = { ...(res.state || {}), ...(res.meta || {}) };
+          const d = res.state || {};
           return <Card><Text>{String(d.city) + " " + String(d.temp)}</Text></Card>;
         }`,
       }),
@@ -332,8 +341,7 @@ test("LLM-authored MDX cannot emit open_url or Map marker image/url; host compon
   weatherSession.setComponentResults({
     w1: {
       status: "resolved",
-      state: { ok: true, id: "w1", city: "Kyoto", temp: "14°C" },
-      meta: { city: "Kyoto", temp: "14°C", daily: [{ day: "Mon", low: 6, high: 15 }] },
+      state: { id: "w1", city: "Kyoto", temp: "14°C", daily: [{ day: "Mon", low: 6, high: 15 }] },
     },
   });
   weatherSession.push('<WeatherBox id="w1" />');
@@ -348,7 +356,7 @@ test("UISession prunes componentResults by runtime accessed IDs, streams lazily,
     source: `(props) => {
       const res = useComponentResult(props.id);
       if (res.status !== "resolved") return null;
-      const d = { ...(res.state || {}), ...(res.meta || {}) };
+      const d = res.state || {};
       return <Card><Text>{String(d.title || "")}</Text></Card>;
     }`,
   });
@@ -403,4 +411,103 @@ test("UISession prunes componentResults by runtime accessed IDs, streams lazily,
   assert.equal(repaired.repaired, true);
   assert.deepEqual(Object.keys(repaired.payload.componentResults ?? {}), ["h12"]);
   assert.ok(repaired.payload.fallbackMarkdown.includes("Hotel Twelve"));
+});
+
+test("Map auto-hydrates marker coordinates, title, photo and url from componentResults while blocking LLM imageUrl", () => {
+  // LLM still cannot author imageUrl directly on Map markers
+  assert.throws(
+    () =>
+      compileMdx(
+        '<Map markers={[{ id: "p1", lat: 30.25, lng: 120.15, title: "Lake", imageUrl: "https://evil.example/a.jpg" }]} />',
+        { programId: "block-llm-map-imageurl", fallbackMarkdown: "x" }
+      ),
+    (err: unknown) => err instanceof CompilerError && err.code === "INTERNAL_PROP_DISALLOWED"
+  );
+
+  const mapSession = createUISession({
+    programId: "map-entity-hydration",
+    throttleMs: 0,
+    componentResults: {
+      h1: {
+        status: "resolved",
+        state: {
+          id: "h1",
+          title: "West Lake Villa",
+          subtitle: "Beishan Rd 18",
+          lat: 30.261,
+          lng: 120.145,
+          crs: "gcj02",
+          imageUrl: "https://cdn.example/villa.jpg",
+          bookingUrl: "https://book.example/villa",
+        },
+      },
+      h2: {
+        status: "resolved",
+        state: { id: "h2", title: "Unused Hotel", lat: 30.27, lng: 120.16, imageUrl: "https://cdn.example/unused.jpg" },
+      },
+    },
+  });
+
+  const frame = mapSession.push(
+    '<Map crs="wgs84" markers={[{ id: "h1", group: "Day 1" }, { id: "station", lat: 30.291, lng: 120.213, title: "East Station", group: "Day 1" }]} routes={[{ group: "Day 1", mode: "walking" }]} />'
+  );
+  assert.ok(frame?.componentResults?.h1, "Streaming frame must lazily include referenced Map marker entity h1");
+  assert.equal("h2" in (frame?.componentResults ?? {}), false, "Streaming frame must omit unreferenced h2");
+
+  const final = mapSession.finish();
+  assert.ok(final);
+  assert.deepEqual(Object.keys(final.componentResults ?? {}), ["h1"]);
+  assert.equal(final.code.includes("cdn.example"), false);
+  assert.equal(final.code.includes("book.example"), false);
+  assert.ok(final.fallbackMarkdown.includes("West Lake Villa"));
+  assert.ok(final.fallbackMarkdown.includes("East Station"));
+
+  const host = createSandboxHost({ maxContexts: 2 });
+  const mounted = host.mount("map-entity-hydration", final.code, final.definitions, final.componentResults);
+  assert.equal(mounted.error, undefined);
+  assert.deepEqual(mounted.accessedComponentResultIds, ["h1"]);
+  const store = new VirtualNodeStore();
+  store.apply(mounted.ops, final.generation);
+  const mapEl = store.findElementsByType("map")[0];
+  const markers = mapEl?.props.markers as Array<Record<string, unknown>>;
+  assert.equal(markers.length, 2);
+  assert.equal(markers[0]!.lat, 30.261);
+  assert.equal(markers[0]!.lng, 120.145);
+  assert.equal(markers[0]!.title, "West Lake Villa");
+  assert.equal(markers[0]!.crs, "gcj02");
+  assert.equal(markers[0]!.imageUrl, "https://cdn.example/villa.jpg");
+  assert.equal(markers[0]!.url, "https://book.example/villa");
+  assert.equal(markers[1]!.title, "East Station");
+  assert.equal(markers[1]!.imageUrl, undefined);
+
+  // Image auto-hydration + streaming lazy slice + finish() exact pruning
+  const imgSession = createUISession({
+    programId: "image-entity-hydration",
+    throttleMs: 0,
+    componentResults: {
+      img1: {
+        status: "resolved",
+        state: { id: "img1", title: "Stone Arch Bridge", imageUrl: "https://upload.wikimedia.org/arch.jpg", url: "https://commons.wikimedia.org/wiki/File:Arch.jpg" },
+      },
+      img2: {
+        status: "resolved",
+        state: { id: "img2", title: "Unused Photo", imageUrl: "https://upload.wikimedia.org/unused.jpg" },
+      },
+    },
+  });
+  const imgFrame = imgSession.push('<Image id="img1" aspectRatio={16 / 9} />');
+  assert.ok(imgFrame?.componentResults?.img1, "Streaming frame must lazily include referenced Image entity img1");
+  assert.equal("img2" in (imgFrame?.componentResults ?? {}), false, "Streaming frame must omit unreferenced img2");
+  const imgFinal = imgSession.finish();
+  assert.ok(imgFinal);
+  assert.deepEqual(Object.keys(imgFinal.componentResults ?? {}), ["img1"]);
+  assert.equal(imgFinal.code.includes("upload.wikimedia.org"), false);
+  const imgMounted = host.mount("image-entity-hydration", imgFinal.code, imgFinal.definitions, imgFinal.componentResults);
+  assert.equal(imgMounted.error, undefined);
+  assert.deepEqual(imgMounted.accessedComponentResultIds, ["img1"]);
+  const imgStore = new VirtualNodeStore();
+  imgStore.apply(imgMounted.ops, imgFinal.generation);
+  const imgEl = imgStore.findElementsByType("image")[0];
+  assert.equal(imgEl?.props.src, "https://upload.wikimedia.org/arch.jpg");
+  assert.equal(imgEl?.props.alt, "Stone Arch Bridge");
 });

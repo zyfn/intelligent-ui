@@ -1,5 +1,5 @@
-import type { ComponentResultEnvelope } from "@intelligent-ui/protocol";
 import { createUISession } from "@intelligent-ui/compiler";
+import type { ComponentResultEnvelope } from "@intelligent-ui/protocol";
 import { AGENT_COMPONENTS } from "../openui/components.mjs";
 import { formatClientContext, sanitizeClientContext } from "../openui/prompt.mjs";
 import { randomUUID } from "node:crypto";
@@ -10,6 +10,7 @@ import { sessionSnapshot, type RuntimeChatSession } from "../sessions/chat-sessi
 import type { SessionStore } from "../sessions/session-store";
 import type { AssistantAgentFactory } from "../agent/create-agent";
 import { presentationContext } from "../openui/presentation";
+import { extractComponentResults } from "../tools/mcp-tool-bridge.mjs";
 
 /** Runs one conversational turn. It owns no HTTP response or client event format. */
 export class ChatService {
@@ -30,16 +31,16 @@ export class ChatService {
     const programId = randomUUID();
     const ui = createUISession({ programId, components: AGENT_COMPONENTS, onlyWhenRichUI: true,
       validateInitialRender: true, failOnRenderAnomaly: true, fallbackOnError: false });
-    for (const message of agent.state.messages) {
-      if (message.role !== "toolResult" || message.isError) continue;
-      const details = message.details as { componentResults?: Record<string, ComponentResultEnvelope> } | undefined;
-      if (details?.componentResults) ui.setComponentResults(details.componentResults);
+    if (Object.keys(session.componentResults).length > 0) {
+      ui.setComponentResults(session.componentResults);
     }
     session.busy = true;
     let settle!: () => void;
     session.settled = new Promise<void>(resolve => { settle = resolve; });
     const previousAgentMessages = [...agent.state.messages];
     const previousMessages = [...session.messages];
+    const previousComponentResults = { ...session.componentResults };
+    const turnComponentResults: Record<string, ComponentResultEnvelope> = {};
     const input: ChatMessage = { id: randomUUID(), role: "user", content: content.trim(), createdAt: new Date().toISOString() };
     const layout = presentationContext(presentation);
     const question = formatClientContext(input.content, state?.value);
@@ -57,8 +58,13 @@ export class ChatService {
         emit({ type: "tool_start", name: event.toolName, toolId: event.toolCallId });
       }
       if (event.type === "tool_execution_end") {
-        const results = event.result?.details?.componentResults;
-        if (!event.isError && results) ui.setComponentResults(results);
+        if (!event.isError) {
+          const results = extractComponentResults(event.result);
+          if (Object.keys(results).length > 0) {
+            ui.setComponentResults(results);
+            Object.assign(turnComponentResults, results);
+          }
+        }
         emit({ type: "tool_end", name: event.toolName, toolId: event.toolCallId, ok: !event.isError });
       }
       if (event.type === "message_start" && event.message.role === "assistant") separateText = output.content.length > 0;
@@ -88,6 +94,9 @@ export class ChatService {
         output.uiProgram = final;
         emit({ type: "ui_program", uiProgram: final });
       }
+      if (Object.keys(turnComponentResults).length > 0) {
+        session.componentResults = { ...previousComponentResults, ...turnComponentResults };
+      }
       session.messages.push(output);
       session.updatedAt = new Date().toISOString();
       await this.store.save(session);
@@ -95,6 +104,7 @@ export class ChatService {
     } catch (error) {
       agent.state.messages = [...previousAgentMessages, prompt];
       session.messages = [...previousMessages, input];
+      session.componentResults = previousComponentResults;
       session.updatedAt = new Date().toISOString();
       let message = safeErrorMessage(error);
       try { await this.store.save(session); } catch { message += " 会话未能保存到磁盘。"; }

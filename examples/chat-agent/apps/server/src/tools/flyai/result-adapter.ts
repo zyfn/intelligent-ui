@@ -1,6 +1,8 @@
 import { asObject } from "../json";
 import type { ToolResultAdapter } from "../define-tool";
 import type { FlyaiCommand } from "./client";
+import { createTurnIdAllocator } from "../mcp-tool-bridge.mjs";
+import { projectFlyaiCallToolResult } from "./component-results.mjs";
 
 const maxModelItems = 20;
 const maxModelCharacters = 160_000;
@@ -74,24 +76,31 @@ function coreItem(command: FlyaiCommand, item: Record<string, unknown>) {
   return result;
 }
 
-/** Model-facing core facts use explicit allowlists; details retains the complete supplier response. */
+/** Normalizes a raw FlyAI CLI envelope using explicit allowlists before MCP projection. */
+export function normalizeFlyaiResult(command: FlyaiCommand, rawResult: unknown) {
+  const payload = asObject(rawResult);
+  if (!payload || (payload.status !== 0 && payload.status !== "0")) {
+    throw new Error(`FlyAI 查询未成功：${typeof payload?.message === "string" ? payload.message : "无有效业务状态"}`);
+  }
+  // The CLI represents a successful query with no matches as data:null/message:"empty".
+  // Only that explicit envelope is empty; malformed successful payloads still fail.
+  const data = payload.data === null && payload.message === "empty"
+    ? { itemList: [] } : asObject(payload.data);
+  if (!Array.isArray(data?.itemList)) throw new Error("FlyAI 响应缺少结果列表。");
+  const items = data.itemList.slice(0, maxModelItems).flatMap(value => {
+    const item = asObject(value);
+    return item ? [coreItem(command, item)] : [];
+  });
+  const normalized = { status: 0, data: { itemList: items }, totalReturned: data.itemList.length, truncated: data.itemList.length > items.length };
+  if (JSON.stringify(normalized).length > maxModelCharacters) throw new Error("FlyAI 结果过大，请缩小查询范围。");
+  return normalized;
+}
+
+/** Projects a raw FlyAI CLI response into a standard MCP `CallToolResult`. */
 export function flyaiResultAdapter(command: FlyaiCommand): ToolResultAdapter {
-  return rawResult => {
-    const payload = asObject(rawResult);
-    if (!payload || (payload.status !== 0 && payload.status !== "0")) {
-      throw new Error(`FlyAI 查询未成功：${typeof payload?.message === "string" ? payload.message : "无有效业务状态"}`);
-    }
-    // The CLI represents a successful query with no matches as data:null/message:"empty".
-    // Only that explicit envelope is empty; malformed successful payloads still fail.
-    const data = payload.data === null && payload.message === "empty"
-      ? { itemList: [] } : asObject(payload.data);
-    if (!Array.isArray(data?.itemList)) throw new Error("FlyAI 响应缺少结果列表。");
-    const items = data.itemList.slice(0, maxModelItems).flatMap(value => {
-      const item = asObject(value);
-      return item ? [coreItem(command, item)] : [];
-    });
-    const modelResult = { status: 0, data: { itemList: items }, totalReturned: data.itemList.length, truncated: data.itemList.length > items.length };
-    if (JSON.stringify(modelResult).length > maxModelCharacters) throw new Error("FlyAI 结果过大，请缩小查询范围。");
-    return { modelResult, details: { rawResult } };
-  };
+  return rawResult => projectFlyaiCallToolResult(
+    command,
+    normalizeFlyaiResult(command, rawResult),
+    { allocateIds: createTurnIdAllocator() },
+  );
 }

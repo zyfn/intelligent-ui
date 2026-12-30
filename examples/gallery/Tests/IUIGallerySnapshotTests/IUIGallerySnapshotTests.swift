@@ -276,7 +276,7 @@ final class IUIGallerySnapshotTests: XCTestCase {
         let expectedTags = PrimitiveTag.allCases.map(\.rawValue).sorted()
         XCTAssertEqual(catalog.coveredPrimitives.sorted(), expectedTags)
         XCTAssertEqual(catalog.components.map(\.tag).sorted(), expectedTags)
-        XCTAssertEqual(catalog.hostComponents.map(\.jsxName).sorted(), ["FollowUp", "ProductCard", "TransportCard", "WeatherCard"])
+        XCTAssertEqual(catalog.hostComponents.map(\.jsxName).sorted(), ["FollowUp", "ProductCard", "Timeline", "TransportCard", "WeatherCard"])
         XCTAssertEqual(catalog.items.count, 18)
         XCTAssertEqual(catalog.featured.count, 12)
 

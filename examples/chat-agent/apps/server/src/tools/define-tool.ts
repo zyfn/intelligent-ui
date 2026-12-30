@@ -1,23 +1,54 @@
-import { safeErrorMessage } from "../errors";
+import type { CallToolResult } from "@intelligent-ui/protocol";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
-import type { TSchema } from "@earendil-works/pi-ai";
+import type { JsonValue, TSchema } from "@earendil-works/pi-ai";
+import { safeErrorMessage } from "../errors";
+import { asObject } from "./json";
+import { createCallToolResult } from "./mcp-tool-bridge.mjs";
 
-export type ToolResultAdapter = (rawResult: unknown, args: Record<string, unknown>) => { modelResult: unknown; details?: Record<string, unknown> };
+export type ToolResultAdapter = (rawResult: unknown, args: Record<string, unknown>) => CallToolResult;
+
+export interface PiToolResultDetails {
+  readonly tool: string;
+  readonly _meta?: CallToolResult["_meta"];
+  readonly rawResult?: unknown;
+}
+
+function defaultMcpResult(rawResult: unknown): CallToolResult {
+  const structured = asObject(rawResult);
+  return createCallToolResult({
+    content: rawResult,
+    ...(structured ? { structuredContent: structured } : {}),
+  });
+}
 
 export function createAgentTool(name: string, label: string, description: string, parameters: TSchema,
-  run: (args: Record<string, unknown>, signal?: AbortSignal) => Promise<unknown>, adapt?: ToolResultAdapter): AgentTool {
+  run: (args: Record<string, unknown>, signal?: AbortSignal) => Promise<unknown>, adapt?: ToolResultAdapter): AgentTool<TSchema, PiToolResultDetails> {
   return {
     name, label, description, parameters,
     async execute(_id, args, signal) {
       try {
-        const result = await run(args as Record<string, unknown>, signal);
+        const rawResult = await run(args as Record<string, unknown>, signal);
         signal?.throwIfAborted();
-        const adapted = adapt ? adapt(result, args as Record<string, unknown>) : { modelResult: result };
-        return { content: [{ type: "text", text: JSON.stringify(adapted.modelResult) }], details: { tool: name, ...adapted.details } };
+        const mcpResult = adapt ? adapt(rawResult, args as Record<string, unknown>) : defaultMcpResult(rawResult);
+        const details: PiToolResultDetails = {
+          tool: name,
+          ...(mcpResult._meta ? { _meta: mcpResult._meta } : {}),
+          rawResult,
+        };
+        return {
+          content: mcpResult.content.map(block => ({ ...block })),
+          ...(mcpResult.structuredContent ? { structuredContent: mcpResult.structuredContent as JsonValue } : {}),
+          details,
+          ...(mcpResult.isError ? { isError: true } : {}),
+        };
       } catch (error) {
         signal?.throwIfAborted();
-        const message = safeErrorMessage(error);
-        return { content: [{ type: "text", text: message.slice(0, 600) }], details: { tool: name }, isError: true };
+        const errorResult = createCallToolResult({ content: safeErrorMessage(error).slice(0, 600), isError: true });
+        return {
+          content: errorResult.content.map(block => ({ ...block })),
+          details: { tool: name },
+          isError: true,
+        };
       }
     },
   };

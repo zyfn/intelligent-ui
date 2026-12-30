@@ -255,7 +255,7 @@ export function projectWeatherCallToolResult(rawResult, options = {}) {
     content: summary,
     structuredContent: {
       componentResults: {
-        [id]: { status: "resolved", state: summary, meta: fullRecord },
+        [id]: { status: "resolved", state: fullRecord },
       },
     },
   });
@@ -278,16 +278,13 @@ export function projectImagesCallToolResult(rawResult, options = {}) {
     const compact = {
       id,
       title: img.title || "",
-      ...(resolvedUrl ? { imageUrl: resolvedUrl } : {}),
       ...(img.attribution ? { attribution: img.attribution } : {}),
     };
     componentResults[id] = {
       status: "resolved",
-      state: compact,
-      meta: {
-        id,
-        title: img.title || "",
-        imageUrl: resolvedUrl,
+      state: {
+        ...compact,
+        ...(resolvedUrl ? { imageUrl: resolvedUrl } : {}),
         ...(img.pageUrl ? { url: img.pageUrl } : {}),
         ...(img.attribution ? { subtitle: img.attribution } : {}),
       },

@@ -25,8 +25,7 @@ export type CopySemantics =
   | "image_alt"
   | "chart_summary"
   | "map_markers"
-  | "math_raw"
-  | "timeline_list";
+  | "math_raw";
 
 export interface PrimitiveSpec {
   readonly tag: string;
@@ -239,7 +238,7 @@ export const PRIMITIVES: readonly PrimitiveSpec[] = [
       "weight",
       "strong",
       "italic",
-      "strikethrough",
+      "lineThrough",
       "maxLines",
       "minLines",
       "truncate",
@@ -282,8 +281,7 @@ export const PRIMITIVES: readonly PrimitiveSpec[] = [
     tier: "core",
     category: "interactive",
     copySemantics: "label_omit_decorative",
-    allowedProps: ["variant", "color", "pill", "block", "label", "iconStart", "iconEnd", "disabled", "loading", "action", "onClick", "key"],
-    internalProps: ["iconEnd"],
+    allowedProps: ["variant", "color", "pill", "block", "label", "disabled", "loading", "onClick", "key"],
     enumProps: {
       variant: ["solid", "soft", "outline", "ghost"],
       color: ["primary", "secondary", "danger"],
@@ -295,7 +293,7 @@ export const PRIMITIVES: readonly PrimitiveSpec[] = [
     tier: "core",
     category: "interactive",
     copySemantics: "transparent",
-    allowedProps: ["action", "onClick", "disabled", "ariaLabel", "key"],
+    allowedProps: ["onClick", "disabled", "ariaLabel", "key"],
   },
   {
     tag: "input",
@@ -347,8 +345,8 @@ export const PRIMITIVES: readonly PrimitiveSpec[] = [
     },
   },
   {
-    tag: "tabs",
-    jsxName: "Tabs",
+    tag: "segmented-control",
+    jsxName: "SegmentedControl",
     tier: "core",
     category: "interactive",
     copySemantics: "selected_option",
@@ -396,7 +394,7 @@ export const PRIMITIVES: readonly PrimitiveSpec[] = [
     tier: "core",
     category: "media_overlay",
     copySemantics: "image_alt",
-    allowedProps: ["src", "alt", "size", "aspectRatio", "fit", "radius", "fallback", "hideOnFailure", "key"],
+    allowedProps: ["id", "src", "alt", "size", "aspectRatio", "fit", "radius", "fallback", "hideOnFailure", "key"],
     internalProps: ["size"],
     enumProps: {
       size: ["thumb", "sm", "md", "lg", "full"],
@@ -430,7 +428,7 @@ export const PRIMITIVES: readonly PrimitiveSpec[] = [
     },
   },
 
-  // Extended (5)
+  // Extended (4)
   {
     tag: "chart",
     jsxName: "Chart",
@@ -441,15 +439,15 @@ export const PRIMITIVES: readonly PrimitiveSpec[] = [
       "data",
       "xAxis",
       "series",
-      "orientation",
+      "layout",
       "stacked",
-      "showValues",
+      "showValueLabels",
       "valuePrefix",
       "valueSuffix",
       "key",
     ],
     enumProps: {
-      orientation: ["vertical", "horizontal"],
+      layout: ["vertical", "horizontal"],
     },
   },
   {
@@ -469,7 +467,7 @@ export const PRIMITIVES: readonly PrimitiveSpec[] = [
     tier: "extended",
     category: "extended",
     copySemantics: "image_alt",
-    allowedProps: ["viewBox", "alt", "elements", "key"],
+    allowedProps: ["viewBox", "alt", "key"],
   },
   {
     tag: "math",
@@ -478,14 +476,6 @@ export const PRIMITIVES: readonly PrimitiveSpec[] = [
     category: "extended",
     copySemantics: "math_raw",
     allowedProps: ["value", "block", "key"],
-  },
-  {
-    tag: "timeline",
-    jsxName: "Timeline",
-    tier: "extended",
-    category: "extended",
-    copySemantics: "timeline_list",
-    allowedProps: ["title", "subtitle", "items", "key"],
   },
 ];
 

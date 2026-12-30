@@ -343,7 +343,8 @@ test("composite inlining and prompt generator work cleanly without product coupl
   assert.ok(!prompt.includes("<Collapsible>"));
   assert.ok(prompt.includes("FORBIDDEN props"));
   assert.ok(!prompt.includes("<Progress>"));
-  assert.ok(prompt.includes("<Timeline>"));
+  assert.ok(!prompt.includes("<Timeline>"));
+  assert.ok(prompt.includes("<SegmentedControl>"));
 });
 
 test("compiled cross-language fixtures stay 100% synced with live compiler output", () => {
@@ -708,7 +709,7 @@ export const sugar = signal("五分糖");
     (err: unknown) => err instanceof CompilerError && err.code === "SANDBOX_RUNTIME_ERROR"
   );
 
-  // 4. Multi-line JSX `<Map ... />`, standard CommonMark `>` blockquotes, `Button` `iconEnd`, and strict explicit signals
+  // 4. Multi-line JSX `<Map ... />`, standard CommonMark `>` blockquotes, `Button` JSX `<Icon />` children, and strict explicit signals
   const pureTwoTierMdx = `
 export const bankTab = signal("south");
 
@@ -738,7 +739,7 @@ export const bankTab = signal("south");
 >
 > **Bonus**: sunset views near the bridge.
 
-<Tabs options={[{ value: "south", label: "South" }, { value: "north", label: "North" }]} value={bankTab.value} onChange={v => bankTab.set(v)} />
+<SegmentedControl options={[{ value: "south", label: "South" }, { value: "north", label: "North" }]} value={bankTab.value} onChange={v => bankTab.set(v)} />
 {bankTab.value === "south" ? <Text>South bank route</Text> : <Text>North bank route</Text>}
 <FollowUpChip label="Next stop" />
 
@@ -753,7 +754,7 @@ export const bankTab = signal("south");
     autoGenerateFallbackMarkdown: true,
     components: {
       FollowUpChip: {
-        source: `(props) => <Button variant="ghost" block={true} iconEnd="arrow-right" label={String(props.label)} action={{ type: "continue_conversation", payload: { message: String(props.label) } }} />`,
+        source: `(props) => { const send = useAction(); return <Button variant="ghost" block={true} onClick={() => send({ type: "issue_new_turn", payload: { message: String(props.label) } })}>{String(props.label)}<Spacer /><Icon name="arrow-right" size="sm" color="tertiary" /></Button>; }`,
       },
     },
   });
@@ -768,7 +769,7 @@ export const bankTab = signal("south");
   assert.throws(
     () =>
       compileMdx(
-        '<Tabs options={[{ value: "a", label: "A" }]} value={missingTab.value} onChange={(v) => missingTab.set(v)} />',
+        '<SegmentedControl options={[{ value: "a", label: "A" }]} value={missingTab.value} onChange={(v) => missingTab.set(v)} />',
         { programId: "undeclared-signal-rejected", fallbackMarkdown: "x", validateInitialRender: true }
       ),
     (err: unknown) => err instanceof CompilerError && err.code === "SANDBOX_RUNTIME_ERROR"

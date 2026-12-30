@@ -20,7 +20,7 @@ import {
 } from "@intelligent-ui/protocol";
 
 const OFFERS: Record<string, ComponentResultEnvelope> = {
-  tea: { status: "resolved", state: {}, meta: { url: "/api/redir/tea" } },
+  tea: { status: "resolved", state: { url: "/api/redir/tea" } },
 };
 
 const EVAL_COMPOSITES: ComponentRegistry = {
@@ -31,7 +31,7 @@ const EVAL_COMPOSITES: ComponentRegistry = {
           <Text variant="number-sm">{props.currency ?? "¥"}</Text>
           <Text variant="number-md">{String(props.amount)}</Text>
         </Text>
-        {props.original ? <Text variant="micro" color="tertiary" strikethrough={true}>{"¥" + String(props.original)}</Text> : null}
+        {props.original ? <Text variant="micro" color="tertiary" lineThrough={true}>{"¥" + String(props.original)}</Text> : null}
       </Row>
     )`,
   },
@@ -45,7 +45,8 @@ const EVAL_COMPOSITES: ComponentRegistry = {
     },
     source: `(props) => {
       const result = props.id ? useComponentResult(props.id) : null;
-      const url = result?.status === "resolved" ? result.meta?.url : null;
+      const url = result?.status === "resolved" ? result.state?.url : null;
+      const dispatch = useAction();
       return (
         <Card variant="default">
           <Title level={3}>{String(props.title)}</Title>
@@ -53,7 +54,7 @@ const EVAL_COMPOSITES: ComponentRegistry = {
           <Row justify="between" align="center">
             <PriceTag amount={props.amount} original={props.original} />
             {url ? (
-              <Button variant="solid" color="primary" pill={true} label="View" action={{ type: "open_url", payload: { url } }} />
+              <Button variant="solid" color="primary" pill={true} label="View" onClick={() => dispatch({ type: "open_url", payload: { url } })} />
             ) : null}
           </Row>
         </Card>
@@ -61,13 +62,16 @@ const EVAL_COMPOSITES: ComponentRegistry = {
     }`,
   },
   SuggestionBar: {
-    source: `(props) => (
-      <Row wrap="wrap">
-        {(props.items || []).map((msg, i) => (
-          <Button key={String(i)} variant="soft" color="secondary" pill={true} label={msg} action={{ type: "continue_conversation", payload: { message: msg } }} />
-        ))}
-      </Row>
-    )`,
+    source: `(props) => {
+      const dispatch = useAction();
+      return (
+        <Row wrap="wrap">
+          {(props.items || []).map((msg, i) => (
+            <Button key={String(i)} variant="soft" color="secondary" pill={true} label={msg} onClick={() => dispatch({ type: "issue_new_turn", payload: { message: msg } })} />
+          ))}
+        </Row>
+      );
+    }`,
   },
 };
 
@@ -137,26 +141,32 @@ const VALID_CASES: readonly GoldenCase[] = [
     },
   },
   {
-    id: "06-declarative-continue-action",
-    mdx: '<Card><Title level={3}>Book</Title><Button label="Continue" action={{ type: "continue_conversation", payload: { message: "Check availability" } }} /></Card>',
+    id: "06-button-issue-new-turn",
+    mdx: 'const send = useAction();\n<Card><Title level={3}>Book</Title><Button label="Continue" onClick={() => send({ type: "issue_new_turn", payload: { message: "Check availability" } })} /></Card>',
     copy: "### Book\n\nContinue",
-    nodes: { button: [{ label: "Continue", action: { type: "continue_conversation", payload: { message: "Check availability" } } }] },
+    nodes: { button: 1 },
+    interactions: [{
+      tag: "button", signals: {}, copy: "### Book\n\nContinue",
+      actions: [{ type: "issue_new_turn", payload: { message: "Check availability" } }],
+    }],
   },
   {
-    id: "07-declarative-pressable",
-    mdx: '<Pressable action={{ type: "continue_conversation", payload: { message: "More" } }}><Card><Text>Tap me</Text></Card></Pressable>',
+    id: "07-pressable-issue-new-turn",
+    mdx: 'const send = useAction();\n<Pressable onClick={() => send({ type: "issue_new_turn", payload: { message: "More" } })}><Card><Text>Tap me</Text></Card></Pressable>',
     copy: "Tap me",
-    nodes: { pressable: [{ action: { type: "continue_conversation", payload: { message: "More" } } }], card: 1 },
+    nodes: { pressable: 1, card: 1 },
+    interactions: [{
+      tag: "pressable", signals: {}, copy: "Tap me",
+      actions: [{ type: "issue_new_turn", payload: { message: "More" } }],
+    }],
   },
   {
     id: "08-svg-path-shape",
-    mdx: '<Card><Svg viewBox="0 0 100 100" alt="Route" elements={[{ tag: "path", d: "M 10 80 Q 50 10 90 80", stroke: "#126BF8" }]} /></Card>',
+    mdx: '<Card><Svg viewBox="0 0 100 100" alt="Route"><path d="M 10 80 Q 50 10 90 80" stroke="#126BF8" /></Svg></Card>',
     copy: "![Route]",
     nodes: {
-      svg: [{
-        viewBox: "0 0 100 100", alt: "Route",
-        elements: [{ tag: "path", d: "M 10 80 Q 50 10 90 80", stroke: "#126BF8" }],
-      }],
+      svg: [{ viewBox: "0 0 100 100", alt: "Route" }],
+      path: [{ d: "M 10 80 Q 50 10 90 80", stroke: "#126BF8" }],
     },
   },
   {
@@ -188,12 +198,13 @@ const VALID_CASES: readonly GoldenCase[] = [
     copy: "## Top Pick\n\n### Tea House\n\nWest Lake\n\n¥680 ¥820 View",
     nodes: {
       card: [{ variant: "clear" }, { variant: "default" }],
-      button: [{
-        variant: "solid", color: "primary", pill: true, label: "View",
-        action: { type: "open_url", payload: { url: "/api/redir/tea" } },
-      }],
+      button: 1,
     },
     componentResults: OFFERS,
+    interactions: [{
+      tag: "button", signals: {}, copy: "## Top Pick\n\n### Tea House\n\nWest Lake\n\n¥680 ¥820 View",
+      actions: [{ type: "open_url", payload: { url: "/api/redir/tea" } }],
+    }],
   },
   {
     id: "12-composite-carousel",
@@ -205,12 +216,11 @@ const VALID_CASES: readonly GoldenCase[] = [
     id: "13-followup-bar",
     mdx: 'Done.\n\n<SuggestionBar items={["Filter under 500", "Show trains"]} />',
     copy: "Done.\n\nFilter under 500 Show trains",
-    nodes: {
-      button: ["Filter under 500", "Show trains"].map((label) => ({
-        variant: "soft", color: "secondary", pill: true, label,
-        action: { type: "continue_conversation", payload: { message: label } },
-      })),
-    },
+    nodes: { button: 2 },
+    interactions: [{
+      tag: "button", signals: {}, copy: "Done.\n\nFilter under 500 Show trains",
+      actions: [{ type: "issue_new_turn", payload: { message: "Filter under 500" } }],
+    }],
   },
   {
     id: "14-semicolonless-const-data",
@@ -264,14 +274,14 @@ const VALID_CASES: readonly GoldenCase[] = [
   },
   {
     id: "22-dual-series-chart",
-    mdx: '<Card><Chart xAxis="m" data={[{ m: "Jan", rain: 80, temp: 5 }, { m: "Jun", rain: 220, temp: 24 }]} series={[{ type: "bar", dataKey: "rain", label: "Rain" }, { type: "line", dataKey: "temp", label: "Temp" }]} showValues={true} /></Card>',
+    mdx: '<Card><Chart xAxis="m" data={[{ m: "Jan", rain: 80, temp: 5 }, { m: "Jun", rain: 220, temp: 24 }]} series={[{ type: "bar", dataKey: "rain", label: "Rain" }, { type: "line", dataKey: "temp", label: "Temp" }]} showValueLabels={true} /></Card>',
     copy: "Chart: Rain, Temp",
     nodes: {
       chart: [{
         xAxis: "m",
         data: [{ m: "Jan", rain: 80, temp: 5 }, { m: "Jun", rain: 220, temp: 24 }],
         series: [{ type: "bar", dataKey: "rain", label: "Rain" }, { type: "line", dataKey: "temp", label: "Temp" }],
-        showValues: true,
+        showValueLabels: true,
       }],
     },
   },
@@ -293,10 +303,14 @@ const VALID_CASES: readonly GoldenCase[] = [
     },
   },
   {
-    id: "25-timeline-steps",
-    mdx: '<Col><Timeline title="Plan" items={[{ time: "09:00", title: "Departure" }]} /></Col>',
-    copy: "### Plan\n- **09:00** Departure",
-    nodes: { timeline: [{ title: "Plan", items: [{ time: "09:00", title: "Departure" }] }] },
+    id: "25-button-icon-children",
+    mdx: 'const send = useAction();\n<Col><Button variant="soft" onClick={() => send({ type: "copy", payload: { text: "Plan" } })}><Icon name="copy" />Copy Plan</Button></Col>',
+    copy: "Copy Plan",
+    nodes: { button: 1, icon: [{ name: "copy" }] },
+    interactions: [{
+      tag: "button", signals: {}, copy: "Copy Plan",
+      actions: [{ type: "copy", payload: { text: "Plan" } }],
+    }],
   },
   {
     id: "26-loading-variants",
@@ -351,11 +365,11 @@ const VALID_CASES: readonly GoldenCase[] = [
     interactions: [{ tag: "checkbox", value: false, signals: { tax: false }, copy: "- [ ] Include tax\n\nTotal: 100" }],
   },
   {
-    id: "33-tabs-switcher",
-    mdx: 'export const tab = signal("train");\n<Card><Tabs options={[{ value: "train", label: "Train" }, { value: "flight", label: "Flight" }]} value={tab.value} onChange={(v) => tab.set(v)} /><Text>{tab.value === "train" ? "G44" : "CA1234"}</Text></Card>',
+    id: "33-segmented-control-switcher",
+    mdx: 'export const tab = signal("train");\n<Card><SegmentedControl options={[{ value: "train", label: "Train" }, { value: "flight", label: "Flight" }]} value={tab.value} onChange={(v) => tab.set(v)} /><Text>{tab.value === "train" ? "G44" : "CA1234"}</Text></Card>',
     copy: "Train\n\nG44",
-    nodes: { tabs: 1, text: 1 },
-    interactions: [{ tag: "tabs", value: "flight", signals: { tab: "flight" }, copy: "Flight\n\nCA1234" }],
+    nodes: { "segmented-control": 1, text: 1 },
+    interactions: [{ tag: "segmented-control", value: "flight", signals: { tab: "flight" }, copy: "Flight\n\nCA1234" }],
   },
   {
     id: "34-radio-group-choice",
@@ -406,12 +420,12 @@ const VALID_CASES: readonly GoldenCase[] = [
   },
   {
     id: "40-use-action-hook",
-    mdx: 'const dispatch = useAction();\n<Card><Button label="Go" onClick={() => dispatch({ type: "continue_conversation", payload: { message: "Next step" } })} /></Card>',
+    mdx: 'const dispatch = useAction();\n<Card><Button label="Go" onClick={() => dispatch({ type: "issue_new_turn", payload: { message: "Next step" } })} /></Card>',
     copy: "Go",
     nodes: { button: 1 },
     interactions: [{
       tag: "button", signals: {}, copy: "Go",
-      actions: [{ type: "continue_conversation", payload: { message: "Next step" } }],
+      actions: [{ type: "issue_new_turn", payload: { message: "Next step" } }],
     }],
   },
 
@@ -438,7 +452,7 @@ const REJECTIONS: readonly { id: string; code: string; mdx: string }[] = [
   {
     id: "52-model-authored-open-url",
     code: "INTERNAL_ACTION_DISALLOWED",
-    mdx: '<Button label="View" action={{ type: "open_url", payload: { url: "/api/redir/tea" } }} />',
+    mdx: '<Button label="View" onClick={() => useAction()({ type: "open_url", payload: { url: "/api/redir/tea" } })} />',
   },
   {
     id: "53-model-authored-result-read",
@@ -450,13 +464,14 @@ const REJECTIONS: readonly { id: string; code: string; mdx: string }[] = [
 test("compiler goldens have unique IDs and assert every protocol primitive", () => {
   const cases = [...VALID_CASES, ...REJECTIONS];
   assert.equal(new Set(cases.map((tc) => tc.id)).size, cases.length);
+  const protocolTags = new Set(PRIMITIVES.map((spec) => spec.tag));
   const covered = new Set<string>();
   for (const { nodes } of VALID_CASES) {
     for (const [tag, expected] of Object.entries(nodes)) {
-      if ((typeof expected === "number" ? expected : expected.length) > 0) covered.add(tag);
+      if ((typeof expected === "number" ? expected : expected.length) > 0 && protocolTags.has(tag)) covered.add(tag);
     }
   }
-  assert.deepEqual(covered, new Set(PRIMITIVES.map((spec) => spec.tag)));
+  assert.deepEqual(covered, protocolTags);
 });
 
 function applyStep(
@@ -514,7 +529,7 @@ for (const tc of VALID_CASES) {
       assert.deepEqual(segments, tc.segments);
     }
     for (const { tag, value, signals, copy, actions } of tc.interactions ?? []) {
-      const prop = tag === "button" ? "onClick" : "onChange";
+      const prop = tag === "button" || tag === "pressable" ? "onClick" : "onChange";
       const callback = store.findElementsByType(tag)[0]?.props[prop];
       assert.ok(isCallbackHandle(callback), tag + "." + prop);
       const step = host.dispatchCallback(programId, callback.$cb, value === undefined ? [] : [value], true);

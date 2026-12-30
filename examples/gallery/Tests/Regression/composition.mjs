@@ -3,7 +3,7 @@ import { badge, button, card, col, familyCases, image, row, table, text, title }
 const grid = (...children) => `<Grid columns="sm">${children.join("\n")}</Grid>`;
 const carousel = (...children) => `<Carousel>${children.join("\n")}</Carousel>`;
 const press = (label, child) =>
-  `<Pressable ariaLabel="${label}" action={{type:"continue_conversation",payload:{message:"${label}"}}}>${child}</Pressable>`;
+  `<Pressable ariaLabel="${label}" onClick={() => useAction()({type:"issue_new_turn",payload:{message:${JSON.stringify(label)}}})}>${child}</Pressable>`;
 const overlay = (asset, alt, label, placement) =>
   `<Stack block={true}>${image(asset, alt, 'aspectRatio={1.5}')}<StackItem placement="${placement}">${badge(label)}</StackItem></Stack>`;
 const entries = [

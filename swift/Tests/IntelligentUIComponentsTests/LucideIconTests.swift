@@ -60,7 +60,7 @@ func fullLucideIconCatalogAndWeatherOverrides() {
         #expect(IconPrimitiveView.bundledWeatherImage(for: name) != nil, "Missing bundled weather override for \(name)")
     }
 
-    // Button iconStart/iconEnd and host iconResolver work with both Lucide and custom host icons
+    // Button icon children and host iconResolver work with both Lucide and custom host icons
     let customConfig = IntelligentUIRenderConfig(iconResolver: { name in
         name == "brand-custom-badge" ? Image(systemName: "star.fill") : nil
     })
@@ -74,9 +74,14 @@ func fullLucideIconCatalogAndWeatherOverrides() {
         .createElement(id: 2, type: "icon"),
         .setProp(id: 2, name: "name", value: .string("utensils")),
         .createElement(id: 3, type: "button"),
-        .setProp(id: 3, name: "label", value: .string("Reserve")),
-        .setProp(id: 3, name: "iconStart", value: .string("coffee")),
-        .setProp(id: 3, name: "iconEnd", value: .string("arrow-right")),
+        .createElement(id: 4, type: "icon"),
+        .setProp(id: 4, name: "name", value: .string("coffee")),
+        .createText(id: 5, text: "Reserve"),
+        .createElement(id: 6, type: "icon"),
+        .setProp(id: 6, name: "name", value: .string("arrow-right")),
+        .moveNode(id: 4, parentId: 3, index: 0),
+        .moveNode(id: 5, parentId: 3, index: 1),
+        .moveNode(id: 6, parentId: 3, index: 2),
         .moveNode(id: 2, parentId: 1, index: 0),
         .moveNode(id: 3, parentId: 1, index: 1),
         .moveNode(id: 1, parentId: 0, index: 0),

@@ -35,7 +35,7 @@ function validateCases(cases) {
 }
 
 test("Frozen gallery inventory and fixture boundaries", () => {
-  assert.deepEqual([d,p,l,s,x].map(a => a.length), [30,85,30,180,55]);
+  assert.deepEqual([d,p,l,s,x].map(a => a.length), [30,84,30,180,55]);
   validateCases(all);
   assert.throws(() => validateCases([d[0],d[0]]), /duplicate/);
   assert.deepEqual(new Set(p.map(c => c.primitive)), new Set(PRIMITIVES.map(t => t.tag)));

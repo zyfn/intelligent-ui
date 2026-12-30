@@ -15,10 +15,8 @@
     );
   }
   if (resolved.status !== "resolved") return null;
-  const baseState = resolved.state && typeof resolved.state === "object" && !Array.isArray(resolved.state) ? resolved.state : null;
-  const baseMeta = resolved.meta && typeof resolved.meta === "object" && !Array.isArray(resolved.meta) ? resolved.meta : null;
-  const ref = baseState && baseMeta ? { ...baseState, ...baseMeta } : (baseMeta || baseState);
-  if (!ref || typeof ref !== "object") return null;
+  const ref = resolved.state && typeof resolved.state === "object" && !Array.isArray(resolved.state) ? resolved.state : null;
+  if (!ref) return null;
 
   const resolvedTitle = ref.title !== undefined && ref.title !== null
     ? String(ref.title).trim()
@@ -56,7 +54,8 @@
   const hasAction = Boolean(actionLabel && (actionUrl || actionMsg));
   const actionEnvelope = actionUrl
     ? { type: "open_url", payload: { url: actionUrl } }
-    : { type: "continue_conversation", payload: { message: actionMsg || (isZh ? ("了解更多关于 " + String(resolvedTitle || "")) : ("Tell me more about " + String(resolvedTitle || ""))) } };
+    : { type: "issue_new_turn", payload: { message: actionMsg || (isZh ? ("了解更多关于 " + String(resolvedTitle || "")) : ("Tell me more about " + String(resolvedTitle || ""))) } };
+  const dispatch = useAction();
 
   const rawTags = Array.isArray(ref.tags) ? ref.tags : [];
   const tags = [];
@@ -113,7 +112,7 @@
           color="primary"
           pill={true}
           label={actionLabel}
-          action={actionEnvelope}
+          onClick={() => dispatch(actionEnvelope)}
         />
       ) : null}
     </Row>

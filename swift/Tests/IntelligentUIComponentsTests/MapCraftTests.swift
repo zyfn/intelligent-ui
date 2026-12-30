@@ -82,3 +82,40 @@ func routeTrust() async throws {
     let combined = MapEndpoint.markers(for: [loop], unitsPerPoint: 10)
     #expect(combined.map { $0.label(.english) } == ["A·B"])
 }
+
+@Test("MapPrimitiveView honors per-marker CRS overrides alongside hydrated imageUrl and url")
+@MainActor
+func perMarkerCRSAndHydratedMedia() throws {
+    let lat = 30.254
+    let lng = 120.147
+    let node = VirtualElementNode(id: 1, type: "map", props: [
+        "crs": .string("gcj02"),
+        "markers": .array([
+            .object([
+                "id": .string("h1"),
+                "lat": .number(lat),
+                "lng": .number(lng),
+                "title": .string("West Lake Hotel"),
+                "imageUrl": .string("https://cdn.example/hotel.jpg"),
+                "url": .string("https://book.example/hotel"),
+            ]),
+            .object([
+                "id": .string("station"),
+                "lat": .number(lat),
+                "lng": .number(lng),
+                "crs": .string("wgs84"),
+                "title": .string("East Station"),
+            ]),
+        ]),
+    ])
+    let map = MapPrimitiveView(element: node, config: .init())
+    let places = map.parseMarkers(crs: "gcj02")
+    #expect(places.count == 2)
+    let gcjPlace = try #require(places.first)
+    let wgsPlace = try #require(places.last)
+    #expect(gcjPlace.imageURL?.absoluteString == "https://cdn.example/hotel.jpg")
+    #expect(gcjPlace.detailURL == "https://book.example/hotel")
+    // Same numeric China lat/lng with different per-marker CRS must map to distinct display coordinates
+    #expect(abs(gcjPlace.coordinate.latitude - lat) < 1e-6)
+    #expect(abs(wgsPlace.coordinate.longitude - lng) > 0.001)
+}

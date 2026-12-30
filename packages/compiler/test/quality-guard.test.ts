@@ -41,10 +41,12 @@ test("domain-agnostic 3-section prompt schema renders cleanly with priority-orde
   // Clean 4-part SSOT-driven structure: Rules -> Components -> Actions -> Examples
   assert.ok(prompt.includes('columns="sm|md|lg" — Equal-width grid (sm=3 cols, md=2 cols, lg=1 col)'));
   assert.ok(prompt.includes("scatter"), "Prompt should document scatter chart series");
-  assert.ok(prompt.includes('orientation="vertical|horizontal"'));
+  assert.ok(prompt.includes('layout="vertical|horizontal"'));
+  assert.ok(prompt.includes("showValueLabels"));
   assert.ok(prompt.includes("stacked"));
   assert.ok(prompt.includes("## Actions"), "Prompt should document unified Action envelope");
-  assert.ok(prompt.includes("context?"), "Prompt should document continue_conversation context payload");
+  assert.ok(prompt.includes("issue_new_turn"), "Prompt should document issue_new_turn action");
+  assert.ok(prompt.includes("context?"), "Prompt should document issue_new_turn context payload");
   assert.ok(!prompt.includes("open_url"), "LLM prompt must not expose server-only open_url internals");
   assert.ok(!prompt.includes("useComponentResult"), "LLM prompt must not leak internal useComponentResult API");
   assert.ok(!prompt.includes("image?, url?"), "LLM map markers prompt must not expose image/url URL fields");
@@ -98,7 +100,8 @@ test("domain-agnostic 3-section prompt schema renders cleanly with priority-orde
   assert.ok(!noExamplesPrompt.includes("### Host Components"), "No host components section when none registered");
   assert.ok(!noExamplesPrompt.includes("### Interactive Controls & State"), "includeInteractiveForms: false hides controls & state");
   assert.ok(!noExamplesPrompt.includes("- <Slider>"), "includeInteractiveForms: false hides form controls");
-  assert.ok(!noExamplesPrompt.includes("useAction()"), "includeInteractiveForms: false hides reactive onClick/useAction docs");
+  assert.ok(!noExamplesPrompt.includes("local `signal()` updates"), "includeInteractiveForms: false hides reactive signal docs");
+  assert.ok(noExamplesPrompt.includes("useAction()"), "useAction() remains available for Button/Pressable onClick");
 
   // Interactive example auto-filters when includeInteractiveForms is false
   const readOnlyWithExamples = generateSystemPromptSchema({ includeInteractiveForms: false });
@@ -224,9 +227,9 @@ test("compileWithRepair executes 1 bounded repair round and falls back cleanly o
   assert.equal(fellBack.payload.fallbackMarkdown, "Safe markdown summary");
 });
 
-test("chart primitive accepts orientation=horizontal, stacked=true, and scatter series", () => {
+test("chart primitive accepts layout=horizontal, stacked=true, showValueLabels, and scatter series", () => {
   const { payload } = compileMdx(
-    `<Chart xAxis="team" orientation="horizontal" stacked={true} data={[{ team: "A", a: 10, b: 20 }]} series={[{ type: "bar", dataKey: "a" }, { type: "scatter", dataKey: "b" }]} />`,
+    `<Chart xAxis="team" layout="horizontal" stacked={true} showValueLabels={true} data={[{ team: "A", a: 10, b: 20 }]} series={[{ type: "bar", dataKey: "a" }, { type: "scatter", dataKey: "b" }]} />`,
     {
       programId: "q-chart-extended",
       fallbackMarkdown: "Chart",

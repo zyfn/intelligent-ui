@@ -74,7 +74,7 @@ const balance = cost => (cost<=budget.value?"余 ¥":"超出 ¥")+Math.abs(budge
   </Col>
 </Grid>
 
-<Tabs options={[{value:"1",label:"1 晚"},{value:"2",label:"2 晚"},{value:"3",label:"3 晚"},{value:"4",label:"4 晚"}]} value={stay.value} onChange={v=>stay.set(v)} />
+<SegmentedControl options={[{value:"1",label:"1 晚"},{value:"2",label:"2 晚"},{value:"3",label:"3 晚"},{value:"4",label:"4 晚"}]} value={stay.value} onChange={v=>stay.set(v)} />
 
 <Row justify="between" align="baseline"><Text>预算上限</Text><Text weight="semibold" tabularNums>{price(budget.value)}</Text></Row>
 <Slider min={1000} max={5000} step={100} value={budget.value} onChange={v=>budget.set(v)} />
@@ -93,11 +93,11 @@ const balance = cost => (cost<=budget.value?"余 ¥":"超出 ¥")+Math.abs(budge
     reserve.value?{fee:"到店需备",a:price(a.value),b:price(b.value)}:{fee:"另备押金",a:"¥200",b:"¥100"}
   ]} /> : null}
 <Text variant="caption" color="secondary">{reserve.value?"清洁费只收一次，押金可退。":"到店另备押金。湖景 ¥200，庭院 ¥100。"}</Text>`,[
-    ["tabs","onChange","3","只有庭院房在预算内"],
+    ["segmented-control","onChange","3","只有庭院房在预算内"],
     ["checkbox","onChange",false,"到店另备押金"],
     ["button","onClick",null,"收起明细"],
     ["slider","onChange",2000,"两家都超出预算"],
-    ["tabs","onChange","1","两家都够"],
+    ["segmented-control","onChange","1","两家都够"],
     ["button","onClick",null,"费用明细"],
   ]),
   example("supper","两个人的晚餐","两个人吃晚饭，一共 100 元。清汤面每人 36 元，另外一家每人 52 元。选哪家？",`## 两个人吃面，还能留 ¥28
@@ -137,7 +137,7 @@ const finish = computed(()=>"10:"+(delay.value<10?"0":"")+delay.value);
 
 ## 先看杯子，再看书脊
 
-<Tabs value={time.value} options={[{value:"day",label:"上午"},{value:"night",label:"入夜"}]} onChange={v=>time.set(v)} />
+<SegmentedControl value={time.value} options={[{value:"day",label:"上午"},{value:"night",label:"入夜"}]} onChange={v=>time.set(v)} />
 
 <Col>
   <Image src={time.value==="day"?"${photo("day-lamp")}":"${photo("brass-lamp")}"}
@@ -146,8 +146,8 @@ const finish = computed(()=>"10:"+(delay.value<10?"0":"")+delay.value);
 </Col>
 
 两幅示意图里的摆设相同。白天，窗光把杯子的影子拉长了。到了晚上，灯罩收拢了光，摊开的书页最亮。`,[
-    ["tabs","onChange","night","亮处集中在书脊两侧"],
-    ["tabs","onChange","day","窗框的影子斜过墙面"],
+    ["segmented-control","onChange","night","亮处集中在书脊两侧"],
+    ["segmented-control","onChange","day","窗框的影子斜过墙面"],
   ]),
   example("flows","区分存款和收益","账户月初 1 万元，存进 2 千，月末 11940。明明余额变多，为什么还说这个月亏了？",`## 余额增加了，投资部分亏了 ¥60
 

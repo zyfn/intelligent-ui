@@ -24,9 +24,23 @@ AgentTool.execute
 
 ## 当前采用工具适配器
 
-下表是供应商格式归一化的中间字段。实际注册的酒店、交通和景点工具还经 `ui-results.ts` 转换，`content` 仅传递短 ID 和核心事实。`details.componentResults` 传递专用组件需要的图片及操作信息，`details.rawResult` 保留在私有历史。独立图片搜索仍提供经过验证的图片 URL 供 Image 使用。
+除系统内置 `read` 外，全部 9 个业务与外部工具（FlyAI 4 项、天气、地点、网页搜索、网页读取、图片搜索）均通过工具适配器统一返回标准 MCP `CallToolResult`（`content` + `structuredContent` + 可选 `_meta` / `isError`），由 `tools/define-tool.ts` 桥接到 Pi：
 
-按工具家族归属结果适配器：FlyAI 在 `tools/flyai/result-adapter.ts`，网页正文裁剪在 `tools/web/result-adapter.ts`，Commons 图片提取在 `tools/images/result-adapter.ts`。FlyAI 的入口是 `tools/flyai/result-adapter.ts`，由 FlyAI 工具在 execute 返回前调用。无需 afterToolCall 或 transformContext：
+- **`content`**：模型可见的精简文本 JSON。对于绑定专用 UI 卡或媒体水合的工具（酒店、景点、机票、火车、天气、图片搜索），`content` 只含核心决策事实和短 ID，不含图片/预订外链或大数组。
+- **`structuredContent`**：宿主与程序调用方消费的结构化 JSON，仅挂在 Pi `AgentToolResult.structuredContent` 顶层，不再镜像到 `details.structuredContent`。需要数据/UI 分离的工具将其放入 `structuredContent.componentResults`（由 `ProductCard`、`TransportCard`、`WeatherCard`、`<Map>`、`<Image>` 自动水合），纯查询工具（`search_places`、`web_search`、`web_fetch`）则提供对应结构化结果。
+- **`details`**：仅保留 `{ tool, _meta?, rawResult }`；其中 `details.rawResult` 保留未修改的上游原始响应，用于审计和会话落盘，不发给模型。
+
+### 会话级 `componentResults` 独立持久化与回放
+
+由于 Pi 的 `createToolResultMessage()` 在构造 `ToolResultMessage` 时不会保留顶层 `structuredContent`，`componentResults` 与 Pi `agentMessages` 完全解耦，独立持久化在 `ChatSessionRecord.componentResults`（`src/sessions/chat-session.ts` / `src/sessions/session-store.ts`），既消除 `details` 重复存储，也为后续活状态卡热更新留出清晰边界：
+
+- **工具完成即喂给 UI（`tool_execution_end`）**：`ChatService` 订阅 `tool_execution_end`（工具执行完成、结果交回模型前），直接读取顶层 `event.result.structuredContent.componentResults`，立刻调用 `ui.setComponentResults(...)` 供本轮流式编译水合，并暂存至本轮待提交缓存。
+- **持久化边界**：
+  - **本地单文件 JSON Demo（本示例）**：整轮成功结束后随 `store.save(session)` 原子写盘；若本轮失败或用户中止，回滚未提交缓存，不污染已保存会话。
+  - **生产数据库架构（独立表/KV 存储）**：工具执行完成、结果交给模型前应直接落库（例如按 `session_id + entity_id` 写入独立 `tool_artifacts` 表），确保跨实例流式编译与活状态卡推送可随时独立读取与更新。
+- **跨轮续聊与重启恢复**：`ChatService.run()` 每轮开始直接从 `session.componentResults` 回灌 `ui.setComponentResults(...)`，不再扫描 `agent.state.messages[].details`。
+
+下表是 FlyAI 供应商格式归一化的中间字段（位于 `tools/flyai/result-adapter.ts` 的 `normalizeFlyaiResult`，随后直接经 `projectFlyaiCallToolResult` 投影为标准 MCP `CallToolResult`）；网页搜索/正文裁剪在 `tools/web/result-adapter.ts`，Commons 图片提取在 `tools/images/result-adapter.ts`，天气与地点投影在 `tools/local/tools.ts`。无需 afterToolCall 或 transformContext：
 
 | 工具结果 | 中间字段 |
 | --- | --- |

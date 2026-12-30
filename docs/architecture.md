@@ -2,15 +2,15 @@
 
 `intelligent-ui` is a cross-platform declarative generative UI infrastructure built around a **strict two-tier component model**:
 
-1. **Tier 1 — 33 Pure Native Semantic Primitives (`28 Core + 5 Extended`)**: domain-agnostic native primitives with renderer-owned contextual spacing, adaptive Light & Dark tokens, zero WebViews, and zero client-side business logic or AST heuristics.
-2. **Tier 2 — Server-Compiled Host Components (`defineComponent`)**: vertical domain components (product cards, transit tickets, weather views, follow-up suggestions, interactive calculators) authored once on the server as real `.jsx` compositions over the 33 primitives—compiled into deduplicated `UIProgramPayload.definitions` alongside the flat step-guarded ES2020 `code` so clients only ever receive pure native primitives via incremental Tree Diff.
+1. **Tier 1 — 32 Pure Native Semantic Primitives (`28 Core + 4 Extended`)**: domain-agnostic native primitives with renderer-owned contextual spacing, adaptive Light & Dark tokens, zero WebViews, and zero client-side business logic or AST heuristics.
+2. **Tier 2 — Server-Compiled Host Components (`defineComponent`)**: vertical domain components (product cards, transit tickets, weather views, timelines, follow-up suggestions, interactive calculators) authored once on the server as real `.jsx` compositions over the 32 primitives—compiled into deduplicated `UIProgramPayload.definitions` alongside the flat step-guarded ES2020 `code` so clients only ever receive pure native primitives via incremental Tree Diff.
 
 ---
 
 ## 1. End-to-End Pipeline
 
 ```text
-Assistant Restricted MDX (Markdown + 33 Primitives + Host Components)
+Assistant Restricted MDX (Markdown + 32 Primitives + Host Components)
         │
         ▼  @intelligent-ui/compiler (`createUISession` / `compileMdx`)
   ┌─────────────────────────────────────────────────────────────────────┐
@@ -29,7 +29,7 @@ Assistant Restricted MDX (Markdown + 33 Primitives + Host Components)
   │ Client Singleton Sandbox       │ ──── Tree Diff ──► │ Native Primitive Renderer     │
   │ • Pre-warmed hardened ES2020   │                    │ • IntelligentUIComponents     │
   │ • updateGeneration diffing     │ ◄── callbacks ──── │ • @intelligent-ui/web         │
-  │ • Zero client component store  │                    │ • 33 pure native primitives   │
+  │ • Zero client component store  │                    │ • 32 pure native primitives   │
   └────────────────────────────────┘                    └───────────────────────────────┘
 ```
 
@@ -39,14 +39,14 @@ Every client target enforces identical compile-time import boundaries (verified 
 
 | Layer | SwiftPM Target | Web Module | Responsibility & Boundary |
 | --- | --- | --- | --- |
-| **Core** | `IntelligentUICore` | `packages/web/src/core` | Pure data layer: flat `UIProgramPayload`, 33-primitive SSOT metadata, 6-op `VirtualNodeStore`, `ProgramStateValidator`, `ThemeTokens`, `AutoSpacingResolver`, `ActionValidator`, `MediaUrlPolicy`, and live Markdown `copySemantics`. **Zero UI framework or JS engine imports.** |
+| **Core** | `IntelligentUICore` | `packages/web/src/core` | Pure data layer: flat `UIProgramPayload`, 32-primitive SSOT metadata, 6-op `VirtualNodeStore`, `ProgramStateValidator`, `ThemeTokens`, `AutoSpacingResolver`, `ActionValidator`, `MediaUrlPolicy`, and live Markdown `copySemantics`. **Zero UI framework or JS engine imports.** |
 | **Sandbox** | `IntelligentUISandbox` | `packages/web/src/sandbox` | Singleton isolated JS runtime (`sandbox-runtime.js`), `ProgramSessionController`, watchdog timeout recycling, and `updateHostContext`. **Depends only on Core; zero UI imports.** |
-| **Components** | `IntelligentUIComponents` | `packages/web/src/components` | Platform-native views for all 33 primitives, `OptimisticControlState`, `IntelligentUITheme`, `IntelligentUIStrings`, and `IntelligentUISurfaceView`. **Depends only on Core; zero JS engine imports.** |
+| **Components** | `IntelligentUIComponents` | `packages/web/src/components` | Platform-native views for all 32 primitives, `OptimisticControlState`, `IntelligentUITheme`, `IntelligentUIStrings`, and `IntelligentUISurfaceView`. **Depends only on Core; zero JS engine imports.** |
 | **Facade (Apple)** | `IntelligentUI` | — | Thin SwiftUI umbrella re-exporting Core + Sandbox + Components and exposing 1-line `IntelligentUIView(payload:onAction:)`. |
 
 ---
 
-## 2. Tier 1: The 33 Pure Native Semantic Primitives
+## 2. Tier 1: The 32 Pure Native Semantic Primitives
 
 The complete contract lives in `spec/schema/primitives.schema.json` and is mechanically synchronized across TypeScript (`packages/protocol/src/primitives.ts`), Swift Core (`PrimitiveRegistry.swift`), and Swift Components (`PrimitiveRenderer.swift`).
 
@@ -54,13 +54,13 @@ The complete contract lives in `spec/schema/primitives.schema.json` and is mecha
 | --- | --- | :---: | --- |
 | **Core** | Layout | 11 | `row`, `col`, `stack`, `stack-item`, `spacer`, `card`, `grid`, `carousel`, `table`, `divider`, `message-break` |
 | **Core** | Typography | 4 | `title`, `text`, `badge`, `markdown` |
-| **Core** | Interactive | 10 | `button`, `pressable`, `input`, `textarea`, `checkbox`, `radio-group`, `tabs`, `select`, `slider`, `date-picker` |
+| **Core** | Interactive | 10 | `button`, `pressable`, `input`, `textarea`, `checkbox`, `radio-group`, `segmented-control`, `select`, `slider`, `date-picker` |
 | **Core** | Media | 3 | `image`, `icon`, `loading` |
-| **Extended** | Visualization & Structure | 5 | `chart`, `map`, `svg`, `math`, `timeline` (100% pure native; zero WebViews) |
+| **Extended** | Visualization | 4 | `chart`, `map`, `svg`, `math` (100% pure native; zero WebViews) |
 
 ### Why `markdown` Exists as a Runtime Primitive Alongside Restricted MDX
 
-Restricted MDX is the **compile-time authoring format**, whereas `markdown` is a **runtime virtual-tree target primitive**. Keeping `markdown` in the 33-primitive set solves three concrete architectural problems cleanly:
+Restricted MDX is the **compile-time authoring format**, whereas `markdown` is a **runtime virtual-tree target primitive**. Keeping `markdown` in the 32-primitive set solves three concrete architectural problems cleanly:
 
 1. **Zero-redundancy inline & prose consolidation**: Rather than shipping 10+ separate primitives for inline and prose formatting (`bold`, `italic`, `underline`, `strikethrough`, `code`, `blockquote`, `list`, `list-item`, `link`, `text-only-markdown`), the MDX preprocessor fuses CommonMark/GFM prose—including headings, bullet/ordered lists, standard `>` blockquotes, links, clickable `[1] [2]` citation badges, inline code, and fenced code blocks—into native `markdown` virtual nodes.
 2. **Dynamic runtime strings inside interactive programs**: A reactive program or Tier-2 host component can render dynamic Markdown strings coming from `componentResults` or computed signals (`<Markdown>{summary.value}</Markdown>`) without re-invoking the server MDX compiler.
@@ -80,11 +80,10 @@ At the same time, host engineers writing audited Tier-2 components need a small 
 | `<Col>` | `grow`, `gap`, `padding`, `border` | Flexible expansion, semantic scale spacing/padding & hairline border |
 | `<Icon>` | `size` (`xs\|sm\|md\|lg`) | Exact optical indicator sizing (`6pt`, `12pt`, `16pt`, `22pt`) |
 | `<Image>` | `size` (`thumb\|sm\|md\|lg\|full`) | Leading thumbnails (`104×156` portrait / `88×88` square) & constrained widths |
-| `<Button>` | `iconEnd` | Trailing directional icon for follow-up rows and guided CTAs |
 | `<Loading>` | `aspectRatio`, `lines` | CLS-safe skeleton media ratio & line count in component `pending` states |
 
 - **Assistant MDX (`allowInternalProps: false`)**: `generateSystemPromptSchema()` automatically hides `internalProps` and `internalEnumValues`, and `ast-guard.ts` rejects them with `INTERNAL_PROP_DISALLOWED` (or strips them gracefully when `stripDisallowedProps: true`).
-- **Host components (`defineComponent`, `allowInternalProps: true`)**: validated with pinpoint `Component "<Name>": ... (line X, col Y)` diagnostics, unlocking the internal surface while continuing to enforce the 33-primitive allowlist, enum values, and security boundaries. Internal helper components (`internal: true`) are hidden from LLM prompts and callable only by other host components.
+- **Host components (`defineComponent`, `allowInternalProps: true`)**: validated with pinpoint `Component "<Name>": ... (line X, col Y)` diagnostics, unlocking the internal surface while continuing to enforce the 32-primitive allowlist, enum values, and security boundaries. Internal helper components (`internal: true`) are hidden from LLM prompts and callable only by other host components.
 
 ---
 
@@ -126,7 +125,7 @@ All safety bounds are codified in `spec/schema/state-limits.json`, `spec/schema/
 3. **Deterministic Step Budget + Watchdog Recycling**: Because Apple `JavaScriptCore` exposes no public API to safely terminate synchronous infinite loops on a thread, the compiler instruments every loop and function entry with `if (++__budget.steps > 50000) __budget.abort();` (`STEP_LIMIT_EXCEEDED`). As defense in depth, `JavaScriptCoreSandbox` enforces a watchdog timer and recycles its worker VM cleanly on timeout.
 4. **Bounded State Persistence**: Program state snapshots are strictly bounded to **<= 8,192 UTF-8 bytes**, **depth <= 8**, **<= 128 keys**, plain objects/arrays only (no accessors/getters, no `NaN`/`Infinity`, no lone UTF-16 surrogates), with 32-context LRU eviction.
 5. **Action & Media Hygiene**:
-   - `ActionValidator` rejects cyclic or overly deep (`> 8`) `fallbackAction` chains and enforces user-gesture gating (`isUserInteraction`) on sensitive actions (`open_url`, `request_permission`, `share`, `voice_input`, `payment`).
+   - `ActionValidator` rejects cyclic or overly deep (`> 8`) `fallbackAction` chains and enforces user-gesture gating (`isUserInteraction`) on sensitive actions (`open_url`, `share`).
    - `MediaUrlPolicy` blocks untrusted external media egress (`http`/`https` pixel exfiltration) unless explicitly permitted by the host.
    - `SvgPrimitiveView` renders only 8 whitelisted geometry tags natively on Canvas (zero WebViews anywhere in the renderer).
 
@@ -138,7 +137,7 @@ Every Tier-2 host component is registered on the server via `defineComponent(...
 
 - **Zero client component store**: clients never download or version domain component registries.
 - **Zero App Store releases**: updating `ProductCard`, `TransportCard`, `WeatherCard`, or any host component on the server immediately changes the layout across all iOS, macOS, and Web clients.
-- **100% incremental streaming**: component outputs diff node-by-node across streaming generations inside the singleton sandbox, emitting only minimal 6-op `PatchOp[]` mutations over the 33 native primitives.
+- **100% incremental streaming**: component outputs diff node-by-node across streaming generations inside the singleton sandbox, emitting only minimal 6-op `PatchOp[]` mutations over the 32 native primitives.
 
 ---
 
@@ -169,4 +168,4 @@ All vertical, horizontal, card inset, and typography line spacing is governed de
 - **Adaptive Tokens (`ThemeTokens`)**: Built-in monochrome-first `ThemeTokens.light` (`#0D0D0D` primary ink, `#FFFFFF` / `#F5F5F7` surfaces) and `ThemeTokens.dark` (`#F4F4F5` primary ink, `#262629` / `#2F2F33` surfaces) paired with WCAG AA semantic status tones (`info`, `success`, `warning`, `danger`, `discovery`) and `@ScaledMetric` Dynamic Type support.
 - **Live Host Context (`updateHostContext`)**: Host theme, breakpoint, and locale updates propagate into reactive `theme.value`, `breakpoint.value`, and `locale.value` signals **without resetting live user signals**.
 - **Localization (`IntelligentUIStrings`)**: Single localization source of truth with built-in `.chinese` (default), `.english`, and full host override support.
-- **Optimistic Controls (`OptimisticControlState`)**: Interactive inputs (`Slider`, `Input`, `Textarea`, `Checkbox`, `RadioGroup`, `Tabs`, `Select`, `DatePicker`) apply local edits immediately and gate async sandbox echoes to eliminate slider snap-back and cursor jumps.
+- **Optimistic Controls (`OptimisticControlState`)**: Interactive inputs (`Slider`, `Input`, `Textarea`, `Checkbox`, `RadioGroup`, `SegmentedControl`, `Select`, `DatePicker`) apply local edits immediately and gate async sandbox echoes to eliminate slider snap-back and cursor jumps.

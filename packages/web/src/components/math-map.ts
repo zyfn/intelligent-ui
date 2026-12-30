@@ -1,6 +1,13 @@
-import { isCallbackHandle, type PropValue, type VirtualElementNode } from "@intelligent-ui/protocol";
+import {
+  isCallbackHandle,
+  validateActionEnvelope,
+  type ActionEnvelope,
+  type PropValue,
+  type VirtualElementNode,
+} from "@intelligent-ui/protocol";
 import type { WebThemeTokens } from "../core/index.js";
 import type { VNodeCreateElement } from "./chart-table.js";
+import { resolveUrl } from "./html-serializer.js";
 
 function str(v: PropValue | undefined, fallback = ""): string {
   if (typeof v === "string") return v;
@@ -343,6 +350,8 @@ interface MapMarkerSpec {
   readonly title: string;
   readonly subtitle: string;
   readonly group: string;
+  readonly imageUrl: string;
+  readonly url: string;
 }
 
 interface MapRouteSpec {
@@ -358,6 +367,8 @@ export function renderMapElement<TNode>(
   tokens: WebThemeTokens,
   onCallback?: (callbackId: number, args: readonly PropValue[]) => void,
   emitInteractiveAttributes = false,
+  onAction?: (action: ActionEnvelope) => void,
+  baseUrl?: string,
 ): TNode {
   const crs = str(el.props.crs, "gcj02");
   const markerClickCb = isCallbackHandle(el.props.onMarkerClick) ? el.props.onMarkerClick.$cb : undefined;
@@ -372,6 +383,8 @@ export function renderMapElement<TNode>(
       title: str(m.title, str(m.id, `Pin ${idx + 1}`)),
       subtitle: str(m.subtitle),
       group: str(m.group),
+      imageUrl: resolveUrl(str(m.imageUrl, str(m.image)), baseUrl) ?? "",
+      url: str(m.url).trim(),
     }))
     .filter((m) => validPoint(m.lat, m.lng));
 
@@ -576,11 +589,17 @@ export function renderMapElement<TNode>(
               background: tokens.cardSurface,
             },
           },
-          ...markers.map((m, idx) =>
-            h(
+          ...markers.map((m, idx) => {
+            const openAction: ActionEnvelope | null = m.url
+              ? (() => {
+                  const candidate: ActionEnvelope = { type: "open_url", payload: { url: m.url } };
+                  return validateActionEnvelope(candidate).ok ? candidate : null;
+                })()
+              : null;
+            const mainButton = h(
               "button",
               {
-                key: `poi-${m.id}-${idx}`,
+                key: `poi-btn-${m.id}-${idx}`,
                 type: "button",
                 "data-iui": "map-poi",
                 "data-marker-id": m.id,
@@ -591,38 +610,52 @@ export function renderMapElement<TNode>(
                   if (markerClickCb !== undefined) onCallback?.(markerClickCb, [m.id]);
                 },
                 style: {
-                  flex: "0 0 auto",
                   display: "inline-flex",
                   alignItems: "center",
-                  gap: "6px",
-                  padding: "6px 10px",
-                  borderRadius: `${tokens.radiusMedium}px`,
-                  border: `0.5px solid ${tokens.cardBorder}`,
-                  background: tokens.cardSoftSurface,
+                  gap: "8px",
+                  padding: m.imageUrl ? "6px 10px 6px 6px" : "6px 10px",
+                  border: "none",
+                  background: "transparent",
                   color: tokens.textPrimary,
                   cursor: markerClickCb !== undefined ? "pointer" : "default",
                   textAlign: "left",
                 },
               },
-              h(
-                "span",
-                {
-                  style: {
-                    width: "18px",
-                    height: "18px",
-                    borderRadius: "999px",
-                    background: tokens.accentColor,
-                    color: tokens.onAccentColor,
-                    fontSize: "10px",
-                    fontWeight: 700,
-                    display: "inline-flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    flexShrink: 0,
-                  },
-                },
-                String(idx + 1)
-              ),
+              m.imageUrl
+                ? h("img", {
+                    src: m.imageUrl,
+                    alt: m.title,
+                    "data-iui": "map-poi-image",
+                    loading: "lazy",
+                    style: {
+                      width: "40px",
+                      height: "40px",
+                      objectFit: "cover",
+                      borderRadius: `${tokens.radiusSmall}px`,
+                      flexShrink: 0,
+                      background: tokens.cardSurface,
+                      display: "block",
+                    },
+                  })
+                : h(
+                    "span",
+                    {
+                      style: {
+                        width: "18px",
+                        height: "18px",
+                        borderRadius: "999px",
+                        background: tokens.accentColor,
+                        color: tokens.onAccentColor,
+                        fontSize: "10px",
+                        fontWeight: 700,
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        flexShrink: 0,
+                      },
+                    },
+                    String(idx + 1)
+                  ),
               h(
                 "span",
                 { style: { display: "flex", flexDirection: "column", lineHeight: 1.25 } },
@@ -631,8 +664,53 @@ export function renderMapElement<TNode>(
                   ? h("span", { style: { fontSize: `${tokens.microSize}px`, color: tokens.textSecondary } }, m.subtitle)
                   : null
               )
-            )
-          )
+            );
+            const linkButton = openAction
+              ? h(
+                  "button",
+                  {
+                    key: `poi-link-${m.id}-${idx}`,
+                    type: "button",
+                    "data-iui": "map-poi-link",
+                    "aria-label": `Open ${m.title}`,
+                    ...(emitInteractiveAttributes ? { "data-iui-action": JSON.stringify(openAction) } : {}),
+                    onClick: () => onAction?.(openAction),
+                    style: {
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      width: "28px",
+                      alignSelf: "stretch",
+                      border: "none",
+                      borderLeft: `0.5px solid ${tokens.cardBorder}`,
+                      background: "transparent",
+                      color: tokens.textSecondary,
+                      cursor: "pointer",
+                      fontSize: "13px",
+                      flexShrink: 0,
+                    },
+                  },
+                  "›"
+                )
+              : null;
+            return h(
+              "div",
+              {
+                key: `poi-${m.id}-${idx}`,
+                style: {
+                  flex: "0 0 auto",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  borderRadius: `${tokens.radiusMedium}px`,
+                  border: `0.5px solid ${tokens.cardBorder}`,
+                  background: tokens.cardSoftSurface,
+                  overflow: "hidden",
+                },
+              },
+              mainButton,
+              linkButton
+            );
+          })
         )
       : null;
 

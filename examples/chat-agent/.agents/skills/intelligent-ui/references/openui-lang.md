@@ -4,4 +4,4 @@
 
 联动输入用顶层 export const 和 signal。渲染读取 .value，事件调用 .set。动作通过 useAction() 返回的函数派发，context 使用包含当前值的对象。改变数值、切换选项时重新计算结果，覆盖零、相等、空集合等边界。
 
-本地试算不触发外部动作。需要继续对话时，先在顶层声明 `const send = useAction();`，点击时再调用 `send({ type: "continue_conversation", payload: { message, context } })`。在点击时读取最新值，仅传下一步需要的字段。按钮文案要说明点击后会发生什么。
+本地试算不触发外部动作。需要继续对话时，先在顶层声明 `const send = useAction();`，点击时再调用 `send({ type: "issue_new_turn", payload: { message, context } })`。在点击时读取最新值，仅传下一步需要的字段。按钮文案要说明点击后会发生什么。

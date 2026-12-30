@@ -18,10 +18,8 @@
     );
   }
   if (resolved.status !== "resolved") return null;
-  const baseState = resolved.state && typeof resolved.state === "object" && !Array.isArray(resolved.state) ? resolved.state : null;
-  const baseMeta = resolved.meta && typeof resolved.meta === "object" && !Array.isArray(resolved.meta) ? resolved.meta : null;
-  const ref = baseState && baseMeta ? { ...baseState, ...baseMeta } : (baseMeta || baseState);
-  if (!ref || typeof ref !== "object") return null;
+  const ref = resolved.state && typeof resolved.state === "object" && !Array.isArray(resolved.state) ? resolved.state : null;
+  if (!ref) return null;
 
   const cur = ref.current && typeof ref.current === "object" ? ref.current : {};
   const city = ref.city !== undefined && ref.city !== null ? String(ref.city).trim() : "";

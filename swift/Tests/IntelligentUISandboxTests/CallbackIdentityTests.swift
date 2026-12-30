@@ -31,7 +31,7 @@ private let hostProgram = """
 const dispatch = __iui.useAction();
 const n = __iui.signal(1, "n");
 __iui.render(() => __iui.jsx("button", { label:"Go", onClick:()=>
-  dispatch({type:"continue_conversation", payload:{message:"next"}}) }));
+  dispatch({type:"issue_new_turn", payload:{message:"next"}}) }));
 """
 
 private func handle(_ label: String, in store: VirtualNodeStore) throws -> Int {

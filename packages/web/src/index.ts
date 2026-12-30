@@ -4,7 +4,6 @@ export {
   DEFAULT_WEB_THEME_TOKENS,
   RELAXED_WEB_SPACING,
   STANDARD_WEB_SPACING,
-  parseDeclarativeAction,
   resolveHorizontalSpacing,
   resolveSemanticColor,
   resolveVerticalSpacing,

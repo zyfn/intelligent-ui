@@ -1,12 +1,12 @@
 /**
- * All 33 canonical Intelligent UI primitive definitions & curated presets
- * for the IUIGallery workbench `Primitives (33)` library.
+ * All 32 canonical Intelligent UI primitive definitions & curated presets
+ * for the IUIGallery workbench `Primitives (32)` library.
  *
  * Design discipline:
  *  - Flat by default: non-entity primitives render directly on the response canvas without
  *    an outer `<Card>` wrapper. `<Card>` is reserved strictly for `<Card>` demos, peer items
  *    in `<Carousel>`/`<Grid>`, selectable entity cards, and recessed `variant="soft"` panels.
- *  - Crisp, idiomatic English documentation and presets across all 4 groups (10 + 7 + 11 + 5 = 33).
+ *  - Crisp, idiomatic English documentation and presets across all 4 groups (10 + 7 + 11 + 4 = 32).
  */
 import { MEDIA } from "./gallery-components.mjs";
 
@@ -54,7 +54,7 @@ export const COMPONENT_SPECS = [
   <Title level={3}>Build Pipeline Summary</Title>
   <Col surface="subtle" radius="md">
     <Text variant="caption" color="secondary">Compiler Guard</Text>
-    <Text weight="semibold">33 semantic primitives validated with unified incremental Tree Diff</Text>
+    <Text weight="semibold">32 semantic primitives validated with unified incremental Tree Diff</Text>
   </Col>
   <Col surface="subtle" radius="md">
     <Text variant="caption" color="secondary">Cross-Platform Runtime</Text>
@@ -66,12 +66,14 @@ export const COMPONENT_SPECS = [
         id: "alignment-modes",
         labelZh: "居中对齐",
         labelEn: "Centered summary",
-        mdx: `<Col align="center">
+        mdx: `const send = useAction();
+
+<Col align="center">
   <Badge color="secondary" pill={true}>align="center"</Badge>
   <Title level={2} textAlign="center">30-Day Availability</Title>
   <Text variant="number-lg" color="default" tabularNums={true}>99.98%</Text>
   <Text variant="caption" color="secondary" textAlign="center">Global edge routing uptime across 7 regions</Text>
-  <Button variant="solid" color="primary" pill={true} label="View Report" action={{ type: \"continue_conversation\", payload: { message: "Show 30-day availability breakdown" } }} />
+  <Button variant="solid" color="primary" pill={true} label="View Report" onClick={() => send({ type: "issue_new_turn", payload: { message: "Show 30-day availability breakdown" } })} />
 </Col>`,
       },
     ],
@@ -143,7 +145,7 @@ export const COMPONENT_SPECS = [
         mdx: `<Grid columns="sm">
   <Card variant="soft">
     <Text variant="micro" color="tertiary">Primitives</Text>
-    <Text variant="number-lg" tabularNums={true}>33</Text>
+    <Text variant="number-lg" tabularNums={true}>32</Text>
     <Badge color="secondary" pill={true}>Core + Ext</Badge>
   </Card>
   <Card variant="soft">
@@ -248,24 +250,26 @@ export const COMPONENT_SPECS = [
         id: "mandatory-snap",
         labelZh: "强吸附对比卡",
         labelEn: "Mandatory snap cards",
-        mdx: `<Carousel snap="mandatory" snapAlign="start">
+        mdx: `const send = useAction();
+
+<Carousel snap="mandatory" snapAlign="start">
   <Card variant="default">
     <Image src="${MEDIA.lamp}" alt="Desk Lamp" aspectRatio={1.777} fit="cover" radius="lg" />
     <Title level={3}>Solis Brass Desk Lamp</Title>
     <Text variant="caption" color="secondary">Stepless rotary dimmer with glare-free CRI 97+ optics.</Text>
-    <Button variant="solid" color="primary" block={true} label="Inspect" action={{ type: \"continue_conversation\", payload: { message: "Compare Solis Lamp specs" } }} />
+    <Button variant="solid" color="primary" block={true} label="Inspect" onClick={() => send({ type: "issue_new_turn", payload: { message: "Compare Solis Lamp specs" } })} />
   </Card>
   <Card variant="default">
     <Image src="${MEDIA.espresso}" alt="Espresso Machine" aspectRatio={1.777} fit="cover" radius="lg" />
     <Title level={3}>Linea Compact Brewer</Title>
     <Text variant="caption" color="secondary">Dual-boiler PID thermal stability in a quiet steel chassis.</Text>
-    <Button variant="outline" color="primary" block={true} label="Inspect" action={{ type: \"continue_conversation\", payload: { message: "Compare Linea Brewer specs" } }} />
+    <Button variant="outline" color="primary" block={true} label="Inspect" onClick={() => send({ type: "issue_new_turn", payload: { message: "Compare Linea Brewer specs" } })} />
   </Card>
   <Card variant="default">
     <Image src="${MEDIA.headphones}" alt="Headphones" aspectRatio={1.777} fit="cover" radius="lg" />
     <Title level={3}>Aether Reference Monitor</Title>
     <Text variant="caption" color="secondary">Open-back planar drivers tuned for neutral studio mixing.</Text>
-    <Button variant="soft" color="primary" block={true} label="Inspect" action={{ type: \"continue_conversation\", payload: { message: "Compare Aether Monitor specs" } }} />
+    <Button variant="soft" color="primary" block={true} label="Inspect" onClick={() => send({ type: "issue_new_turn", payload: { message: "Compare Aether Monitor specs" } })} />
   </Card>
 </Carousel>`,
       },
@@ -403,12 +407,12 @@ export const COMPONENT_SPECS = [
   <Divider orientation="vertical" />
   <Col align="center">
     <Text variant="micro" color="tertiary">Extended</Text>
-    <Text variant="number-md" tabularNums={true}>5</Text>
+    <Text variant="number-md" tabularNums={true}>4</Text>
   </Col>
   <Divider orientation="vertical" />
   <Col align="center">
     <Text variant="micro" color="tertiary">Primitives</Text>
-    <Text variant="number-md" tabularNums={true}>33</Text>
+    <Text variant="number-md" tabularNums={true}>32</Text>
   </Col>
 </Row>`,
       },
@@ -478,7 +482,9 @@ export const COMPONENT_SPECS = [
         id: "push-apart",
         labelZh: "标题栏左右推开",
         labelEn: "Leading & trailing push",
-        mdx: `<Col>
+        mdx: `const send = useAction();
+
+<Col>
   <Row align="center">
     <Icon name="globe" color="secondary" />
     <Title level={3}>Edge Regions</Title>
@@ -489,7 +495,7 @@ export const COMPONENT_SPECS = [
   <Row align="center">
     <Text variant="caption" color="secondary">Last checked 2 minutes ago</Text>
     <Spacer />
-    <Button variant="ghost" color="primary" label="Refresh" action={{ type: \"continue_conversation\", payload: { message: "Refresh edge health check" } }} />
+    <Button variant="ghost" color="primary" label="Refresh" onClick={() => send({ type: "issue_new_turn", payload: { message: "Refresh edge health check" } })} />
   </Row>
 </Col>`,
       },
@@ -497,12 +503,14 @@ export const COMPONENT_SPECS = [
         id: "footer-buttons",
         labelZh: "底栏动作分离",
         labelEn: "Split action bar",
-        mdx: `<Col>
+        mdx: `const send = useAction();
+
+<Col>
   <Text>Promote this release channel to Staged 25% rollout?</Text>
   <Row align="center">
-    <Button variant="ghost" color="secondary" label="Cancel" action={{ type: \"continue_conversation\", payload: { message: "Cancel rollout" } }} />
+    <Button variant="ghost" color="secondary" label="Cancel" onClick={() => send({ type: "issue_new_turn", payload: { message: "Cancel rollout" } })} />
     <Spacer />
-    <Button variant="solid" color="primary" pill={true} label="Confirm" action={{ type: \"continue_conversation\", payload: { message: "Confirm Staged 25% rollout" } }} />
+    <Button variant="solid" color="primary" pill={true} label="Confirm" onClick={() => send({ type: "issue_new_turn", payload: { message: "Confirm Staged 25% rollout" } })} />
   </Row>
 </Col>`,
       },
@@ -569,7 +577,7 @@ export const COMPONENT_SPECS = [
     <Text variant="number-lg" color="default" tabularNums={true}>$12,480</Text>
     <Text variant="number-md" tabularNums={true}>98.6%</Text>
     <Text variant="number-sm" color="success" tabularNums={true}>+14.2%</Text>
-    <Text variant="caption" color="tertiary" strikethrough={true} tabularNums={true}>$14,200</Text>
+    <Text variant="caption" color="tertiary" lineThrough={true} tabularNums={true}>$14,200</Text>
   </Row>
 </Col>`,
       },
@@ -587,7 +595,7 @@ export const COMPONENT_SPECS = [
     <Text color="danger" weight="semibold">Danger (Error)</Text>
     <Text color="info" weight="semibold">Info (Link)</Text>
   </Row>
-  <Text italic={true} color="secondary">Supports italic emphasis, strikethrough, and inline **bold** runs.</Text>
+  <Text italic={true} color="secondary">Supports italic emphasis, lineThrough, and inline **bold** runs.</Text>
 </Col>`,
       },
     ],
@@ -656,7 +664,7 @@ Assistant prose preserves **native text selection**, inline \`compileMdx()\` sni
 
 > Standard CommonMark blockquotes render natively with a refined leading hairline and secondary ink—no custom callout component needed.
 
-- All 33 semantic primitives remain domain-agnostic [1].
+- All 32 semantic primitives remain domain-agnostic [1].
 - Every streaming frame diffs cleanly inside one singleton sandbox into minimal 6-op patches [2].`,
       },
       {
@@ -748,9 +756,9 @@ const { payload } = compileMdx(source, { programId: "demo-1", fallbackMarkdown: 
     groupId: "content-media",
     titleZh: "图片媒体",
     titleEn: "Adaptive image",
-    signature: '<Image src="..." alt="..." aspectRatio={1.777} fit="cover|contain" radius="none|sm|md|lg|xl|full" hideOnFailure={false} />',
-    summaryZh: "自适应比例图片原语，支持缓存加载、极端比例保护与失败静默折叠（hideOnFailure）。在宿主组件内额外支持 size 缩略图定宽。",
-    summaryEn: "Aspect-ratio-aware image primitive with caching, tap preview, extreme-ratio protection, and `hideOnFailure`. Unlocks `size` inside host components.",
+    signature: '<Image id="..." src="..." alt="..." aspectRatio={1.777} fit="cover|contain" radius="none|sm|md|lg|xl|full" hideOnFailure={false} />',
+    summaryZh: "自适应比例图片原语，支持通过 id 自动从 componentResults 水合受控图片 URL、缓存加载、极端比例保护与失败静默折叠（hideOnFailure）。在宿主组件内额外支持 size 缩略图定宽。",
+    summaryEn: "Aspect-ratio-aware image primitive supporting out-of-band `id` hydration from `componentResults`, caching, tap preview, extreme-ratio protection, and `hideOnFailure`. Unlocks `size` inside host components.",
     presets: [
       {
         id: "ratios",
@@ -840,29 +848,31 @@ const { payload } = compileMdx(source, { programId: "demo-1", fallbackMarkdown: 
     groupId: "interactive-form",
     titleZh: "按钮",
     titleEn: "Action button",
-    signature: '<Button variant="solid|soft|outline|ghost" color="primary|secondary|danger" iconStart="..." pill={false} block={false} loading={false} disabled={false} />',
-    summaryZh: "支持声明式 ActionEnvelope 与沙箱 onClick 回调两种触发方式，内置前置图标 iconStart；在宿主组件内额外开放尾部引导图标 iconEnd。",
-    summaryEn: "Supports declarative `ActionEnvelope` triggers, sandbox `onClick` callbacks, and leading `iconStart` symbols. Unlocks trailing `iconEnd` inside host components.",
+    signature: '<Button variant="solid|soft|outline|ghost" color="primary|secondary|danger" pill={true} block={false} loading={false} disabled={false} onClick={...} />',
+    summaryZh: "通过 onClick 回调驱动本地信号或 useAction() 宿主动作，支持直接组合 <Icon /> 与文本作为子元素。",
+    summaryEn: "Drives local signals or `useAction()` host actions via `onClick`, and composes `<Icon />` and text directly as JSX children.",
     presets: [
       {
         id: "variants",
         labelZh: "样式与状态矩阵",
         labelEn: "Variants & states",
-        mdx: `<Col>
+        mdx: `const send = useAction();
+
+<Col>
   <Title level={3}>Button Variants</Title>
   <Row wrap="wrap">
-    <Button variant="solid" color="primary" iconStart="sparkles" label="Primary" action={{ type: \"continue_conversation\", payload: { message: "Primary action triggered" } }} />
-    <Button variant="soft" color="secondary" iconStart="copy" label="Soft" action={{ type: \"continue_conversation\", payload: { message: "Soft action triggered" } }} />
-    <Button variant="outline" color="primary" iconStart="search" label="Outline" action={{ type: \"continue_conversation\", payload: { message: "Outline action triggered" } }} />
-    <Button variant="ghost" color="secondary" iconStart="refresh" label="Ghost" action={{ type: \"continue_conversation\", payload: { message: "Ghost action triggered" } }} />
-    <Button variant="solid" color="danger" pill={true} label="Delete" action={{ type: \"continue_conversation\", payload: { message: "Destructive action confirmed" } }} />
+    <Button variant="solid" color="primary" onClick={() => send({ type: "issue_new_turn", payload: { message: "Primary action triggered" } })}><Icon name="sparkles" />Primary</Button>
+    <Button variant="soft" color="secondary" onClick={() => send({ type: "issue_new_turn", payload: { message: "Soft action triggered" } })}><Icon name="copy" />Soft</Button>
+    <Button variant="outline" color="primary" onClick={() => send({ type: "issue_new_turn", payload: { message: "Outline action triggered" } })}><Icon name="search" />Outline</Button>
+    <Button variant="ghost" color="secondary" onClick={() => send({ type: "issue_new_turn", payload: { message: "Ghost action triggered" } })}><Icon name="refresh" />Ghost</Button>
+    <Button variant="solid" color="danger" pill={true} label="Delete" onClick={() => send({ type: "issue_new_turn", payload: { message: "Destructive action confirmed" } })} />
   </Row>
   <Divider />
   <Row wrap="wrap">
     <Button variant="solid" color="primary" loading={true} label="Saving" />
     <Button variant="outline" color="secondary" disabled={true} label="Disabled" />
   </Row>
-  <Button variant="solid" color="primary" block={true} pill={true} label="Full-Width Primary Action" action={{ type: \"continue_conversation\", payload: { message: "Full-width action confirmed" } }} />
+  <Button variant="solid" color="primary" block={true} pill={true} label="Full-Width Primary Action" onClick={() => send({ type: "issue_new_turn", payload: { message: "Full-width action confirmed" } })} />
 </Col>`,
       },
       {
@@ -891,7 +901,7 @@ const { payload } = compileMdx(source, { programId: "demo-1", fallbackMarkdown: 
     groupId: "interactive-form",
     titleZh: "可点容器",
     titleEn: "Pressable surface",
-    signature: '<Pressable onClick={...} action={...} disabled={false} ariaLabel="...">',
+    signature: '<Pressable onClick={...} disabled={false} ariaLabel="...">',
     summaryZh: "将任意组合表面转化为可点击交互区域，内置嵌套防重触发保护与无障碍 ariaLabel 支持。",
     summaryEn: "Turns any composed subtree into an interactive hit target with automatic nested double-trigger protection and accessible labeling.",
     presets: [
@@ -931,16 +941,18 @@ const { payload } = compileMdx(source, { programId: "demo-1", fallbackMarkdown: 
 </Col>`,
       },
       {
-        id: "declarative-row",
-        labelZh: "声明式跳转行",
-        labelEn: "Declarative action row",
-        mdx: `<Pressable ariaLabel="Open architecture overview" action={{ type: \"continue_conversation\", payload: { message: "Explain the two-tier architecture" } }}>
+        id: "action-row",
+        labelZh: "动作跳转行",
+        labelEn: "Action dispatch row",
+        mdx: `const send = useAction();
+
+<Pressable ariaLabel="Open architecture overview" onClick={() => send({ type: "issue_new_turn", payload: { message: "Explain the two-tier architecture" } })}>
   <Card variant="soft">
     <Row align="center">
       <Icon name="sparkles" color="secondary" />
       <Col>
         <Text weight="semibold">Explore Two-Tier Architecture</Text>
-        <Text variant="caption" color="secondary">Triggers a declarative continue_conversation action</Text>
+        <Text variant="caption" color="secondary">Dispatches an issue_new_turn action via useAction()</Text>
       </Col>
       <Spacer />
       <Icon name="chevron-right" color="tertiary" />
@@ -1138,13 +1150,13 @@ const audit = signal(false);
   },
 
   {
-    tag: "tabs",
+    tag: "segmented-control",
     groupId: "interactive-form",
-    titleZh: "分段标签",
-    titleEn: "Segmented tabs",
-    signature: '<Tabs options={[{ value, label }]} value={...} block={true} onChange={(v) => ...} />',
+    titleZh: "分段选择器",
+    titleEn: "Segmented control",
+    signature: '<SegmentedControl options={[{ value, label }]} value={...} block={true} onChange={(v) => ...} />',
     summaryZh: "轻量原生分段切换器：少选项等宽排布，多选项自动启用横向滚动；常搭配条件渲染面板使用。",
-    summaryEn: "Native segmented control that distributes compact options equally (`block`) and smoothly scrolls overflowing tab sets.",
+    summaryEn: "Native segmented control that distributes compact options equally (`block`) and smoothly scrolls overflowing option sets.",
     presets: [
       {
         id: "panel-switch",
@@ -1153,7 +1165,7 @@ const audit = signal(false);
         mdx: `const tab = signal("overview");
 
 <Col>
-  <Tabs
+  <SegmentedControl
     block={true}
     value={tab.value}
     onChange={(v) => { tab.value = v; }}
@@ -1166,7 +1178,7 @@ const audit = signal(false);
   {tab.value === "overview" ? (
     <Card variant="soft">
       <Text weight="semibold">Two-Tier Architecture</Text>
-      <Text variant="caption" color="secondary">33 pure primitives plus server-compiled host components with incremental Tree Diff.</Text>
+      <Text variant="caption" color="secondary">32 pure primitives plus server-compiled host components with incremental Tree Diff.</Text>
     </Card>
   ) : tab.value === "security" ? (
     <Card variant="soft">
@@ -1182,13 +1194,13 @@ const audit = signal(false);
 </Col>`,
       },
       {
-        id: "scrollable-tabs",
-        labelZh: "多标签横向滚动",
-        labelEn: "Scrollable multi-tabs",
+        id: "scrollable-segments",
+        labelZh: "多选项横向滚动",
+        labelEn: "Scrollable segments",
         mdx: `const region = signal("tokyo");
 
 <Col>
-  <Tabs
+  <SegmentedControl
     value={region.value}
     onChange={(v) => { region.value = v; }}
     options={[
@@ -1415,7 +1427,7 @@ const end = signal("2026-10-18");
     groupId: "extended",
     titleZh: "原生图表",
     titleEn: "Native chart",
-    signature: '<Chart xAxis="..." data={[...]} orientation="vertical|horizontal" stacked={true} series={[{ type: "bar|line|area|pie|scatter", dataKey, label, yAxis? }]} showValues={true} />',
+    signature: '<Chart xAxis="..." data={[...]} layout="vertical|horizontal" stacked={true} series={[{ type: "bar|line|area|pie|scatter", dataKey, label, yAxis? }]} showValueLabels={true} />',
     summaryZh: "基于 Swift Charts 的原生数据可视化原语，支持柱线双轴、横向与堆叠柱图、平滑面积图、散点图、环形占比图及全屏放大预览。",
     summaryEn: "Native Swift Charts primitive supporting dual-axis bar+line, horizontal and stacked bars, smooth area trends, scatter plots, donut pies, and fullscreen inspection.",
     presets: [
@@ -1425,7 +1437,7 @@ const end = signal("2026-10-18");
         labelEn: "Dual-axis bar + line",
         mdx: `<Chart
   xAxis="month"
-  showValues={true}
+  showValueLabels={true}
   data={[
     { month: "Jan", revenue: 420, rate: 3.1 },
     { month: "Feb", revenue: 485, rate: 3.4 },
@@ -1446,9 +1458,9 @@ const end = signal("2026-10-18");
         labelEn: "Horizontal stacked bar",
         mdx: `<Chart
   xAxis="region"
-  orientation="horizontal"
+  layout="horizontal"
   stacked={true}
-  showValues={true}
+  showValueLabels={true}
   valueSuffix="M"
   data={[
     { region: "North America", core: 42, cloud: 28, services: 14 },
@@ -1489,7 +1501,7 @@ const end = signal("2026-10-18");
         labelEn: "Smooth area trend",
         mdx: `<Chart
   xAxis="day"
-  showValues={true}
+  showValueLabels={true}
   valueSuffix="k"
   data={[
     { day: "Mon", sessions: 28.4 },
@@ -1574,9 +1586,9 @@ const end = signal("2026-10-18");
     groupId: "extended",
     titleZh: "矢量图形",
     titleEn: "Vector canvas",
-    signature: '<Svg viewBox="0 0 360 120" alt="..." elements={[{ tag: "rect|circle|path|line|polygon|text", ... }]} />',
-    summaryZh: "零 XSS 原生 SwiftUI Canvas 矢量渲染器，仅允许 8 个白名单几何标签并自动适配暗色模式墨色。",
-    summaryEn: "Zero-XSS native Canvas vector renderer limited to 8 geometry primitives with automatic dark-mode surface and ink inversion.",
+    signature: '<Svg viewBox="0 0 360 120" alt="..."><rect ... /><text ...>...</text></Svg>',
+    summaryZh: "零 XSS 原生 SwiftUI Canvas 矢量渲染器，仅允许 8 个白名单 JSX 几何标签并自动适配暗色模式墨色。",
+    summaryEn: "Zero-XSS native Canvas vector renderer limited to 8 whitelisted JSX geometry elements with automatic dark-mode surface and ink inversion.",
     presets: [
       {
         id: "pipeline-diagram",
@@ -1587,22 +1599,21 @@ const end = signal("2026-10-18");
   <Svg
     viewBox="0 0 360 116"
     alt="Restricted MDX to Native Primitives"
-    elements={[
-      { tag: "rect", x: 8, y: 20, width: 96, height: 68, rx: 12, fill: "#F3F4F6", stroke: "#334155", strokeWidth: 1.4 },
-      { tag: "text", x: 56, y: 48, text: "Restricted", textAnchor: "middle", fontSize: 11, fontWeight: "600", fill: "#0F172A" },
-      { tag: "text", x: 56, y: 66, text: "MDX + Components", textAnchor: "middle", fontSize: 10, fill: "#64748B" },
-      { tag: "line", x1: 104, y1: 54, x2: 132, y2: 54, stroke: "#64748B", strokeWidth: 1.5 },
-      { tag: "polygon", points: "132,49 140,54 132,59", fill: "#64748B" },
-      { tag: "rect", x: 140, y: 16, width: 100, height: 76, rx: 12, fill: "#F3F4F6", stroke: "#0F172A", strokeWidth: 1.6 },
-      { tag: "text", x: 190, y: 46, text: "Compiler", textAnchor: "middle", fontSize: 11, fontWeight: "700", fill: "#0F172A" },
-      { tag: "text", x: 190, y: 66, text: "Guard + Fold", textAnchor: "middle", fontSize: 10, fill: "#475569" },
-      { tag: "line", x1: 240, y1: 54, x2: 266, y2: 54, stroke: "#64748B", strokeWidth: 1.5 },
-      { tag: "polygon", points: "266,49 274,54 266,59", fill: "#64748B" },
-      { tag: "rect", x: 274, y: 20, width: 78, height: 68, rx: 12, fill: "#F3F4F6", stroke: "#334155", strokeWidth: 1.4 },
-      { tag: "text", x: 313, y: 48, text: "Native UI", textAnchor: "middle", fontSize: 11, fontWeight: "600", fill: "#0F172A" },
-      { tag: "text", x: 313, y: 66, text: "Primitives", textAnchor: "middle", fontSize: 10, fill: "#64748B" }
-    ]}
-  />
+  >
+    <rect x={8} y={20} width={96} height={68} rx={12} fill="#F3F4F6" stroke="#334155" strokeWidth={1.4} />
+    <text x={56} y={48} textAnchor="middle" fontSize={11} fontWeight="600" fill="#0F172A">Restricted</text>
+    <text x={56} y={66} textAnchor="middle" fontSize={10} fill="#64748B">MDX + Components</text>
+    <line x1={104} y1={54} x2={132} y2={54} stroke="#64748B" strokeWidth={1.5} />
+    <polygon points="132,49 140,54 132,59" fill="#64748B" />
+    <rect x={140} y={16} width={100} height={76} rx={12} fill="#F3F4F6" stroke="#0F172A" strokeWidth={1.6} />
+    <text x={190} y={46} textAnchor="middle" fontSize={11} fontWeight="700" fill="#0F172A">Compiler</text>
+    <text x={190} y={66} textAnchor="middle" fontSize={10} fill="#475569">Guard + Fold</text>
+    <line x1={240} y1={54} x2={266} y2={54} stroke="#64748B" strokeWidth={1.5} />
+    <polygon points="266,49 274,54 266,59" fill="#64748B" />
+    <rect x={274} y={20} width={78} height={68} rx={12} fill="#F3F4F6" stroke="#334155" strokeWidth={1.4} />
+    <text x={313} y={48} textAnchor="middle" fontSize={11} fontWeight="600" fill="#0F172A">Native UI</text>
+    <text x={313} y={66} textAnchor="middle" fontSize={10} fill="#64748B">Primitives</text>
+  </Svg>
 </Col>`,
       },
       {
@@ -1611,15 +1622,11 @@ const end = signal("2026-10-18");
         labelEn: "Vector progress bar",
         mdx: `<Col>
   <Title level={3}>Vector Progress Track</Title>
-  <Svg
-    viewBox="0 0 280 24"
-    alt="Progress 85%"
-    elements={[
-      { tag: "rect", x: 0, y: 6, width: 280, height: 12, rx: 6, fill: "#E2E8F0" },
-      { tag: "rect", x: 0, y: 6, width: 238, height: 12, rx: 6, fill: "currentColor" },
-      { tag: "circle", cx: 238, cy: 12, r: 7, fill: "#FFFFFF", stroke: "currentColor", strokeWidth: 2.5 }
-    ]}
-  />
+  <Svg viewBox="0 0 280 24" alt="Progress 85%">
+    <rect x={0} y={6} width={280} height={12} rx={6} fill="#E2E8F0" />
+    <rect x={0} y={6} width={238} height={12} rx={6} fill="currentColor" />
+    <circle cx={238} cy={12} r={7} fill="#FFFFFF" stroke="currentColor" strokeWidth={2.5} />
+  </Svg>
   <Text variant="caption" color="secondary">85% · Resolution-independent native Canvas vector rendering.</Text>
 </Col>`,
       },
@@ -1650,80 +1657,6 @@ const end = signal("2026-10-18");
         labelZh: "正文行内公式",
         labelEn: "Inline formulas",
         mdx: `<Text>Mass-energy equivalence <Math block={false} value="E = mc^2" /> and Euler's identity <Math block={false} value="e^{i\\pi} + 1 = 0" /> flow inline with body typography.</Text>`,
-      },
-    ],
-  },
-
-  {
-    tag: "timeline",
-    groupId: "extended",
-    titleZh: "时间轴",
-    titleEn: "Timeline",
-    signature: '<Timeline title="..." subtitle="..." items={[{ time, step, title, subtitle, description, tags }]} />',
-    summaryZh: "原生纵向时间轴与步骤轨扩展原语：含时间刻度时绘制空心圆环与连续竖向细线，并将等宽时间紧邻标题展示；无时间刻度时自动切换为圆形序号徽章。",
-    summaryEn: "Native vertical chronology and milestone primitive. Pairs hollow ring rails with inline tabular times beside titles, or switches automatically to circular numbered badges for un-timed step sequences.",
-    presets: [
-      {
-        id: "day-itinerary",
-        labelZh: "单日行程时间轴",
-        labelEn: "Day itinerary",
-        mdx: `<Timeline
-  title="Day 1 · Higashiyama Walk"
-  subtitle="Paced for early morning light and minimal transit transfers"
-  items={[
-    {
-      time: "08:00",
-      title: "Kiyomizu-dera Morning Entry",
-      subtitle: "East Kyoto · 15 min taxi from station",
-      description: "Arrive ahead of tour coaches for quiet views over the cedar terrace.",
-      tags: ["90 min", "Cash entry"]
-    },
-    {
-      time: "10:15",
-      title: "Ninenzaka & Sannenzaka Lanes",
-      description: "Descend stone-paved alleys toward Yasaka Pagoda with a matcha stop.",
-      tags: ["Walkable", "Photo spot"]
-    },
-    {
-      time: "13:00",
-      title: "Obanzai Lunch in Gion",
-      description: "Seasonal Kyoto home-style small plates along Shirakawa Canal.",
-      tags: ["Reservation"]
-    },
-    {
-      time: "17:30",
-      title: "Philosopher's Path Sunset Stroll",
-      description: "Unwind along the canal walk before dinner near Nanzen-ji.",
-      tags: ["45 min"]
-    }
-  ]}
-/>`,
-      },
-      {
-        id: "milestone-steps",
-        labelZh: "阶段里程碑步骤",
-        labelEn: "Milestone steps",
-        mdx: `<Timeline
-  title="Two-Tier Integration Checklist"
-  subtitle="Ship server-driven UI components without client releases"
-  items={[
-    {
-      title: "Register Host Components",
-      description: "Define reusable domain components with defineComponent() over the 33 pure primitives.",
-      tags: ["Server", "AST Guarded"]
-    },
-    {
-      title: "Inject Deterministic Prompt Schema",
-      description: "Call generateSystemPromptSchema() so internal props stay hidden from LLM output.",
-      tags: ["SSOT"]
-    },
-    {
-      title: "Compile & Diff Automatically",
-      description: "Host component definitions ship deduplicated and execute in the singleton sandbox for 100% incremental Tree Diff.",
-      tags: ["Zero Release", "Pure Native"]
-    }
-  ]}
-/>`,
       },
     ],
   },

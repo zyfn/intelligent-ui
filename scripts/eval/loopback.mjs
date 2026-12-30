@@ -16,8 +16,8 @@ function checkStep(controller, step) {
   return step.emittedActions ?? [];
 }
 
-// Use the Web renderer's own event handlers (including its callback vs. declarative
-// action precedence). Every dispatch may replace handles, so re-render after each one.
+// Use the Web renderer's own event handlers. Every dispatch may replace
+// handles, so re-render after each one.
 function renderChecklist(controller, selected) {
   const boxes = new Map();
   const buttons = [];
@@ -55,8 +55,8 @@ function renderChecklist(controller, selected) {
       if (buttons.length !== 1 || buttons[0].disabled) throw new Error(`Checklist: expected one enabled "${BUTTON_LABEL}" button`);
       buttons[0].onClick();
       if (callback) actions.push(...checkStep(controller, await callback));
-      if (actions.length !== 1 || actions[0].type !== "continue_conversation") {
-        throw new Error("Checklist: expected one continue_conversation action");
+      if (actions.length !== 1 || actions[0].type !== "issue_new_turn") {
+        throw new Error("Checklist: expected one issue_new_turn action");
       }
       return actions[0].payload;
     },

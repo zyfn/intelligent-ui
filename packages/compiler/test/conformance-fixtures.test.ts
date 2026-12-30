@@ -44,33 +44,37 @@ const SHOWCASE_MACROS: ComponentRegistry = {
       imageUrl: { type: "string", required: true },
       ctaLabel: { type: "string", required: true },
     },
-    source: `(props) => (
-      <Card variant="default">
-        <Row align="stretch">
-          <Image src={String(props.imageUrl)} alt={String(props.title)} size="thumb" aspectRatio={0.67} radius="md" />
-          <Col grow={true} justify="between">
-            <Col>
-              <Title level={3}>{String(props.title)}</Title>
-              <Row grow={true} align="center">
-                <Icon name="circle" size="xs" color="secondary" />
-                <Divider variant="dashed" />
-                <Icon name="sparkles" size="sm" color="info" />
-                <Divider variant="dashed" />
-                <Icon name="circle" size="xs" color="secondary" />
-              </Row>
+    source: `(props) => {
+      const dispatch = useAction();
+      return (
+        <Card variant="default">
+          <Row align="stretch">
+            <Image src={String(props.imageUrl)} alt={String(props.title)} size="thumb" aspectRatio={0.67} radius="md" />
+            <Col grow={true} justify="between">
+              <Col>
+                <Title level={3}>{String(props.title)}</Title>
+                <Row grow={true} align="center">
+                  <Icon name="circle" size="xs" color="secondary" />
+                  <Divider variant="dashed" />
+                  <Icon name="sparkles" size="sm" color="info" />
+                  <Divider variant="dashed" />
+                  <Icon name="circle" size="xs" color="secondary" />
+                </Row>
+              </Col>
+              <Button
+                variant="solid"
+                color="primary"
+                pill={true}
+                onClick={() => dispatch({ type: "issue_new_turn", payload: { message: String(props.ctaLabel) } })}
+              >
+                {String(props.ctaLabel)}
+                <Icon name="arrow-right" size="sm" />
+              </Button>
             </Col>
-            <Button
-              variant="solid"
-              color="primary"
-              pill={true}
-              iconEnd="arrow-right"
-              label={String(props.ctaLabel)}
-              action={{ type: "continue_conversation", payload: { message: String(props.ctaLabel) } }}
-            />
-          </Col>
-        </Row>
-      </Card>
-    )`,
+          </Row>
+        </Card>
+      );
+    }`,
   }),
 };
 
@@ -230,12 +234,15 @@ test("Delta 2: two-level compiler visibility (LLM-strict rejects/strips macro-on
   const sc17 = JSON.parse(
     readFileSync(resolve(REPO_ROOT, "spec/fixtures/17-macro-only-visibility/scenario.json"), "utf8")
   );
-  // 1. All internal props/enums MUST be rejected in LLM-authored MDX with INTERNAL_PROP_DISALLOWED + line/col
+  // 1. All internal props/enums MUST be rejected in LLM-authored MDX with INTERNAL_PROP_DISALLOWED or FORBIDDEN_PROP + line/col
   for (const mdx of sc17.internalPropRejections as string[]) {
     assert.throws(
       () => compileMdx(mdx, { programId: "llm-strict", fallbackMarkdown: "x" }),
-      (err: unknown) => err instanceof CompilerError && err.code === "INTERNAL_PROP_DISALLOWED" && err.line === 1,
-      `Expected INTERNAL_PROP_DISALLOWED for LLM MDX: ${mdx}`
+      (err: unknown) =>
+        err instanceof CompilerError &&
+        (err.code === "INTERNAL_PROP_DISALLOWED" || err.code === "FORBIDDEN_PROP") &&
+        err.line === 1,
+      `Expected INTERNAL_PROP_DISALLOWED/FORBIDDEN_PROP for LLM MDX: ${mdx}`
     );
     // And stripDisallowedProps: true gracefully strips them instead of dropping the whole card
     const stripped = compileMdx(mdx, {
@@ -249,7 +256,7 @@ test("Delta 2: two-level compiler visibility (LLM-strict rejects/strips macro-on
     const serialized = JSON.stringify(mounted.ops);
     assert.equal(serialized.includes('"grow"'), false);
     assert.equal(serialized.includes('"scrollable"'), false);
-    assert.equal(serialized.includes('"iconEnd"'), false);
+    assert.equal(serialized.includes('"gap"'), false);
     assert.equal(serialized.includes('"size"'), false);
   }
 
@@ -350,7 +357,7 @@ test("Server macro compilation inlines macros into unified sandbox payloads and 
           <Col gap="sm" padding="md" border="subtle" radius="md">
             <Row gap="xs" align="center">
               <Text weight="semibold">{String(props.title)}</Text>
-              <Button iconStart="sparkles" variant="outline" label="Go" />
+              <Button variant="outline"><Icon name="sparkles" size="sm" />Go</Button>
             </Row>
             <Text variant="caption" color="secondary">Free cancellation</Text>
           </Col>

@@ -481,29 +481,6 @@ public struct VirtualNodeStore: Sendable, Equatable {
                 let value = el.props["value"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 if value.isEmpty { return "" }
                 return el.props["block"]?.boolValue == true ? "$$\n\(value)\n$$" : "$\(value)$"
-            case .timelineList:
-                var lines: [String] = []
-                if let title = el.props["title"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty {
-                    lines.append("### \(title)")
-                }
-                if let subtitle = el.props["subtitle"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines), !subtitle.isEmpty {
-                    lines.append(subtitle)
-                }
-                if let items = el.props["items"]?.arrayValue {
-                    for raw in items {
-                        guard let obj = raw.objectValue else { continue }
-                        let itemTitle = obj["title"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                        let time = (obj["time"]?.stringValue ?? obj["step"]?.stringValue ?? "")
-                            .trimmingCharacters(in: .whitespacesAndNewlines)
-                        let desc = obj["description"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                        let head = time.isEmpty ? itemTitle : "**\(time)** \(itemTitle)"
-                        if !head.isEmpty || !desc.isEmpty {
-                            let suffix = desc.isEmpty ? "" : " — \(desc)"
-                            lines.append("- \(head)\(suffix)".trimmingCharacters(in: .whitespaces))
-                        }
-                    }
-                }
-                return lines.joined(separator: "\n")
             }
         }
     }

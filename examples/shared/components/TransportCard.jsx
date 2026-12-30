@@ -14,10 +14,8 @@
     );
   }
   if (resolved.status !== "resolved") return null;
-  const baseState = resolved.state && typeof resolved.state === "object" && !Array.isArray(resolved.state) ? resolved.state : null;
-  const baseMeta = resolved.meta && typeof resolved.meta === "object" && !Array.isArray(resolved.meta) ? resolved.meta : null;
-  const ref = baseState && baseMeta ? { ...baseState, ...baseMeta } : (baseMeta || baseState);
-  if (!ref || typeof ref !== "object") return null;
+  const ref = resolved.state && typeof resolved.state === "object" && !Array.isArray(resolved.state) ? resolved.state : null;
+  if (!ref) return null;
 
   const rawSegs = Array.isArray(ref.segments) ? ref.segments : [];
   const segments = rawSegs.filter((s) => s && typeof s === "object");
@@ -71,6 +69,7 @@
   const actionMsg = (rawAction && rawAction.message ? String(rawAction.message).trim() : "") || (!actionUrl ? actionLabel : "");
   const hasAction = Boolean(actionLabel && (actionUrl || actionMsg));
   const hasFooter = Boolean(hasPrice || hasAction);
+  const dispatch = useAction();
 
   const rawCardTags = Array.isArray(ref.tags) ? ref.tags : [];
   const cardTags = [];
@@ -193,10 +192,12 @@
               color="primary"
               pill={true}
               label={actionLabel}
-              action={
-                actionUrl
-                  ? { type: "open_url", payload: { url: actionUrl } }
-                  : { type: "continue_conversation", payload: { message: actionMsg } }
+              onClick={() =>
+                dispatch(
+                  actionUrl
+                    ? { type: "open_url", payload: { url: actionUrl } }
+                    : { type: "issue_new_turn", payload: { message: actionMsg } }
+                )
               }
             />
           ) : null}

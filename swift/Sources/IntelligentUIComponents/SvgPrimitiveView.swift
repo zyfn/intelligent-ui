@@ -13,7 +13,6 @@ struct SvgPrimitiveView: View {
     var body: some View {
         let viewBoxRaw = element.props["viewBox"]?.stringValue ?? "0 0 100 100"
         let alt = element.props["alt"]?.stringValue ?? ""
-        let propElements = element.props["elements"]?.arrayValue ?? []
 
         if let vb = ValidatedSvgViewBox(parsing: viewBoxRaw) {
             SvgAspectRatioBox(aspectRatio: CGFloat(vb.width / vb.height), defaultWidth: CGFloat(vb.width)) {
@@ -31,19 +30,6 @@ struct SvgPrimitiveView: View {
                             continue
                         }
                         drawElementNode(shape, in: &ctx, guides: &boxes)
-                    }
-                    for item in propElements {
-                        guard let obj = item.objectValue,
-                              let tag = obj["tag"]?.stringValue,
-                              SvgSanitizer.isAllowedElementTag(tag) else {
-                            continue
-                        }
-                        drawDictShape(
-                            tag: tag,
-                            props: obj,
-                            text: obj["text"]?.stringValue ?? "",
-                            in: &ctx, guides: &boxes
-                        )
                     }
                 }
             }
