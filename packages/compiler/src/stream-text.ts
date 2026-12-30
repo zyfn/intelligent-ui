@@ -23,7 +23,7 @@ export function mathBoundary(text: string, at: number): number {
   const tail = text.slice(at+1);
   // A complete price followed by prose, Markdown, or a percentage is
   // independent of operators that occur later (including URL queries).
-  if (/^\d[\d,.]*(?:$|\s+(?![+*/^_-])|[，。；：!?)\]])/.test(tail)) return at;
+  if (/^\d[\d,.]*(?:$|\s+(?!\s*[\\^_])|[，。；：!?)\]:])/.test(tail)) return at;
   return (isLikelyInlineLatex(tail) || /^[\\({_^]/.test(tail) || /[\\^_=]$/.test(tail)) ? -1 : at;
 }
 

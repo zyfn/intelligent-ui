@@ -144,7 +144,8 @@ extension IUIGallerySnapshotTests {
             XCTAssertEqual(ChatStreamPreview.prefix("Already here\n\n" + partial), "Already here")
         }
         XCTAssertEqual(ChatStreamPreview.prefix("Price $100 or $105"), "Price $100 or $105")
-        for text in ["let me compare flights", "Flights from $299 — [View](https://example.com/?q=tokyo)", "Deposit: $100 = 20%"] {
+        for text in ["let me compare flights", "Flights from $299 — [View](https://example.com/?q=tokyo)",
+                     "Deposit: $100 = 20%", "Price $100 - [Order](https://example.com/?x=1)", "Deposit $100 + fees = 20%"] {
             XCTAssertEqual(ChatStreamPreview.prefix(text), text)
         }
         XCTAssertEqual(ChatStreamPreview.prefix("Text < 10"), "Text < 10")

@@ -229,7 +229,8 @@ test("Adaptive grids wait for complete peers and can still stream long groups on
 
 test("Currency before query strings and English prose survive previews and strict final compilation", () => {
   for (const source of ["Flights from $299 — [View](https://example.com/?q=tokyo)", "Deposit: $100 = 20%",
-                        "Cost $123.45 per_unit", "let me compare flights"]) {
+                        "Price $100 - [Order](https://example.com/?x=1)", "Cost $123.45 per_unit",
+                        "Deposit $100 + fees = 20%", "let me compare flights"]) {
     const {snapshots} = streamAll(source);
     assert.ok(snapshots.length > 1);
     assert.equal(closeStreamingMdx(source).closed, source);
