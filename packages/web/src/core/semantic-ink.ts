@@ -54,3 +54,15 @@ export function contrastingLabel(background: string, fallback: string) {
   if (!surface) return fallback;
   return luminance(surface) > Math.sqrt(0.0525) - 0.05 ? "#000000" : "#FFFFFF";
 }
+
+export function onFill(background: string, preferred: string) {
+  const a = rgb(background), b = rgb(preferred);
+  if (!a || !b) return preferred;
+  const x = luminance(a), y = luminance(b);
+  return (Math.max(x, y) + .05) / (Math.min(x, y) + .05) >= 4.5
+    ? preferred : contrastingLabel(background, preferred);
+}
+
+export function tintSurface(ink: string, percentage: number) {
+  return `color-mix(in srgb, ${ink} ${percentage}%, transparent)`;
+}

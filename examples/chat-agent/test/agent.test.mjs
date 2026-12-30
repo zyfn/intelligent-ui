@@ -1520,7 +1520,7 @@ test("Personal examples recalculate real local edits and preserve results across
       assert.ok(store.exportMarkdown().includes(copy),sample.id+" "+copy);
       if (sample.id === "rooms" && copy === "收起明细") {
         const rows = store.findElementsByType("table")[0].props.rows;
-        assert.deepEqual([...rows.map(item=>item.b)],["¥790","¥2370","¥110","¥2480","¥100"]);
+        assert.deepEqual([...rows.map(item=>item.b)],["¥790","¥2,370","¥110","¥2,480","¥100"]);
         assert.equal(rows.at(-2).fee, "住宿合计");
         assert.ok(store.exportMarkdown().includes("余 ¥220"));
       }

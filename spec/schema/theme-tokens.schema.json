@@ -138,8 +138,14 @@
       ]
     }
   },
+  "componentDefaults": {
+    "button": { "shape": "capsule", "hitTarget": 44, "inlineHeight": 32, "inlineInsetX": 12, "inlineInsetY": 6 },
+    "image": { "maxHeight": 360 },
+    "typeRole": { "detail": 13, "annotation": 12, "figure": 28, "amount": 21, "fraction": 14, "currency": 12, "comparison": 10, "unit": 11 }
+  },
   "presets": {
     "light": {
+      "cardShadowOpacity": 0.025,
       "accentColor": "#000000",
       "onAccentColor": "#FFFFFF",
       "infoColor": "#0481FF",
@@ -161,6 +167,7 @@
       "chartPalette": ["#E6B94C", "#C28B37", "#7D9B8B", "#6982A0", "#B97A6B", "#9A9082"]
     },
     "dark": {
+      "cardShadowOpacity": 0.16,
       "accentColor": "#F5F6FA",
       "onAccentColor": "#0F131A",
       "infoColor": "#93C5FD",

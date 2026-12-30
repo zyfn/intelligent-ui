@@ -1,6 +1,15 @@
 import IntelligentUICore
 import SwiftUI
 
+// The painted capsule and the interaction target have independent sizes.
+struct ButtonMetrics {
+    static let target: CGFloat = 44
+    let inline: Bool
+    var visibleHeight: CGFloat { inline ? 32 : Self.target }
+    var horizontalInset: CGFloat { inline ? 12 : 14 }
+    var verticalInset: CGFloat { inline ? 6 : 8 }
+}
+
 struct ButtonPrimitiveView: View {
     let store: VirtualNodeStore
     let element: VirtualElementNode
@@ -13,11 +22,10 @@ struct ButtonPrimitiveView: View {
     var body: some View {
         let variant = element.props["variant"]?.stringValue ?? "solid"
         let colorName = element.props["color"]?.stringValue ?? "primary"
-        let pill = element.props["pill"]?.boolValue ?? false
         let block = forceBlock || element.props["block"]?.boolValue == true
         let parent = element.parentId.flatMap { store.element(for: $0) }
-        let inlinePill = cardDepth > 0 && pill && !block && element.props["action"] != nil && parent?.type == "row"
-        let cardPill = inlinePill && parent?.props["justify"]?.stringValue == "between"
+        let inline = !block && parent?.type == "row"
+        let metrics = ButtonMetrics(inline: inline)
         let label = element.props["label"]?.stringValue ?? store.collectPlainText(nodeId: element.id)
         let trimmedLabel = label.trimmingCharacters(in: .whitespacesAndNewlines)
         let iconStartName = element.props["iconStart"]?.stringValue.flatMap { name in
@@ -34,12 +42,9 @@ struct ButtonPrimitiveView: View {
         let iconOnlyName = iconStartName ?? iconEndName
         let isIconOnly = !block && trimmedLabel.isEmpty && iconOnlyName != nil
 
-        let baseSolidFill: Color = switch colorName {
-        case "danger": config.tokens.semanticForegroundColor(for: "danger")
-        default: config.tokens.accentColor.swiftUIColor
-        }
+        let baseSolidFill = config.tokens.actionFill(colorName)
         let solidFill: Color = loading ? baseSolidFill.opacity(0.82) : baseSolidFill
-        let solidForeground: Color = config.tokens.onAccentColor.swiftUIColor
+        let solidForeground = config.tokens.actionInk(colorName)
         let nonSolidForeground: Color = colorName == "danger"
             ? config.tokens.semanticForegroundColor(for: "danger")
             : config.tokens.semanticForegroundColor(for: "default")
@@ -47,12 +52,7 @@ struct ButtonPrimitiveView: View {
             ? (colorScheme == .dark ? .light : .dark)
             : colorScheme
 
-        let cornerRadius = Self.resolvedCornerRadius(
-            isIconOnly: isIconOnly,
-            pill: pill,
-            radiusMedium: config.tokens.radiusMedium
-        )
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let shape = Capsule()
 
         Button {
             guard !loading && !isDisabled else { return }
@@ -127,18 +127,18 @@ struct ButtonPrimitiveView: View {
                     SwiftUI.Text(label)
                         .font(.system(
                             size: CGFloat(max(14, config.tokens.captionSize)),
-                            weight: variant == "solid" && !cardPill ? .semibold : .medium
+                            weight: variant == "solid" && !inline ? .semibold : .medium
                         ))
-                        .lineLimit(block || cardPill ? 2 : 1)
+                        .lineLimit(2)
                     if let iconEndName {
                         ButtonIconGlyphView(name: iconEndName, size: 14, lineWidth: 1.85, config: config)
                     }
                 }
-                .fixedSize(horizontal: !block && !cardPill, vertical: cardPill)
-                .padding(.horizontal, cardPill ? 12 : (pill ? 16 : 14))
-                .padding(.vertical, cardPill ? 6 : (pill ? 8.5 : 7.5))
-                .frame(minWidth: block ? nil : (inlinePill ? 38 : 44), maxWidth: block ? .infinity : nil,
-                       minHeight: cardPill ? 32 : (inlinePill ? 36 : 44))
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, metrics.horizontalInset)
+                .padding(.vertical, metrics.verticalInset)
+                .frame(minWidth: block ? nil : 38, maxWidth: block ? .infinity : nil,
+                       minHeight: metrics.visibleHeight)
                 .foregroundStyle(variant == "solid" ? solidForeground : nonSolidForeground)
                 .background(buttonBackground(variant: variant, colorName: colorName, solidFill: solidFill), in: shape)
                 .overlay {
@@ -148,7 +148,7 @@ struct ButtonPrimitiveView: View {
                         shape.strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
                     }
                 }
-                .frame(minWidth: cardPill ? 44 : nil, minHeight: cardPill ? 44 : nil)
+                .frame(minWidth: ButtonMetrics.target, minHeight: ButtonMetrics.target)
                 .contentShape(Rectangle())
             }
         }
@@ -167,18 +167,6 @@ struct ButtonPrimitiveView: View {
                 .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
         }
-    }
-
-    static func resolvedCornerRadius(
-        isIconOnly: Bool,
-        pill: Bool,
-        radiusMedium: Double
-    ) -> CGFloat {
-        let crispRect = min(8, CGFloat(radiusMedium))
-        if isIconOnly {
-            return pill ? 999 : crispRect
-        }
-        return pill ? 999 : crispRect
     }
 
     private func buttonBackground(variant: String, colorName: String, solidFill: Color) -> Color {

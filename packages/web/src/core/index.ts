@@ -68,6 +68,9 @@ export interface WebThemeTokens {
   readonly numberMdSize: number;
   readonly numberLgSize: number;
   readonly displayNumberFontFamily?: string;
+  readonly bodyFontFamily?: string;
+  readonly titleFontFamily?: string;
+  readonly cardShadowOpacity?: number;
   readonly accentColor: string;
   readonly onAccentColor: string;
   readonly highlightColor: string;
@@ -116,6 +119,7 @@ export const DEFAULT_WEB_THEME_TOKENS: WebThemeTokens = {
   infoColor: "#0481FF",
   discoveryColor: "#5C5F66",
   cardSurface: "#FFFFFF",
+  cardShadowOpacity: 0.025,
   cardSoftSurface: "rgba(200,205,209,0.20)",
   cardBorder: "rgba(102,102,102,0.07)",
   separatorColor: "rgba(102,102,102,0.07)",
@@ -139,6 +143,7 @@ export const DARK_WEB_THEME_TOKENS: WebThemeTokens = {
   discoveryColor: "#C2C4CC",
   highlightColor: "#FF9F43",
   cardSurface: "#24252A",
+  cardShadowOpacity: 0.16,
   cardSoftSurface: "#1F2024",
   cardBorder: "#34373E",
   separatorColor: "#34373E",
@@ -255,5 +260,21 @@ export function resolveSemanticColor(name: string | undefined, tokens: WebThemeT
     case "highlight": return readableInk(tokens.highlightColor, tokens.cardSurface);
     case "link": return readableInk(tokens.linkColor ?? tokens.infoColor, tokens.cardSurface);
     default: return tokens.textPrimary;
+  }
+}
+
+// Shared display roles used only by trusted composites. Never infer these
+// from a number's position in a generic row or its callback binding.
+export function displaySize(tokens: WebThemeTokens, role: PropValue | undefined): number | undefined {
+  switch (role) {
+    case "detail": return Math.round(tokens.captionSize * 13 / 14);
+    case "annotation": return Math.round(tokens.microSize * 12 / 11);
+    case "figure": return tokens.numberLgSize;
+    case "amount": return tokens.numberMdSize;
+    case "currency": return Math.max(11, Math.round(tokens.numberMdSize * .57));
+    case "fraction": return Math.max(12, Math.round(tokens.numberMdSize * .67));
+    case "comparison": return Math.max(10, Math.round(tokens.numberMdSize * .48));
+    case "unit": return tokens.microSize;
+    default: return undefined;
   }
 }

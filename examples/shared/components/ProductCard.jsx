@@ -105,7 +105,7 @@
   );
 
   const footerRow = hasFooter ? (
-    <Row justify="between" align="center" gap="sm">
+    <Row layout="actions" justify="between" align="center" gap="sm">
       {hasPrice ? <PriceDisplay price={priceObj} /> : <Spacer />}
       {hasAction ? (
         <Button
@@ -121,7 +121,7 @@
 
   if (isLeading) {
     return (
-      <Card variant="default">
+      <Card layout="media" variant="default">
         <Row align="stretch">
           <Image
             src={imgSrc}

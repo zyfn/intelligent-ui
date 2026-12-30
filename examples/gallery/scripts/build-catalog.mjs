@@ -1234,12 +1234,12 @@ function buildDesignSpec() {
       chartPaletteDark: [...dark.chartPalette],
     },
     typography: [
-      { token: "Title L1", sizePt: typoProps.title1Size.default, weight: "bold", sampleZh: "页面主标题", sampleEn: "Primary Heading" },
+      { token: "Title L1", sizePt: typoProps.title1Size.default, weight: "semibold", sampleZh: "页面主标题", sampleEn: "Primary Heading" },
       { token: "Title L2", sizePt: typoProps.title2Size.default, weight: "semibold", sampleZh: "区块导览标题", sampleEn: "Section Heading" },
       { token: "Title L3", sizePt: typoProps.title3Size.default, weight: "semibold", sampleZh: "卡片标题", sampleEn: "Card Title" },
       { token: "Body", sizePt: typoProps.bodySize.default, weight: "regular", sampleZh: "清晰自然的正文阅读排版", sampleEn: "Readable body typography" },
       { token: "Caption", sizePt: typoProps.captionSize.default, weight: "regular", sampleZh: "次级说明与元信息", sampleEn: "Secondary caption copy" },
-      { token: "Micro", sizePt: typoProps.microSize.default, weight: "medium", sampleZh: "时间戳与细粒度标注", sampleEn: "Micro metadata label" },
+      { token: "Micro", sizePt: typoProps.microSize.default, weight: "regular", sampleZh: "时间戳与细粒度标注", sampleEn: "Micro metadata label" },
       { token: "Number LG", sizePt: typoProps.numberLgSize.default, weight: "bold", sampleZh: "12,480", sampleEn: "12,480" },
       { token: "Number MD", sizePt: typoProps.numberMdSize.default, weight: "bold", sampleZh: "98.6%", sampleEn: "98.6%" },
       { token: "Number SM", sizePt: typoProps.numberSmSize.default, weight: "semibold", sampleZh: "+14.2%", sampleEn: "+14.2%" },
@@ -1250,6 +1250,7 @@ function buildDesignSpec() {
       { token: "lg", radiusPt: radiiProps.lg.default, usageZh: "内嵌卡片与封面媒体", usageEn: "Inset cards & cover media" },
       { token: "xl", radiusPt: radiiProps.xl.default, usageZh: "强调区块表面", usageEn: "Feature surfaces" },
       { token: "card", radiusPt: radiiProps.card.default, usageZh: "顶层浮起卡片 & 地图", usageEn: "Top-level elevated cards & maps" },
+      { token: "media", radiusPt: radiiProps.media.default, usageZh: "默认图片圆角", usageEn: "Default image corners" },
       { token: "table", radiusPt: radiiProps.table.default, usageZh: "原生数据表格外框", usageEn: "Data table outer frame" },
     ],
     autoSpacing: [

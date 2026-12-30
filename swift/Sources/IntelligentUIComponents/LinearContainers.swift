@@ -28,19 +28,18 @@ private func containerInset(_ element: VirtualElementNode, store: VirtualNodeSto
 }
 
 struct RowPrimitiveView: View {
-    @Environment(\.iuiCompactDetails) private var compactDetails
     let store: VirtualNodeStore
     let element: VirtualElementNode
     let config: IntelligentUIRenderConfig
 
     @Environment(\.iuiInsideRow) private var insideRow
-    @Environment(\.iuiCardDepth) private var cardDepth
     @State private var viewport: CGFloat = 0
     @State private var advance = false
     @Environment(\.layoutDirection) private var direction
 
     var body: some View {
         let childElements = element.children.compactMap { store.element(for: $0) }
+        let layout = element.props["layout"]?.stringValue
         let rawAlign = element.props["align"]?.stringValue
         let isStretch = rawAlign == "stretch"
         let justify = element.props["justify"]?.stringValue
@@ -61,16 +60,7 @@ struct RowPrimitiveView: View {
         Group {
             if scrollable {
                 let spacing = explicitGap ?? CGFloat(config.tokens.spacing.controlToControl)
-                // Only passive, compact readings may share a denser strip.
-                // Interactive targets retain their full accessible width.
-                let readOnly = !childElements.isEmpty && childElements.count == element.children.count &&
-                    childElements.allSatisfy { item in
-                        item.type == "col" && !item.children.isEmpty && item.children.allSatisfy { id in
-                            guard let child = store.element(for: id) else { return false }
-                            return child.type == "icon" || (child.type == "text" &&
-                                ["micro", "caption"].contains(child.props["variant"]?.stringValue))
-                        }
-                    }
+                let readOnly = layout == "strip"
                 let rtl = direction == .rightToLeft
                 let tileWidth = Self.stripWidth(viewport: viewport, count: element.children.count, spacing: spacing,
                                                 minimum: readOnly ? 32 : 44)
@@ -121,24 +111,16 @@ struct RowPrimitiveView: View {
                         PrimitiveNodeView(store: store, nodeId: childId, config: config)
                     }
                 }
-            } else if compactDetails, childElements.count == 3, element.children.count == 3,
-                      let columns = balancedColumns(childElements, gap: explicitGap, align: align) {
-                columns {
+            } else if (layout == "balanced" || layout == "summary"), element.children.count == 3 {
+                BalancedColumns(gap: explicitGap ?? CGFloat(config.tokens.spacing.sm),
+                                bottomAligned: align == .bottom, connectorMinimum: layout == "balanced" ? 64 : nil) {
                     ForEach(element.children, id: \.self) { id in
                         PrimitiveNodeView(store: store, nodeId: id, config: config)
                     }
                 }
-            } else if cardDepth > 0, justify == "between", element.children.count == 1,
-                      let value = childElements.first, value.type == "col" {
-                PrimitiveNodeView(store: store, nodeId: value.id, config: config)
-                    .environment(\.iuiValueFooter, true)
-            } else if cardDepth > 0, justify == "between", element.children.count == 2, childElements.count == 2,
-                      childElements[0].type == "col", childElements[1].type == "button",
-                      childElements[1].props["pill"]?.boolValue == true, childElements[1].props["action"] != nil,
-                      childElements[1].props["block"]?.boolValue != true {
+            } else if layout == "actions", element.children.count == 2, childElements.count == 2, childElements[0].type != "spacer" {
                 ValueActionLayout(gap: explicitGap ?? CGFloat(config.tokens.spacing.sm)) {
                     PrimitiveNodeView(store: store, nodeId: childElements[0].id, config: config)
-                        .environment(\.iuiValueFooter, true)
                     PrimitiveNodeView(store: store, nodeId: childElements[1].id, config: config)
                 }
             } else if justify == "between", element.children.count == 2, childElements.count == 2,
@@ -187,6 +169,7 @@ struct RowPrimitiveView: View {
                     .allowsHitTesting(false)
             }
         }
+        .environment(\.iuiConnector, layout == "track")
         .environment(\.iuiInsideRow, true)
         .environment(\.iuiInsideStretchRow, isStretch)
     }
@@ -198,22 +181,6 @@ struct RowPrimitiveView: View {
         let gap = max(0, spacing)
         let seats = min(CGFloat(count), max(1, floor((viewport + gap) / (minimum + gap))))
         return max(minimum, floor((viewport - (seats - 1) * gap) / seats))
-    }
-
-    private func balancedColumns(_ items: [VirtualElementNode], gap: CGFloat?, align: VerticalAlignment) -> BalancedColumns? {
-        guard items[0].type == "col", items[2].type == "col",
-              items[0].props["grow"]?.boolValue == true, items[2].props["grow"]?.boolValue == true,
-              items[0].props["align"]?.stringValue == "start", items[2].props["align"]?.stringValue == "end"
-        else { return nil }
-        let middle = items[1]
-        let minimum: CGFloat?
-        if middle.type == "row", middle.props["grow"]?.boolValue == true {
-            minimum = 64
-        } else if middle.type == "col", middle.props["align"]?.stringValue == "center" {
-            minimum = middle.props["grow"]?.boolValue == true ? 72 : nil
-        } else { return nil }
-        return BalancedColumns(gap: gap ?? CGFloat(config.tokens.spacing.sm), bottomAligned: align == .bottom,
-                               connectorMinimum: minimum)
     }
 
     private func resolveVerticalAlignment(explicit: String?, children: [VirtualElementNode]) -> VerticalAlignment {
@@ -238,7 +205,6 @@ struct RowPrimitiveView: View {
 
 struct ColPrimitiveView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.iuiCompactDetails) private var compactDetails
     let store: VirtualNodeStore
     let element: VirtualElementNode
     let config: IntelligentUIRenderConfig
@@ -269,8 +235,8 @@ struct ColPrimitiveView: View {
             && childElements.count == element.children.count
             && childElements.allSatisfy { $0.type == "checkbox" }
 
-        if compactDetails, typeSize.isAccessibilitySize, childElements.count == element.children.count,
-           let details = PairedDetails(childElements, store: store) {
+        if element.props["layout"]?.stringValue == "columns", typeSize.isAccessibilitySize, childElements.count == element.children.count,
+           let details = ColumnReadingOrder(childElements, store: store) {
             VStack(alignment: .leading, spacing: CGFloat(config.tokens.spacing.sm)) {
                 ForEach(details.groups, id: \.self) { group in
                     VStack(alignment: .leading, spacing: CGFloat(config.tokens.spacing.xs)) {

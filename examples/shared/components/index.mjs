@@ -8,7 +8,7 @@ import { COMPONENT_SOURCES } from "./sources.mjs";
 export function createStandardComponents(defineComponent) {
   return {
     PriceDisplay: defineComponent({
-      version: "1.0.0",
+      version: "1.1.0",
       internal: true,
       description: "Internal shared price typography helper for commerce and transport cards.",
       props: {
@@ -18,7 +18,7 @@ export function createStandardComponents(defineComponent) {
     }),
 
     ProductCard: defineComponent({
-      version: "2.1.0",
+      version: "2.2.0",
       priority: 1,
       description:
         "Commerce card for hotels, attractions/tickets, and retail products. Pass only the tool-returned short `id`; media, pricing, tags, and booking link fill in automatically.",
@@ -30,7 +30,7 @@ export function createStandardComponents(defineComponent) {
     }),
 
     TransportCard: defineComponent({
-      version: "2.1.0",
+      version: "2.2.0",
       priority: 1,
       description:
         "Flight, train, bus, or ferry itinerary card. Pass only the tool-returned short `id`; route segments, times, fare, and booking link fill in automatically.",
@@ -42,7 +42,7 @@ export function createStandardComponents(defineComponent) {
     }),
 
     WeatherCard: defineComponent({
-      version: "3.0.0",
+      version: "3.1.0",
       priority: 1,
       description:
         "Weather forecast card with current conditions and hourly/daily strip. Pass only the tool-returned short `id`.",

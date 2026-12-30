@@ -162,7 +162,7 @@
   if (hasRain) guide.push(isZh ? "降水 ≥20%" : "Rain ≥20%");
 
   const strip = showHourly || showDaily ? (
-    <Row scrollable={true} align="stretch" gap="xs">
+    <Row layout="strip" scrollable={true} align="stretch" gap="xs">
       {timeline.map((sample, idx) => {
         const title = showHourly ? shortHour(sample.time || sample.label) : shortDay(sample.day || sample.label);
         const current = sample.temp !== undefined ? sample.temp : sample.tempC;

@@ -540,12 +540,12 @@ func uiCraftPassUnitCoverage() throws {
     #expect(SliderPrimitiveView.discreteStepCount(min: 0, max: 100, step: 10) == 10)
     #expect(SliderPrimitiveView.discreteStepCount(min: 1, max: 100, step: 1) == nil)
 
-    // 1b. Non-pill Button uses crisp 8pt rounded-rect corners (never chubby 11pt squircles); pill uses full 999 capsule.
-    #expect(ButtonPrimitiveView.resolvedCornerRadius(isIconOnly: false, pill: false, radiusMedium: 10) == 8)
-    #expect(ButtonPrimitiveView.resolvedCornerRadius(isIconOnly: false, pill: true, radiusMedium: 10) == 999)
-    #expect(ButtonPrimitiveView.resolvedCornerRadius(isIconOnly: true, pill: false, radiusMedium: 10) == 8)
-    #expect(ButtonPrimitiveView.resolvedCornerRadius(isIconOnly: true, pill: true, radiusMedium: 10) == 999)
-    #expect(ButtonPrimitiveView.resolvedCornerRadius(isIconOnly: false, pill: false, radiusMedium: 6) == 6)
+    // 1b. Both action paths use a capsule with a separate touch target.
+    #expect(ButtonMetrics(inline: true).visibleHeight == 32)
+    #expect(ButtonMetrics(inline: false).visibleHeight == 44)
+    #expect(ButtonMetrics(inline: true).horizontalInset == 12)
+    #expect(ButtonMetrics(inline: true).verticalInset == 6)
+    #expect(ButtonMetrics.target == 44)
 
     // 2. Instantiate RadioGroup (row & col), loading Button, DatePicker, Select, and Slider.
     var store = VirtualNodeStore()

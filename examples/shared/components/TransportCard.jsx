@@ -84,11 +84,11 @@
   }
 
   return (
-    <Card variant="default">
+    <Card variant="default" layout={hasFooter ? "split" : undefined}>
       {carrierName ? (
         <Col gap="none">
-          <Text variant="caption" weight="semibold" maxLines={1} truncate={true}>{carrierName}</Text>
-          {operatingCarrier ? <Text variant="micro" color="tertiary" maxLines={1} truncate={true}>{operatingCarrier}</Text> : null}
+          <Text typeRole="detail" variant="caption" weight="semibold" maxLines={1} truncate={true}>{carrierName}</Text>
+          {operatingCarrier ? <Text typeRole="annotation" variant="micro" color="tertiary" maxLines={1} truncate={true}>{operatingCarrier}</Text> : null}
         </Col>
       ) : null}
       {segments.map((seg, idx) => {
@@ -102,7 +102,7 @@
         const hasSummary = Boolean(seg.duration || routeTag);
         const dayLabel = dayOffset > 0 ? (isZh ? ("+" + String(dayOffset) + "天") : ("+" + String(dayOffset) + "d")) : "";
         const routeTrack = (
-          <Row grow={true} gap="xs" align="center">
+          <Row layout="track" grow={true} gap="xs" align="center">
             <Icon name="circle" size="xs" color="secondary" />
             <Divider variant="dashed" />
             <Icon name={iconForMode(seg.mode)} size="md" color={colorForMode(seg.mode)} />
@@ -113,59 +113,59 @@
         return (
           <Col key={String(idx)} gap="sm">
             {idx > 0 ? <Divider /> : null}
-            <Col gap={hasTime ? "xs" : "sm"}>
+            <Col layout="columns" gap={hasTime ? "xs" : "sm"}>
               {hasTime ? (
-                <Row gap="sm" align="center">
+                <Row layout="balanced" gap="sm" align="center">
                   <Col grow={true} align="start">
-                    <Text variant="caption" maxLines={2}>{String(from.name || "")}</Text>
+                    <Text typeRole="detail" variant="caption" maxLines={2}>{String(from.name || "")}</Text>
                   </Col>
                   {routeTrack}
                   <Col grow={true} align="end">
-                    <Text variant="caption" textAlign="end" maxLines={2}>{String(to.name || "")}</Text>
+                    <Text typeRole="detail" variant="caption" textAlign="end" maxLines={2}>{String(to.name || "")}</Text>
                   </Col>
                 </Row>
               ) : (
-                <Row gap="sm" align="center">
+                <Row layout="balanced" gap="sm" align="center">
                   <Col grow={true} align="start">
-                    <Text variant="caption" weight="semibold" maxLines={2}>{String(from.name || "")}</Text>
+                    <Text typeRole="detail" variant="caption" weight="semibold" maxLines={2}>{String(from.name || "")}</Text>
                   </Col>
                   <Col grow={true} align="center" gap="xs">
-                    {seg.duration ? <Text variant="caption" color="tertiary" textAlign="center">{String(seg.duration)}</Text> : null}
+                    {seg.duration ? <Text typeRole="detail" variant="caption" color="tertiary" textAlign="center">{String(seg.duration)}</Text> : null}
                     {routeTrack}
                     {routeTag ? <Badge color="secondary" variant="soft" pill={true}>{routeTag}</Badge> : null}
                   </Col>
                   <Col grow={true} align="end">
-                    <Text variant="caption" weight="semibold" textAlign="end" maxLines={2}>{String(to.name || "")}</Text>
+                    <Text typeRole="detail" variant="caption" weight="semibold" textAlign="end" maxLines={2}>{String(to.name || "")}</Text>
                   </Col>
                 </Row>
               )}
               {hasTime ? (
-                <Row gap="sm" align={dayLabel ? "end" : "center"}>
+                <Row layout="summary" gap="sm" align={dayLabel ? "end" : "center"}>
                   <Col grow={true} align="start">
-                    {from.time ? <Text variant="number-lg" tabularNums={true}>{String(from.time)}</Text> : null}
+                    {from.time ? <Text typeRole="figure" variant="number-lg" tabularNums={true}>{String(from.time)}</Text> : null}
                   </Col>
                   {hasSummary ? (
                     <Col align="center" gap="xs">
-                      {seg.duration ? <Text variant="caption" color="tertiary" textAlign="center">{String(seg.duration)}</Text> : null}
+                      {seg.duration ? <Text typeRole="detail" variant="caption" color="tertiary" textAlign="center">{String(seg.duration)}</Text> : null}
                       {routeTag ? <Badge color="secondary" variant="soft" pill={true}>{routeTag}</Badge> : null}
                     </Col>
                   ) : null}
                   <Col grow={true} align="end" gap="none">
                     {dayLabel ? (
-                      <Text variant="micro" color="warning" weight="semibold" textAlign="end">{dayLabel}</Text>
+                      <Text typeRole="annotation" variant="micro" color="warning" weight="semibold" textAlign="end">{dayLabel}</Text>
                     ) : null}
-                    {to.time ? <Text variant="number-lg" tabularNums={true} textAlign="end">{String(to.time)}</Text> : null}
+                    {to.time ? <Text typeRole="figure" variant="number-lg" tabularNums={true} textAlign="end">{String(to.time)}</Text> : null}
                   </Col>
                 </Row>
               ) : null}
               {hasDate ? (
                 <Row justify="between" align="baseline">
-                  {from.date ? <Text variant="caption" color="tertiary">{String(from.date)}</Text> : <Spacer />}
-                  {to.date ? <Text variant="caption" color="tertiary" textAlign="end">{String(to.date)}</Text> : null}
+                  {from.date ? <Text typeRole="detail" variant="caption" color="tertiary">{String(from.date)}</Text> : <Spacer />}
+                  {to.date ? <Text typeRole="detail" variant="caption" color="tertiary" textAlign="end">{String(to.date)}</Text> : null}
                 </Row>
               ) : null}
             </Col>
-            {seg.details ? <Text variant="caption" color="tertiary">{String(seg.details)}</Text> : null}
+            {seg.details ? <Text typeRole="detail" variant="caption" color="tertiary">{String(seg.details)}</Text> : null}
           </Col>
         );
       })}
@@ -185,7 +185,7 @@
       ) : null}
       {hasFooter ? <Divider variant="dashed" /> : null}
       {hasFooter ? (
-        <Row justify="between" align="center">
+        <Row layout="actions" justify="between" align="center">
           {hasPrice ? <PriceDisplay price={priceObj} /> : <Spacer />}
           {hasAction ? (
             <Button

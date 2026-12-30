@@ -27,7 +27,7 @@ private final class BundledWeatherIconCache: @unchecked Sendable {
 }
 
 struct IconPrimitiveView: View {
-    @Environment(\.iuiCompactDetails) private var compactDetails
+    @Environment(\.iuiConnector) private var connector
     let element: VirtualElementNode
     let config: IntelligentUIRenderConfig
 
@@ -53,7 +53,7 @@ struct IconPrimitiveView: View {
                 .resizable()
                 .scaledToFit()
                 .frame(width: artSize, height: artSize)
-        } else if compactDetails, let symbol = Self.compactSymbol(named: name) {
+        } else if connector, let symbol = Self.compactSymbol(named: name) {
             Image(systemName: symbol).resizable().scaledToFit()
                 .frame(width: ptSize, height: ptSize)
                 .foregroundStyle(color)

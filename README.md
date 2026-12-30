@@ -143,6 +143,12 @@ Value-type image loaders may provide a stable `imageCacheScope` UUID to reuse de
 
 ---
 
+### Presentation defaults
+
+Buttons use a capsule with a minimum hit area of 44 points or CSS pixels. Inline text actions use a 32-point minimum painted height. The existing `pill` button property remains accepted. Inline images and skeleton media are capped at 360 points or CSS pixels. The full image remains available to the preview handler. Chart values open via the chart’s context menu or accessibility action on Apple and by activating the chart on Web.
+
+Only host-registered composites may opt into `Card.layout`, `Row.layout`, `Col.layout` and `Text.typeRole`. These are semantic choices from [the primitive registry](spec/schema/primitives.schema.json). Model-authored rows, callbacks and text keep their normal sizing regardless of the surrounding tree. Match compiler, runtime and renderer versions when adopting the new optional roles.
+
 ## Try Locally
 
 ```bash

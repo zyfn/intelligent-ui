@@ -35,8 +35,7 @@ struct TitlePrimitiveView: View {
 }
 
 struct TextPrimitiveView: View {
-    @Environment(\.iuiCompactDetails) private var compactDetails
-    @Environment(\.iuiValueFooter) private var valueFooter
+    private var typeRole: String? { element.props["typeRole"]?.stringValue }
     let store: VirtualNodeStore
     let element: VirtualElementNode
     let config: IntelligentUIRenderConfig
@@ -98,9 +97,9 @@ struct TextPrimitiveView: View {
             }
         }
         .lineSpacing(lineGap)
-        .lineLimit(truncate ? (maxLines ?? 1) : (maxLines ?? (hasDisplayNumber || (valueFooter && isStrikethrough) ? 1 : nil)))
-        .minimumScaleFactor(hasDisplayNumber ? (valueFooter ? 0.5 : 0.65) : 1.0)
-        .padding(.vertical, compactDetails && !valueFooter && variant == "caption" ? 1 : 0)
+        .lineLimit(truncate ? (maxLines ?? 1) : (maxLines ?? (hasDisplayNumber || typeRole == "comparison" ? 1 : nil)))
+        .minimumScaleFactor(hasDisplayNumber ? (typeRole == "amount" ? 0.5 : 0.65) : 1.0)
+        .padding(.vertical, typeRole == "detail" ? 1 : 0)
         .multilineTextAlignment(textAlign)
         .fixedSize(horizontal: false, vertical: true)
         // Single-line text needs a bounded line box to align in. Unspecified
@@ -163,9 +162,8 @@ struct TextPrimitiveView: View {
             let hasNestedElement = el.children.contains { store.element(for: $0) != nil }
             if !hasNestedElement {
                 let text = store.collectPlainText(nodeId: el.id)
-                let groupDigits = !valueFooter && v.hasPrefix("number-") && precededByCurrency(el)
-                return styledLeafText(groupDigits ? ReadingTypography.groupedAmount(text) : text,
-                                      variant: v, weight: w, color: c, italic: it, strikethrough: st, tabular: tab)
+                return styledLeafText(text, variant: v, weight: w, color: c, italic: it, strikethrough: st,
+                                      tabular: tab, inlineRole: el.props["typeRole"]?.stringValue)
             }
             var combined = SwiftUI.Text("")
             for childId in el.children {
@@ -181,13 +179,6 @@ struct TextPrimitiveView: View {
         }
     }
 
-    private func precededByCurrency(_ leaf: VirtualElementNode) -> Bool {
-        guard let parent = leaf.parentId.flatMap({ store.element(for: $0) }),
-              let index = parent.children.firstIndex(of: leaf.id), index > 0 else { return false }
-        let prefix = store.collectPlainText(nodeId: parent.children[index - 1])
-        return prefix.unicodeScalars.last?.properties.generalCategory == .currencySymbol
-    }
-
     private func styledLeafText(
         _ raw: String,
         variant: String,
@@ -195,25 +186,20 @@ struct TextPrimitiveView: View {
         color: Color,
         italic: Bool,
         strikethrough: Bool,
-        tabular: Bool
+        tabular: Bool,
+        inlineRole: String? = nil
     ) -> SwiftUI.Text {
-        let size = resolvedPointSize(for: variant)
+        let role = inlineRole ?? typeRole
+        let size = config.tokens.displaySize(role: role) ?? resolvedPointSize(for: variant)
         var font = resolvedFont(for: variant, weight: weight)
-        // Tune the system face to the narrower display metrics without
-        // stretching glyphs or overriding the host's own number face.
-        if config.tokens.displayNumberFontFamily == nil {
-            if compactDetails && variant == "number-lg" {
-                font = font.width(.init(-0.14))
-            } else if valueFooter && (variant.hasPrefix("number-") ||
-                                      (variant == "micro" && (strikethrough || weight == .bold))) {
-                let size = config.tokens.numberMdSize
-                let ratio: Double = switch variant {
-                case "number-md": 1
-                case "number-sm": 0.67
-                default: strikethrough ? 0.48 : 0.57
-                }
-                font = .system(size: CGFloat(max(10, (size * ratio).rounded())), weight: .semibold).width(.condensed)
-            }
+        if role == "figure" {
+            font = config.tokens.fontForDisplayNumber(size: Double(size), fallbackWeight: .bold)
+            if config.tokens.displayNumberFontFamily == nil { font = font.width(.init(-0.14)) }
+        } else if ["amount", "fraction", "currency", "comparison"].contains(role) {
+            font = config.tokens.fontForDisplayNumber(size: Double(size), fallbackWeight: .semibold)
+            if config.tokens.displayNumberFontFamily == nil { font = font.width(.condensed) }
+        } else if role != nil {
+            font = config.tokens.fontForBody(size: Double(size), weight: weight)
         }
         var text = renderedText(raw, font: font, baseSize: size)
             .font(font)
@@ -226,8 +212,8 @@ struct TextPrimitiveView: View {
 
     private func resolvedPointSize(for variant: String) -> CGFloat {
         switch variant {
-        case "caption": return CGFloat(compactDetails || valueFooter ? (config.tokens.captionSize * 13 / 14).rounded() : config.tokens.captionSize)
-        case "micro": return CGFloat(compactDetails && !valueFooter ? (config.tokens.microSize * 12 / 11).rounded() : config.tokens.microSize)
+        case "caption": return CGFloat(config.tokens.captionSize)
+        case "micro": return CGFloat(config.tokens.microSize)
         case "number-sm": return CGFloat(config.tokens.numberSmSize)
         case "number-md": return CGFloat(config.tokens.numberMdSize)
         case "number-lg": return CGFloat(config.tokens.numberLgSize)
@@ -265,7 +251,7 @@ struct TextPrimitiveView: View {
                 isDark: colorScheme == .dark
             )
         }
-        return SwiftUI.Text(valueFooter ? raw : ReadingTypography.display(raw))
+        return SwiftUI.Text(ReadingTypography.display(raw))
     }
 
     private func mapFontWeight(weight: String?, strong: Bool) -> Font.Weight {
@@ -326,6 +312,27 @@ struct MarkdownPrimitiveView: View {
     var body: some View {
         let raw = element.props["children"]?.stringValue ?? store.collectPlainText(nodeId: element.id)
         MarkdownBlockContentView(raw: raw, config: config).equatable()
+    }
+}
+
+/// One bounded proposal for the placeholder and final image. The full
+/// resource stays available to the host's image preview action.
+struct MediaFrame: Layout {
+    static let limit: CGFloat = 360
+    let ratio: CGFloat
+
+    static func height(width: CGFloat, ratio: CGFloat) -> CGFloat {
+        guard ratio.isFinite, ratio > 0, width.isFinite else { return 160 }
+        return min(limit, max(0, width) / ratio)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width.flatMap { $0.isFinite ? max(0, $0) : nil } ?? 320
+        return CGSize(width: width, height: Self.height(width: width, ratio: ratio))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for item in subviews { item.place(at: bounds.origin, proposal: .init(bounds.size)) }
     }
 }
 
@@ -421,10 +428,7 @@ private struct CachedRemoteImageView: View {
                 .clipShape(shape)
                 .contentShape(shape)
         } else if let validRatio {
-            Color.clear
-                .frame(maxWidth: .infinity)
-                .aspectRatio(validRatio, contentMode: .fit)
-                .fixedSize(horizontal: false, vertical: true)
+            MediaFrame(ratio: validRatio) { Color.clear }
                 .overlay { fittedOverlayImage(image, shape: shape) }
                 .clipped()
                 .clipShape(shape)
@@ -476,10 +480,7 @@ private struct CachedRemoteImageView: View {
                     .overlay(placeholderIcon)
                     .frame(width: constrainedSize.width, height: constrainedSize.height)
             } else if let validRatio {
-                Color.clear
-                    .frame(maxWidth: .infinity)
-                    .aspectRatio(validRatio, contentMode: .fit)
-                    .fixedSize(horizontal: false, vertical: true)
+                MediaFrame(ratio: validRatio) { Color.clear }
                     .overlay {
                         Rectangle().fill(surfaceColor).overlay(shimmerOverlay).overlay(placeholderIcon)
                     }
@@ -488,7 +489,7 @@ private struct CachedRemoteImageView: View {
                     .fill(surfaceColor)
                     .overlay(shimmerOverlay)
                     .overlay(placeholderIcon)
-                    .frame(height: 148)
+                    .frame(height: 160)
                     .frame(maxWidth: .infinity)
             }
         }
@@ -596,7 +597,7 @@ struct ImagePrimitiveView: View {
             return CGSize(width: w, height: h)
         case "lg":
             let w: CGFloat = 260
-            let h = aspectRatio.map { max(80, min(400, w / $0)) } ?? 180
+            let h = aspectRatio.map { max(80, min(MediaFrame.limit, w / $0)) } ?? 180
             return CGSize(width: w, height: h)
         default:
             return nil
@@ -691,10 +692,7 @@ struct LoadingPrimitiveView: View {
             VStack(alignment: .leading, spacing: 10) {
                 if let mediaRatio {
                     let mediaShape = RoundedRectangle(cornerRadius: CGFloat(config.tokens.radiusMedia), style: .continuous)
-                    Color.clear
-                        .frame(maxWidth: .infinity)
-                        .aspectRatio(mediaRatio, contentMode: .fit)
-                        .fixedSize(horizontal: false, vertical: true)
+                    MediaFrame(ratio: mediaRatio) { Color.clear }
                         .overlay {
                             Rectangle()
                                 .fill(baseFill)

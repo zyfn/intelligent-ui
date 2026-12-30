@@ -135,7 +135,7 @@ struct CardPrimitiveView: View {
         }
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         let nextDepth = (surfaceMode == .clear) ? cardDepth : (cardDepth + 1)
-        let mediaInset = CGFloat(config.tokens.spacing.unit * 2)
+        let mediaInset = CGFloat(config.tokens.spacing.sm)
         let alignedFooters = insideCarousel || (insideGrid && hasValueFooter)
         let hasLeadingCoverMedia: Bool = {
             guard surfaceMode != .clear,
@@ -147,42 +147,9 @@ struct CardPrimitiveView: View {
             let size = firstEl.props["size"]?.stringValue?.lowercased()
             return size == nil || size == "full"
         }()
-        let hasLeadingSideMedia: Bool = {
-            guard surfaceMode != .clear,
-                  !hasLeadingCoverMedia,
-                  element.children.count == 1,
-                  let rowEl = store.element(for: element.children[0]),
-                  rowEl.type == "row",
-                  rowEl.props["align"]?.stringValue == "stretch",
-                  let firstRowChild = rowEl.children.first,
-                  store.element(for: firstRowChild)?.type == "image" else {
-                return false
-            }
-            return true
-        }()
-        let paired = element.children.contains { id in
-            guard let group = store.element(for: id), group.type == "col" else { return false }
-            return group.children.contains { childID in
-                guard let child = store.element(for: childID), child.type == "col",
-                      (1...3).contains(child.children.count),
-                      let header = child.children.first.flatMap({ store.element(for: $0) }),
-                      header.type == "row", header.children.count == 3 else { return false }
-                let rows = child.children.compactMap { store.element(for: $0) }
-                return rows.count == child.children.count && PairedDetails(rows, store: store) != nil
-            }
-        }
-        let hasTicketStubSplit: Bool = {
-            guard surfaceMode == .elevated,
-                  element.children.count >= 3,
-                  let dividerEl = store.element(for: element.children[element.children.count - 2]),
-                  dividerEl.type == "divider",
-                  dividerEl.props["variant"]?.stringValue == "dashed" else {
-                return false
-            }
-            return true
-        }()
-
-        if hasTicketStubSplit {
+        let layout = element.props["layout"]?.stringValue
+        if layout == "split", surfaceMode == .elevated, element.children.count >= 3,
+           store.element(for: element.children[element.children.count - 2])?.type == "divider" {
             let ticketRadius = max(radius, 20)
             let notchRadius: CGFloat = 8
             let topIds = Array(element.children.dropLast(2))
@@ -214,7 +181,6 @@ struct CardPrimitiveView: View {
 
                 PrimitiveNodeView(store: store, nodeId: footerId, config: config)
                     .padding(.top, 14)
-                    .environment(\.iuiValueFooter, true)
                     .padding(.bottom, 10)
                     .padding(.horizontal, CGFloat(config.tokens.spacing.md))
                     .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
@@ -232,7 +198,6 @@ struct CardPrimitiveView: View {
                     .background(surfaceFill, in: stubShape)
                     .clipShape(stubShape)
             }
-            .environment(\.iuiCompactDetails, paired)
             .environment(\.iuiCardDepth, nextDepth)
             .frame(maxWidth: .infinity, maxHeight: alignedFooters ? .infinity : nil, alignment: .topLeading)
         } else {
@@ -257,24 +222,16 @@ struct CardPrimitiveView: View {
                             .padding(.bottom, padding)
                         }
                     }
-                } else if hasLeadingSideMedia, let row = store.element(for: element.children[0]),
-                          row.children.count == 2, let image = store.element(for: row.children[0]),
-                          image.props["size"]?.stringValue == "thumb",
-                          let ratio = image.props["aspectRatio"]?.numberValue, abs(ratio - 2.0 / 3.0) < 0.001,
-                          let copy = store.element(for: row.children[1]), copy.type == "col", copy.props["grow"]?.boolValue == true {
+                } else if layout == "media", element.children.count == 1,
+                          let row = store.element(for: element.children[0]), row.type == "row", row.children.count == 2,
+                          let image = store.element(for: row.children[0]), image.type == "image" {
                     AdaptiveMediaLayout(margin: mediaInset, inset: padding, gap: CGFloat(config.tokens.spacing.md),
                                         stacked: dynamicTypeSize.isAccessibilitySize) {
                         ImagePrimitiveView(fillsProposal: true, element: image, config: config)
                             .frame(minWidth: 0, minHeight: 0)
-                        PrimitiveNodeView(store: store, nodeId: copy.id, config: config)
+                        PrimitiveNodeView(store: store, nodeId: row.children[1], config: config)
                             .environment(\.iuiInsideStretchRow, true)
                     }
-                } else if hasLeadingSideMedia {
-                    PrimitiveNodeView(store: store, nodeId: element.children[0], config: config)
-                        .padding(.top, mediaInset)
-                        .padding(.leading, mediaInset)
-                        .padding(.bottom, mediaInset)
-                        .padding(.trailing, padding)
                 } else {
                     AutoSpacedVStack(
                         store: store,
@@ -287,7 +244,6 @@ struct CardPrimitiveView: View {
                 }
             }
             .frame(maxHeight: alignedFooters ? .infinity : nil, alignment: .topLeading)
-            .environment(\.iuiCompactDetails, paired)
             .environment(\.iuiCardDepth, nextDepth)
             .frame(maxWidth: .infinity, maxHeight: alignedFooters ? .infinity : nil, alignment: .topLeading)
             .background {

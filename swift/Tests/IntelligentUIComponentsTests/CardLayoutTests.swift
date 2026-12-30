@@ -51,3 +51,41 @@ func actionReflow() {
     #expect(stack.1.maxX == 179)
     #expect(stack.1.minY == stack.0.maxY + 8)
 }
+
+@Test("Inline images have a finite height budget even inside an expanded column")
+func mediaBudget() {
+    #expect(MediaFrame.height(width: 320, ratio: 16.0 / 9) == 180)
+    #expect(MediaFrame.height(width: 320, ratio: 0.1) == 360)
+    #expect(MediaFrame.height(width: 1024, ratio: 1) == 360)
+    #expect(MediaFrame.height(width: 320, ratio: .nan) == 160)
+    #expect(ThemeTokens.light.displaySize(role: nil) == nil)
+    #expect(ThemeTokens.light.displaySize(role: "figure") == 28)
+    #expect(ThemeTokens.light.displaySize(role: "currency") == 12)
+}
+
+@Test("Constrained host roles use the documented metrics without changing ordinary numbers")
+func componentMetrics() throws {
+    let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        .deletingLastPathComponent().deletingLastPathComponent()
+    struct Schema: Decodable {
+        struct Defaults: Decodable {
+            struct Button: Decodable { let shape: String; let hitTarget, inlineHeight, inlineInsetX, inlineInsetY: CGFloat }
+            let button: Button
+            let image, typeRole: [String: CGFloat]
+        }
+        let componentDefaults: Defaults
+    }
+    let source = try Data(contentsOf: root.appendingPathComponent("spec/schema/theme-tokens.schema.json"))
+    let defaults = try JSONDecoder().decode(Schema.self, from: source).componentDefaults
+    let inline = ButtonMetrics(inline: true)
+    #expect(defaults.button.shape == "capsule")
+    #expect(inline.visibleHeight == defaults.button.inlineHeight)
+    #expect(inline.horizontalInset == defaults.button.inlineInsetX)
+    #expect(inline.verticalInset == defaults.button.inlineInsetY)
+    #expect(ButtonMetrics.target == defaults.button.hitTarget)
+    #expect(defaults.image["maxHeight"] == MediaFrame.limit)
+    for (name, size) in defaults.typeRole {
+        #expect(ThemeTokens.light.displaySize(role: name) == size)
+        #expect(ThemeTokens.dark.displaySize(role: name) == size)
+    }
+}

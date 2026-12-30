@@ -5,8 +5,7 @@ import Foundation
 enum ReadingTypography {
     private static let spaces = SourceArtifacts<String>(count: 512, cost: 1_500_000)
     private static let token = try? NSRegularExpression(
-        pattern: #"(?<!\d)(?:\d{1,2}:\d{2}\s*[→–—]\s*\d{1,2}:\d{2}|\p{Sc}\h?\d[\d,.]*(?:/\p{L}{1,6})?|\d+(?:[.,]\d+)*\h?(?:km/h|m/s|m²|°[CF]|(?:[kmc]?m|kg|g|ms|s|h|MB|GB|TB|kWh|mL|Hz|W|pt|px|USD|EUR|CNY)(?![A-Za-z])|"#
-            + IntelligentUIStrings.quantityWords + "))"
+        pattern: #"(?<!\d)(?:\d{1,2}:\d{2}\s*[→–—]\s*\d{1,2}:\d{2}|\p{Sc}\h?\d[\d,.]*(?:/\p{L}{1,6})?|\d+(?:[.,]\d+)*\h?(?:km/h|m/s|m²|°[CF]|(?:[kmc]?m|kg|g|ms|s|h|MB|GB|TB|kWh|mL|Hz|W|pt|px|USD|EUR|CNY)(?![A-Za-z])|\p{Han}{1,3}(?!\p{Han})))"#
     )
 
     // A short qualified adjustment belongs to the following amount. Leave
@@ -33,7 +32,7 @@ enum ReadingTypography {
                 let segment = String(out[range])
                 // Short units and routes form one reading unit. Numeric glyphs
                 // retain their original sequence and tabular alignment.
-                let replacement = groupCurrency(segment)
+                let replacement = segment
                     .replacingOccurrences(of: " ", with: "\u{00A0}")
                     .replacingOccurrences(of: "/", with: "\u{2060}/\u{2060}")
                     .replacingOccurrences(of: "→", with: "\u{2060}→\u{2060}")
@@ -49,28 +48,5 @@ enum ReadingTypography {
             }
             return out
         }
-    }
-
-    // Group only an unambiguous currency prefix. Never reinterpret a year,
-    // an identifier, a local decimal comma or an already grouped price.
-    private static func groupCurrency(_ value: String) -> String {
-        guard value.unicodeScalars.first?.properties.generalCategory == .currencySymbol else { return value }
-        let suffix = value.dropFirst()
-        let digits = suffix.prefix { $0.isASCII && $0.isNumber }
-        guard digits.count >= 4, !suffix.dropFirst(digits.count).hasPrefix(",") else { return value }
-        return String(value.prefix(1)) + groupedAmount(String(digits)) + suffix.dropFirst(digits.count)
-    }
-
-    static func groupedAmount(_ digits: String) -> String {
-        let count = digits.utf8.count
-        guard (4...16).contains(count), digits.first != "0", digits.utf8.allSatisfy({ (48...57).contains($0) }) else {
-            return digits
-        }
-        var result = ""
-        for (i,c) in digits.enumerated() {
-            if i > 0 && (count - i).isMultiple(of: 3) { result.append(",") }
-            result.append(c)
-        }
-        return result
     }
 }

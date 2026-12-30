@@ -44,7 +44,7 @@ const interactions = {
   "10-reactive-calculator": { match: (p) => p.type === "range", value: "20", result: />\$600</ },
   "11-form-controls": { match: (p) => p["data-iui"] === "pressable", result: />Strict</ },
   "12-tabs-inspector": { match: (_, children) => children.includes("Security"), result: />Zero-Escape Hardening</ },
-  "17-host-context-reactive": { match: (_, children) => children.includes("+1"), result: />4</ },
+  "17-host-context-reactive": { match: (p) => p["data-iui"] === "button" && p["aria-label"] === "+1", result: />4</ },
 };
 for (const id of Object.keys(interactions)) assert.ok(catalog.items.some((s) => s.id === id), "Missing scene " + id);
 

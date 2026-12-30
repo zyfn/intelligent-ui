@@ -2,8 +2,7 @@ import IntelligentUICore
 import SwiftUI
 
 extension EnvironmentValues {
-    @Entry var iuiCompactDetails = false
-    @Entry var iuiValueFooter = false
+    @Entry var iuiConnector = false
 }
 
 // Keep opposing labels symmetric even when one wraps. A connector takes a
@@ -105,7 +104,7 @@ struct AdaptiveMediaLayout: Layout {
         }
         let w = max(0, width - 2 * margin)
         let textWidth = max(0, width - 2 * inset)
-        let image = CGRect(x: margin, y: margin, width: w, height: w * 9 / 16)
+        let image = CGRect(x: margin, y: margin, width: w, height: MediaFrame.height(width: w, ratio: 16.0 / 9))
         let copy = CGRect(x: inset, y: image.maxY + gap, width: textWidth, height: measure(textWidth))
         return (image, copy, copy.maxY + inset)
     }
@@ -133,48 +132,27 @@ struct AdaptiveMediaLayout: Layout {
     }
 }
 
-// A group of opposed columns connected by an icon row reads down each
-// side at accessibility sizes. Only transpose complete, passive groups.
-struct PairedDetails {
+// A macro can request column-major reading at accessibility sizes.
+// Every row contributes a leading/trailing cell and an optional middle
+// cell. Keep arbitrary content intact, omitting only decorative tracks.
+struct ColumnReadingOrder {
     let groups: [[Int]]
 
     init?(_ rows: [VirtualElementNode], store: VirtualNodeStore) {
-        guard (1...3).contains(rows.count), rows.allSatisfy({ $0.type == "row" }),
-              let first = rows.first, first.children.count == 3 else { return nil }
-        func node(_ id: Int) -> VirtualElementNode? { store.element(for: id) }
-        func columns(_ row: VirtualElementNode) -> ([Int], [Int])? {
-            guard let left = row.children.first.flatMap(node), let right = row.children.last.flatMap(node),
-                  left.type == "col", right.type == "col",
-                  left.props["align"]?.stringValue == "start", right.props["align"]?.stringValue == "end",
-                  left.props["grow"]?.boolValue == true, right.props["grow"]?.boolValue == true else { return nil }
-            return (left.children, right.children)
-        }
-        func connector(_ id: Int) -> Bool {
-            guard let row = node(id), row.type == "row" else { return false }
-            return row.children.map { node($0)?.type } == ["icon", "divider", "icon", "divider", "icon"]
-        }
-        guard var (left, right) = columns(first), let center = node(first.children[1]) else { return nil }
-        var middle: [Int] = []
-        if center.type == "col" {
-            guard center.children.contains(where: connector) else { return nil }
-            middle = center.children.filter { !connector($0) }
-        } else if !connector(center.id) { return nil }
-        for row in rows.dropFirst() {
-            let ids = row.children
-            if ids.count == 2, row.props["align"]?.stringValue == "baseline" {
-                if node(ids[0])?.type != "spacer" { left.append(ids[0]) }
-                if node(ids[1])?.type != "spacer" { right.append(ids[1]) }
-            } else if (2...3).contains(ids.count), let (start, end) = columns(row) {
-                left += start
-                right += end
-                if ids.count == 3 {
-                    guard let summary = node(ids[1]), summary.type == "col" else { return nil }
-                    middle += summary.children
+        var columns = [[Int](), [Int](), [Int]()]
+        for row in rows {
+            guard row.type == "row", (2...3).contains(row.children.count) else { return nil }
+            for (offset, id) in row.children.enumerated() {
+                let index = offset == row.children.count - 1 ? 2 : offset
+                let cell = store.element(for: id)
+                let children = cell?.type == "col" ? cell?.children ?? [] : [id]
+                for child in children {
+                    let item = store.element(for: child)
+                    if item?.type == "spacer" || item?.props["layout"]?.stringValue == "track" { continue }
+                    columns[index].append(child)
                 }
-            } else { return nil }
+            }
         }
-        guard (left + right).allSatisfy({ node($0)?.type == "text" }),
-              middle.allSatisfy({ ["text", "badge"].contains(node($0)?.type) }) else { return nil }
-        groups = [left, middle, right].filter { !$0.isEmpty }
+        groups = columns.filter { !$0.isEmpty }
     }
 }

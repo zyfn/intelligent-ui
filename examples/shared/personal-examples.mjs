@@ -48,6 +48,7 @@ export const budget = signal(2700);
 export const reserve = signal(true);
 export const receipt = signal(false);
 const nights = computed(()=>Number(stay.value));
+const price = n => "¥"+(n<1000 ? String(n) : String(Math.floor(n/1000))+","+String(n%1000+1000).slice(1));
 const a = computed(()=>1080*nights.value+80+(reserve.value?200:0));
 const b = computed(()=>790*nights.value+110+(reserve.value?100:0));
 const available = computed(()=>a.value<=budget.value?2:b.value<=budget.value?1:0);
@@ -62,20 +63,20 @@ const balance = cost => (cost<=budget.value?"余 ¥":"超出 ¥")+Math.abs(budge
   <Col>
     <Image src="${photo("lakeside")}" alt="湖景大床房，窗外可见湖面" aspectRatio={1.45} />
     <Text>湖景大床房</Text>
-    <Text variant="number-md" tabularNums>{"¥"+a.value}</Text>
+    <Text variant="number-md" tabularNums>{price(a.value)}</Text>
     <Text variant="caption" color={a.value<=budget.value?"success":"danger"} tabularNums>{balance(a.value)}</Text>
   </Col>
   <Col>
     <Image src="${photo("courtyard")}" alt="竹影庭院房与露台" aspectRatio={1.45} />
     <Text>竹影庭院房</Text>
-    <Text variant="number-md" tabularNums>{"¥"+b.value}</Text>
+    <Text variant="number-md" tabularNums>{price(b.value)}</Text>
     <Text variant="caption" color={b.value<=budget.value?"success":"danger"} tabularNums>{balance(b.value)}</Text>
   </Col>
 </Grid>
 
 <Tabs options={[{value:"1",label:"1 晚"},{value:"2",label:"2 晚"},{value:"3",label:"3 晚"},{value:"4",label:"4 晚"}]} value={stay.value} onChange={v=>stay.set(v)} />
 
-<Row justify="between" align="baseline"><Text>预算上限</Text><Text weight="semibold" tabularNums>{"¥"+budget.value}</Text></Row>
+<Row justify="between" align="baseline"><Text>预算上限</Text><Text weight="semibold" tabularNums>{price(budget.value)}</Text></Row>
 <Slider min={1000} max={5000} step={100} value={budget.value} onChange={v=>budget.set(v)} />
 <Row justify="between" align="center">
   <Checkbox label="预留可退押金" checked={reserve.value} onChange={v=>reserve.set(v)} />
@@ -86,10 +87,10 @@ const balance = cost => (cost<=budget.value?"余 ¥":"超出 ¥")+Math.abs(budge
     {key:"fee",label:"示例报价"},{key:"a",label:"湖景房",align:"end"},{key:"b",label:"庭院房",align:"end"}
   ]} rows={[
     {fee:"每晚单价",a:"¥1,080",b:"¥790"},
-    {fee:"房价 × "+stay.value+" 晚",a:"¥"+1080*nights.value,b:"¥"+790*nights.value},
+    {fee:"房价 × "+stay.value+" 晚",a:price(1080*nights.value),b:price(790*nights.value)},
     {fee:"一次清洁费",a:"¥80",b:"¥110"},
-    reserve.value?{fee:"含可退押金",a:"¥200",b:"¥100"}:{fee:"住宿合计",a:"¥"+a.value,b:"¥"+b.value},
-    reserve.value?{fee:"到店需备",a:"¥"+a.value,b:"¥"+b.value}:{fee:"另备押金",a:"¥200",b:"¥100"}
+    reserve.value?{fee:"含可退押金",a:"¥200",b:"¥100"}:{fee:"住宿合计",a:price(a.value),b:price(b.value)},
+    reserve.value?{fee:"到店需备",a:price(a.value),b:price(b.value)}:{fee:"另备押金",a:"¥200",b:"¥100"}
   ]} /> : null}
 <Text variant="caption" color="secondary">{reserve.value?"清洁费只收一次，押金可退。":"到店另备押金。湖景 ¥200，庭院 ¥100。"}</Text>`,[
     ["tabs","onChange","3","只有庭院房在预算内"],

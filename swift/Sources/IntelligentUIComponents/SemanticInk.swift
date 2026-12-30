@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import IntelligentUICore
 
 extension SemanticRGBA {
@@ -40,5 +41,23 @@ extension SemanticRGBA {
             if passes(blended(toward: pole, amount: mid)) { high = mid } else { low = mid }
         }
         return blended(toward: pole, amount: high)
+    }
+}
+
+extension ThemeTokens {
+    private func actionSurface(_ role: String) -> SemanticRGBA {
+        switch role {
+        case "secondary": return textSecondary ?? accentColor
+        case "danger": return dangerColor.readableInk(on: cardSurface)
+        default: return accentColor
+        }
+    }
+
+    func actionFill(_ role: String) -> Color { actionSurface(role).swiftUIColor }
+
+    func actionInk(_ role: String) -> Color {
+        let surface = actionSurface(role)
+        if onAccentColor.contrast(on: surface) >= 4.5 { return onAccentColor.swiftUIColor }
+        return surface.luminance > 0.179 ? .black : .white
     }
 }

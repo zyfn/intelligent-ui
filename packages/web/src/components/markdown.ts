@@ -67,6 +67,7 @@ export function renderMarkdown<T>(
     key,
     "data-iui": "markdown",
     style: {
+      fontFamily: tokens.bodyFontFamily,
       fontSize: tokens.bodySize + "px",
       color: tokens.textPrimary,
       lineHeight: resolvedBodyLineHeight(tokens),
@@ -119,7 +120,8 @@ export function renderMarkdown<T>(
             lineHeight: 1.35,
             fontSize:
               ([tokens.title1Size, tokens.title2Size, tokens.title3Size][n.depth - 1] ?? tokens.bodySize) + "px",
-            fontWeight: 650,
+            fontFamily: tokens.titleFontFamily,
+            fontWeight: 600,
           }),
           ...children(),
         );
