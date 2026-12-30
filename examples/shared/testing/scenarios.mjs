@@ -164,7 +164,6 @@ export const photographic = [
 // Stress material for second-pass inspection. Keep the original feed and
 // fourteen streaming sequences comparable across revisions.
 export const diagnostics = [
-  {id:"six-lines",label:"通用六行加载",mdx:'<Card><Loading variant="skeleton" lines={6} /></Card>'},
   // Thirteen legs exceed the resolver budget. The route must remain
   // comprehensible without a network request or a fabricated road.
   {id:"unverified",label:"超出路线查询上限",mdx:'<Map crs="gcj02" routes={[{mode:"walking",points:' +

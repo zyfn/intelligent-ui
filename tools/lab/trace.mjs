@@ -1,6 +1,6 @@
 import { performance } from "node:perf_hooks";
 import { createHash } from "node:crypto";
-import { compileMdx, createUISession } from "@intelligent-ui/compiler";
+import { compileMdx, createUISession, defineComponent } from "@intelligent-ui/compiler";
 import { VirtualNodeStore, parseUIProgramPayload } from "@intelligent-ui/protocol";
 import { createSandboxHost } from "@intelligent-ui/sandbox-runtime";
 import { STANDARD_COMPONENTS as components } from "../../examples/gallery/scripts/gallery-components.mjs";
@@ -14,8 +14,8 @@ function profile(values) {
   const q = f => sorted[Math.max(0,Math.ceil(f*sorted.length)-1)] ?? 0;
   return {n:values.length,median:round(q(.5)),p95:round(q(.95)),max:round(q(1))};
 }
-function compile(item) {
-  const result = compileMdx(item.mdx,{programId:"craft-"+item.id,generation:1,components,fallbackMarkdown:"",
+function compile(item, componentsForCase = components) {
+  const result = compileMdx(item.mdx,{programId:"craft-"+item.id,generation:1,components:componentsForCase,fallbackMarkdown:"",
     componentResults:item.componentResults,validateInitialRender:true,failOnRenderAnomaly:true,
     stripDisallowedProps:false,autoGenerateFallbackMarkdown:true}).payload;
   return parseUIProgramPayload(JSON.parse(JSON.stringify(result)));
@@ -133,6 +133,12 @@ export function buildInput() {
       tag,event,args:value===null?[]:[value],expected,
     }))} : {}),
   }));
+  // Loading.lines belongs to trusted hosts. Keep this fixture outside the
+  // model-visible registry and exercise the real compiler guard.
+  const skeleton = {id:"six-lines", label:"通用六行加载", mdx:"<SixLines />"};
+  cases.push({...skeleton, payload:compile(skeleton, {
+    SixLines: defineComponent({source:'() => <Card><Loading variant="skeleton" lines={6} /></Card>'}),
+  })});
   const ordered=cases.filter(c=>Object.keys(c.payload.definitions??{}).length>=2).map(({id,payload:p})=>{
     const host=createSandboxHost({maxContexts:2});
     const nodes=[];
