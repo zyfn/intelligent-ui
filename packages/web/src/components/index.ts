@@ -91,7 +91,8 @@ export function renderStoreToVNode<TNode>(
     return n.kind === "element" ? n.type : "text";
   };
 
-  const imageLimit = "360px";
+  const imageLimitPx = 260;
+  const imageLimit = `${imageLimitPx}px`;
 
   const isGhostLinkRow = (id: number): boolean => {
     const n = store.getNode(id);
@@ -642,6 +643,7 @@ export function renderStoreToVNode<TNode>(
           : sizeToken === "sm" ? "120px"
           : sizeToken === "md" ? "180px"
           : sizeToken === "lg" ? "260px"
+          : ratio && ratio > 0 ? `min(100%, ${Math.max(88, Math.round(imageLimitPx * ratio))}px)`
           : "100%";
         const imgRadius = imageRadiusPx(str(el.props.radius), tokens);
         return h("img", {
@@ -734,7 +736,7 @@ export function renderStoreToVNode<TNode>(
             ? h("div", {
                 "data-iui": "skeleton-media",
                 style: {
-                  width: "100%",
+                  width: `min(100%, ${Math.max(88, Math.round(imageLimitPx * mediaRatio))}px)`,
                   aspectRatio: String(mediaRatio),
                   maxHeight: imageLimit,
                   borderRadius: `${tokens.radiusMedia}px`,

@@ -304,17 +304,28 @@ struct MarkdownPrimitiveView: View {
 /// One bounded proposal for the placeholder and final image. The full
 /// resource stays available to the host's image preview action.
 struct MediaFrame: Layout {
-    static let limit: CGFloat = 360
+    static let limit: CGFloat = 260
     let ratio: CGFloat
 
+    static func size(width: CGFloat, ratio: CGFloat) -> CGSize {
+        guard width.isFinite else { return CGSize(width: 320, height: 160) }
+        let maxWidth = max(0, width)
+        guard ratio.isFinite, ratio > 0 else { return CGSize(width: maxWidth, height: 160) }
+        let rawHeight = maxWidth / ratio
+        if rawHeight <= limit {
+            return CGSize(width: maxWidth, height: rawHeight)
+        }
+        let fittedWidth = min(maxWidth, max(min(maxWidth, 88), limit * ratio))
+        return CGSize(width: fittedWidth, height: limit)
+    }
+
     static func height(width: CGFloat, ratio: CGFloat) -> CGFloat {
-        guard ratio.isFinite, ratio > 0, width.isFinite else { return 160 }
-        return min(limit, max(0, width) / ratio)
+        size(width: width, ratio: ratio).height
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.width.flatMap { $0.isFinite ? max(0, $0) : nil } ?? 320
-        return CGSize(width: width, height: Self.height(width: width, ratio: ratio))
+        return Self.size(width: width, ratio: ratio)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {

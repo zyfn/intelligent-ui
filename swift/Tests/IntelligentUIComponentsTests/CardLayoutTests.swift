@@ -17,11 +17,14 @@ func actionReflow() {
     #expect(stack.1.minY == stack.0.maxY + 8)
 }
 
-@Test("Inline images have a finite height budget even inside an expanded column")
+@Test("Inline images cap height at 260pt and narrow tall or square frames proportionally")
 func mediaBudget() {
-    #expect(MediaFrame.height(width: 320, ratio: 16.0 / 9) == 180)
-    #expect(MediaFrame.height(width: 320, ratio: 0.1) == 360)
-    #expect(MediaFrame.height(width: 1024, ratio: 1) == 360)
+    #expect(MediaFrame.size(width: 320, ratio: 16.0 / 9) == CGSize(width: 320, height: 180))
+    #expect(MediaFrame.size(width: 358, ratio: 1) == CGSize(width: 260, height: 260))
+    let portrait = MediaFrame.size(width: 358, ratio: 2.0 / 3)
+    #expect(abs(portrait.width - (260 * 2.0 / 3)) < 0.01 && portrait.height == 260)
+    #expect(MediaFrame.size(width: 320, ratio: 0.1) == CGSize(width: 88, height: 260))
+    #expect(MediaFrame.size(width: 1024, ratio: 1) == CGSize(width: 260, height: 260))
     #expect(MediaFrame.height(width: 320, ratio: .nan) == 160)
 }
 
@@ -34,5 +37,5 @@ func buttonMetricsAndShape() {
     #expect(ButtonMetrics.target == 44)
     #expect(ButtonMetrics.cornerRadius(pill: true, tokens: .light) == 999)
     #expect(ButtonMetrics.cornerRadius(pill: false, tokens: .light) == CGFloat(ThemeTokens.light.radiusMedium))
-    #expect(MediaFrame.limit == 360)
+    #expect(MediaFrame.limit == 260)
 }
