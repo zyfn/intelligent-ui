@@ -114,8 +114,8 @@ export function renderStoreToVNode<TNode>(
   const renderHStack = (el: VirtualElementNode): TNode => {
     const scrollable = bool(el.props.scrollable);
     const last = store.getNode(el.children[1] ?? -1);
-    const actionPair = el.children.length === 2 && el.props.justify === "between" && last?.kind === "element" && last.type === "button"
-      && !isCardPill(last);
+    const actionPair = el.children.length === 2 && el.props.justify === "between" && last?.kind === "element" && last.type === "button";
+    const compactPair = actionPair && isCardPill(last);
     const wrap = !scrollable && (str(el.props.wrap) === "wrap" || actionPair);
     const explicitGap = resolveScalePx(el.props.gap, tokens);
     const box = containerStyle(el, tokens, nodeType);
@@ -157,6 +157,14 @@ export function renderStoreToVNode<TNode>(
     });
     const items = el.children.map((cid) => {
       const rendered = renderNode(cid, true, false);
+      if (compactPair) {
+        // Keep the value at intrinsic width, wrapping only between it and the action.
+        const isAction = cid === last.id;
+        return h("div", { key: `footer-${cid}`, style: {
+          maxWidth: "100%", width: "max-content", marginInlineStart: isAction ? "auto" : undefined,
+          minHeight: isAction ? "44px" : undefined, display: "flex", alignItems: "center",
+        } }, rendered);
+      }
       if (!scrollable) return rendered;
       return h("div", { key: `sr-${cid}`, style: { flex: "1 0 auto", minWidth: readings ? "32px" : "44px", scrollSnapAlign: "start" } }, rendered);
     });
@@ -213,6 +221,7 @@ export function renderStoreToVNode<TNode>(
           insideGrid,
           {
             flex: bool(el.props.grow) ? "1 1 0%" : undefined,
+            minWidth: bool(el.props.grow) ? "0" : undefined,
             width: insideRow && !bool(el.props.grow) && !box.border && !box.background ? undefined : "100%",
             ...box,
           },
@@ -405,6 +414,8 @@ export function renderStoreToVNode<TNode>(
             "data-iui": "title",
             style: {
               margin: "0", fontSize: `${fontSize}px`, fontWeight: 600, color: tokens.textPrimary,
+              ...(bool(el.props.truncate) && num(el.props.maxLines, 1) === 1
+                ? { maxWidth: "100%", overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" } : {}),
               fontVariantNumeric: bool(el.props.tabularNums) ? "tabular-nums" : undefined,
               ...textAlignment(el.props.textAlign, insideRow),
             },
@@ -484,11 +495,38 @@ export function renderStoreToVNode<TNode>(
         const tint = colorName === "danger" ? resolveSemanticColor("danger", tokens) : colorName === "secondary" ? tokens.textSecondary : tokens.accentColor;
         const isBlockGhost = variant === "ghost" && bool(el.props.block);
         const cardPill = insideRow && isCardPill(el);
+        const row = cardPill ? store.getNode(el.parentId ?? -1) : undefined;
+        const footer = row?.kind === "element" && row.props.justify === "between";
         const cb = isCallbackHandle(el.props.onClick) ? el.props.onClick.$cb : undefined;
         const declAction = parseDeclarativeAction(el.props.action);
         const iconColor = isBlockGhost ? tokens.textTertiary : variant === "solid" ? tokens.onAccentColor : tint;
         const startIconNode = iconStart ? renderIconSvg(iconStart, 14, iconColor, h, { "data-iui-icon": iconStart }) : null;
         const endIconNode = iconEnd ? renderIconSvg(iconEnd, 14, iconColor, h, { "data-iui-icon": iconEnd }) : null;
+        const appearance = {
+          display: "inline-flex",
+          minHeight: footer ? "32px" : cardPill ? undefined : "44px",
+          minWidth: cardPill ? undefined : "44px",
+          boxSizing: "border-box",
+          alignItems: "center",
+          justifyContent: isBlockGhost ? "space-between" : "center",
+          textAlign: isBlockGhost ? "left" : "center",
+          gap: iconStart || iconEnd ? "8px" : undefined,
+          padding: isBlockGhost ? "10px 2px" : footer ? "6px 12px" : "7px 14px",
+          borderRadius: bool(el.props.pill) ? "999px" : `${tokens.radiusMedium}px`,
+          border: variant === "outline" ? `1px solid ${tint}` : "none",
+          background: variant === "solid" ? tint : variant === "soft" ? `${tint}22` : "transparent",
+          color: isBlockGhost ? tokens.textPrimary : variant === "solid" ? tokens.onAccentColor : tint,
+          fontWeight: isBlockGhost ? 400 : 500,
+          fontSize: `${footer ? Math.max(14, tokens.captionSize) : Math.max(13, tokens.captionSize + 1)}px`,
+          width: bool(el.props.block) ? "100%" : undefined,
+          cursor: "pointer",
+        };
+        // Leave the full action area on the button, not on a non-clickable parent.
+        const target = footer ? {
+          display: "inline-flex", alignItems: "center", justifyContent: "center",
+          minWidth: "44px", minHeight: "44px", padding: "0", border: "none",
+          background: "transparent", cursor: "pointer",
+        } : appearance;
         return h(
           "button",
           {
@@ -504,29 +542,9 @@ export function renderStoreToVNode<TNode>(
               if (cb !== undefined) config.onCallback?.(cb, []);
               else if (declAction) config.onAction?.(declAction);
             },
-            style: {
-              display: "inline-flex",
-              minHeight: cardPill ? undefined : "44px",
-              minWidth: cardPill ? undefined : "44px",
-              boxSizing: "border-box",
-              alignItems: "center",
-              justifyContent: isBlockGhost ? "space-between" : "center",
-              textAlign: isBlockGhost ? "left" : "center",
-              gap: iconStart || iconEnd ? "8px" : undefined,
-              padding: isBlockGhost ? "10px 2px" : "7px 14px",
-              borderRadius: bool(el.props.pill) ? "999px" : `${tokens.radiusMedium}px`,
-              border: variant === "outline" ? `1px solid ${tint}` : "none",
-              background: variant === "solid" ? tint : variant === "soft" ? `${tint}22` : "transparent",
-              color: isBlockGhost ? tokens.textPrimary : variant === "solid" ? tokens.onAccentColor : tint,
-              fontWeight: isBlockGhost ? 400 : 500,
-              fontSize: `${Math.max(13, tokens.captionSize + 1)}px`,
-              width: bool(el.props.block) ? "100%" : undefined,
-              cursor: "pointer",
-            },
+            style: target,
           },
-          startIconNode,
-          label,
-          endIconNode
+          ...(footer ? [h("span", { style: appearance }, startIconNode, label, endIconNode)] : [startIconNode, label, endIconNode])
         );
       }
       case "pressable": {

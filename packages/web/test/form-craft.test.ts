@@ -94,3 +94,18 @@ test("A nested column and its delayed slider use the full available line, includ
   assert.doesNotMatch(html, /text-overflow:ellipsis/);
   assert.match(html, />\$450<\/span>/);
 });
+
+test("Card actions use a compact visible capsule inside the full clickable target", () => {
+  const store = new VirtualNodeStore();
+  store.apply([
+    [1, 1, "card"], [4, 1, 0, 0],
+    [1, 2, "row"], [4, 2, 1, 0], [5, 2, "justify", "between"],
+    [1, 3, "col"], [4, 3, 2, 0],
+    [1, 4, "button"], [4, 4, 2, 1], [5, 4, "pill", true], [5, 4, "label", "View"],
+    [5, 4, "action", { type: "open_url", payload: { url: "https://example.com" } }],
+  ], 1);
+  const html = renderStoreToHtml(store);
+  assert.match(html, /<button[^>]*min-height:44px[^>]*><span[^>]*min-height:32px[^>]*>View<\/span>/);
+  assert.match(html, /flex-wrap:wrap/);
+  assert.match(html, /padding:6px 12px/);
+});
