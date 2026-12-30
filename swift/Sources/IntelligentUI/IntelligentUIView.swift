@@ -172,6 +172,7 @@ public final class IntelligentUISessionRuntime: ObservableObject {
             )
             guard let self, !Task.isCancelled, self.controller === activeController else { return }
             self.store = nextStore
+            ControlReceipt.current?.publish()
             await self.drainSideEffects(from: activeController)
         }
     }

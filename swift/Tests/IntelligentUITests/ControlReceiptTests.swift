@@ -39,6 +39,7 @@ func realEditReceipts() async throws {
     var last = submit(10, delay: 100).makeAsyncIterator()
     let intermediate = await first.next()
     #expect(intermediate == .number(20))
+    #expect(runtime.store.element(for: slider.id)?.props["value"] == intermediate)
     state.settle(intermediate?.numberValue, for: firstRevision)
     #expect(state.value == 10 && state.hasPendingEvent)
     let final = await last.next()
@@ -52,4 +53,23 @@ func realEditReceipts() async throws {
     #expect(await unchanged.next() == nil)
     var detached = ControlReceipt.dispatch(node: slider.id, callback: callback) {}.makeAsyncIterator()
     #expect(await detached.next() == nil)
+}
+
+@Test("A confirmed local remount delivers the new value to the original gesture")
+func receiptAfterEviction() async throws {
+    let host = JavaScriptCoreSandbox(queueLabel: "test.recovered-receipt")
+    let session = ProgramSessionController(contextId: "receipt", sandbox: host)
+    let original = await session.load(payload: .init(programId: "receipt", generation: 1, code: """
+        const n=__iui.signal(10,"n");
+        __iui.render(()=>__iui.jsx("slider",{min:0,max:50,value:n.value,onChange:i=>n.set(i)}));
+        """, fallbackMarkdown: ""))
+    let slider = try #require(original.findElements(ofType: "slider").first)
+    let id = try #require(slider.props["onChange"]?.callbackId)
+    await host.unmount(contextId: "receipt")
+    var receipt = ControlReceipt.dispatch(node: slider.id, callback: id) {
+        Task { _ = await session.dispatchCallback(callbackId: id, args: [.number(25)]) }
+    }.makeAsyncIterator()
+    #expect(await receipt.next() == .number(25))
+    #expect(await receipt.next() == nil)
+    await session.unmount()
 }

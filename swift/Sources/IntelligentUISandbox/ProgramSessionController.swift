@@ -140,48 +140,28 @@ public actor ProgramSessionController {
         }
         let mergedAsync: [String: ComponentResultEnvelope]? = lastComponentResults.isEmpty ? payload.componentResults : lastComponentResults
 
-        var result: SandboxStepResult
-        var recovering = false
         if isMounted {
-            result = await sandbox.updateGeneration(
-                contextId: contextId,
-                generation: payload.generation,
-                code: payload.code,
-                definitions: payload.definitions,
-                hostContext: hostContext,
-                componentResults: payload.componentResults
+            let result = await sandbox.updateGeneration(
+                contextId: contextId, generation: payload.generation, code: payload.code,
+                definitions: payload.definitions, hostContext: hostContext, componentResults: payload.componentResults
             )
-            if result.error?.code == "CONTEXT_NOT_FOUND" {
-                recovering = true
-                isMounted = false
-                callbacks = CallbackHandles()
-                store = VirtualNodeStore()
-                result = await sandbox.mount(
-                    contextId: contextId,
-                    code: payload.code,
-                    definitions: mergedDefs,
-                    componentResults: mergedAsync,
-                    widgetState: widgetState,
-                    hostContext: hostContext
-                )
-                if result.error == nil {
-                    isMounted = true
-                }
+            if result.error?.code != "CONTEXT_NOT_FOUND" {
+                applySandboxResult(result, generation: payload.generation)
+                return store
             }
-        } else {
+            isMounted = false
+        }
+        // The retained snapshot is still useful after eviction. Its old
+        // handles are inert until a complete replacement is ready.
+        let recovering = store.hasValidTree
+        let result = await sandbox.mount(
+            contextId: contextId, code: payload.code, definitions: mergedDefs,
+            componentResults: mergedAsync, widgetState: widgetState, hostContext: hostContext
+        )
+        if result.error == nil {
             callbacks = CallbackHandles()
             store = VirtualNodeStore()
-            result = await sandbox.mount(
-                contextId: contextId,
-                code: payload.code,
-                definitions: mergedDefs,
-                componentResults: mergedAsync,
-                widgetState: widgetState,
-                hostContext: hostContext
-            )
-            if result.error == nil {
-                isMounted = true
-            }
+            isMounted = true
         }
         applySandboxResult(result, generation: payload.generation, allowActions: !recovering)
         return store
@@ -234,6 +214,7 @@ public actor ProgramSessionController {
         var result = await sandbox.dispatchCallback(
             contextId: contextId, callbackId: target.wire, args: args, isUserInteraction: isUserInteraction
         )
+        var receiptHandle = callbackId
         var allowActions = true
         if result.error?.code == "CONTEXT_NOT_FOUND" {
             let previous = store
@@ -248,6 +229,8 @@ public actor ProgramSessionController {
                     showControlRefresh()
                     return store
                 }
+                guard let fresh = callbacks.active.keys.first else { return store }
+                receiptHandle = fresh
                 allowActions = false
                 result = await sandbox.dispatchCallback(contextId: contextId, callbackId: restored.wire,
                                                        args: args, isUserInteraction: false)
@@ -257,7 +240,7 @@ public actor ProgramSessionController {
         if !allowActions && (result.error?.code == "ACTION_GESTURE_REQUIRED" || !(result.emittedActions ?? []).isEmpty) {
             showControlRefresh()
         }
-        ControlReceipt.current?.complete(callback: callbackId, from: store)
+        ControlReceipt.current?.stage(callback: callbackId, resolved: receiptHandle, from: store)
         return store
     }
 

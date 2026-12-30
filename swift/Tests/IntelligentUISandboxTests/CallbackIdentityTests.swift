@@ -129,3 +129,20 @@ func replaceProgramAndCallbacks() async throws {
     #expect(await saved("count", in: ctrl) == .number(1))
     await ctrl.unmount()
 }
+
+@Test("Failed recovery keeps the previous snapshot until a replacement mount succeeds")
+func failedReplacementKeepsTree() async throws {
+    let host = JavaScriptCoreSandbox(queueLabel: "test.replacement")
+    let session = ProgramSessionController(contextId: "swap", sandbox: host)
+    let initial = await session.load(payload: .init(programId: "same", generation: 1, code: localProgram, fallbackMarkdown: ""))
+    let handleID = try handle("Add", in: initial)
+    await host.unmount(contextId: "swap")
+    let stale = await session.load(payload: .init(programId: "same", generation: 2, code: "(", fallbackMarkdown: ""))
+    #expect(stale.surfaceState.lastError != nil)
+    #expect(stale.hasValidTree)
+    #expect(try handle("Add", in: stale) == handleID)
+    let fresh = await session.load(payload: .init(programId: "same", generation: 3, code: localProgram, fallbackMarkdown: ""))
+    #expect(try handle("Add", in: fresh) != handleID)
+    #expect(fresh.generation == 3)
+    await session.unmount()
+}

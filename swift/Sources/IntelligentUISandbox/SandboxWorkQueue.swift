@@ -14,7 +14,7 @@ final class SandboxWorkQueue: @unchecked Sendable {
 
     private let queue: DispatchQueue
     private let lock = NSLock()
-    private var retired = false
+    private var retirement: SandboxError?
     private var draining = false
     private var waiting: [Request?] = []
     private var head = 0
@@ -28,15 +28,15 @@ final class SandboxWorkQueue: @unchecked Sendable {
         self.maxBytes = maxBytes
     }
 
-    var isRetired: Bool { lock.withLock { retired } }
+    var isRetired: Bool { lock.withLock { retirement != nil } }
     var queuedCount: Int { lock.withLock { waiting.count - head } }
 
     func submit(bytes weight: Int, waitLimit: Double, run: @escaping @Sendable () -> Void,
                 reject: @escaping @Sendable (SandboxError) -> Void) {
         lock.lock()
-        guard !retired else {
+        if let retirement {
             lock.unlock()
-            reject(SandboxError(code: "SANDBOX_CIRCUIT_OPEN", message: "Worker unavailable"))
+            reject(retirement)
             return
         }
         guard waiting.count - head < maxRequests, weight >= 0, weight <= maxBytes - bytes else {
@@ -54,7 +54,7 @@ final class SandboxWorkQueue: @unchecked Sendable {
 
     private func next() -> Request? {
         lock.withLock {
-            guard !retired, head < waiting.count, let job = waiting[head] else {
+            guard retirement == nil, head < waiting.count, let job = waiting[head] else {
                 draining = false
                 return nil
             }
@@ -79,9 +79,12 @@ final class SandboxWorkQueue: @unchecked Sendable {
         }
     }
 
-    func retire() {
+    func retire(circuitOpen: Bool = false) {
+        let reason = circuitOpen
+            ? SandboxError(code: "SANDBOX_CIRCUIT_OPEN", message: "Sandbox recycle rate limit exceeded")
+            : SandboxError(code: "SANDBOX_RECYCLED", message: "Worker retired before execution")
         let outstanding = lock.withLock {
-            retired = true
+            retirement = reason
             let result = waiting
             waiting = []
             head = 0
@@ -89,7 +92,7 @@ final class SandboxWorkQueue: @unchecked Sendable {
             return result
         }
         for job in outstanding {
-            job?.reject(SandboxError(code: "SANDBOX_RECYCLED", message: "Worker retired before execution"))
+            job?.reject(reason)
         }
     }
 }

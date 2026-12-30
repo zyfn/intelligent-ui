@@ -165,7 +165,22 @@ public final class JavaScriptCoreSandbox: @unchecked Sendable {
         failure: @escaping @Sendable (SandboxError) -> Value,
         run: @escaping @Sendable (JSCWorker) -> Value
     ) async -> Value {
-        let worker = currentWorker()
+        // Only a request rejected before execution is safe to retry. Never
+        // repeat a timed-out command or an error returned by the VM.
+        var result = await enqueue(worker: currentWorker(), bytes: bytes, run: run)
+        if case .failure(let error) = result, error.code == "SANDBOX_RECYCLED" {
+            result = await enqueue(worker: currentWorker(), bytes: bytes, run: run)
+        }
+        switch result {
+        case .success(let value): return value
+        case .failure(let error): return failure(error)
+        }
+    }
+
+    private func enqueue<Value: Sendable>(
+        worker: JSCWorker, bytes: Int,
+        run: @escaping @Sendable (JSCWorker) -> Value
+    ) async -> Result<Value, SandboxError> {
         let seconds = watchdogTimeoutSeconds
         return await withCheckedContinuation { continuation in
             let gate = OnceContinuation(continuation)
@@ -176,18 +191,18 @@ public final class JavaScriptCoreSandbox: @unchecked Sendable {
                     guard let gate, let worker else { return }
                     gate.finish {
                         let recycled = self?.recycleWorkerIfMatching(worker) ?? false
-                        worker.queue.retire()
+                        worker.queue.retire(circuitOpen: !recycled)
                         let error = recycled
                             ? SandboxError(code: "SANDBOX_TIMEOUT", message: "Sandbox execution exceeded watchdog timeout (\(seconds)s)")
                             : SandboxError(code: "SANDBOX_CIRCUIT_OPEN", message: "Sandbox recycle rate limit exceeded")
-                        return failure(error)
+                        return .failure(error)
                     }
                 }
                 gate.attachTimeout(timeout)
                 DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + seconds, execute: timeout)
                 let value = run(worker)
-                gate.finish { value }
-            }, reject: { error in gate.finish { failure(error) } })
+                gate.finish { .success(value) }
+            }, reject: { error in gate.finish { .failure(error) } })
         }
     }
 

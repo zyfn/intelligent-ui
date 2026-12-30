@@ -62,7 +62,16 @@ func retiredJobsNeverBegin() throws {
     release.signal()
     #expect(ended.wait(timeout: .now() + 2) == .success)
     lane.submit(bytes: 1, waitLimit: 1) { events.record("ran") } reject: { events.record($0.code) }
-    #expect(events.events == ["SANDBOX_BUSY","SANDBOX_BUSY","SANDBOX_RECYCLED","SANDBOX_RECYCLED","SANDBOX_CIRCUIT_OPEN"])
+    #expect(events.events == ["SANDBOX_BUSY","SANDBOX_BUSY","SANDBOX_RECYCLED","SANDBOX_RECYCLED","SANDBOX_RECYCLED"])
+}
+
+@Test("A real circuit break is terminal even for submissions after retirement")
+func circuitRejection() {
+    let lane = SandboxWorkQueue(label: "test.worker.circuit")
+    let events = LaneObservations()
+    lane.retire(circuitOpen: true)
+    lane.submit(bytes: 1, waitLimit: 1) { events.record("ran") } reject: { events.record($0.code) }
+    #expect(events.events == ["SANDBOX_CIRCUIT_OPEN"])
 }
 
 @Test("An expired queue entry cannot execute or recycle a healthy worker")
