@@ -128,14 +128,12 @@ export function renderStoreToVNode<TNode>(
     return h("div", { style: { display: "flex", flexDirection: "column", minWidth: 0, maxWidth: "100%", alignItems, justifyContent, ...extraStyle } }, ...items);
   };
 
-  const renderHStack = (el: VirtualElementNode, media = false): TNode => {
-    const layout = el.props.layout;
-    const balanced = el.children.length === 3 && (layout === "balanced" || layout === "summary");
+  const renderHStack = (el: VirtualElementNode): TNode => {
     const scrollable = bool(el.props.scrollable);
     const last = store.getNode(el.children[1] ?? -1);
     const actionPair = el.children.length === 2 && el.props.justify === "between" && last?.kind === "element" && last.type === "button";
     const compactPair = actionPair && !bool(last.props.block);
-    const wrap = !scrollable && (str(el.props.wrap) === "wrap" || actionPair || media);
+    const wrap = !scrollable && (str(el.props.wrap) === "wrap" || actionPair);
     const explicitGap = resolveScalePx(el.props.gap, tokens);
     const box = containerStyle(el, tokens, nodeType);
     const hasBorder = str(el.props.border) === "subtle";
@@ -152,8 +150,12 @@ export function renderStoreToVNode<TNode>(
       const c = store.getNode(cid);
       return c?.kind === "element" && c.type === "divider" && str(c.props.variant) === "dashed";
     });
+    const hasGrowingChild = el.children.some((cid) => {
+      const c = store.getNode(cid);
+      return c?.kind === "element" && bool(c.props.grow);
+    });
     const gap =
-      media ? tokens.spacing.md : explicitGap ??
+      explicitGap ??
       (scrollable
         ? Math.max(tokens.spacing.xs, tokens.spacing.sm - 2)
         : wrap
@@ -166,19 +168,8 @@ export function renderStoreToVNode<TNode>(
                 isTrack,
                 tokens.spacing
               ));
-    const items = el.children.map((cid, idx) => {
-      const rendered = renderNode(cid, true, false, media && idx === 0);
-      if (media && idx === 1) {
-        return h("div", { key: `copy-${cid}`, style: { display: "flex", flex: "999 1 144px", minWidth: 0 } }, rendered);
-      }
-      if (balanced) {
-        const middle = idx === 1;
-        const center = layout === "balanced" ? "clamp(64px,33%,136px)" : "max-content";
-        return h("div", { key: `cell-${cid}`, style: {
-          minWidth: middle ? "64px" : 0, maxWidth: middle ? "34%" : undefined,
-          flex: middle ? "0 1 " + center : "1 1 0%", alignSelf: middle ? "center" : undefined,
-        } }, rendered);
-      }
+    const items = el.children.map((cid) => {
+      const rendered = renderNode(cid, true, false);
       if (compactPair) {
         const isAction = cid === last.id;
         return h("div", { key: `footer-${cid}`, style: {
@@ -212,7 +203,7 @@ export function renderStoreToVNode<TNode>(
           alignItems,
           gap: `${gap}px`,
           flex: bool(el.props.grow) ? "1 1 0%" : undefined,
-          width: scrollable || wrap || el.props.justify || isTrack || hasBorder || box.background || balanced || el.props.align === "stretch" ? "100%" : undefined,
+          width: scrollable || wrap || el.props.justify || isTrack || hasBorder || box.background || hasGrowingChild || el.props.align === "stretch" ? "100%" : undefined,
           minWidth: 0,
           maxWidth: "100%",
         },
@@ -236,7 +227,7 @@ export function renderStoreToVNode<TNode>(
     return action ? { "data-iui-action": JSON.stringify(action) } : {};
   };
 
-  const renderElement = (el: VirtualElementNode, insideRow: boolean, insideGrid: boolean, mediaSlot: boolean): TNode => {
+  const renderElement = (el: VirtualElementNode, insideRow: boolean, insideGrid: boolean): TNode => {
     const key = `n-${el.id}`;
     switch (el.type) {
       case "row":
@@ -319,11 +310,6 @@ export function renderStoreToVNode<TNode>(
           firstChildNode?.kind === "element" &&
           firstChildNode.type === "image" &&
           (!firstImgSize || firstImgSize === "full");
-        const hasLeadingSideMedia = el.props.layout === "media" && el.children.length === 1 &&
-          firstChildNode?.kind === "element" && firstChildNode.type === "row" && firstChildNode.children.length === 2 &&
-          nodeType(firstChildNode.children[0]!) === "image";
-        const hasSplitStub = isDefault && el.props.layout === "split" && el.children.length >= 3 &&
-          nodeType(el.children[el.children.length - 2]!) === "divider";
         const cardStyle: Record<string, unknown> = {
           width: "100%",
           boxSizing: "border-box",
@@ -331,27 +317,9 @@ export function renderStoreToVNode<TNode>(
           background: isDefault ? tokens.cardSurface : isSoft ? tokens.cardSoftSurface : "transparent",
           border: isDefault ? `0.5px solid ${tokens.cardBorder}` : "none",
           boxShadow: isDefault ? `0 2px 8px rgba(0,0,0,${tokens.cardShadowOpacity ?? 0.025})` : "none",
-          padding: hasLeadingCoverMedia || hasSplitStub
-            ? "0"
-            : hasLeadingSideMedia
-              ? `${mediaInset}px`
-              : `${cardPad}px`,
+          padding: hasLeadingCoverMedia ? "0" : `${cardPad}px`,
           overflow: variant === "clear" ? "visible" : "hidden",
         };
-        if (hasSplitStub) {
-          const topIds = el.children.slice(0, -2);
-          const footerId = el.children[el.children.length - 1]!;
-          return h(
-            "section",
-            { key, "data-iui": "card", "data-layout": "split", style: cardStyle },
-            h("div", { style: { padding: `${cardPad}px ${cardPad}px ${tokens.spacing.sm}px ${cardPad}px` } }, renderVStack(topIds, "start", false)),
-            h("hr", { style: { width: "100%", border: "none", borderTop: `1px dashed ${tokens.separatorColor}`, margin: "0" } }),
-            h("div", { style: { padding: `${tokens.spacing.md}px ${cardPad}px` } }, renderNode(footerId, false, false))
-          );
-        }
-        if (hasLeadingSideMedia) {
-          return h("section", { key, "data-iui": "card", "data-layout": "media", style: cardStyle }, renderHStack(firstChildNode, true));
-        }
         if (hasLeadingCoverMedia) {
           const restIds = el.children.slice(1);
           const bodyTop = Math.max(mediaInset, tokens.spacing.md);
@@ -700,11 +668,11 @@ export function renderStoreToVNode<TNode>(
             }
           },
           style: {
-            width: mediaSlot ? "104px" : sizeWidth,
-            flex: mediaSlot ? "1 0 104px" : undefined,
-            alignSelf: mediaSlot ? "flex-start" : undefined,
+            width: sizeWidth,
+            flexShrink: sizeToken !== "full" ? 0 : undefined,
+            alignSelf: sizeToken !== "full" && insideRow ? "flex-start" : undefined,
             maxHeight: imageLimit, maxWidth: "100%",
-            aspectRatio: mediaSlot ? "16/9" : ratio && ratio > 0 ? String(ratio) : undefined,
+            aspectRatio: ratio && ratio > 0 ? String(ratio) : undefined,
             objectFit: ratio && (ratio < 0.33 || ratio > 3) ? "contain" : str(el.props.fit, "cover"),
             borderRadius: `${imgRadius}px`,
             display: "block",
@@ -803,11 +771,11 @@ export function renderStoreToVNode<TNode>(
     }
   };
 
-  const renderNode = (nodeId: number, insideRow: boolean, insideGrid: boolean, mediaSlot = false): TNode => {
+  const renderNode = (nodeId: number, insideRow: boolean, insideGrid: boolean): TNode => {
     const n = store.getNode(nodeId);
     if (!n) return h("span", null);
     if (n.kind === "text") return h("span", { key: `t-${n.id}` }, n.text);
-    return renderElement(n, insideRow, insideGrid, mediaSlot);
+    return renderElement(n, insideRow, insideGrid);
   };
 
   if (config.nodeIds) {

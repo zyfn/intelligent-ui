@@ -253,12 +253,12 @@ func themeTokensAndPropRegistryCoverage() {
     #expect(PrimitiveRegistry.buttonVariants == Set(["solid", "soft", "outline", "ghost"]))
 
     // Internal visibility tables stay synced with schema
-    #expect(PrimitiveRegistry.internalProps(for: .row) == Set(["layout", "grow", "scrollable", "gap", "padding", "border"]))
-    #expect(PrimitiveRegistry.internalProps(for: .col) == Set(["layout", "grow", "gap", "padding", "border"]))
-    #expect(PrimitiveRegistry.internalProps(for: .card) == Set(["layout"]))
+    #expect(PrimitiveRegistry.internalProps(for: .row) == Set(["grow", "scrollable", "gap", "padding", "border"]))
+    #expect(PrimitiveRegistry.internalProps(for: .col) == Set(["grow", "gap", "padding", "border"]))
+    #expect(PrimitiveRegistry.internalProps(for: .card).isEmpty)
     #expect(PrimitiveRegistry.internalProps(for: .text).isEmpty)
     for tag: PrimitiveTag in [.card, .row, .col] {
-        #expect(!PrimitiveRegistry.llmVisibleProps(for: tag).contains("layout"))
+        #expect(!PrimitiveRegistry.allowedProps(for: tag).contains("layout"))
     }
     #expect(PrimitiveRegistry.internalProps(for: .icon) == Set(["size"]))
     #expect(PrimitiveRegistry.internalProps(for: .image) == Set(["size"]))

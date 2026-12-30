@@ -55,9 +55,8 @@
       "tier": "core",
       "category": "layout",
       "copySemantics": "inline_join",
-      "internalProps": ["layout", "grow", "scrollable", "gap", "padding", "border"],
+      "internalProps": ["grow", "scrollable", "gap", "padding", "border"],
       "props": {
-        "layout": { "type": "enum", "values": ["balanced", "summary"] },
         "align": { "type": "enum", "values": ["start", "center", "end", "stretch", "baseline"] },
         "justify": { "type": "enum", "values": ["start", "center", "end", "between", "around", "evenly"] },
         "wrap": { "type": "enum", "values": ["nowrap", "wrap"] },
@@ -77,9 +76,8 @@
       "tier": "core",
       "category": "layout",
       "copySemantics": "block_join",
-      "internalProps": ["layout", "grow", "gap", "padding", "border"],
+      "internalProps": ["grow", "gap", "padding", "border"],
       "props": {
-        "layout": { "type": "enum", "values": ["columns"] },
         "align": { "type": "enum", "values": ["start", "center", "end", "stretch"] },
         "justify": { "type": "enum", "values": ["start", "center", "end", "between", "around", "evenly"] },
         "grow": { "type": "boolean" },
@@ -133,9 +131,7 @@
       "tier": "core",
       "category": "layout",
       "copySemantics": "block_join",
-      "internalProps": ["layout"],
       "props": {
-        "layout": { "type": "enum", "values": ["media", "split"] },
         "variant": { "type": "enum", "values": ["default", "soft", "clear"] }
       }
     },

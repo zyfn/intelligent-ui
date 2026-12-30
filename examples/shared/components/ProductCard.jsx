@@ -121,7 +121,7 @@
 
   if (isLeading) {
     return (
-      <Card layout="media" variant="default">
+      <Card variant="default">
         <Row align="stretch">
           <Image
             src={imgSrc}

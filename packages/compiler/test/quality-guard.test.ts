@@ -544,14 +544,18 @@ test("P0-1/P0-3/P1-5/P1-11: constructor escapes, ReDoS/default-param recursion, 
   );
 });
 
-test("Adaptive host layouts remain restricted to trusted composites", () => {
+test("Internal layout props remain restricted to trusted host components and custom layout enums are removed", () => {
   const options = {programId:"scope",fallbackMarkdown:"",stripDisallowedProps:false};
-  for (const input of ['<Row layout="balanced" />','<Col layout="columns" />','<Card layout="split" />']) {
+  for (const input of ['<Row grow={true} />','<Col grow={true} />','<Image src="https://example.com/a.jpg" size="thumb" />']) {
     assert.throws(() => compileMdx(input,options), (e:unknown) =>
       e instanceof CompilerError && e.code === "INTERNAL_PROP_DISALLOWED");
   }
+  for (const input of ['<Row layout="balanced" />','<Col layout="columns" />','<Card layout="split" />']) {
+    assert.throws(() => compileMdx(input,options), (e:unknown) =>
+      e instanceof CompilerError && e.code === "UNKNOWN_PROP");
+  }
   const components = { Sample: defineComponent({
-    source: '() => <Card><Row layout="balanced"><Col><Text>A</Text></Col><Col><Text>B</Text></Col><Col><Text>C</Text></Col></Row></Card>'
+    source: '() => <Card><Row gap="sm"><Col grow={true}><Text>A</Text></Col><Col><Text>B</Text></Col><Col grow={true}><Text>C</Text></Col></Row></Card>'
   }) };
   const {payload}=compileMdx("<Sample />",{...options,components,validateInitialRender:true});
   assert.ok(payload.definitions?.Sample);

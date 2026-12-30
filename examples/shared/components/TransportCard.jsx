@@ -84,7 +84,7 @@
   }
 
   return (
-    <Card variant="default" layout={hasFooter ? "split" : undefined}>
+    <Card variant="default">
       {carrierName ? (
         <Col gap="none">
           <Text variant="caption" weight="semibold" maxLines={1} truncate={true}>{carrierName}</Text>
@@ -113,9 +113,9 @@
         return (
           <Col key={String(idx)} gap="sm">
             {idx > 0 ? <Divider /> : null}
-            <Col layout="columns" gap={hasTime ? "xs" : "sm"}>
+            <Col gap={hasTime ? "xs" : "sm"}>
               {hasTime ? (
-                <Row layout="balanced" gap="sm" align="center">
+                <Row gap="sm" align="center">
                   <Col grow={true} align="start">
                     <Text variant="caption" maxLines={2}>{String(from.name || "")}</Text>
                   </Col>
@@ -125,7 +125,7 @@
                   </Col>
                 </Row>
               ) : (
-                <Row layout="balanced" gap="sm" align="center">
+                <Row gap="sm" align="center">
                   <Col grow={true} align="start">
                     <Text variant="caption" weight="semibold" maxLines={2}>{String(from.name || "")}</Text>
                   </Col>
@@ -140,7 +140,7 @@
                 </Row>
               )}
               {hasTime ? (
-                <Row layout="summary" gap="sm" align={dayLabel ? "end" : "center"}>
+                <Row gap="sm" align={dayLabel ? "end" : "center"}>
                   <Col grow={true} align="start">
                     {from.time ? <Text variant="number-lg" tabularNums={true}>{String(from.time)}</Text> : null}
                   </Col>

@@ -220,10 +220,9 @@
       tier: "core",
       category: "layout",
       copySemantics: "inline_join",
-      allowedProps: ["layout", "align", "justify", "wrap", "grow", "scrollable", "gap", "padding", "border", "surface", "radius", "clip", "key"],
-      internalProps: ["layout", "grow", "scrollable", "gap", "padding", "border"],
+      allowedProps: ["align", "justify", "wrap", "grow", "scrollable", "gap", "padding", "border", "surface", "radius", "clip", "key"],
+      internalProps: ["grow", "scrollable", "gap", "padding", "border"],
       enumProps: {
-        layout: ["balanced", "summary"],
         align: ["start", "center", "end", "stretch", "baseline"],
         justify: ["start", "center", "end", "between", "around", "evenly"],
         wrap: ["nowrap", "wrap"],
@@ -240,10 +239,9 @@
       tier: "core",
       category: "layout",
       copySemantics: "block_join",
-      allowedProps: ["layout", "align", "justify", "grow", "gap", "padding", "border", "surface", "radius", "clip", "key"],
-      internalProps: ["layout", "grow", "gap", "padding", "border"],
+      allowedProps: ["align", "justify", "grow", "gap", "padding", "border", "surface", "radius", "clip", "key"],
+      internalProps: ["grow", "gap", "padding", "border"],
       enumProps: {
-        layout: ["columns"],
         align: ["start", "center", "end", "stretch"],
         justify: ["start", "center", "end", "between", "around", "evenly"],
         gap: ["none", "xs", "sm", "md", "lg", "xl"],
@@ -296,10 +294,8 @@
       tier: "core",
       category: "layout",
       copySemantics: "block_join",
-      allowedProps: ["layout", "variant", "key"],
-      internalProps: ["layout"],
+      allowedProps: ["variant", "key"],
       enumProps: {
-        layout: ["media", "split"],
         variant: ["default", "soft", "clear"]
       }
     },

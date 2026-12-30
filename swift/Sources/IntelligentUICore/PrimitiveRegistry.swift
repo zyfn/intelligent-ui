@@ -143,12 +143,12 @@ public enum PrimitiveRegistry {
 
     /// Machine-checked allowed prop names synced 1:1 with `spec/schema/primitives.schema.json`.
     public static let allowedPropsByTag: [String: Set<String>] = [
-        "row": ["layout", "align", "justify", "wrap", "grow", "gap", "padding", "border", "surface", "radius", "clip", "scrollable"],
-        "col": ["layout", "align", "justify", "grow", "gap", "padding", "border", "surface", "radius", "clip"],
+        "row": ["align", "justify", "wrap", "grow", "gap", "padding", "border", "surface", "radius", "clip", "scrollable"],
+        "col": ["align", "justify", "grow", "gap", "padding", "border", "surface", "radius", "clip"],
         "stack": ["block"],
         "stack-item": ["placement", "decorative"],
         "spacer": [],
-        "card": ["layout", "variant"],
+        "card": ["variant"],
         "grid": ["columns"],
         "carousel": ["activeIndex", "snap", "snapAlign", "onChange"],
         "table": ["columns", "rows", "dividers", "stickyHeader", "emptyLabel"],
@@ -180,9 +180,6 @@ public enum PrimitiveRegistry {
 
     /// Machine-checked enum values synced 1:1 with `spec/schema/primitives.schema.json`.
     public static let enumValuesByProp: [String: [String]] = [
-        "card.layout": ["media", "split"],
-        "col.layout": ["columns"],
-        "row.layout": ["balanced", "summary"],
         "row.align": ["start", "center", "end", "stretch", "baseline"],
         "row.justify": ["start", "center", "end", "between", "around", "evenly"],
         "row.wrap": ["nowrap", "wrap"],
@@ -234,9 +231,8 @@ public enum PrimitiveRegistry {
     /// Layout micro-tuning props open to host-registered components (`allowInternalProps: true`) but hidden from LLM output.
     /// Machine-checked 1:1 with `spec/schema/primitives.schema.json`.
     public static let internalPropsByTag: [String: Set<String>] = [
-        "card": ["layout"],
-        "row": ["layout", "grow", "scrollable", "gap", "padding", "border"],
-        "col": ["layout", "grow", "gap", "padding", "border"],
+        "row": ["grow", "scrollable", "gap", "padding", "border"],
+        "col": ["grow", "gap", "padding", "border"],
         "icon": ["size"],
         "image": ["size"],
         "button": ["iconEnd"],

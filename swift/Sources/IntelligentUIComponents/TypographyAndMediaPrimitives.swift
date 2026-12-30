@@ -334,7 +334,6 @@ private struct CachedRemoteImageView: View {
     let surfaceColor: Color
     let imageLoader: any IntelligentUIImageLoader
     let onPreview: (() -> Void)?
-    var fillsProposal = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var loaded: IUIPlatformImage?
@@ -403,10 +402,7 @@ private struct CachedRemoteImageView: View {
 
     @ViewBuilder
     private func loadedImageView(image: IUIPlatformImage, shape: RoundedRectangle) -> some View {
-        if fillsProposal {
-            Color.clear.overlay { fittedOverlayImage(image, shape: shape) }
-                .clipShape(shape).contentShape(shape)
-        } else if let constrainedSize {
+        if let constrainedSize {
             Color.clear
                 .frame(width: constrainedSize.width, height: constrainedSize.height)
                 .overlay { fittedOverlayImage(image, shape: shape) }
@@ -457,9 +453,7 @@ private struct CachedRemoteImageView: View {
             .foregroundStyle(Color.primary.opacity(0.22))
 
         Group {
-            if fillsProposal {
-                Rectangle().fill(surfaceColor).overlay(shimmerOverlay).overlay(placeholderIcon)
-            } else if let constrainedSize {
+            if let constrainedSize {
                 Rectangle()
                     .fill(surfaceColor)
                     .overlay(shimmerOverlay)
@@ -489,7 +483,6 @@ private struct CachedRemoteImageView: View {
 }
 
 struct ImagePrimitiveView: View {
-    var fillsProposal = false
     let element: VirtualElementNode
     let config: IntelligentUIRenderConfig
 
@@ -520,7 +513,7 @@ struct ImagePrimitiveView: View {
                 ? config.tokens.cornerRadius(for: element.props["radius"]?.stringValue)
                 : config.tokens.radiusMedia
         )
-        let constrainedSize = fillsProposal ? nil : Self.resolvedSize(
+        let constrainedSize = Self.resolvedSize(
             sizeToken: element.props["size"]?.stringValue,
             aspectRatio: validRatio,
             isAccessibilitySize: dynamicTypeSize.isAccessibilitySize
@@ -549,8 +542,7 @@ struct ImagePrimitiveView: View {
                             config.onAction(action)
                         }
                     }
-                },
-                fillsProposal: fillsProposal
+                }
             )
             .id(request)
         } else if !hideOnFailure {

@@ -99,7 +99,6 @@ struct StackItemPrimitiveView: View {
 }
 
 struct CardPrimitiveView: View {
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let store: VirtualNodeStore
     let element: VirtualElementNode
     let config: IntelligentUIRenderConfig
@@ -147,148 +146,66 @@ struct CardPrimitiveView: View {
             let size = firstEl.props["size"]?.stringValue?.lowercased()
             return size == nil || size == "full"
         }()
-        let layout = element.props["layout"]?.stringValue
-        if layout == "split", surfaceMode == .elevated, element.children.count >= 3,
-           store.element(for: element.children[element.children.count - 2])?.type == "divider" {
-            let ticketRadius = max(radius, 20)
-            let notchRadius: CGFloat = 8
-            let topIds = Array(element.children.dropLast(2))
-            let footerId = element.children[element.children.count - 1]
-            let topShape = TicketTopSectionShape(cornerRadius: ticketRadius)
-            let stubShape = TicketStubBottomShape(cornerRadius: ticketRadius, notchRadius: notchRadius)
-            let surfaceFill = config.tokens.cardSurface.swiftUIColor
-            let borderColor = config.tokens.cardBorder.swiftUIColor
 
-            VStack(alignment: .leading, spacing: 0) {
+        Group {
+            if hasLeadingCoverMedia {
+                let flush = store.element(for: element.children[0])?.props["radius"]?.stringValue == "none"
                 VStack(alignment: .leading, spacing: 0) {
-                    AutoSpacedVStack(
-                        store: store,
-                        childIds: topIds,
-                        alignment: .leading,
-                        config: config
-                    )
-                    .padding(.top, padding)
-                    .padding(.horizontal, padding)
-                    .padding(.bottom, CGFloat(config.tokens.spacing.sm))
-                    if insideCarousel {
-                        Spacer(minLength: 0)
-                            .frame(maxWidth: .infinity)
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: alignedFooters ? .infinity : nil, alignment: .topLeading)
-                .clipShape(topShape)
-                .background {
-                    topShape
-                        .fill(surfaceFill)
-                        .shadow(color: Color.black.opacity(config.tokens.cardShadowOpacity), radius: 6, x: 0, y: 1)
-                }
-                .overlay {
-                    TicketTopSectionShape(cornerRadius: ticketRadius, openSeam: true)
-                        .stroke(borderColor, lineWidth: 0.5)
-                        .allowsHitTesting(false)
-                }
-
-                PrimitiveNodeView(store: store, nodeId: footerId, config: config)
-                    .padding(.top, 14)
-                    .padding(.bottom, 10)
-                    .padding(.horizontal, padding)
-                    .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
-                    .overlay(alignment: .top) {
-                        DashedHorizontalLine()
-                            .stroke(
-                                config.tokens.separatorColor.swiftUIColor,
-                                style: StrokeStyle(lineWidth: 1, dash: [3, 3])
-                            )
-                            .frame(height: 1)
-                            .padding(.horizontal, CGFloat(config.tokens.spacing.sm))
-                            .offset(y: notchRadius - 0.5)
-                            .allowsHitTesting(false)
-                    }
-                    .clipShape(stubShape)
-                    .background {
-                        stubShape
-                            .fill(surfaceFill)
-                            .shadow(color: Color.black.opacity(config.tokens.cardShadowOpacity), radius: 6, x: 0, y: 1)
-                    }
-                    .overlay {
-                        TicketStubBottomShape(cornerRadius: ticketRadius, notchRadius: notchRadius, openSeam: true)
-                            .stroke(borderColor, lineWidth: 0.5)
-                            .allowsHitTesting(false)
-                    }
-            }
-            .environment(\.iuiCardDepth, nextDepth)
-            .frame(maxWidth: .infinity, maxHeight: alignedFooters ? .infinity : nil, alignment: .topLeading)
-        } else {
-            Group {
-                if hasLeadingCoverMedia {
-                    let flush = store.element(for: element.children[0])?.props["radius"]?.stringValue == "none"
-                    VStack(alignment: .leading, spacing: 0) {
-                        PrimitiveNodeView(store: store, nodeId: element.children[0], config: config)
-                            .padding(.top, flush ? 0 : mediaInset)
-                            .padding(.horizontal, flush ? 0 : mediaInset)
-                        if element.children.count > 1 {
-                            AutoSpacedVStack(
-                                store: store,
-                                childIds: Array(element.children.dropFirst()),
-                                alignment: .leading,
-                                pinFooter: alignedFooters,
-                                config: config
-                            )
-                            .frame(maxHeight: alignedFooters ? .infinity : nil, alignment: .topLeading)
-                            .padding(.top, max(mediaInset, padding - CGFloat(config.tokens.spacing.unit)))
-                            .padding(.horizontal, padding)
-                            .padding(.bottom, padding)
-                        }
-                    }
-                } else if layout == "media", element.children.count == 1,
-                          let row = store.element(for: element.children[0]), row.type == "row", row.children.count == 2,
-                          let image = store.element(for: row.children[0]), image.type == "image" {
-                    AdaptiveMediaLayout(margin: mediaInset, inset: padding, gap: CGFloat(config.tokens.spacing.md),
-                                        stacked: dynamicTypeSize.isAccessibilitySize) {
-                        ImagePrimitiveView(fillsProposal: true, element: image, config: config)
-                            .frame(minWidth: 0, minHeight: 0)
-                        PrimitiveNodeView(store: store, nodeId: row.children[1], config: config)
-                            .environment(\.iuiInsideStretchRow, true)
-                    }
-                } else {
-                    AutoSpacedVStack(
-                        store: store,
-                        childIds: element.children,
-                        alignment: .leading,
-                        pinFooter: alignedFooters,
-                        config: config
-                    )
-                    .frame(maxHeight: alignedFooters ? .infinity : nil, alignment: .topLeading)
-                    .padding(padding)
-                }
-            }
-            .frame(maxHeight: alignedFooters ? .infinity : nil, alignment: .topLeading)
-            .environment(\.iuiCardDepth, nextDepth)
-            .frame(maxWidth: .infinity, maxHeight: alignedFooters ? .infinity : nil, alignment: .topLeading)
-            .clipShape(shape)
-            .background {
-                switch surfaceMode {
-                case .elevated:
-                    shape
-                        .fill(config.tokens.cardSurface.swiftUIColor)
-                        .shadow(
-                            color: Color.black.opacity(config.tokens.cardShadowOpacity),
-                            radius: 6,
-                            x: 0,
-                            y: 1
+                    PrimitiveNodeView(store: store, nodeId: element.children[0], config: config)
+                        .padding(.top, flush ? 0 : mediaInset)
+                        .padding(.horizontal, flush ? 0 : mediaInset)
+                    if element.children.count > 1 {
+                        AutoSpacedVStack(
+                            store: store,
+                            childIds: Array(element.children.dropFirst()),
+                            alignment: .leading,
+                            pinFooter: alignedFooters,
+                            config: config
                         )
-                case .sunk:
-                    shape.fill(config.tokens.cardSoftSurface.swiftUIColor)
-                case .clear:
-                    EmptyView()
+                        .frame(maxHeight: alignedFooters ? .infinity : nil, alignment: .topLeading)
+                        .padding(.top, max(mediaInset, padding - CGFloat(config.tokens.spacing.unit)))
+                        .padding(.horizontal, padding)
+                        .padding(.bottom, padding)
+                    }
                 }
+            } else {
+                AutoSpacedVStack(
+                    store: store,
+                    childIds: element.children,
+                    alignment: .leading,
+                    pinFooter: alignedFooters,
+                    config: config
+                )
+                .frame(maxHeight: alignedFooters ? .infinity : nil, alignment: .topLeading)
+                .padding(padding)
             }
-            .overlay {
-                if surfaceMode == .elevated {
-                    shape
-                        .strokeBorder(config.tokens.cardBorder.swiftUIColor, lineWidth: 0.5)
-                        .allowsHitTesting(false)
-                }
+        }
+        .frame(maxHeight: alignedFooters ? .infinity : nil, alignment: .topLeading)
+        .environment(\.iuiCardDepth, nextDepth)
+        .frame(maxWidth: .infinity, maxHeight: alignedFooters ? .infinity : nil, alignment: .topLeading)
+        .clipShape(shape)
+        .background {
+            switch surfaceMode {
+            case .elevated:
+                shape
+                    .fill(config.tokens.cardSurface.swiftUIColor)
+                    .shadow(
+                        color: Color.black.opacity(config.tokens.cardShadowOpacity),
+                        radius: 6,
+                        x: 0,
+                        y: 1
+                    )
+            case .sunk:
+                shape.fill(config.tokens.cardSoftSurface.swiftUIColor)
+            case .clear:
+                EmptyView()
+            }
+        }
+        .overlay {
+            if surfaceMode == .elevated {
+                shape
+                    .strokeBorder(config.tokens.cardBorder.swiftUIColor, lineWidth: 0.5)
+                    .allowsHitTesting(false)
             }
         }
     }
@@ -509,85 +426,6 @@ private struct DashedHorizontalLine: Shape {
         Path { path in
             path.move(to: CGPoint(x: rect.minX, y: rect.midY))
             path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
-        }
-    }
-}
-
-private struct TicketTopSectionShape: Shape {
-    let cornerRadius: CGFloat
-    var openSeam: Bool = false
-
-    func path(in rect: CGRect) -> Path {
-        let r = min(cornerRadius, rect.width / 2, rect.height)
-        return Path { path in
-            path.move(to: CGPoint(x: rect.minX, y: rect.maxY))
-            path.addLine(to: CGPoint(x: rect.minX, y: rect.minY + r))
-            path.addRelativeArc(
-                center: CGPoint(x: rect.minX + r, y: rect.minY + r),
-                radius: r,
-                startAngle: .degrees(180),
-                delta: .degrees(90)
-            )
-            path.addLine(to: CGPoint(x: rect.maxX - r, y: rect.minY))
-            path.addRelativeArc(
-                center: CGPoint(x: rect.maxX - r, y: rect.minY + r),
-                radius: r,
-                startAngle: .degrees(270),
-                delta: .degrees(90)
-            )
-            path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
-            if !openSeam {
-                path.closeSubpath()
-            }
-        }
-    }
-}
-
-private struct TicketStubBottomShape: Shape {
-    let cornerRadius: CGFloat
-    let notchRadius: CGFloat
-    var openSeam: Bool = false
-
-    func path(in rect: CGRect) -> Path {
-        let n = min(notchRadius, max(0, rect.height / 3))
-        let r = min(cornerRadius, rect.width / 2, max(0, rect.height - 2 * n))
-        return Path { path in
-            if openSeam {
-                path.move(to: CGPoint(x: rect.maxX, y: rect.minY))
-            } else {
-                path.move(to: CGPoint(x: rect.minX, y: rect.minY))
-                path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
-            }
-            path.addRelativeArc(
-                center: CGPoint(x: rect.maxX, y: rect.minY + n),
-                radius: n,
-                startAngle: .degrees(270),
-                delta: .degrees(-180)
-            )
-            path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - r))
-            path.addRelativeArc(
-                center: CGPoint(x: rect.maxX - r, y: rect.maxY - r),
-                radius: r,
-                startAngle: .degrees(0),
-                delta: .degrees(90)
-            )
-            path.addLine(to: CGPoint(x: rect.minX + r, y: rect.maxY))
-            path.addRelativeArc(
-                center: CGPoint(x: rect.minX + r, y: rect.maxY - r),
-                radius: r,
-                startAngle: .degrees(90),
-                delta: .degrees(90)
-            )
-            path.addLine(to: CGPoint(x: rect.minX, y: rect.minY + 2 * n))
-            path.addRelativeArc(
-                center: CGPoint(x: rect.minX, y: rect.minY + n),
-                radius: n,
-                startAngle: .degrees(90),
-                delta: .degrees(-180)
-            )
-            if !openSeam {
-                path.closeSubpath()
-            }
         }
     }
 }

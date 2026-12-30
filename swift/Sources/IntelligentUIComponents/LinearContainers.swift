@@ -52,7 +52,6 @@ struct RowPrimitiveView: View {
 
     var body: some View {
         let childElements = element.children.compactMap { store.element(for: $0) }
-        let layout = element.props["layout"]?.stringValue
         let rawAlign = element.props["align"]?.stringValue
         let isStretch = rawAlign == "stretch"
         let justify = element.props["justify"]?.stringValue
@@ -123,13 +122,6 @@ struct RowPrimitiveView: View {
                         PrimitiveNodeView(store: store, nodeId: childId, config: config)
                     }
                 }
-            } else if (layout == "balanced" || layout == "summary"), element.children.count == 3 {
-                BalancedColumns(gap: explicitGap ?? CGFloat(config.tokens.spacing.sm),
-                                bottomAligned: align == .bottom, connectorMinimum: layout == "balanced" ? 64 : nil) {
-                    ForEach(element.children, id: \.self) { id in
-                        PrimitiveNodeView(store: store, nodeId: id, config: config)
-                    }
-                }
             } else if justify == "between", element.children.count == 2, childElements.count == 2,
                       childElements[1].type == "button", childElements[1].props["block"]?.boolValue != true,
                       ["text", "col", "title"].contains(childElements[0].type) {
@@ -198,7 +190,6 @@ struct RowPrimitiveView: View {
 }
 
 struct ColPrimitiveView: View {
-    @Environment(\.dynamicTypeSize) private var typeSize
     let store: VirtualNodeStore
     let element: VirtualElementNode
     let config: IntelligentUIRenderConfig
@@ -231,23 +222,7 @@ struct ColPrimitiveView: View {
             && childElements.count == element.children.count
             && childElements.allSatisfy { $0.type == "checkbox" }
 
-        if element.props["layout"]?.stringValue == "columns", typeSize.isAccessibilitySize, childElements.count == element.children.count,
-           let details = ColumnReadingOrder(childElements, store: store) {
-            VStack(alignment: .leading, spacing: CGFloat(config.tokens.spacing.sm)) {
-                ForEach(details.groups, id: \.self) { group in
-                    VStack(alignment: .leading, spacing: CGFloat(config.tokens.spacing.xs)) {
-                        ForEach(group, id: \.self) { id in
-                            if let text = store.element(for: id), text.type == "text" {
-                                TextPrimitiveView(store: store, element: leading(text), config: config)
-                            } else {
-                                PrimitiveNodeView(store: store, nodeId: id, config: config)
-                            }
-                        }
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        } else if isPureChecklist && distribution == nil {
+        if isPureChecklist && distribution == nil {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(element.children.enumerated()), id: \.element) { idx, childId in
                     if idx > 0 {
@@ -304,13 +279,6 @@ struct ColPrimitiveView: View {
                 }
             }
         }
-    }
-
-    private func leading(_ text: VirtualElementNode) -> VirtualElementNode {
-        var copy = text
-        copy.props["textAlign"] = .string("start")
-        copy.props["maxLines"] = nil
-        return copy
     }
 
     private func mapHorizontalAlignment(_ value: String?) -> HorizontalAlignment {
