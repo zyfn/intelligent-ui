@@ -44,7 +44,7 @@ function isNonEmptyObject(value) {
  * - `structuredContent`: structured JSON object consumed by host / UI components.
  * - `_meta`: protocol/technical metadata only (never domain content or UI envelopes).
  * @param {{ content?: unknown, structuredContent?: Record<string, unknown>, _meta?: Record<string, unknown>, isError?: boolean }} [params]
- * @returns {import("@intelligent-ui/protocol").CallToolResult}
+ * @returns {import("./define-tool").CallToolResult}
  */
 export function createCallToolResult({ content, structuredContent, _meta, isError } = {}) {
   const text =

@@ -426,7 +426,7 @@ export const PRIMITIVES: readonly PrimitiveSpec[] = [
     tier: "core",
     category: "media_overlay",
     copySemantics: "image_alt",
-    allowedProps: ["id", "src", "alt", "size", "aspectRatio", "fit", "radius", "fallback", "hideOnFailure", "key"],
+    allowedProps: ["src", "alt", "size", "aspectRatio", "fit", "radius", "fallback", "hideOnFailure", "key"],
     internalProps: ["size"],
     enumProps: {
       size: ["thumb", "sm", "md", "lg", "full"],

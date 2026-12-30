@@ -3,9 +3,15 @@
  * imported directly from the shared real `.jsx` component library (`examples/shared/components/`).
  */
 import { defineComponent } from "@intelligent-ui/compiler";
-import { createStandardComponents } from "../../../../../shared/components/index.mjs";
+import {
+  createHydratingPrimitiveWrappers,
+  createStandardComponents,
+} from "../../../../../shared/components/index.mjs";
 
-export const AGENT_COMPONENTS = createStandardComponents(defineComponent);
+export const AGENT_COMPONENTS = {
+  ...createStandardComponents(defineComponent),
+  ...createHydratingPrimitiveWrappers(defineComponent),
+};
 
 /** Public host component names exposed to the LLM (internal helpers omitted). */
 export const AGENT_COMPONENT_NAMES = Object.entries(AGENT_COMPONENTS)

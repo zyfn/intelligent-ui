@@ -11,13 +11,14 @@ import {
   PublicErrorBoundary,
   RenderRevisionCtx,
   useComponentResultHook,
+  useComponentResultsHook,
   useHostContextHook,
 } from "./react-boundaries.js";
 import type { NodeErrorRecord } from "./react-host.js";
 import {
   isFatalSandboxError,
   safeKey,
-  sanitizeAndHydrateJsx,
+  sanitizeJsxProps,
 } from "./runtime-guards.js";
 import { useNamedState, type ProgramStateStore } from "./state-store.js";
 
@@ -184,7 +185,7 @@ export function buildRuntimeFacades(ctx: FacadeContext): void {
         return React.createElement(React.Fragment, props, ...children);
       }
       if (typeof type === "string") {
-        const resolved = sanitizeAndHydrateJsx(ctx, type, props, isLlm);
+        const resolved = sanitizeJsxProps(type, props, isLlm);
         return React.createElement(type, resolved, ...children);
       }
       if (typeof type === "function") {
@@ -249,6 +250,7 @@ export function buildRuntimeFacades(ctx: FacadeContext): void {
       ErrorBoundary: PublicErrorBoundary,
       useHostContext: useHostContextHook,
       useComponentResult: useComponentResultHook,
+      useComponentResults: useComponentResultsHook,
       useAction: makeUseAction(true),
     })
   );

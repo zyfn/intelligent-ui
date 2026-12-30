@@ -10,27 +10,6 @@ export type ComponentResultEnvelope =
       readonly retryable: boolean;
     };
 
-/**
- * Standard Model Context Protocol (MCP) `CallToolResult` envelope:
- * - `content`: model-readable text blocks (compact facts and short IDs).
- * - `structuredContent`: structured JSON consumed by host / UI components (e.g. `componentResults`).
- * - `_meta`: protocol/technical metadata only.
- */
-interface ToolTextContent {
-  readonly type: "text";
-  readonly text: string;
-}
-
-export interface CallToolResult {
-  readonly content: readonly ToolTextContent[];
-  readonly structuredContent?: {
-    readonly componentResults?: Record<string, ComponentResultEnvelope>;
-    readonly [key: string]: unknown;
-  };
-  readonly _meta?: Record<string, unknown>;
-  readonly isError?: boolean;
-}
-
 export interface CallbackHandle {
   readonly $cb: number;
 }

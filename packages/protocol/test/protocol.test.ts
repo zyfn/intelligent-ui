@@ -9,6 +9,7 @@ import {
   detectRenderAnomalies,
   hasLoneSurrogate,
   isGestureRequiredAction,
+  mergeUIProgramPayload,
   parseStandardAction,
   parseUIProgramPayload,
   PatchOpCode,
@@ -19,6 +20,7 @@ import {
   validateStateSnapshot,
   VirtualNodeStore,
   type ActionEnvelope,
+  type UIProgramPayload,
 } from "@intelligent-ui/protocol";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -211,7 +213,7 @@ test("detectRenderAnomalies catches malformed runtime text without false positiv
   assert.deepEqual(chartSpec?.enumProps?.layout, ["vertical", "horizontal"]);
   assert.equal(PRIMITIVE_BY_TAG.get("timeline"), undefined);
   assert.ok(PRIMITIVE_BY_TAG.get("segmented-control"));
-  assert.ok(PRIMITIVE_BY_TAG.get("image")?.allowedProps.includes("id"));
+  assert.equal(PRIMITIVE_BY_TAG.get("image")?.allowedProps.includes("id"), false);
   assert.ok(PRIMITIVE_BY_TAG.get("text")?.allowedProps.includes("lineThrough"));
   assert.equal(PRIMITIVE_BY_TAG.get("svg")?.allowedProps.includes("elements"), false);
 });
@@ -513,4 +515,53 @@ test("Protocol edge hardening: SetProp forbidden keys, Markdown export formattin
       fallbackMarkdown: "ok",
     })
   );
+});
+
+test("mergeUIProgramPayload merges definitions/componentResults monotonically, guards generation order, and filters prototype keys", () => {
+  const p2: UIProgramPayload = {
+    version: 1,
+    programId: "prog-1",
+    generation: 2,
+    code: "gen2",
+    definitions: { A: "defA" },
+    componentResults: {
+      r1: { status: "resolved", state: { v: 1 } },
+      r2: { status: "pending" },
+    },
+    requiredPrimitives: ["map"],
+    fallbackMarkdown: "fb2",
+  };
+
+  // Null prior or switched programId returns incoming verbatim
+  assert.equal(mergeUIProgramPayload(null, p2), p2);
+  assert.equal(mergeUIProgramPayload(undefined, p2), p2);
+  const switched: UIProgramPayload = { version: 1, programId: "prog-2", generation: 1, code: "other", fallbackMarkdown: "other" };
+  assert.equal(mergeUIProgramPayload(p2, switched), switched);
+
+  // Stale generation returns prior untouched
+  const stale: UIProgramPayload = { version: 1, programId: "prog-1", generation: 1, code: "stale", fallbackMarkdown: "stale" };
+  assert.equal(mergeUIProgramPayload(p2, stale), p2);
+
+  // Same programId >= generation merges definitions safely and never downgrades resolved -> pending
+  const incoming: UIProgramPayload = {
+    version: 1,
+    programId: "prog-1",
+    generation: 3,
+    code: "gen3",
+    definitions: JSON.parse('{"B":"defB","__proto__":"bad","constructor":"bad"}'),
+    componentResults: JSON.parse('{"r1":{"status":"pending"},"r2":{"status":"resolved","state":{"v":2}},"prototype":{"status":"pending"}}'),
+    fallbackMarkdown: "",
+  };
+  const merged = mergeUIProgramPayload(p2, incoming);
+  assert.equal(merged.generation, 3);
+  assert.equal(merged.code, "gen3");
+  assert.deepEqual(merged.definitions, { A: "defA", B: "defB" });
+  assert.equal(Object.prototype.hasOwnProperty.call(merged.definitions, "__proto__"), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(merged.definitions, "constructor"), false);
+  assert.deepEqual(merged.componentResults, {
+    r1: { status: "resolved", state: { v: 1 } },
+    r2: { status: "resolved", state: { v: 2 } },
+  });
+  assert.deepEqual(merged.requiredPrimitives, ["map"]);
+  assert.equal(merged.fallbackMarkdown, "fb2");
 });

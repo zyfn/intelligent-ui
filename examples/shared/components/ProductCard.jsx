@@ -125,7 +125,7 @@
     return (
       <Card variant="default">
         <Row align="stretch">
-          <Image
+          <image
             src={imgSrc}
             alt={String(imgObj.alt || resolvedTitle || "")}
             size="thumb"
@@ -149,7 +149,7 @@
   return (
     <Card variant="default">
       {hasImg ? (
-        <Image
+        <image
           src={imgSrc}
           alt={String(imgObj.alt || resolvedTitle || "")}
           aspectRatio={16 / 9}

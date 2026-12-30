@@ -488,3 +488,76 @@ test("Audit regressions: getter TOCTOU, <Svg><text> context, Promise/Iterator ha
   const retryBoom = host.updateComponentResults("audit-rollback-res", { r1: { status: "resolved", state: { boom: true } } });
   assert.ok(retryBoom.error, "Rolled-back componentResults must not silently cache failed payload");
 });
+
+test("Handoff regressions: missing componentResult deterministically returns unavailable & useComponentResults supports multi-ID lookup", () => {
+  const host = createSandboxHost();
+
+  // 1. Empty componentResults deterministically returns unavailable (never infinite pending!)
+  const emptyRes = host.mount(
+    "handoff-empty-unavailable",
+    `__iui.render(() => __iui.jsx(__iui.components.Card, { id: "hallucinated" }));`,
+    {
+      Card: `return function Card(p) {
+        const env = __iui.useComponentResult(p.id);
+        return __iui.jsx("text", null, env.status + ":" + (env.code || ""));
+      };`,
+    },
+    {}
+  );
+  assert.equal(emptyRes.error, undefined);
+  assert.deepEqual(emptyRes.accessedComponentResultIds, ["hallucinated"]);
+  const emptyStore = new VirtualNodeStore();
+  emptyStore.apply(emptyRes.ops, 0);
+  assert.equal(emptyStore.exportMarkdown(), "failed:unavailable");
+
+  // 2. Explicit pending still returns pending
+  const explicitPending = host.mount(
+    "handoff-explicit-pending",
+    `__iui.render(() => __iui.jsx(__iui.components.Card, { id: "h1" }));`,
+    {
+      Card: `return function Card(p) {
+        const env = __iui.useComponentResult(p.id);
+        return __iui.jsx("text", null, env.status);
+      };`,
+    },
+    { h1: { status: "pending" } }
+  );
+  assert.equal(explicitPending.error, undefined);
+  const pendStore = new VirtualNodeStore();
+  pendStore.apply(explicitPending.ops, 0);
+  assert.equal(pendStore.exportMarkdown(), "pending");
+
+  // 3. useComponentResults() is host-only (blocked for LLM) and reads multiple IDs with optional tracking
+  const llmBlocked = host.mount(
+    "handoff-llm-no-useComponentResults",
+    `__iui.render(() => __iui.jsx("text", null, typeof __iui.useComponentResults));`
+  );
+  assert.equal(llmBlocked.error, undefined);
+  const blkStore = new VirtualNodeStore();
+  blkStore.apply(llmBlocked.ops, 0);
+  assert.equal(blkStore.exportMarkdown(), "undefined");
+
+  const multiRes = host.mount(
+    "handoff-multi-results",
+    `__iui.render(() => __iui.jsx(__iui.components.Multi, { ids: ["a", "b", "manual"] }));`,
+    {
+      Multi: `return function Multi(p) {
+        const getResult = __iui.useComponentResults();
+        const parts = p.ids.map((id) => {
+          const env = getResult(id, { optional: id === "manual" });
+          return id + "=" + (env.status === "resolved" ? env.state.label : env.status);
+        });
+        return __iui.jsx("text", null, parts.join("|"));
+      };`,
+    },
+    {
+      a: { status: "resolved", state: { label: "Alpha" } },
+      unused: { status: "resolved", state: { label: "Nope" } },
+    }
+  );
+  assert.equal(multiRes.error, undefined);
+  assert.deepEqual(multiRes.accessedComponentResultIds, ["a", "b"]);
+  const multiStore = new VirtualNodeStore();
+  multiStore.apply(multiRes.ops, 0);
+  assert.equal(multiStore.exportMarkdown(), "a=Alpha|b=failed|manual=failed");
+});

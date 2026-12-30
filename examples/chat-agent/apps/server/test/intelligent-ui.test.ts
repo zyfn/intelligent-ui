@@ -20,6 +20,8 @@ test("the installed SDK prompt matches the readable contract and the Pi system p
   assert.equal(readFileSync(join(config.paths.uiContract, "prompt.txt"), "utf8").trim(), SYSTEM_PROMPT);
   assert.ok(assistantSystemPrompt.includes(SYSTEM_PROMPT));
   assert.ok(SYSTEM_PROMPT.includes("<ProductCard>") && !SYSTEM_PROMPT.includes("<PriceDisplay>"));
+  assert.equal((SYSTEM_PROMPT.match(/^- <Image>:/gm) ?? []).length, 1);
+  assert.equal((SYSTEM_PROMPT.match(/^- <Map>:/gm) ?? []).length, 1);
 });
 
 test("Pi stores one reply while MessageBreak bubbles share callbacks and omit empty segments", async t => {

@@ -81,3 +81,50 @@ export function createStandardComponents(defineComponent) {
     }),
   };
 }
+
+/**
+ * Reference A2 same-name primitive wrapper components (`Image`, `Map`) that hydrate
+ * tool-returned `componentResults` IDs via `useComponentResults()` and delegate rendering
+ * directly to the pure lowercase `<image>` / `<map>` primitives.
+ */
+export function createHydratingPrimitiveWrappers(defineComponent) {
+  return {
+    Image: defineComponent({
+      version: "1.0.0",
+      priority: 2,
+      description:
+        "Remote/asset image (e.g. aspectRatio={16/9}). For tool images with a short id, pass id (src and alt hydrate automatically); never invent URLs. Preserve the full subject if a crop would hide evidence.",
+      props: {
+        id: { type: "string" },
+        src: { type: "string" },
+        alt: { type: "string" },
+        aspectRatio: { type: "number" },
+        fit: { type: "string" },
+        radius: { type: "string" },
+        fallback: { type: "string" },
+        hideOnFailure: { type: "boolean" },
+      },
+      propsSummary:
+        'id?, src?, alt?, aspectRatio?: number, fit="cover|contain", radius="none|sm|md|lg|xl|full", fallback?, hideOnFailure?',
+      source: COMPONENT_SOURCES.Image,
+    }),
+
+    Map: defineComponent({
+      version: "1.0.0",
+      priority: 2,
+      description:
+        "Interactive map. For tool entities with a short id, pass { id, group? } (coordinates, photo, and link hydrate automatically); supply lat/lng/title and CRS for other places. Use pins alone when route geometry is unknown.",
+      props: {
+        markers: { type: "array" },
+        routes: { type: "array" },
+        center: { type: "array" },
+        zoom: { type: "number" },
+        crs: { type: "string" },
+        onMarkerClick: { type: "function" },
+      },
+      propsSummary:
+        'markers=[{ id, lat?, lng?, title?, subtitle?, group? }], routes=[{ points?: [[lat, lng], ...], mode?: "line"|"walking"|"driving" (default "line"), group?, color? }], center=[lat, lng], zoom?, crs="wgs84|gcj02|bd09", onMarkerClick?',
+      source: COMPONENT_SOURCES.Map,
+    }),
+  };
+}

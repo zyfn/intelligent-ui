@@ -756,9 +756,9 @@ const { payload } = compileMdx(source, { programId: "demo-1", fallbackMarkdown: 
     groupId: "content-media",
     titleZh: "图片媒体",
     titleEn: "Adaptive image",
-    signature: '<Image id="..." src="..." alt="..." aspectRatio={1.777} fit="cover|contain" radius="none|sm|md|lg|xl|full" hideOnFailure={false} />',
-    summaryZh: "自适应比例图片原语，支持通过 id 自动从 componentResults 水合受控图片 URL、缓存加载、极端比例保护与失败静默折叠（hideOnFailure）。在宿主组件内额外支持 size 缩略图定宽。",
-    summaryEn: "Aspect-ratio-aware image primitive supporting out-of-band `id` hydration from `componentResults`, caching, tap preview, extreme-ratio protection, and `hideOnFailure`. Unlocks `size` inside host components.",
+    signature: '<Image src="..." alt="..." aspectRatio={1.777} fit="cover|contain" radius="none|sm|md|lg|xl|full" hideOnFailure={false} />',
+    summaryZh: "自适应比例图片原语，支持缓存加载、点击预览、极端比例保护与失败静默折叠（hideOnFailure）；在宿主组件内额外支持 size 缩略图定宽。如需按 id 从 componentResults 水合，请由宿主注册同名 Image 包装组件。",
+    summaryEn: "Aspect-ratio-aware image primitive with caching, tap preview, extreme-ratio protection, and `hideOnFailure`; unlocks `size` inside host components. Register a host `Image` wrapper via `useComponentResults()` when hydrating by `id`.",
     presets: [
       {
         id: "ratios",

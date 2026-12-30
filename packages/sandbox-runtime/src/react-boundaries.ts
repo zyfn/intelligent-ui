@@ -24,10 +24,6 @@ const UNAVAILABLE_COMPONENT_RESULT: ComponentResultEnvelope = Object.freeze({
   retryable: false,
 });
 
-const PENDING_COMPONENT_RESULT: ComponentResultEnvelope = Object.freeze({
-  status: "pending",
-});
-
 export const HostContextCtx = React.createContext<HostContext>(DEFAULT_HOST_CONTEXT);
 export const ComponentResultsCtx = React.createContext<ComponentResultsContextValue>({
   results: Object.freeze({}),
@@ -138,15 +134,21 @@ export function useHostContextHook(): HostContext {
 
 const frozenEnvelopeCache = new WeakMap<ComponentResultEnvelope, ComponentResultEnvelope>();
 
-export function useComponentResultHook(key: string): ComponentResultEnvelope {
-  const store = React.useContext(ComponentResultsCtx);
+function readComponentResult(
+  store: ComponentResultsContextValue,
+  key: string,
+  options?: { readonly optional?: boolean }
+): ComponentResultEnvelope {
   const safe = safeKey(key);
   const trimmed = String(safe).trim();
   if (!trimmed) {
     return UNAVAILABLE_COMPONENT_RESULT;
   }
-  store.accessedIds.add(trimmed);
-  if (Object.prototype.hasOwnProperty.call(store.results, trimmed)) {
+  const hasEntry = Object.prototype.hasOwnProperty.call(store.results, trimmed);
+  if (hasEntry || !options?.optional) {
+    store.accessedIds.add(trimmed);
+  }
+  if (hasEntry) {
     const raw = store.results[trimmed];
     if (raw) {
       let cached = frozenEnvelopeCache.get(raw);
@@ -157,8 +159,22 @@ export function useComponentResultHook(key: string): ComponentResultEnvelope {
       return cached;
     }
   }
-  if (Object.keys(store.results).length > 0) {
-    return UNAVAILABLE_COMPONENT_RESULT;
-  }
-  return PENDING_COMPONENT_RESULT;
+  return UNAVAILABLE_COMPONENT_RESULT;
+}
+
+export function useComponentResultHook(key: string): ComponentResultEnvelope {
+  const store = React.useContext(ComponentResultsCtx);
+  return readComponentResult(store, key);
+}
+
+export function useComponentResultsHook(): (
+  id: string,
+  options?: { readonly optional?: boolean }
+) => ComponentResultEnvelope {
+  const store = React.useContext(ComponentResultsCtx);
+  return React.useCallback(
+    (id: string, options?: { readonly optional?: boolean }) =>
+      readComponentResult(store, id, options),
+    [store]
+  );
 }

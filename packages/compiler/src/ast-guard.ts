@@ -69,6 +69,7 @@ export interface CompilerDiagnostic {
   readonly message: string;
   readonly line?: number;
   readonly column?: number;
+  readonly resourceId?: string;
 }
 
 export interface AstGuardReport {
@@ -407,31 +408,113 @@ export function validateAst(program: AstNode, options: GuardOptions = {}): AstGu
         // Trusted local helper component declared inside a host-registered `defineComponent` body.
       } else if (options.registeredComponents?.has(rawTag)) {
         usedComponents.add(rawTag);
+        const wrappedSpec = resolvePrimitiveTag(rawTag);
+        const isSameNameWrapper = Boolean(wrappedSpec && wrappedSpec.jsxName === rawTag);
+        const wrappedInternalProps = new Set(wrappedSpec?.internalProps ?? []);
         const propSpecs = options.componentProps?.[rawTag];
-        if (propSpecs) {
-          const allowedComponentProps = new Set(Object.keys(propSpecs));
+        const allowedComponentProps = propSpecs ? new Set(Object.keys(propSpecs)) : null;
+        if (allowedComponentProps) {
           allowedComponentProps.add("key");
-          const present = new Set<string>();
-          const keptAttrs: AstNode[] = [];
-          for (const attr of openingAttrs) {
-            const propName = String((attr.name as AstNode).name);
-            if (!allowedComponentProps.has(propName)) {
-              if (options.stripDisallowedProps === true && !propName.startsWith("on")) {
-                if (attr.value) visit(attr.value as AstNode, nextInsideSvg);
-                continue;
-              }
+          if (allowInternal && isSameNameWrapper) {
+            for (const p of wrappedInternalProps) allowedComponentProps.add(p);
+          }
+        }
+
+        const present = new Set<string>();
+        const keptAttrs: AstNode[] = [];
+        for (const attr of openingAttrs) {
+          const propName = String((attr.name as AstNode).name);
+          const isInternalWrapperProp =
+            !allowInternal && isSameNameWrapper && wrappedInternalProps.has(propName);
+
+          if (isInternalWrapperProp || (allowedComponentProps && !allowedComponentProps.has(propName))) {
+            if (options.stripDisallowedProps === true && !propName.startsWith("on")) {
+              if (attr.value) visit(attr.value as AstNode, nextInsideSvg);
+              continue;
+            }
+            if (isInternalWrapperProp) {
               throw makeError(
-                "UNKNOWN_PROP",
-                `Prop "${propName}" is not allowed on component "<${rawTag}>".`,
+                "INTERNAL_PROP_DISALLOWED",
+                `Prop "${propName}" on <${rawTag}> is reserved for host-registered components and cannot be emitted directly by LLM output.`,
                 attr
               );
             }
-            present.add(propName);
-            keptAttrs.push(attr);
+            throw makeError(
+              "UNKNOWN_PROP",
+              `Prop "${propName}" is not allowed on component "<${rawTag}>".`,
+              attr
+            );
           }
-          if (keptAttrs.length !== openingAttrs.length) {
-            opening.attributes = keptAttrs;
+
+          const wrappedEnum = isSameNameWrapper ? wrappedSpec?.enumProps?.[propName] : undefined;
+          let strippedEnumAttr = false;
+          if (wrappedEnum && attr.value) {
+            for (const litNode of collectStaticEnumLiteralNodes(attr.value as AstNode)) {
+              const sv = litNode.value as string | number;
+              if (!wrappedEnum.includes(sv)) {
+                if (options.stripDisallowedProps === true) {
+                  if (attr.value) visit(attr.value as AstNode, nextInsideSvg);
+                  pushWarning(
+                    "DROPPED_INVALID_ENUM_PROP",
+                    `Dropped invalid value ${JSON.stringify(sv)} for prop "${propName}" on <${rawTag}> (allowed: ${wrappedEnum.join(", ")}).`,
+                    attr
+                  );
+                  strippedEnumAttr = true;
+                  break;
+                }
+                throw makeError(
+                  "INVALID_PROP_VALUE",
+                  `Invalid value ${JSON.stringify(sv)} for prop "${propName}" on <${rawTag}>. Allowed: ${wrappedEnum.join(", ")}.`,
+                  attr
+                );
+              }
+            }
           }
+          if (strippedEnumAttr) continue;
+
+          if (!allowInternal && isSameNameWrapper && wrappedSpec?.tag === "map" && propName === "markers" && attr.value) {
+            enforceMapMarkersPolicy(
+              attr.value as AstNode,
+              options.stripDisallowedProps === true,
+              (val) => visit(val as AstNode, nextInsideSvg),
+              (key, propNode) =>
+                pushWarning("DROPPED_INTERNAL_MARKER_PROP", `Dropped internal marker field "${key}" on <${rawTag}>.`, propNode as AstNode),
+              (key, propNode) => {
+                throw makeError(
+                  "INTERNAL_PROP_DISALLOWED",
+                  `Marker field "${key}" on <${rawTag}> is reserved for host-registered components and cannot be emitted directly by LLM output.`,
+                  propNode as AstNode
+                );
+              }
+            );
+          }
+
+          if (isSameNameWrapper && wrappedSpec?.tag === "image" && propName === "src" && attr.value) {
+            const attrVal = attr.value as AstNode;
+            const staticSrc =
+              attrVal.type === "JSXExpressionContainer"
+                ? extractStaticString(attrVal.expression as AstNode)
+                : extractStaticString(attrVal);
+            if (staticSrc !== null && staticSrc.trim().length > 0 && !isAllowedActionUrl(staticSrc)) {
+              if (options.stripDisallowedProps === true) {
+                pushWarning("DROPPED_UNSAFE_URL", `Dropped unsafe URL scheme in <${rawTag} src=...>.`, attr);
+                continue;
+              }
+              throw makeError(
+                "UNSAFE_URL",
+                `Unsafe URL scheme in <${rawTag} src=...>. Only http://, https://, or single-slash relative URLs are allowed.`,
+                attr
+              );
+            }
+          }
+
+          present.add(propName);
+          keptAttrs.push(attr);
+        }
+        if (keptAttrs.length !== openingAttrs.length) {
+          opening.attributes = keptAttrs;
+        }
+        if (propSpecs) {
           for (const [propKey, propSpec] of Object.entries(propSpecs)) {
             if (propSpec.required === true && !present.has(propKey)) {
               throw makeError("MISSING_REQUIRED_PROP", `Component "<${rawTag}>" is missing required prop "${propKey}".`, opening);

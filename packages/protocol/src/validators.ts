@@ -557,7 +557,7 @@ export function parseStandardAction(action: ActionEnvelope): StandardAction {
   };
 }
 
-function isComponentResultEnvelope(value: unknown): value is ComponentResultEnvelope {
+export function isComponentResultEnvelope(value: unknown): value is ComponentResultEnvelope {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
   const obj = value as Record<string, unknown>;
   const keys = Object.keys(obj);
@@ -580,6 +580,92 @@ function isComponentResultEnvelope(value: unknown): value is ComponentResultEnve
     );
   }
   return false;
+}
+
+/**
+ * Shallow-merges compiled component definitions while stripping prototype-pollution keys
+ * (`__proto__`, `constructor`, `prototype`) and invalid non-string entries.
+ */
+export function mergeDefinitionsMap(
+  base: Record<string, string> | undefined,
+  incoming: Record<string, string> | undefined
+): Record<string, string> | undefined {
+  if (!incoming || typeof incoming !== "object" || Array.isArray(incoming)) return base;
+  const merged: Record<string, string> = {};
+  if (base && typeof base === "object" && !Array.isArray(base)) {
+    for (const [k, v] of Object.entries(base)) {
+      if (!FORBIDDEN_OBJECT_KEYS.has(k) && typeof v === "string" && v.length > 0) {
+        merged[k] = v;
+      }
+    }
+  }
+  for (const [k, v] of Object.entries(incoming)) {
+    if (!FORBIDDEN_OBJECT_KEYS.has(k) && typeof v === "string" && v.length > 0) {
+      merged[k] = v;
+    }
+  }
+  return Object.keys(merged).length > 0 ? merged : undefined;
+}
+
+/**
+ * Monotonic merge for `componentResults`: a stale `"pending"` envelope never downgrades
+ * an already `"resolved"` or `"failed"` entry, and prototype-pollution keys are ignored.
+ */
+export function mergeComponentResultEnvelopes(
+  base: Record<string, ComponentResultEnvelope> | undefined,
+  incoming: Record<string, ComponentResultEnvelope> | undefined
+): Record<string, ComponentResultEnvelope> | undefined {
+  if (!incoming || typeof incoming !== "object" || Array.isArray(incoming)) return base;
+  const merged: Record<string, ComponentResultEnvelope> = {};
+  if (base && typeof base === "object" && !Array.isArray(base)) {
+    for (const [k, v] of Object.entries(base)) {
+      if (!FORBIDDEN_OBJECT_KEYS.has(k) && v && typeof v === "object") {
+        merged[k] = v;
+      }
+    }
+  }
+  for (const [k, v] of Object.entries(incoming)) {
+    if (FORBIDDEN_OBJECT_KEYS.has(k) || !v || typeof v !== "object") continue;
+    if (v.status === "pending" && merged[k] && merged[k]!.status !== "pending") {
+      continue;
+    }
+    merged[k] = v;
+  }
+  return Object.keys(merged).length > 0 ? merged : undefined;
+}
+
+/**
+ * Pure protocol-level streaming payload merger:
+ * - Returns `incoming` when `prior` is absent or `programId` changed.
+ * - Ignores out-of-order frames (`incoming.generation < prior.generation`) by returning `prior`.
+ * - For the same `programId` at `>= generation`, merges `definitions` (filtering forbidden keys),
+ *   monotonically merges `componentResults` (never downgrading resolved/failed back to pending),
+ *   and takes body fields from `incoming`.
+ */
+export function mergeUIProgramPayload(
+  prior: UIProgramPayload | null | undefined,
+  incoming: UIProgramPayload
+): UIProgramPayload {
+  if (!prior || incoming.programId !== prior.programId) {
+    return incoming;
+  }
+  if (incoming.generation < prior.generation) {
+    return prior;
+  }
+  const definitions = mergeDefinitionsMap(prior.definitions, incoming.definitions);
+  const componentResults = mergeComponentResultEnvelopes(prior.componentResults, incoming.componentResults);
+  const requiredPrimitives = incoming.requiredPrimitives ?? prior.requiredPrimitives;
+  const fallbackMarkdown = incoming.fallbackMarkdown || prior.fallbackMarkdown;
+  return {
+    version: incoming.version,
+    programId: incoming.programId,
+    generation: incoming.generation,
+    code: incoming.code,
+    ...(definitions ? { definitions } : {}),
+    ...(componentResults ? { componentResults } : {}),
+    ...(requiredPrimitives ? { requiredPrimitives } : {}),
+    fallbackMarkdown,
+  };
 }
 
 export function parseUIProgramPayload(raw: unknown): UIProgramPayload {

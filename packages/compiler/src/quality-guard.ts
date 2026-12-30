@@ -1,12 +1,15 @@
 import { interruptedMarkup } from "./stream-text.js";
 import {
   detectRenderAnomalies,
+  isComponentResultEnvelope,
   VirtualNodeStore,
+  type ComponentResultEnvelope,
   type PatchOp,
   type RenderAnomaly,
   type UIProgramPayload,
 } from "@intelligent-ui/protocol";
 import { CompilerError, type CompilerDiagnostic } from "./ast-guard.js";
+import type { StaticComponentResultRefs } from "./component-resolver.js";
 
 const RESIDUAL_TOOL_PATTERNS: readonly RegExp[] = [
   /<[|｜]DSML[|｜][^>\n]*>[\s\S]*?<\/[|｜]DSML[|｜][^>\n]*>/gi,
@@ -119,9 +122,69 @@ export interface CompileWithRepairOutput {
   readonly wasAutoClosed: boolean;
   readonly diagnostics?: readonly CompilerDiagnostic[];
   readonly accessedComponentResultIds?: readonly string[];
+  readonly staticComponentResultRefs?: StaticComponentResultRefs;
   readonly repaired: boolean;
   readonly fellBackToMarkdown: boolean;
   readonly repairDiagnostics?: readonly RepairDiagnostic[];
+}
+
+/**
+ * Validates referenced `componentResults` IDs on terminal compilation, returning structured
+ * diagnostics (`MISSING_COMPONENT_RESULT`, `PENDING_COMPONENT_RESULT`, `INVALID_COMPONENT_RESULT`)
+ * so hosts can apply their own repair, fallback, logging, or async-hydration policies.
+ */
+export function validateComponentResultRefs(
+  referencedIds: Iterable<string>,
+  componentResults: Record<string, ComponentResultEnvelope> | undefined
+): CompilerDiagnostic[] {
+  const diagnostics: CompilerDiagnostic[] = [];
+  const seen = new Set<string>();
+  const map = componentResults ?? {};
+
+  for (const rawId of referencedIds) {
+    const id = rawId.trim();
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+
+    if (!Object.prototype.hasOwnProperty.call(map, id)) {
+      diagnostics.push({
+        severity: "warning",
+        code: "MISSING_COMPONENT_RESULT",
+        resourceId: id,
+        message: `Component result "${id}" is missing at finish(); runtime will render it as unavailable.`,
+      });
+      continue;
+    }
+
+    const env = (map as Record<string, unknown>)[id];
+    if (!isComponentResultEnvelope(env)) {
+      diagnostics.push({
+        severity: "warning",
+        code: "INVALID_COMPONENT_RESULT",
+        resourceId: id,
+        message: `Component result "${id}" has an invalid envelope shape.`,
+      });
+      continue;
+    }
+
+    if (env.status === "pending") {
+      diagnostics.push({
+        severity: "warning",
+        code: "PENDING_COMPONENT_RESULT",
+        resourceId: id,
+        message: `Component result "${id}" is still explicitly pending at finish().`,
+      });
+    } else if (env.status === "failed" && env.code === "invalid_result") {
+      diagnostics.push({
+        severity: "warning",
+        code: "INVALID_COMPONENT_RESULT",
+        resourceId: id,
+        message: `Component result "${id}" failed validation (invalid_result).`,
+      });
+    }
+  }
+
+  return diagnostics;
 }
 
 export function buildMarkdownFallbackPayload(

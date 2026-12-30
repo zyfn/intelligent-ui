@@ -16,4 +16,6 @@ export const COMPONENT_SOURCES = Object.freeze({
   WeatherCard: loadJsx("./WeatherCard.jsx"),
   Timeline: loadJsx("./Timeline.jsx"),
   FollowUp: loadJsx("./FollowUp.jsx"),
+  Image: loadJsx("./Image.jsx"),
+  Map: loadJsx("./Map.jsx"),
 });

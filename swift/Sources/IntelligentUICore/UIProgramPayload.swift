@@ -78,6 +78,80 @@ public struct UIProgramPayload: Sendable, Equatable, Codable {
         self.requiredPrimitives = requiredPrimitives
         self.fallbackMarkdown = fallbackMarkdown
     }
+
+    private static let forbiddenMergeKeys: Set<String> = ["__proto__", "constructor", "prototype"]
+
+    /// Shallow-merges compiled component definitions while stripping prototype-pollution keys.
+    public static func mergeDefinitions(
+        _ base: [String: String]?,
+        with incoming: [String: String]?
+    ) -> [String: String]? {
+        guard let incoming else { return base }
+        var out: [String: String] = [:]
+        if let base {
+            for (k, v) in base where !forbiddenMergeKeys.contains(k) && !v.isEmpty {
+                out[k] = v
+            }
+        }
+        for (k, v) in incoming where !forbiddenMergeKeys.contains(k) && !v.isEmpty {
+            out[k] = v
+        }
+        return out.isEmpty ? nil : out
+    }
+
+    /// Monotonic merge for `componentResults`: a stale `.pending` envelope never downgrades
+    /// an already `.resolved` or `.failed` entry, and prototype-pollution keys are ignored.
+    public static func mergeComponentResults(
+        _ base: [String: ComponentResultEnvelope]?,
+        with incoming: [String: ComponentResultEnvelope]?
+    ) -> [String: ComponentResultEnvelope]? {
+        guard let incoming else { return base }
+        var out: [String: ComponentResultEnvelope] = [:]
+        if let base {
+            for (k, v) in base where !forbiddenMergeKeys.contains(k) {
+                out[k] = v
+            }
+        }
+        for (k, v) in incoming where !forbiddenMergeKeys.contains(k) {
+            if case .pending = v, let existing = out[k], existing != .pending {
+                continue
+            }
+            out[k] = v
+        }
+        return out.isEmpty ? nil : out
+    }
+
+    /// Pure protocol-level streaming payload merger:
+    /// - Returns `incoming` when `programId` changed.
+    /// - Ignores out-of-order frames (`incoming.generation < self.generation`) by returning `self`.
+    /// - For the same `programId` at `>= generation`, merges `definitions` (filtering forbidden keys),
+    ///   monotonically merges `componentResults`, and takes body fields from `incoming`.
+    public func merging(_ incoming: UIProgramPayload) -> UIProgramPayload {
+        guard incoming.programId == programId else {
+            return incoming
+        }
+        guard incoming.generation >= generation else {
+            return self
+        }
+        let mergedDefs = Self.mergeDefinitions(definitions, with: incoming.definitions)
+        let mergedResults = Self.mergeComponentResults(componentResults, with: incoming.componentResults)
+        return UIProgramPayload(
+            version: incoming.version,
+            programId: incoming.programId,
+            generation: incoming.generation,
+            code: incoming.code,
+            definitions: mergedDefs,
+            componentResults: mergedResults,
+            requiredPrimitives: incoming.requiredPrimitives ?? requiredPrimitives,
+            fallbackMarkdown: incoming.fallbackMarkdown.isEmpty ? fallbackMarkdown : incoming.fallbackMarkdown
+        )
+    }
+
+    /// Convenience helper matching TS `mergeUIProgramPayload(prior, incoming)`.
+    public static func merge(prior: UIProgramPayload?, incoming: UIProgramPayload) -> UIProgramPayload {
+        guard let prior else { return incoming }
+        return prior.merging(incoming)
+    }
 }
 
 public enum HostThemeMode: String, Sendable, Codable, Equatable {

@@ -5,8 +5,10 @@ import {
   CompilerError,
   createUISession,
   defineComponent,
+  generateSystemPromptSchema,
   pruneComponentResultsByAccessedIds,
 } from "@intelligent-ui/compiler";
+import { createHydratingPrimitiveWrappers } from "../../../examples/shared/components/index.mjs";
 import { VirtualNodeStore } from "@intelligent-ui/protocol";
 import { createSandboxHost } from "@intelligent-ui/sandbox-runtime";
 
@@ -413,20 +415,38 @@ test("UISession prunes componentResults by runtime accessed IDs, streams lazily,
   assert.ok(repaired.payload.fallbackMarkdown.includes("Hotel Twelve"));
 });
 
-test("Map auto-hydrates marker coordinates, title, photo and url from componentResults while blocking LLM imageUrl", () => {
-  // LLM still cannot author imageUrl directly on Map markers
+test("A2 same-name Map/Image wrappers hydrate via useComponentResults while blocking LLM imageUrl/src", () => {
+  const wrappers = createHydratingPrimitiveWrappers(defineComponent);
+
+  // LLM still cannot author imageUrl directly on Map markers (both raw primitive and A2 wrapper)
+  for (const comps of [undefined, wrappers]) {
+    assert.throws(
+      () =>
+        compileMdx(
+          '<Map markers={[{ id: "p1", lat: 30.25, lng: 120.15, title: "Lake", imageUrl: "https://evil.example/a.jpg" }]} />',
+          { programId: "block-llm-map-imageurl", fallbackMarkdown: "x", components: comps }
+        ),
+      (err: unknown) => err instanceof CompilerError && err.code === "INTERNAL_PROP_DISALLOWED"
+    );
+  }
   assert.throws(
-    () =>
-      compileMdx(
-        '<Map markers={[{ id: "p1", lat: 30.25, lng: 120.15, title: "Lake", imageUrl: "https://evil.example/a.jpg" }]} />',
-        { programId: "block-llm-map-imageurl", fallbackMarkdown: "x" }
-      ),
+    () => compileMdx('<Image size="thumb" src="https://cdn.example/a.jpg" />', { programId: "wrap-img-size", fallbackMarkdown: "x", components: wrappers }),
     (err: unknown) => err instanceof CompilerError && err.code === "INTERNAL_PROP_DISALLOWED"
   );
+  assert.throws(
+    () => compileMdx('<Image src="javascript:alert(1)" />', { programId: "wrap-img-js", fallbackMarkdown: "x", components: wrappers }),
+    (err: unknown) => err instanceof CompilerError && err.code === "UNSAFE_URL"
+  );
+
+  // Prompt deduplication: A2-wrapped <Image>/<Map> appear ONCE (under Host Components)
+  const prompt = generateSystemPromptSchema({ components: wrappers, examples: false });
+  assert.equal((prompt.match(/^- <Image>:/gm) ?? []).length, 1);
+  assert.equal((prompt.match(/^- <Map>:/gm) ?? []).length, 1);
 
   const mapSession = createUISession({
     programId: "map-entity-hydration",
     throttleMs: 0,
+    components: wrappers,
     componentResults: {
       h1: {
         status: "resolved",
@@ -457,6 +477,8 @@ test("Map auto-hydrates marker coordinates, title, photo and url from componentR
   const final = mapSession.finish();
   assert.ok(final);
   assert.deepEqual(Object.keys(final.componentResults ?? {}), ["h1"]);
+  assert.ok(final.requiredPrimitives?.includes("map"));
+  assert.equal(mapSession.lastDiagnostics.length, 0);
   assert.equal(final.code.includes("cdn.example"), false);
   assert.equal(final.code.includes("book.example"), false);
   assert.ok(final.fallbackMarkdown.includes("West Lake Villa"));
@@ -468,6 +490,7 @@ test("Map auto-hydrates marker coordinates, title, photo and url from componentR
   assert.deepEqual(mounted.accessedComponentResultIds, ["h1"]);
   const store = new VirtualNodeStore();
   store.apply(mounted.ops, final.generation);
+
   const mapEl = store.findElementsByType("map")[0];
   const markers = mapEl?.props.markers as Array<Record<string, unknown>>;
   assert.equal(markers.length, 2);
@@ -480,10 +503,11 @@ test("Map auto-hydrates marker coordinates, title, photo and url from componentR
   assert.equal(markers[1]!.title, "East Station");
   assert.equal(markers[1]!.imageUrl, undefined);
 
-  // Image auto-hydration + streaming lazy slice + finish() exact pruning
+  // A2 Image wrapper: streaming lazy slice + finish() exact pruning + direct src passthrough
   const imgSession = createUISession({
     programId: "image-entity-hydration",
     throttleMs: 0,
+    components: wrappers,
     componentResults: {
       img1: {
         status: "resolved",
@@ -495,7 +519,7 @@ test("Map auto-hydrates marker coordinates, title, photo and url from componentR
       },
     },
   });
-  const imgFrame = imgSession.push('<Image id="img1" aspectRatio={16 / 9} />');
+  const imgFrame = imgSession.push('<Col><Image id="img1" aspectRatio={16 / 9} /><Image src="https://cdn.example/direct.jpg" alt="Direct" /></Col>');
   assert.ok(imgFrame?.componentResults?.img1, "Streaming frame must lazily include referenced Image entity img1");
   assert.equal("img2" in (imgFrame?.componentResults ?? {}), false, "Streaming frame must omit unreferenced img2");
   const imgFinal = imgSession.finish();
@@ -507,9 +531,11 @@ test("Map auto-hydrates marker coordinates, title, photo and url from componentR
   assert.deepEqual(imgMounted.accessedComponentResultIds, ["img1"]);
   const imgStore = new VirtualNodeStore();
   imgStore.apply(imgMounted.ops, imgFinal.generation);
-  const imgEl = imgStore.findElementsByType("image")[0];
-  assert.equal(imgEl?.props.src, "https://upload.wikimedia.org/arch.jpg");
-  assert.equal(imgEl?.props.alt, "Stone Arch Bridge");
+  const imgs = imgStore.findElementsByType("image");
+  assert.equal(imgs.length, 2);
+  assert.equal(imgs[0]?.props.src, "https://upload.wikimedia.org/arch.jpg");
+  assert.equal(imgs[0]?.props.alt, "Stone Arch Bridge");
+  assert.equal(imgs[1]?.props.src, "https://cdn.example/direct.jpg");
 });
 
 test("Compiler & session edges: stream-closer (comparisons, fragments, comments, empty button), callback assignments, multiline Math, and onlyWhenRichUI code masking", () => {
@@ -603,4 +629,103 @@ test("Compiler & session edges: stream-closer (comparisons, fragments, comments,
     () => compileMdx('<Svg viewBox="0 0 10 10"><Card><Text>no</Text></Card></Svg>', { programId: "svg-child", fallbackMarkdown: "x" }),
     (err: unknown) => err instanceof CompilerError && err.code === "UNKNOWN_PRIMITIVE"
   );
+});
+
+test("Handoff: interactive branch pruning, dynamic Fail-Open, configurable onlyWhenRichUI, and finish() data diagnostics", () => {
+  const ItemCard = defineComponent({
+    props: { id: { type: "string", required: true } },
+    source: `(props) => {
+      const env = useComponentResult(props.id);
+      if (env.status === "pending") return <Text>Loading...</Text>;
+      if (env.status !== "resolved") return <Text>Unavailable</Text>;
+      return <Text>{String(env.state.title)}</Text>;
+    }`,
+  });
+
+  const results = {
+    p1: { status: "resolved" as const, state: { title: "Option One" } },
+    p2: { status: "resolved" as const, state: { title: "Option Two" } },
+    unused: { status: "resolved" as const, state: { title: "Never Used" } },
+  };
+
+  // 1a. Ternary JSX branches retain inactive branch IDs (`p2`) while pruning `unused`
+  const branchUi = createUISession({
+    programId: "branch-prune",
+    throttleMs: 0,
+    components: { ItemCard },
+    componentResults: results,
+  });
+  branchUi.push(
+    `const [tab, setTab] = useState("a");\n<Col><Button label="Switch" onClick={() => setTab("b")} />{tab === "a" ? <ItemCard id="p1" /> : <ItemCard id="p2" />}</Col>`
+  );
+  const branchFinal = branchUi.finish();
+  assert.ok(branchFinal);
+  assert.deepEqual(Object.keys(branchFinal.componentResults ?? {}).sort(), ["p1", "p2"]);
+
+  // 1b. Ternary inside `id={...}` prop retains both static branches
+  const exprUi = createUISession({
+    programId: "expr-prune",
+    throttleMs: 0,
+    components: { ItemCard },
+    componentResults: results,
+  });
+  exprUi.push(`const [tab, setTab] = useState("a");\n<ItemCard id={tab === "a" ? "p1" : "p2"} />`);
+  const exprFinal = exprUi.finish();
+  assert.ok(exprFinal);
+  assert.deepEqual(Object.keys(exprFinal.componentResults ?? {}).sort(), ["p1", "p2"]);
+
+  // 1c. Dynamic expression `id={selectedId}` triggers Fail-Open retaining all results
+  const dynUi = createUISession({
+    programId: "dyn-failopen",
+    throttleMs: 0,
+    components: { ItemCard },
+    componentResults: results,
+  });
+  dynUi.push(`const [selectedId, setSelectedId] = useState("p1");\n<ItemCard id={selectedId} />`);
+  const dynFinal = dynUi.finish();
+  assert.ok(dynFinal);
+  assert.deepEqual(Object.keys(dynFinal.componentResults ?? {}).sort(), ["p1", "p2", "unused"]);
+
+  // 2. Configurable onlyWhenRichUI: disable math/tables so host Markdown handles them
+  const noMathTable = createUISession({
+    programId: "rich-cfg",
+    throttleMs: 0,
+    onlyWhenRichUI: { jsx: true, hooks: true, math: false, tables: false },
+  });
+  assert.equal(noMathTable.push("| A | B |\n| --- | --- |\n| 1 | 2 |\n\n$$x^2$$"), null);
+  assert.equal(noMathTable.finish(), null);
+  noMathTable.reset();
+  assert.ok(noMathTable.push("<Card><Text>Real UI</Text></Card>"));
+
+  const customPred = createUISession({
+    programId: "rich-fn",
+    throttleMs: 0,
+    onlyWhenRichUI: (src) => src.includes("TRIGGER_UI"),
+  });
+  assert.equal(customPred.push("<Card><Text>Skip me</Text></Card>"), null);
+  customPred.reset();
+  assert.ok(customPred.push("<Card><Text>TRIGGER_UI</Text></Card>"));
+
+  // 3. Streaming synthesizes pending for missing IDs; finish() transitions missing to unavailable & emits structured diagnostics
+  const diagUi = createUISession({
+    programId: "diag-session",
+    throttleMs: 0,
+    components: { ItemCard },
+    componentResults: {
+      stillLoading: { status: "pending" },
+      badOne: { status: "failed", code: "invalid_result", retryable: false },
+    },
+  });
+  const streamFrame = diagUi.push('<Col><ItemCard id="missingId" /><ItemCard id="stillLoading" /><ItemCard id="badOne" /></Col>');
+  assert.deepEqual(streamFrame?.componentResults?.missingId, { status: "pending" });
+  const diagFinal = diagUi.finish();
+  assert.ok(diagFinal);
+  // Previously synthesized streaming pending closes out cleanly to unavailable on live clients
+  assert.deepEqual(diagFinal.componentResults?.missingId, { status: "failed", code: "unavailable", retryable: false });
+  // Host's explicit pending stays preserved for post-turn async hydration
+  assert.deepEqual(diagFinal.componentResults?.stillLoading, { status: "pending" });
+  const codesById = Object.fromEntries(diagUi.lastDiagnostics.map((d) => [d.resourceId, d.code]));
+  assert.equal(codesById.missingId, "MISSING_COMPONENT_RESULT");
+  assert.equal(codesById.stillLoading, "PENDING_COMPONENT_RESULT");
+  assert.equal(codesById.badOne, "INVALID_COMPONENT_RESULT");
 });

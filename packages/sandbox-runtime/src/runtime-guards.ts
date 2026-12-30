@@ -5,6 +5,7 @@ import {
   SVG_ALLOWED_ATTRS,
   SVG_ALLOWED_TAGS,
   isAllowedActionUrl,
+  mergeComponentResultEnvelopes,
   type ComponentResultEnvelope,
 } from "@intelligent-ui/protocol";
 
@@ -279,42 +280,16 @@ export function mergeComponentResults(
   existing: Record<string, ComponentResultEnvelope>,
   incoming: Record<string, ComponentResultEnvelope> | undefined
 ): Record<string, ComponentResultEnvelope> {
-  if (!incoming || typeof incoming !== "object" || Array.isArray(incoming)) return existing;
-  const merged: Record<string, ComponentResultEnvelope> = { ...existing };
-  for (const [k, v] of Object.entries(incoming)) {
-    if (FORBIDDEN_OBJECT_KEYS.has(k) || !v || typeof v !== "object") continue;
-    if (v.status === "pending" && merged[k] && merged[k]!.status !== "pending") {
-      continue;
-    }
-    merged[k] = v;
-  }
-  return merged;
-}
-
-function parseFiniteCoord(raw: unknown, min: number, max: number): number | undefined {
-  if (raw === null || raw === undefined || raw === "") return undefined;
-  const n = typeof raw === "number" ? raw : Number(String(raw).trim());
-  return Number.isFinite(n) && n >= min && n <= max ? n : undefined;
-}
-
-function nonEmptyString(raw: unknown): string | undefined {
-  if (typeof raw !== "string") return undefined;
-  const trimmed = raw.trim();
-  return trimmed.length > 0 ? trimmed : undefined;
+  return mergeComponentResultEnvelopes(existing, incoming) ?? existing;
 }
 
 function allowedUrl(raw: unknown): string | undefined {
-  const s = nonEmptyString(raw);
-  return s && isAllowedActionUrl(s) ? s : undefined;
+  if (typeof raw !== "string") return undefined;
+  const trimmed = raw.trim();
+  return trimmed.length > 0 && isAllowedActionUrl(trimmed) ? trimmed : undefined;
 }
 
-interface HydrationContext {
-  readonly componentResults: Record<string, ComponentResultEnvelope>;
-  readonly accessedComponentResultIds: Set<string>;
-}
-
-export function sanitizeAndHydrateJsx(
-  ctx: HydrationContext,
+export function sanitizeJsxProps(
   type: string,
   rawProps: Record<string, unknown> | null,
   isLlm: boolean
@@ -355,21 +330,20 @@ export function sanitizeAndHydrateJsx(
   }
 
   if (props && type === "map") {
-    return hydrateMapProps(ctx, props, isLlm);
+    return sanitizeMapProps(props, isLlm);
   }
   if (props && type === "image") {
-    return hydrateImageProps(ctx, props);
+    return sanitizeImageProps(props);
   }
   return props;
 }
 
-function hydrateMapProps(
-  ctx: HydrationContext,
+function sanitizeMapProps(
   props: Record<string, unknown>,
   stripUntrustedMarkerUrls: boolean
 ): Record<string, unknown> {
   if (!Array.isArray(props.markers)) return props;
-  const hydratedMarkers = props.markers.map((rawMarker) => {
+  const sanitizedMarkers = props.markers.map((rawMarker) => {
     if (!rawMarker || typeof rawMarker !== "object" || Array.isArray(rawMarker)) return rawMarker;
     const marker = rawMarker as Record<string, unknown>;
     const next: Record<string, unknown> = {};
@@ -379,70 +353,14 @@ function hydrateMapProps(
       if ((k === "url" || k === "image" || k === "imageUrl") && !allowedUrl(v)) continue;
       next[k] = v;
     }
-
-    const id = nonEmptyString(marker.id);
-    if (!id || !Object.prototype.hasOwnProperty.call(ctx.componentResults, id)) return next;
-    ctx.accessedComponentResultIds.add(id);
-    const env = ctx.componentResults[id];
-    if (!env || env.status !== "resolved" || !env.state || typeof env.state !== "object" || Array.isArray(env.state)) {
-      return next;
-    }
-    const s = env.state as Record<string, unknown>;
-    const stateLat = parseFiniteCoord(s.lat ?? s.latitude, -90, 90);
-    const stateLng = parseFiniteCoord(s.lng ?? s.lon ?? s.longitude, -180, 180);
-    if (stateLat !== undefined && stateLng !== undefined) {
-      next.lat = stateLat;
-      next.lng = stateLng;
-    }
-    const stateTitle = nonEmptyString(s.title) ?? nonEmptyString(s.name);
-    const stateSubtitle = nonEmptyString(s.subtitle) ?? nonEmptyString(s.address);
-    const stateCrs = nonEmptyString(s.crs);
-    const rawImg = s.imageUrl ?? s.image;
-    const stateImage =
-      allowedUrl(rawImg) ??
-      (rawImg && typeof rawImg === "object" && !Array.isArray(rawImg)
-        ? allowedUrl((rawImg as Record<string, unknown>).src) ?? allowedUrl((rawImg as Record<string, unknown>).url)
-        : undefined);
-    const rawAction =
-      s.action && typeof s.action === "object" && !Array.isArray(s.action)
-        ? (s.action as Record<string, unknown>)
-        : null;
-    const stateUrl =
-      allowedUrl(s.bookingUrl) ??
-      allowedUrl(s.url) ??
-      (rawAction ? allowedUrl(rawAction.url) : undefined);
-
-    if (!nonEmptyString(next.title) && stateTitle) next.title = stateTitle;
-    if (!nonEmptyString(next.subtitle) && stateSubtitle) next.subtitle = stateSubtitle;
-    if (!nonEmptyString(next.crs) && stateCrs) next.crs = stateCrs;
-    if (!allowedUrl(next.imageUrl) && !allowedUrl(next.image) && stateImage) next.imageUrl = stateImage;
-    if (!allowedUrl(next.url) && stateUrl) next.url = stateUrl;
     return next;
   });
-  return { ...props, markers: hydratedMarkers };
+  return { ...props, markers: sanitizedMarkers };
 }
 
-function hydrateImageProps(ctx: HydrationContext, props: Record<string, unknown>): Record<string, unknown> {
+function sanitizeImageProps(props: Record<string, unknown>): Record<string, unknown> {
+  if (props.src === undefined || allowedUrl(props.src)) return props;
   const next: Record<string, unknown> = { ...props };
-  if (next.src !== undefined && !allowedUrl(next.src)) {
-    delete next.src;
-  }
-  const id = nonEmptyString(next.id);
-  if (!id || !Object.prototype.hasOwnProperty.call(ctx.componentResults, id)) return next;
-  ctx.accessedComponentResultIds.add(id);
-  const env = ctx.componentResults[id];
-  if (!env || env.status !== "resolved" || !env.state || typeof env.state !== "object" || Array.isArray(env.state)) {
-    return next;
-  }
-  const s = env.state as Record<string, unknown>;
-  const rawImg = s.imageUrl ?? s.src ?? s.image;
-  const stateSrc =
-    allowedUrl(rawImg) ??
-    (rawImg && typeof rawImg === "object" && !Array.isArray(rawImg)
-      ? allowedUrl((rawImg as Record<string, unknown>).src) ?? allowedUrl((rawImg as Record<string, unknown>).url)
-      : undefined);
-  const stateAlt = nonEmptyString(s.alt) ?? nonEmptyString(s.title) ?? nonEmptyString(s.name);
-  if (stateSrc) next.src = stateSrc;
-  if (!nonEmptyString(next.alt) && stateAlt) next.alt = stateAlt;
+  delete next.src;
   return next;
 }

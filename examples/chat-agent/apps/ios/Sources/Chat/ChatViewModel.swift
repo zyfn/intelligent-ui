@@ -103,9 +103,7 @@ final class ChatViewModel: ObservableObject {
                     if let program = event.uiProgram, let index = active?.messages.indices.last,
                        active?.messages[index].role == "assistant" {
                         let existing = active?.messages[index].uiProgram
-                        if existing?.programId != program.programId || program.generation >= (existing?.generation ?? -1) {
-                            active?.messages[index].uiProgram = Self.mergeStreamingProgram(existing: existing, incoming: program)
-                        }
+                        active?.messages[index].uiProgram = UIProgramPayload.merge(prior: existing, incoming: program)
                     }
                 case "done":
                     if let session = event.session { active = session; updateSessionList(session) }
@@ -192,40 +190,6 @@ final class ChatViewModel: ObservableObject {
             contentWidth: contentWidth.rounded(),
             bodyFontSize: min(40, max(12, bodyFont)),
             secondaryFontSize: min(40, max(12, secondaryFont))
-        )
-    }
-
-    private static func mergeStreamingProgram(existing: UIProgramPayload?, incoming: UIProgramPayload) -> UIProgramPayload {
-        guard let existing, existing.programId == incoming.programId else { return incoming }
-        let mergedDefs: [String: String]? = {
-            if existing.definitions == nil && incoming.definitions == nil { return nil }
-            var merged = existing.definitions ?? [:]
-            if let next = incoming.definitions {
-                for (k, v) in next { merged[k] = v }
-            }
-            return merged
-        }()
-        let mergedResults: [String: ComponentResultEnvelope]? = {
-            if existing.componentResults == nil && incoming.componentResults == nil { return nil }
-            var merged = existing.componentResults ?? [:]
-            if let next = incoming.componentResults {
-                for (k, v) in next {
-                    // Never downgrade an already-resolved or failed entry back to pending during streaming.
-                    if case .pending = v, let existingResult = merged[k], existingResult != .pending { continue }
-                    merged[k] = v
-                }
-            }
-            return merged
-        }()
-        return UIProgramPayload(
-            version: incoming.version,
-            programId: incoming.programId,
-            generation: incoming.generation,
-            code: incoming.code,
-            definitions: mergedDefs,
-            componentResults: mergedResults,
-            requiredPrimitives: incoming.requiredPrimitives ?? existing.requiredPrimitives,
-            fallbackMarkdown: incoming.fallbackMarkdown.isEmpty ? existing.fallbackMarkdown : incoming.fallbackMarkdown
         )
     }
 

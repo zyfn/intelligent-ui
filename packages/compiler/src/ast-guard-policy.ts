@@ -78,6 +78,7 @@ const INTERNAL_ACTION_TYPES: ReadonlySet<string> = new Set(["open_url"]);
 const INTERNAL_MAP_MARKER_KEYS: ReadonlySet<string> = new Set(["image", "imageUrl", "url"]);
 export const INTERNAL_RUNTIME_IDENTIFIERS: ReadonlySet<string> = new Set([
   "useComponentResult",
+  "useComponentResults",
   "useEffect",
   "useReducer",
   "createContext",

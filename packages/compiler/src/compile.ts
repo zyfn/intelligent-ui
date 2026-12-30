@@ -31,6 +31,7 @@ import {
   errorToRepairDiagnostics,
   evaluateRenderedTreeQuality,
   stripResidualToolMarkup,
+  validateComponentResultRefs,
   type CompileRepairFn,
   type CompileWithRepairOutput,
 } from "./quality-guard.js";
@@ -431,7 +432,7 @@ function guardDynamicMemberAccess(ast: AstNode): AstNode {
 const LLM_RUNTIME_PREAMBLE =
   "const { useState, useId, useMemo, useCallback, useRef, useAction, useHostContext, Fragment } = __iui;\n";
 const HOST_RUNTIME_PREAMBLE =
-  "const { useState, useId, useMemo, useCallback, useRef, useEffect, useReducer, createContext, useContext, ErrorBoundary, useComponentResult, useAction, useHostContext, Fragment } = __iui;\n";
+  "const { useState, useId, useMemo, useCallback, useRef, useEffect, useReducer, createContext, useContext, ErrorBoundary, useComponentResult, useComponentResults, useAction, useHostContext, Fragment } = __iui;\n";
 
 function compileComponentDefinition(
   decl: ResolvedComponentDeclaration,
@@ -496,7 +497,7 @@ export function compileMdx(source: string, options: CompileOptions): CompileOutp
     guardReport.usedComponents,
     options.components
   );
-  const rawStaticRefs = extractStaticComponentResultRefs(ast, publicComponents);
+  const rawStaticRefs = extractStaticComponentResultRefs(ast, publicComponents, options.components);
   const staticComponentResultRefs =
     guardReport.usedComponents.length > 0 ||
     rawStaticRefs.ids.length > 0 ||
@@ -725,6 +726,16 @@ export function compileMdx(source: string, options: CompileOptions): CompileOutp
       });
       collectedDiagnostics.push(...quality.diagnostics);
       if (quality.exportedMarkdown) resolvedFallback = quality.exportedMarkdown;
+    }
+  }
+
+  if (!options.streaming) {
+    const referencedIds = new Set<string>([
+      ...(accessedComponentResultIds ?? []),
+      ...(rawStaticRefs.requiredIds ?? []),
+    ]);
+    if (referencedIds.size > 0) {
+      collectedDiagnostics.push(...validateComponentResultRefs(referencedIds, options.componentResults));
     }
   }
 

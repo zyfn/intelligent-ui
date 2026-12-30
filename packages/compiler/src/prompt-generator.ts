@@ -95,7 +95,7 @@ const STRUCTURED_PROP_SHAPES: Readonly<Record<string, string>> = {
  */
 const PRIMITIVE_DESCRIPTIONS: Readonly<Record<string, string>> = {
   chart: "Native chart for a pattern or trend. Use named numeric series, consistent units and real observations. Leave missing samples absent.",
-  map: "Interactive map. For tool entities with a short id, pass { id, group? } (coordinates, photo, and link hydrate automatically); supply lat/lng/title and CRS for other places. Use pins alone when route geometry is unknown.",
+  map: "Interactive map. Supply markers with id, lat, lng, title, optional subtitle/group, and CRS. Use pins alone when route geometry is unknown.",
   svg: `Script-free inline vector graphic using standard SVG JSX children (${[...SVG_ALLOWED_TAGS].join(", ")})`,
   math: "LaTeX math (default inline block=false; inline `$...$` and display `$$...$$` also work in Markdown)",
   grid: "Equal-width grid (sm=3 cols, md=2 cols, lg=1 col). Counts are approximate. Pair comparable items that also read well stacked.",
@@ -112,7 +112,7 @@ const PRIMITIVE_DESCRIPTIONS: Readonly<Record<string, string>> = {
   title: "Section or card heading",
   text: "Styled text or tabular metric",
   badge: "Compact status or category pill for a meaningful difference",
-  image: "Remote/asset image (e.g. aspectRatio={16/9}). For tool images with a short id, pass id (src and alt hydrate automatically); never invent URLs. Preserve the full subject if a crop would hide evidence.",
+  image: "Remote/asset image (e.g. aspectRatio={16/9}). Never invent URLs. Preserve the full subject if a crop would hide evidence.",
   icon: "Lucide icon",
   button: "Clickable action button (accepts label prop or text/<Icon> children)",
   pressable: "Clickable wrapper around child content",
@@ -248,14 +248,16 @@ export function generateSystemPromptSchema(options: PromptGeneratorOptions = {})
   }
 
   const activeExtended = PRIMITIVES.filter(
-    (item) => item.tier === "extended" && enabledExtended.has(item.tag)
+    (item) => item.tier === "extended" && enabledExtended.has(item.tag) && !registeredComponentSet.has(item.jsxName)
   );
   const dataVisualCore = PRIMITIVES.filter(
-    (item) => item.tier === "core" && DATA_VISUAL_CORE_TAGS.has(item.tag)
+    (item) => item.tier === "core" && DATA_VISUAL_CORE_TAGS.has(item.tag) && !registeredComponentSet.has(item.jsxName)
   );
-  lines.push("", "### Data & Visualization");
-  for (const p of [...activeExtended, ...dataVisualCore]) {
-    lines.push(formatPrimitiveLine(p, includeInteractiveForms));
+  if (activeExtended.length > 0 || dataVisualCore.length > 0) {
+    lines.push("", "### Data & Visualization");
+    for (const p of [...activeExtended, ...dataVisualCore]) {
+      lines.push(formatPrimitiveLine(p, includeInteractiveForms));
+    }
   }
 
   const usableCore = PRIMITIVES.filter(
@@ -263,7 +265,8 @@ export function generateSystemPromptSchema(options: PromptGeneratorOptions = {})
       item.tier === "core" &&
       !PROMPT_HIDDEN_CORE_TAGS.has(item.tag) &&
       !DATA_VISUAL_CORE_TAGS.has(item.tag) &&
-      !INTERACTIVE_FORM_TAGS.has(item.tag)
+      !INTERACTIVE_FORM_TAGS.has(item.tag) &&
+      !registeredComponentSet.has(item.jsxName)
   );
   const layoutPrims = usableCore.filter((p) => LAYOUT_CORE_TAGS.has(p.tag));
   const contentPrims = usableCore.filter((p) => CONTENT_CORE_TAGS.has(p.tag));

@@ -789,31 +789,21 @@ test("P0-2 & P1-1/P1-3/P1-4/P1-6/P1-7/P1-10: hardened intrinsics, action TOCTOU,
     "G2:failed:|resolved"
   );
 
-  // Automatic <Image id="..." /> hydration from componentResults (trusted imageUrl & fallback alt, ignoring webpage url)
-  const imgHydrate = call({
+  // Pure <image> primitive does NOT implicitly hydrate business fields from componentResults;
+  // trusted A2 host wrappers use `useComponentResults()` instead.
+  const pureImg = call({
     method: "mount",
-    contextId: "ctx-img-hydrate",
-    code: `__iui.render(() => __iui.jsx("image", { id: "img1", aspectRatio: 1.5 }));`,
+    contextId: "ctx-img-pure",
+    code: `__iui.render(() => __iui.jsx("image", { id: "img1", src: "javascript:alert(1)", aspectRatio: 1.5 }));`,
     componentResults: {
       img1: {
         status: "resolved",
-        state: {
-          id: "img1",
-          title: "West Lake Bridge",
-          imageUrl: "https://upload.wikimedia.org/lake.jpg",
-          url: "https://commons.wikimedia.org/wiki/File:Lake.jpg",
-        },
-      },
-      img2: {
-        status: "resolved",
-        state: { id: "img2", title: "Unused", imageUrl: "https://upload.wikimedia.org/unused.jpg" },
+        state: { id: "img1", title: "West Lake Bridge", imageUrl: "https://upload.wikimedia.org/lake.jpg" },
       },
     },
   });
-  assert.equal(imgHydrate.error, undefined);
-  assert.deepEqual(imgHydrate.accessedComponentResultIds, ["img1"]);
-  const srcOp = imgHydrate.ops.find((op: unknown[]) => op[0] === 5 && op[2] === "src");
-  const altOp = imgHydrate.ops.find((op: unknown[]) => op[0] === 5 && op[2] === "alt");
-  assert.equal(srcOp?.[3], "https://upload.wikimedia.org/lake.jpg");
-  assert.equal(altOp?.[3], "West Lake Bridge");
+  assert.equal(pureImg.error, undefined);
+  assert.equal(pureImg.accessedComponentResultIds, undefined);
+  assert.equal(pureImg.ops.find((op: unknown[]) => op[0] === 5 && op[2] === "src"), undefined);
+  assert.equal(pureImg.ops.find((op: unknown[]) => op[0] === 5 && op[2] === "id"), undefined);
 });

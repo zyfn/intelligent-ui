@@ -239,7 +239,7 @@ func themeTokensAndPropRegistryCoverage() {
 
     // Orthogonal prop additions and pruned dead props stay synced
     #expect(PrimitiveRegistry.allowedPropsByTag.count == 32)
-    #expect(PrimitiveRegistry.allowedProps(for: .image).contains("id"))
+    #expect(!PrimitiveRegistry.allowedProps(for: .image).contains("id"))
     #expect(PrimitiveRegistry.allowedProps(for: .text).contains("lineThrough"))
     #expect(!PrimitiveRegistry.allowedProps(for: .text).contains("strikethrough"))
     #expect(!PrimitiveRegistry.allowedProps(for: .button).contains("action"))
@@ -483,4 +483,46 @@ func coreHardeningRegressions() throws {
         .moveNode(id: 1, parentId: 0, index: 0),
     ], generation: 1)
     #expect(styledColStore.messageSegments == [MessageSegment(index: 0, nodeIds: [1])])
+
+    // Handoff: UIProgramPayload.merging(_:) & UIProgramPayload.merge(prior:incoming:)
+    let p1 = UIProgramPayload(
+        programId: "prog-merge",
+        generation: 2,
+        code: "gen2",
+        definitions: ["A": "defA"],
+        componentResults: [
+            "r1": .resolved(state: ["v": .number(1)]),
+            "r2": .pending,
+        ],
+        requiredPrimitives: ["map"],
+        fallbackMarkdown: "fb2"
+    )
+    let staleGen1 = UIProgramPayload(programId: "prog-merge", generation: 1, code: "stale", fallbackMarkdown: "stale")
+    #expect(p1.merging(staleGen1) == p1)
+
+    let p3 = UIProgramPayload(
+        programId: "prog-merge",
+        generation: 3,
+        code: "gen3",
+        definitions: ["B": "defB", "__proto__": "bad", "constructor": "bad"],
+        componentResults: [
+            "r1": .pending, // must NEVER downgrade resolved -> pending
+            "r2": .resolved(state: ["v": .number(2)]),
+            "prototype": .pending,
+        ],
+        fallbackMarkdown: ""
+    )
+    let merged = p1.merging(p3)
+    #expect(merged.generation == 3)
+    #expect(merged.code == "gen3")
+    #expect(merged.definitions == ["A": "defA", "B": "defB"])
+    #expect(merged.componentResults?["r1"] == .resolved(state: ["v": .number(1)]))
+    #expect(merged.componentResults?["r2"] == .resolved(state: ["v": .number(2)]))
+    #expect(merged.componentResults?["prototype"] == nil)
+    #expect(merged.requiredPrimitives == ["map"])
+    #expect(merged.fallbackMarkdown == "fb2")
+
+    let switched = UIProgramPayload(programId: "prog-other", generation: 1, code: "other", fallbackMarkdown: "other")
+    #expect(p1.merging(switched) == switched)
+    #expect(UIProgramPayload.merge(prior: nil, incoming: switched) == switched)
 }

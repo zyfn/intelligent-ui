@@ -1,9 +1,30 @@
-import type { CallToolResult } from "@intelligent-ui/protocol";
+import type { ComponentResultEnvelope } from "@intelligent-ui/protocol";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import type { JsonValue, TSchema } from "@earendil-works/pi-ai";
 import { safeErrorMessage } from "../errors";
 import { asObject } from "./json";
 import { createCallToolResult } from "./mcp-tool-bridge.mjs";
+
+export interface ToolTextContent {
+  readonly type: "text";
+  readonly text: string;
+}
+
+/**
+ * Standard MCP `CallToolResult` envelope owned by the host tool-bridge layer:
+ * - `content`: model-readable text blocks (compact facts and short IDs).
+ * - `structuredContent`: structured JSON consumed by host / UI components (e.g. `componentResults`).
+ * - `_meta`: protocol/technical metadata only.
+ */
+export interface CallToolResult {
+  readonly content: readonly ToolTextContent[];
+  readonly structuredContent?: {
+    readonly componentResults?: Record<string, ComponentResultEnvelope>;
+    readonly [key: string]: unknown;
+  };
+  readonly _meta?: Record<string, unknown>;
+  readonly isError?: boolean;
+}
 
 export type ToolResultAdapter = (rawResult: unknown, args: Record<string, unknown>) => CallToolResult;
 

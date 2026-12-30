@@ -165,7 +165,7 @@ public enum PrimitiveRegistry {
         "select": ["options", "value", "defaultValue", "placeholder", "clearable", "searchable", "disabled", "onChange"],
         "slider": ["min", "max", "step", "marks", "value", "defaultValue", "disabled", "onChange"],
         "date-picker": ["value", "defaultValue", "min", "max", "placeholder", "clearable", "disabled", "onChange"],
-        "image": ["id", "src", "alt", "aspectRatio", "fit", "size", "radius", "fallback", "hideOnFailure"],
+        "image": ["src", "alt", "aspectRatio", "fit", "size", "radius", "fallback", "hideOnFailure"],
         "icon": ["name", "color", "size"],
         "loading": ["variant", "label", "aspectRatio", "lines"],
         "chart": ["data", "xAxis", "series", "showValueLabels", "valuePrefix", "valueSuffix", "layout", "stacked"],

@@ -20,12 +20,15 @@ Match the user's language in every visible string.
   Props: id: string
 - <Timeline>: Chronological itinerary or numbered milestone sequence composed from Tier-1 primitives.
   Props: title?: string, subtitle?: string, items: [{ time?, step?, title, subtitle?, description?, tags?: string[] }]
+- <Image>: Remote/asset image (e.g. aspectRatio={16/9}). For tool images with a short id, pass id (src and alt hydrate automatically); never invent URLs. Preserve the full subject if a crop would hide evidence.
+  Props: id?, src?, alt?, aspectRatio?: number, fit="cover|contain", radius="none|sm|md|lg|xl|full", fallback?, hideOnFailure?
+- <Map>: Interactive map. For tool entities with a short id, pass { id, group? } (coordinates, photo, and link hydrate automatically); supply lat/lng/title and CRS for other places. Use pins alone when route geometry is unknown.
+  Props: markers=[{ id, lat?, lng?, title?, subtitle?, group? }], routes=[{ points?: [[lat, lng], ...], mode?: "line"|"walking"|"driving" (default "line"), group?, color? }], center=[lat, lng], zoom?, crs="wgs84|gcj02|bd09", onMarkerClick?
 - <FollowUp>: Clickable follow-up suggestion row. Emit 1–3 sibling `<FollowUp />` tags only when logical next steps genuinely help.
   Props: value: string, query?: string
 
 ### Data & Visualization
 - <Chart>: data=[{ [xAxis]: string|number, [dataKey]: number }], xAxis, series=[{ type: "line"|"bar"|"area"|"pie"|"scatter", dataKey, label?, color?, yAxis?: "left"|"right" }], layout="vertical|horizontal", stacked, showValueLabels, valuePrefix, valueSuffix — Native chart for a pattern or trend. Use named numeric series, consistent units and real observations. Leave missing samples absent.
-- <Map>: markers=[{ id, lat?, lng?, title?, subtitle?, group? }], routes=[{ points?: [[lat, lng], ...], mode?: "line"|"walking"|"driving" (default "line"), group?, color? }], center=[lat, lng], zoom, crs="gcj02|wgs84", onMarkerClick — Interactive map. For tool entities with a short id, pass { id, group? } (coordinates, photo, and link hydrate automatically); supply lat/lng/title and CRS for other places. Use pins alone when route geometry is unknown.
 - <Svg>: viewBox, alt — Script-free inline vector graphic using standard SVG JSX children (path, circle, rect, line, polyline, polygon, g, text)
 - <Math>: value, block — LaTeX math (default inline block=false; inline `$...$` and display `$$...$$` also work in Markdown)
 - <Grid>: columns="sm|md|lg" — Equal-width grid (sm=3 cols, md=2 cols, lg=1 col). Counts are approximate. Pair comparable items that also read well stacked.
@@ -46,7 +49,6 @@ Match the user's language in every visible string.
 - <Title>: level=1|2|3, maxLines, truncate, tabularNums, textAlign="start|center|end" — Section or card heading
 - <Text>: variant="body|caption|micro|number-sm|number-md|number-lg", color="default|secondary|tertiary|success|warning|danger|info|highlight", weight="normal|medium|semibold|bold", strong, italic, lineThrough, maxLines, minLines, truncate, textAlign="start|center|end", tabularNums — Styled text or tabular metric
 - <Badge>: color="secondary|success|danger|warning|info|discovery", variant="soft|solid", pill — Compact status or category pill for a meaningful difference
-- <Image>: id, src, alt, aspectRatio: number, fit="cover|contain", radius="none|sm|md|lg|xl|full", fallback, hideOnFailure — Remote/asset image (e.g. aspectRatio={16/9}). For tool images with a short id, pass id (src and alt hydrate automatically); never invent URLs. Preserve the full subject if a crop would hide evidence.
 - <Icon>: name: string (Lucide kebab-case), color="default|secondary|tertiary|success|warning|danger|info" — Lucide icon
 
 ### Actions

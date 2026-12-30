@@ -103,7 +103,7 @@ async function main() {
     setup(build) {
       build.onLoad({ filter: /examples\/shared\/components\/sources\.mjs$/ }, (args) => {
         const compDir = dirname(args.path);
-        const names = ["PriceDisplay", "ProductCard", "TransportCard", "WeatherCard", "Timeline", "FollowUp"];
+        const names = ["PriceDisplay", "ProductCard", "TransportCard", "WeatherCard", "Timeline", "FollowUp", "Image", "Map"];
         const map = {};
         for (const n of names) {
           map[n] = readFileSync(resolve(compDir, `${n}.jsx`), "utf8").trim();

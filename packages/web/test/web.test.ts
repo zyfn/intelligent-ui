@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { PRIMITIVES, VirtualNodeStore, type PatchOp } from "@intelligent-ui/protocol";
-import { compileMdx } from "@intelligent-ui/compiler";
+import { compileMdx, defineComponent } from "@intelligent-ui/compiler";
+import { createHydratingPrimitiveWrappers } from "../../../examples/shared/components/index.mjs";
 import {
   COMPACT_WEB_SPACING,
   DEFAULT_WEB_THEME_TOKENS,
@@ -544,12 +545,13 @@ test("Production Web Icon (full Lucide library), LaTeX Math typesetter, Vector M
   assert.ok(skelHtml.includes('data-iui="skeleton-media"') && skelHtml.includes("Fetching..."));
   await skelCtrl.unmount();
 
-  // 5. Web Map renders hydrated entity thumbnail + safe open_url link action from componentResults
+  // 5. Web Map renders hydrated entity thumbnail + safe open_url link action via A2 Map wrapper
   const { payload: hydratedMapPayload } = compileMdx(
     '<Map crs="wgs84" markers={[{ id: "h1", group: "Day 1" }, { id: "station", lat: 30.291, lng: 120.213, title: "East Station", group: "Day 1" }]} routes={[{ group: "Day 1", mode: "walking" }]} />',
     {
       programId: "web-map-hydrated",
       fallbackMarkdown: "Hangzhou Map",
+      components: createHydratingPrimitiveWrappers(defineComponent),
       componentResults: {
         h1: {
           status: "resolved",

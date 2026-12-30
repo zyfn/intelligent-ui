@@ -4,9 +4,10 @@ import {
   type UIProgramPayload,
 } from "@intelligent-ui/protocol";
 import { compileMdx, compileWithRepair } from "./compile.js";
+import type { CompilerDiagnostic } from "./ast-guard.js";
 import { closeStreamingMdx } from "./stream-closer.js";
 import { previewFallback, waitingForContent } from "./stream-text.js";
-import type { ComponentRegistry } from "./component-resolver.js";
+import type { ComponentRegistry, StaticComponentResultRefs } from "./component-resolver.js";
 import {
   buildMarkdownFallbackPayload,
   stripResidualToolMarkup,
@@ -14,8 +15,20 @@ import {
   type CompileWithRepairOutput,
 } from "./quality-guard.js";
 
-const DISPLAY_MATH_OR_TABLE_RE =
-  /\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|(?:^|\n)[ \t]*\|.+\|[ \t]*\n[ \t]*\|[ \t:|-]+\|/;
+const DISPLAY_MATH_RE = /\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]/;
+const PIPE_TABLE_RE = /(?:^|\n)[ \t]*\|.+\|[ \t]*\n[ \t]*\|[ \t:|-]+\|/;
+
+export interface RichUIDetectionOptions {
+  readonly jsx?: boolean;
+  readonly hooks?: boolean;
+  readonly math?: boolean;
+  readonly tables?: boolean;
+}
+
+export type RichUIDetectionPolicy =
+  | boolean
+  | RichUIDetectionOptions
+  | ((unmaskedSource: string) => boolean);
 
 const INLINE_STATE_RE =
   /(?:^|\n)[ \t]*(?:export\s+)?const\s+(?:[A-Za-z_$][\w$]*|\[[^\]]*\]|\{[^}]*\})\s*=\s*(?:useState|useId|useMemo|useCallback|useRef|useHostContext)\s*\(/;
@@ -43,12 +56,25 @@ function stripMarkdownCodeForDetection(text: string): string {
     .replace(/(`+)[^\n]*?\1/g, "");
 }
 
-function hasRichUiSyntax(text: string, uiTagRe: RegExp): boolean {
+function hasRichUiSyntax(
+  text: string,
+  uiTagRe: RegExp,
+  policy: Exclude<RichUIDetectionPolicy, false>
+): boolean {
   const unmasked = stripMarkdownCodeForDetection(text);
+  if (typeof policy === "function") {
+    return Boolean(policy(unmasked));
+  }
+  const opts: RichUIDetectionOptions = policy === true ? {} : policy;
+  const checkJsx = opts.jsx ?? true;
+  const checkHooks = opts.hooks ?? true;
+  const checkMath = opts.math ?? true;
+  const checkTables = opts.tables ?? true;
   return (
-    uiTagRe.test(unmasked) ||
-    INLINE_STATE_RE.test(unmasked) ||
-    DISPLAY_MATH_OR_TABLE_RE.test(unmasked)
+    (checkJsx && uiTagRe.test(unmasked)) ||
+    (checkHooks && INLINE_STATE_RE.test(unmasked)) ||
+    (checkMath && DISPLAY_MATH_RE.test(unmasked)) ||
+    (checkTables && PIPE_TABLE_RE.test(unmasked))
   );
 }
 
@@ -161,10 +187,13 @@ export interface UISessionOptions {
   /** Automatically unwrap fenced ```` ```mdx / ```jsx ```` blocks emitted by LLMs (default `true`). */
   readonly unwrapFences?: boolean;
   /**
-   * When `true`, returns `null` if the accumulated output contains only plain Markdown prose
-   * (no JSX tags, state hooks, display math, or pipe tables). Default `false` (compiles any content).
+   * Controls when plain Markdown output is skipped (returning `null`):
+   * - `false` (default): compiles any non-empty content.
+   * - `true`: compiles only when JSX tags, hooks, display math, or pipe tables are detected.
+   * - `{ jsx?, hooks?, math?, tables? }`: selectively enable/disable individual rich-UI triggers.
+   * - `(unmaskedSource: string) => boolean`: custom host predicate evaluated on code-stripped text.
    */
-  readonly onlyWhenRichUI?: boolean;
+  readonly onlyWhenRichUI?: RichUIDetectionPolicy;
   /**
    * When `true` (default), `finish()` returns a guaranteed-valid Markdown `UIProgramPayload`
    * if final compilation fails. Set `false` to return `null` on failure.
@@ -188,6 +217,8 @@ export interface UISession {
   readonly componentResults: Record<string, ComponentResultEnvelope> | undefined;
   readonly lastPayload: UIProgramPayload | null;
   readonly lastError: Error | null;
+  /** Structured diagnostics from the most recent `finish()` / `finishWithRepair()` call (e.g. `MISSING_COMPONENT_RESULT`). */
+  readonly lastDiagnostics: readonly CompilerDiagnostic[];
   /**
    * Updates session `componentResults` out-of-band (default shallow merge).
    * The next emitted streaming frame includes the updated `componentResults`; subsequent unchanged
@@ -249,6 +280,7 @@ export function createUISession(options: UISessionOptions): UISession {
   let lastCompileAt: number | null = null;
   let lastPayload: UIProgramPayload | null = null;
   let lastError: Error | null = null;
+  let lastDiagnostics: readonly CompilerDiagnostic[] = [];
   let currentComponentResults: Record<string, ComponentResultEnvelope> | undefined = options.componentResults
     ? { ...options.componentResults }
     : undefined;
@@ -259,26 +291,54 @@ export function createUISession(options: UISessionOptions): UISession {
   let previewVersion = -1;
   let previewOpen = false;
   const sentDefinitions = new Map<string, string>();
+  const synthesizedPendingIds = new Set<string>();
   const uiTagRe = buildUiTagRegex(options.components);
 
   const prepareSource = (): string | null => {
     const text = shouldUnwrapFences ? unwrapMdxFences(buffer, options.components) : buffer.trim();
     if (!text) return null;
-    if (onlyWhenRichUI && !hasRichUiSyntax(text, uiTagRe)) return null;
+    if (onlyWhenRichUI !== false && !hasRichUiSyntax(text, uiTagRe, onlyWhenRichUI)) return null;
     return text;
   };
 
   const applyPrunedComponentResults = (
     payload: UIProgramPayload,
-    accessedIds: readonly string[] | undefined
+    accessedIds: readonly string[] | undefined,
+    staticRefs?: StaticComponentResultRefs
   ): UIProgramPayload => {
-    if (!pruneUnusedComponentResults || !currentComponentResults) return payload;
-    const pruned = pruneComponentResultsByAccessedIds(currentComponentResults, accessedIds);
+    let resolvedResults: Record<string, ComponentResultEnvelope> | undefined;
+    if (!currentComponentResults) {
+      resolvedResults = undefined;
+    } else if (!pruneUnusedComponentResults || staticRefs?.hasDynamicProps) {
+      // Fail-open when pruning is disabled or a data-consuming host component uses dynamic ID props.
+      resolvedResults = { ...currentComponentResults };
+    } else {
+      // Union all statically referenced branch IDs with first-frame dry-run accessed IDs so inactive
+      // interactive branches (e.g. `tab === "a" ? <Card id="p1"/> : <Card id="p2"/>`) are never pruned.
+      const keepIds = new Set<string>([
+        ...(accessedIds ?? []),
+        ...(staticRefs?.ids ?? []),
+      ]);
+      resolvedResults = pruneComponentResultsByAccessedIds(currentComponentResults, [...keepIds]);
+    }
+
+    // Close out any synthesized streaming `pending` placeholders that are still absent at finish()
+    // so live clients transition cleanly from `pending` -> `unavailable` instead of spinning forever.
+    for (const pendingId of synthesizedPendingIds) {
+      if (!currentComponentResults || !Object.prototype.hasOwnProperty.call(currentComponentResults, pendingId)) {
+        resolvedResults = {
+          ...(resolvedResults ?? {}),
+          [pendingId]: { status: "failed", code: "unavailable", retryable: false },
+        };
+      }
+    }
+    synthesizedPendingIds.clear();
+
     const next: UIProgramPayload = {
       ...payload,
-      ...(pruned ? { componentResults: pruned } : {}),
+      ...(resolvedResults ? { componentResults: resolvedResults } : {}),
     };
-    if (!pruned && "componentResults" in next) {
+    if (!resolvedResults && "componentResults" in next) {
       delete (next as { componentResults?: unknown }).componentResults;
     }
     return next;
@@ -302,6 +362,9 @@ export function createUISession(options: UISessionOptions): UISession {
     },
     get lastError() {
       return lastError;
+    },
+    get lastDiagnostics() {
+      return lastDiagnostics;
     },
 
     setComponentResults(next: Record<string, ComponentResultEnvelope>, opts?: { readonly merge?: boolean }): void {
@@ -366,25 +429,34 @@ export function createUISession(options: UISessionOptions): UISession {
           }
         }
 
-        // Lazily attach referenced componentResults on stream; fail open for zero-prop or
-        // non-literal host components whose static prop strings don't directly match result IDs.
+        // Lazily attach referenced componentResults on stream; synthesize explicit `{ status: "pending" }`
+        // ONLY during streaming `push()` for statically required IDs not yet present in `currentComponentResults`.
         const refs = compiledOut.staticComponentResultRefs;
         const hasHostComponent = Boolean(hasCompiledDefs || sentDefinitions.size > 0);
         const hasResultRef = Boolean(
           hasHostComponent || (refs && (refs.ids.length > 0 || refs.hasDynamicProps))
         );
-        if (currentComponentResults && hasResultRef) {
-          const slice =
-            !pruneUnusedComponentResults ||
-            !refs ||
-            refs.hasDynamicProps ||
-            (hasHostComponent && refs.ids.length === 0)
-              ? currentComponentResults
-              : pruneComponentResultsByAccessedIds(currentComponentResults, refs.ids);
-          if (slice && Object.keys(slice).length > 0) {
-            const sliceKey = Object.keys(slice).sort().join("\0");
+        if (hasResultRef) {
+          const baseSlice = currentComponentResults
+            ? (!pruneUnusedComponentResults || !refs || refs.hasDynamicProps
+                ? { ...currentComponentResults }
+                : pruneComponentResultsByAccessedIds(currentComponentResults, refs.ids) ?? {})
+            : {};
+          if (refs?.requiredIds.length) {
+            for (const reqId of refs.requiredIds) {
+              if (!Object.prototype.hasOwnProperty.call(baseSlice, reqId)) {
+                baseSlice[reqId] = { status: "pending" };
+                synthesizedPendingIds.add(reqId);
+              }
+            }
+          }
+          if (Object.keys(baseSlice).length > 0) {
+            const sliceKey = Object.entries(baseSlice)
+              .sort(([a], [b]) => a.localeCompare(b))
+              .map(([k, v]) => `${k}:${v.status}`)
+              .join("\0");
             if (sliceKey !== lastSentResultKeys || componentResultsVersion !== lastSentResultVersion) {
-              payload = { ...payload, componentResults: slice };
+              payload = { ...payload, componentResults: baseSlice };
               lastSentResultKeys = sliceKey;
               lastSentResultVersion = componentResultsVersion;
             }
@@ -436,19 +508,25 @@ export function createUISession(options: UISessionOptions): UISession {
         });
         const finalPayload = applyPrunedComponentResults(
           compiled.payload,
-          compiled.accessedComponentResultIds
+          compiled.accessedComponentResultIds,
+          compiled.staticComponentResultRefs
         );
         generation = nextGen;
         lastCompileAt = clock();
         lastPayload = finalPayload;
         lastError = null;
+        lastDiagnostics = compiled.diagnostics ?? [];
         lastSentResultKeys = finalPayload.componentResults
-          ? Object.keys(finalPayload.componentResults).sort().join("\0")
+          ? Object.entries(finalPayload.componentResults)
+              .sort(([a], [b]) => a.localeCompare(b))
+              .map(([k, v]) => `${k}:${v.status}`)
+              .join("\0")
           : null;
         lastSentResultVersion = componentResultsVersion;
         return finalPayload;
       } catch (err) {
         lastError = err instanceof Error ? err : new Error(String(err));
+        lastDiagnostics = [];
         if (!fallbackOnError) return null;
         const safe = buildMarkdownFallbackPayload(options.programId, nextGen, fallback);
         generation = nextGen;
@@ -492,7 +570,8 @@ export function createUISession(options: UISessionOptions): UISession {
       if (!outcome.fellBackToMarkdown) {
         finalPayload = applyPrunedComponentResults(
           outcome.payload,
-          outcome.accessedComponentResultIds
+          outcome.accessedComponentResultIds,
+          outcome.staticComponentResultRefs
         );
       }
       const finalOutcome: CompileWithRepairOutput =
@@ -501,8 +580,12 @@ export function createUISession(options: UISessionOptions): UISession {
       lastCompileAt = clock();
       lastPayload = finalOutcome.payload;
       lastError = null;
+      lastDiagnostics = finalOutcome.diagnostics ?? [];
       lastSentResultKeys = finalOutcome.payload.componentResults
-        ? Object.keys(finalOutcome.payload.componentResults).sort().join("\0")
+        ? Object.entries(finalOutcome.payload.componentResults)
+            .sort(([a], [b]) => a.localeCompare(b))
+            .map(([k, v]) => `${k}:${v.status}`)
+            .join("\0")
         : null;
       lastSentResultVersion = componentResultsVersion;
       return finalOutcome;
@@ -516,7 +599,9 @@ export function createUISession(options: UISessionOptions): UISession {
       lastCompileAt = null;
       lastPayload = null;
       lastError = null;
+      lastDiagnostics = [];
       sentDefinitions.clear();
+      synthesizedPendingIds.clear();
       lastSentResultKeys = null;
       lastSentResultVersion = -1;
     },

@@ -1,5 +1,8 @@
 import { CallbackHandles } from "./callbacks.js";
 import {
+  mergeComponentResultEnvelopes,
+  mergeDefinitionsMap,
+  mergeUIProgramPayload,
   PRIMITIVE_BY_TAG,
   VirtualNodeStore,
   type ComponentResultEnvelope,
@@ -7,24 +10,7 @@ import {
   type PropValue,
   type UIProgramPayload,
 } from "@intelligent-ui/protocol";
-import { mergeComponentResults } from "@intelligent-ui/sandbox-runtime";
 import { EmbeddedWebSandboxHost, type WebSandboxHostContract, type WebSandboxStepResult } from "./index.js";
-
-function mergeOptionalDefinitions(
-  base: Record<string, string> | undefined,
-  incoming: Record<string, string> | undefined
-): Record<string, string> | undefined {
-  if (!incoming) return base;
-  return { ...(base ?? {}), ...incoming };
-}
-
-function mergeOptionalComponentResults(
-  base: Record<string, ComponentResultEnvelope> | undefined,
-  incoming: Record<string, ComponentResultEnvelope> | undefined
-): Record<string, ComponentResultEnvelope> | undefined {
-  if (!incoming) return base;
-  return mergeComponentResults(base ?? {}, incoming);
-}
 
 type PendingOp =
   | {
@@ -227,20 +213,7 @@ export class WebProgramSessionController {
       const tail = this.queue[this.queue.length - 1];
       if (tail && tail.kind === "load" && tail.payload.programId === payload.programId) {
         // Coalesce adjacent streaming frames for the same program without crossing barriers.
-        const mergedDefinitions = mergeOptionalDefinitions(tail.payload.definitions, payload.definitions);
-        const mergedResults = mergeOptionalComponentResults(tail.payload.componentResults, payload.componentResults);
-        tail.payload =
-          payload.generation >= tail.payload.generation
-            ? {
-                ...payload,
-                ...(mergedDefinitions ? { definitions: mergedDefinitions } : {}),
-                ...(mergedResults ? { componentResults: mergedResults } : {}),
-              }
-            : {
-                ...tail.payload,
-                ...(mergedDefinitions ? { definitions: mergedDefinitions } : {}),
-                ...(mergedResults ? { componentResults: mergedResults } : {}),
-              };
+        tail.payload = mergeUIProgramPayload(tail.payload, payload);
         if (programState !== undefined) tail.programState = programState;
         tail.resolvers.push(resolve);
       } else {
@@ -279,10 +252,10 @@ export class WebProgramSessionController {
 
     if (programState) this.programState = programState;
 
-    const candidateDefinitions = mergeOptionalDefinitions(this.lastDefinitions, payload.definitions);
-    const candidateResults = mergeOptionalComponentResults(this.lastComponentResults, payload.componentResults);
-    const deltaDefinitions = mergeOptionalDefinitions(this.unsyncedDefinitions, payload.definitions);
-    const deltaResults = mergeOptionalComponentResults(this.unsyncedComponentResults, payload.componentResults);
+    const candidateDefinitions = mergeDefinitionsMap(this.lastDefinitions, payload.definitions);
+    const candidateResults = mergeComponentResultEnvelopes(this.lastComponentResults, payload.componentResults);
+    const deltaDefinitions = mergeDefinitionsMap(this.unsyncedDefinitions, payload.definitions);
+    const deltaResults = mergeComponentResultEnvelopes(this.unsyncedComponentResults, payload.componentResults);
 
     const commitCache = () => {
       this.lastPayload = payload;
@@ -330,7 +303,7 @@ export class WebProgramSessionController {
     return new Promise<WebSandboxStepResult>((resolve) => {
       const tail = this.queue[this.queue.length - 1];
       if (tail && tail.kind === "componentResults") {
-        tail.batch = mergeComponentResults(tail.batch, componentResults);
+        tail.batch = mergeComponentResultEnvelopes(tail.batch, componentResults) ?? tail.batch;
         tail.resolvers.push(resolve);
       } else {
         this.queue.push({ kind: "componentResults", batch: { ...componentResults }, resolvers: [resolve] });
@@ -341,9 +314,9 @@ export class WebProgramSessionController {
 
   private async runComponentResults(batch: Record<string, ComponentResultEnvelope>): Promise<WebSandboxStepResult> {
     if (this.permanentlyFailed) return this.failedResult();
-    this.lastComponentResults = mergeComponentResults(this.lastComponentResults ?? {}, batch);
+    this.lastComponentResults = mergeComponentResultEnvelopes(this.lastComponentResults, batch);
     if (!this.mounted) {
-      this.unsyncedComponentResults = mergeOptionalComponentResults(this.unsyncedComponentResults, batch);
+      this.unsyncedComponentResults = mergeComponentResultEnvelopes(this.unsyncedComponentResults, batch);
       return { ops: [] };
     }
     const result = await this.sandbox.updateComponentResults(this.contextId, batch);

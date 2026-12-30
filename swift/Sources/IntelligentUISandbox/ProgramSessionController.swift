@@ -152,62 +152,13 @@ public actor ProgramSessionController {
         return .recovered
     }
 
-    private static func mergedComponentResultsDict(
-        _ base: [String: ComponentResultEnvelope]?,
-        with incoming: [String: ComponentResultEnvelope]?
-    ) -> [String: ComponentResultEnvelope]? {
-        guard let incoming else { return base }
-        var out = base ?? [:]
-        for (k, v) in incoming {
-            if case .pending = v, let existing = out[k], existing != .pending {
-                continue
-            }
-            out[k] = v
-        }
-        return out
-    }
-
-    private static func mergedDefinitionsDict(
-        _ base: [String: String]?,
-        with incoming: [String: String]?
-    ) -> [String: String]? {
-        guard let incoming else { return base }
-        var out = base ?? [:]
-        for (k, v) in incoming {
-            out[k] = v
-        }
-        return out
-    }
-
-    private func mergeComponentResults(_ incoming: [String: ComponentResultEnvelope]) {
-        for (k, v) in incoming {
-            if case .pending = v, let existing = lastComponentResults[k], existing != .pending {
-                continue
-            }
-            lastComponentResults[k] = v
-        }
-    }
-
     @discardableResult
     public func load(payload: UIProgramPayload, hostContext: HostContext = HostContext()) async -> VirtualNodeStore {
         await withCheckedContinuation { cont in
             if case let .load(existingPayload, _, continuations) = queue.last,
                existingPayload.programId == payload.programId {
-                let mergedDefs = Self.mergedDefinitionsDict(existingPayload.definitions, with: payload.definitions)
-                let mergedResults = Self.mergedComponentResultsDict(existingPayload.componentResults, with: payload.componentResults)
-                let winner = payload.generation >= existingPayload.generation ? payload : existingPayload
-                let coalesced = UIProgramPayload(
-                    version: winner.version,
-                    programId: winner.programId,
-                    generation: winner.generation,
-                    code: winner.code,
-                    definitions: mergedDefs,
-                    componentResults: mergedResults,
-                    requiredPrimitives: winner.requiredPrimitives,
-                    fallbackMarkdown: winner.fallbackMarkdown
-                )
                 queue[queue.count - 1] = .load(
-                    payload: coalesced,
+                    payload: existingPayload.merging(payload),
                     hostContext: hostContext,
                     continuations: continuations + [cont]
                 )
@@ -251,32 +202,23 @@ public actor ProgramSessionController {
             return store
         }
 
-        var candidateDefinitions = lastDefinitions
-        if let incomingDefs = effectivePayload.definitions {
-            for (k, v) in incomingDefs {
-                candidateDefinitions[k] = v
-            }
-        }
-        let mergedDefs: [String: String]? = candidateDefinitions.isEmpty ? effectivePayload.definitions : candidateDefinitions
+        let mergedDefs = UIProgramPayload.mergeDefinitions(
+            lastDefinitions.isEmpty ? nil : lastDefinitions,
+            with: effectivePayload.definitions
+        )
+        let candidateDefinitions = mergedDefs ?? [:]
 
-        var candidateComponentResults = lastComponentResults
-        if let incomingComponentResults = effectivePayload.componentResults {
-            for (k, v) in incomingComponentResults {
-                if case .pending = v, let existing = candidateComponentResults[k], existing != .pending {
-                    continue
-                }
-                candidateComponentResults[k] = v
-            }
-        }
-        let mergedComponentResults: [String: ComponentResultEnvelope]? = candidateComponentResults.isEmpty
-            ? effectivePayload.componentResults
-            : candidateComponentResults
+        let mergedComponentResults = UIProgramPayload.mergeComponentResults(
+            lastComponentResults.isEmpty ? nil : lastComponentResults,
+            with: effectivePayload.componentResults
+        )
+        let candidateComponentResults = mergedComponentResults ?? [:]
 
-        let deltaDefinitions = Self.mergedDefinitionsDict(
+        let deltaDefinitions = UIProgramPayload.mergeDefinitions(
             unsyncedDefinitions.isEmpty ? nil : unsyncedDefinitions,
             with: effectivePayload.definitions
         )
-        let deltaResults = Self.mergedComponentResultsDict(
+        let deltaResults = UIProgramPayload.mergeComponentResults(
             unsyncedComponentResults.isEmpty ? nil : unsyncedComponentResults,
             with: effectivePayload.componentResults
         )
@@ -344,7 +286,7 @@ public actor ProgramSessionController {
     public func updateComponentResults(_ componentResults: [String: ComponentResultEnvelope]) async -> VirtualNodeStore {
         await withCheckedContinuation { cont in
             if case let .componentResults(existing, continuations) = queue.last {
-                let merged = Self.mergedComponentResultsDict(existing, with: componentResults) ?? componentResults
+                let merged = UIProgramPayload.mergeComponentResults(existing, with: componentResults) ?? componentResults
                 queue[queue.count - 1] = .componentResults(results: merged, continuations: continuations + [cont])
             } else {
                 queue.append(.componentResults(results: componentResults, continuations: [cont]))
@@ -355,9 +297,12 @@ public actor ProgramSessionController {
 
     private func runUpdateComponentResults(_ batch: [String: ComponentResultEnvelope]) async -> VirtualNodeStore {
         guard !isPermanentlyFailed else { return store }
-        mergeComponentResults(batch)
+        lastComponentResults = UIProgramPayload.mergeComponentResults(
+            lastComponentResults.isEmpty ? nil : lastComponentResults,
+            with: batch
+        ) ?? [:]
         guard isMounted else {
-            unsyncedComponentResults = Self.mergedComponentResultsDict(
+            unsyncedComponentResults = UIProgramPayload.mergeComponentResults(
                 unsyncedComponentResults.isEmpty ? nil : unsyncedComponentResults,
                 with: batch
             ) ?? batch

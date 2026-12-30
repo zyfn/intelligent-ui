@@ -147,48 +147,169 @@ export function resolveComponents(
 }
 
 export interface StaticComponentResultRefs {
+  /** All statically referenced candidate IDs across every branch (used for pruning retention). */
   readonly ids: readonly string[];
+  /** Statically referenced IDs that strictly require hydration (excludes map markers with explicit lat/lng). */
+  readonly requiredIds: readonly string[];
+  /** True when a data-consuming host component receives a dynamic/non-static ID expression (triggers Fail-Open). */
   readonly hasDynamicProps: boolean;
 }
 
+const USE_COMPONENT_RESULT_RE = /\buseComponentResults?\s*\(/;
+const STATIC_HOOK_CALL_RE = /\buseComponentResult\s*\(\s*(?:"([^"\\]+)"|'([^'\\]+)')\s*\)/g;
+const ID_PROP_NAMES = new Set(["id", "ids", "markers"]);
+
+function componentReadsResults(name: string, registry?: ComponentRegistry): boolean {
+  if (!registry) return true;
+  const def = registry[name];
+  if (!def) return false;
+  return USE_COMPONENT_RESULT_RE.test(def.source);
+}
+
+function extractStaticIdsFromComponentSource(source: string): {
+  readonly ids: readonly string[];
+  readonly hasDynamicCall: boolean;
+} {
+  const ids = new Set<string>();
+  STATIC_HOOK_CALL_RE.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = STATIC_HOOK_CALL_RE.exec(source)) !== null) {
+    const val = (match[1] ?? match[2] ?? "").trim();
+    if (val) ids.add(val);
+  }
+  const hasUseResults = /\buseComponentResults\s*\(/.test(source);
+  const allSingleCalls = source.match(/\buseComponentResult\s*\(/g)?.length ?? 0;
+  const staticSingleCalls = [...source.matchAll(STATIC_HOOK_CALL_RE)].length;
+  return {
+    ids: [...ids],
+    hasDynamicCall: hasUseResults || allSingleCalls > staticSingleCalls,
+  };
+}
+
+function staticPropKey(prop: AstNode): string | null {
+  if (prop.type !== "Property") return null;
+  const keyNode = prop.key as AstNode | undefined;
+  if (!prop.computed && keyNode?.type === "Identifier") return String(keyNode.name);
+  return extractStaticString(keyNode);
+}
+
 /**
- * Extracts static string literal prop values passed to host-registered components directly
- * from the parsed AST (used for lazy streaming `componentResults` delivery without regex).
+ * Extracts static component-result ID references across all JSX/ternary/logical branches on
+ * host-registered components directly from the parsed AST (used for lazy streaming delivery,
+ * branch-safe pruning, and terminal data-reference diagnostics).
  */
 export function extractStaticComponentResultRefs(
   ast: AstNode,
-  publicComponents: ReadonlySet<string>
+  publicComponents: ReadonlySet<string>,
+  registry?: ComponentRegistry
 ): StaticComponentResultRefs {
   const ids = new Set<string>();
+  const requiredIds = new Set<string>();
   let hasDynamicProps = false;
 
-  const collectMapMarkerIds = (attrValue: AstNode): void => {
-    const expr = attrValue.type === "JSXExpressionContainer" ? (attrValue.expression as AstNode | undefined) : attrValue;
-    if (!expr || expr.type !== "ArrayExpression") {
+  const collectExprStrings = (
+    expr: AstNode | null | undefined,
+    addToRequired: boolean
+  ): void => {
+    if (!expr || typeof expr !== "object") return;
+    if (expr.type === "JSXExpressionContainer") {
+      collectExprStrings(expr.expression as AstNode | undefined, addToRequired);
+      return;
+    }
+    if (expr.type === "JSXEmptyExpression") return;
+    const staticStr = extractStaticString(expr);
+    if (staticStr !== null) {
+      const trimmed = staticStr.trim();
+      if (trimmed) {
+        ids.add(trimmed);
+        if (addToRequired) requiredIds.add(trimmed);
+      }
+      return;
+    }
+    if (expr.type === "Literal") {
+      // Numeric, boolean, or null literals are not dynamic component result IDs.
+      return;
+    }
+    if (expr.type === "Identifier" && expr.name === "undefined") {
+      return;
+    }
+    if (expr.type === "ConditionalExpression") {
+      collectExprStrings(expr.consequent as AstNode | undefined, addToRequired);
+      collectExprStrings(expr.alternate as AstNode | undefined, addToRequired);
+      return;
+    }
+    if (expr.type === "LogicalExpression") {
+      if (expr.operator === "&&") {
+        collectExprStrings(expr.right as AstNode | undefined, addToRequired);
+      } else {
+        collectExprStrings(expr.left as AstNode | undefined, addToRequired);
+        collectExprStrings(expr.right as AstNode | undefined, addToRequired);
+      }
+      return;
+    }
+    if (expr.type === "ArrayExpression") {
+      for (const elem of (expr.elements as (AstNode | null)[]) ?? []) {
+        if (!elem || elem.type === "SpreadElement") {
+          hasDynamicProps = true;
+          continue;
+        }
+        collectExprStrings(elem, addToRequired);
+      }
+      return;
+    }
+    if (expr.type === "ArrowFunctionExpression" || expr.type === "FunctionExpression") {
+      return;
+    }
+    hasDynamicProps = true;
+  };
+
+  const collectMarkersExpr = (attrValue: AstNode | null | undefined): void => {
+    if (!attrValue || typeof attrValue !== "object") return;
+    const expr =
+      attrValue.type === "JSXExpressionContainer"
+        ? (attrValue.expression as AstNode | undefined)
+        : attrValue;
+    if (!expr || expr.type === "JSXEmptyExpression") return;
+    if (expr.type === "ConditionalExpression") {
+      collectMarkersExpr(expr.consequent as AstNode | undefined);
+      collectMarkersExpr(expr.alternate as AstNode | undefined);
+      return;
+    }
+    if (expr.type === "LogicalExpression") {
+      if (expr.operator === "&&") {
+        collectMarkersExpr(expr.right as AstNode | undefined);
+      } else {
+        collectMarkersExpr(expr.left as AstNode | undefined);
+        collectMarkersExpr(expr.right as AstNode | undefined);
+      }
+      return;
+    }
+    if (expr.type !== "ArrayExpression") {
       hasDynamicProps = true;
       return;
     }
-    for (const elem of ((expr.elements as (AstNode | null)[]) ?? [])) {
+    for (const elem of (expr.elements as (AstNode | null)[]) ?? []) {
       if (!elem || elem.type !== "ObjectExpression") {
         hasDynamicProps = true;
         continue;
       }
-      for (const prop of ((elem.properties as AstNode[]) ?? [])) {
+      const props = (elem.properties as AstNode[]) ?? [];
+      let hasLat = false;
+      let hasLng = false;
+      let idPropVal: AstNode | undefined;
+      for (const prop of props) {
         if (prop.type !== "Property") {
           hasDynamicProps = true;
           continue;
         }
-        const keyNode = prop.key as AstNode | undefined;
-        const propName =
-          !prop.computed && keyNode?.type === "Identifier"
-            ? String(keyNode.name)
-            : keyNode?.type === "Literal" && typeof keyNode.value === "string"
-              ? keyNode.value
-              : null;
-        if (propName !== "id") continue;
-        const staticId = extractStaticString(prop.value as AstNode | undefined);
-        if (staticId !== null) ids.add(staticId);
-        else hasDynamicProps = true;
+        const key = staticPropKey(prop);
+        if (key === "lat") hasLat = true;
+        else if (key === "lng") hasLng = true;
+        else if (key === "id") idPropVal = prop.value as AstNode | undefined;
+      }
+      if (idPropVal) {
+        // Markers without explicit lat/lng require hydration from componentResults; manual pins are optional.
+        collectExprStrings(idPropVal, !(hasLat && hasLng));
       }
     }
   };
@@ -202,60 +323,50 @@ export function extractStaticComponentResultRefs(
     const n = node as AstNode;
     if (n.type === "JSXElement") {
       const opening = n.openingElement as AstNode | undefined;
-      const tagName = opening?.name && typeof (opening.name as AstNode).name === "string"
-        ? String((opening.name as AstNode).name)
-        : "";
-      if (tagName === "Map" || tagName === "map") {
-        for (const attr of ((opening?.attributes as AstNode[]) ?? [])) {
+      const tagName =
+        opening?.name && typeof (opening.name as AstNode).name === "string"
+          ? String((opening.name as AstNode).name)
+          : "";
+      if (publicComponents.has(tagName) && componentReadsResults(tagName, registry)) {
+        const def = registry?.[tagName];
+        const attrs = (opening?.attributes as AstNode[]) ?? [];
+        const declaresKnownIdProp = Boolean(
+          def?.props &&
+            Object.keys(def.props).some((k) => ID_PROP_NAMES.has(k))
+        );
+        let sawIdAttr = false;
+        let sawAnyAttr = false;
+
+        for (const attr of attrs) {
           if (attr.type === "JSXSpreadAttribute") {
             hasDynamicProps = true;
             continue;
           }
           if (attr.type !== "JSXAttribute" || !attr.value) continue;
+          sawAnyAttr = true;
           const attrName = String((attr.name as AstNode | undefined)?.name ?? "");
-          if (attrName === "markers") collectMapMarkerIds(attr.value as AstNode);
-        }
-      } else if (tagName === "Image" || tagName === "image") {
-        for (const attr of ((opening?.attributes as AstNode[]) ?? [])) {
-          if (attr.type === "JSXSpreadAttribute") {
-            hasDynamicProps = true;
-            continue;
-          }
-          if (attr.type !== "JSXAttribute" || !attr.value) continue;
-          const attrName = String((attr.name as AstNode | undefined)?.name ?? "");
-          if (attrName !== "id") continue;
-          const val = attr.value as AstNode;
-          if (val.type === "Literal" && typeof val.value === "string") {
-            ids.add(val.value);
-          } else if (val.type === "JSXExpressionContainer") {
-            const expr = val.expression as AstNode | undefined;
-            const staticId = extractStaticString(expr);
-            if (staticId !== null) ids.add(staticId);
-            else if (expr && expr.type !== "JSXEmptyExpression") hasDynamicProps = true;
+          if (attrName === "markers") {
+            sawIdAttr = true;
+            collectMarkersExpr(attr.value as AstNode);
+          } else if (attrName === "id" || attrName === "ids") {
+            sawIdAttr = true;
+            collectExprStrings(attr.value as AstNode, true);
+          } else if (!declaresKnownIdProp) {
+            // Custom host component without standard `id`/`markers` prop schema: inspect prop conservatively.
+            collectExprStrings(attr.value as AstNode, true);
           }
         }
-      } else if (publicComponents.has(tagName)) {
-        for (const attr of ((opening?.attributes as AstNode[]) ?? [])) {
-          if (attr.type === "JSXSpreadAttribute") {
-            hasDynamicProps = true;
-            continue;
+
+        if (!sawIdAttr && def) {
+          const sourceRefs = extractStaticIdsFromComponentSource(def.source);
+          for (const sid of sourceRefs.ids) {
+            ids.add(sid);
+            requiredIds.add(sid);
           }
-          if (attr.type !== "JSXAttribute" || !attr.value) continue;
-          const val = attr.value as AstNode;
-          if (val.type === "Literal" && typeof val.value === "string") {
-            ids.add(val.value);
-          } else if (val.type === "JSXExpressionContainer") {
-            const expr = val.expression as AstNode | undefined;
-            if (expr?.type === "Literal") {
-              if (typeof expr.value === "string") ids.add(expr.value);
-            } else {
-              const staticId = extractStaticString(expr);
-              if (staticId !== null) {
-                ids.add(staticId);
-              } else if (expr && expr.type !== "JSXEmptyExpression") {
-                hasDynamicProps = true;
-              }
-            }
+          // Fail open only if this component reads results dynamically without a standard optional id prop
+          // (e.g. a zero-prop dynamic component). `<Image src="..." />` omits optional `id` cleanly.
+          if (sourceRefs.hasDynamicCall && !declaresKnownIdProp && !sawAnyAttr) {
+            hasDynamicProps = true;
           }
         }
       }
@@ -267,5 +378,5 @@ export function extractStaticComponentResultRefs(
   };
 
   visit(ast);
-  return { ids: [...ids], hasDynamicProps };
+  return { ids: [...ids], requiredIds: [...requiredIds], hasDynamicProps };
 }
