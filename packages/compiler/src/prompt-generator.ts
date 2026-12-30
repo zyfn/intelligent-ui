@@ -1,9 +1,16 @@
 import {
   FORBIDDEN_PROPS,
   PRIMITIVES,
+  resolvePrimitiveTag,
   SVG_ALLOWED_TAGS,
   type PrimitiveSpec,
 } from "@intelligent-ui/protocol";
+import {
+  INTERACTIVE_FORM_PRIMITIVE_TAGS,
+  resolveCompilerCapabilities,
+  type CompilerCapabilities,
+  type ResolvedCompilerCapabilities,
+} from "./capabilities.js";
 import type { ComponentDefinition, ComponentRegistry } from "./component-resolver.js";
 import {
   DEFAULT_PROMPT_EXAMPLES,
@@ -17,6 +24,11 @@ export interface PromptGeneratorOptions {
   readonly preamble?: string;
   /** Optional host-specific rules appended to `## Rules`. */
   readonly additionalRules?: readonly string[];
+  /**
+   * Unified generation & compilation capability policy shared with `compileMdx` and `createUISession`.
+   * Controls per-primitive enable/disable, `allowStateHooks`, and `allowActions` for LLM-authored MDX.
+   */
+  readonly capabilities?: CompilerCapabilities;
   readonly enabledExtendedPrimitives?: readonly string[];
   readonly components?: ComponentRegistry;
   /**
@@ -27,9 +39,9 @@ export interface PromptGeneratorOptions {
    */
   readonly examples?: readonly PromptExample[] | false;
   /**
-   * Whether to include interactive form controls (`Input`, `Textarea`, `Checkbox`, `RadioGroup`,
-   * `Select`, `Slider`, `DatePicker`) and React `useState()` / `useHostContext()` / `useAction()` docs.
-   * Defaults to `true`.
+   * Shorthand preset disabling interactive form controls (`Input`, `Textarea`, `Checkbox`, `RadioGroup`,
+   * `Select`, `Slider`, `DatePicker`) and `allowStateHooks`. Defaults to `true`.
+   * Prefer `capabilities` for fine-grained primitive & hook control shared with `compileMdx` / `createUISession`.
    */
   readonly includeInteractiveForms?: boolean;
 }
@@ -54,15 +66,7 @@ const ACTION_CORE_TAGS: ReadonlySet<string> = new Set([
   "pressable",
   "segmented-control",
 ]);
-const INTERACTIVE_FORM_TAGS: ReadonlySet<string> = new Set([
-  "input",
-  "textarea",
-  "checkbox",
-  "radio-group",
-  "select",
-  "slider",
-  "date-picker",
-]);
+const INTERACTIVE_FORM_TAGS: ReadonlySet<string> = new Set(INTERACTIVE_FORM_PRIMITIVE_TAGS);
 
 /**
  * Non-enum structured/format prop shapes (`"<tag>.<prop>"`).
@@ -146,11 +150,14 @@ function formatEnumProp(propName: string, values: readonly (string | number)[]):
   return `${propName}="${values.join("|")}"`;
 }
 
-function formatPrimitiveLine(p: PrimitiveSpec, includeInteractiveForms: boolean): string {
+function formatPrimitiveLine(p: PrimitiveSpec, caps: ResolvedCompilerCapabilities): string {
   const hiddenProps = new Set<string>(["key", ...(p.internalProps ?? [])]);
-  if (!includeInteractiveForms) {
+  if (!caps.allowStateHooks) {
     hiddenProps.add("onChange");
     hiddenProps.add("onMarkerClick");
+    if (!caps.allowActions) {
+      hiddenProps.add("onClick");
+    }
   }
 
   const formattedProps: string[] = [];
@@ -189,13 +196,20 @@ function formatPrimitiveLine(p: PrimitiveSpec, includeInteractiveForms: boolean)
  * 4. Examples (optional)
  */
 export function generateSystemPromptSchema(options: PromptGeneratorOptions = {}): string {
-  const enabledExtended = new Set(
-    options.enabledExtendedPrimitives ?? ["chart", "map", "svg", "math"]
-  );
-  const includeInteractiveForms = options.includeInteractiveForms !== false;
+  const caps = resolveCompilerCapabilities(options.capabilities, {
+    enabledExtendedPrimitives: options.enabledExtendedPrimitives,
+    includeInteractiveForms: options.includeInteractiveForms,
+  });
   const components = options.components;
   const rawNames = components
-    ? Object.keys(components).filter((name) => !components[name]?.internal)
+    ? Object.keys(components).filter((name) => {
+        if (components[name]?.internal) return false;
+        const wrapped = resolvePrimitiveTag(name);
+        if (wrapped && wrapped.jsxName === name && caps.disabledPrimitives.has(wrapped.tag)) {
+          return false;
+        }
+        return true;
+      })
     : [];
   const componentNames = components
     ? [...rawNames].sort((a, b) => (components[a]?.priority ?? 2) - (components[b]?.priority ?? 2))
@@ -209,6 +223,18 @@ export function generateSystemPromptSchema(options: PromptGeneratorOptions = {})
     lines.push(options.preamble.trim(), "");
   }
 
+  const cardEnabled = !caps.disabledPrimitives.has("card");
+  const segmentedEnabled = !caps.disabledPrimitives.has("segmented-control");
+  const structureClauses: string[] = [];
+  if (cardEnabled) structureClauses.push("Never nest `<Card>`");
+  if (segmentedEnabled) structureClauses.push("`<SegmentedControl />` is self-closing (no child elements)");
+  structureClauses.push("omit unavailable optional fields instead of fabricating values");
+  const structureRule =
+    structureClauses[0]!.charAt(0).toUpperCase() +
+    structureClauses[0]!.slice(1) +
+    (structureClauses.length > 1 ? `; ${structureClauses.slice(1).join("; ")}` : "") +
+    ".";
+
   // 1. Format & Contract Rules (domain-agnostic)
   lines.push(
     "# intelligent-ui Restricted MDX",
@@ -217,10 +243,12 @@ export function generateSystemPromptSchema(options: PromptGeneratorOptions = {})
     "Match the user's language in every visible string.",
     "",
     "## Rules",
-    "- Emit UI JSX and top-level `useState()` directly — NEVER wrap UI tags or hooks in ```jsx / ```mdx code fences (use fenced code blocks only for non-UI programming snippets).",
+    caps.allowStateHooks
+      ? "- Emit UI JSX and top-level `useState()` directly — NEVER wrap UI tags or hooks in ```jsx / ```mdx code fences (use fenced code blocks only for non-UI programming snippets)."
+      : "- Emit UI JSX directly — NEVER wrap UI tags in ```jsx / ```mdx code fences (use fenced code blocks only for non-UI programming snippets); do NOT declare `useState()` or other React state hooks.",
     `- FORBIDDEN props: ${[...FORBIDDEN_PROPS].sort().join(", ")}.`,
     "- FORBIDDEN syntax: `import`, `require`, `eval`, `Function`, `while`, `do-while`, `async/await`, raw HTML (`<div>`, `<span>`, `<font>`, `<br>`, `<b>`, `<script>`, `<style>`).",
-    "- Never nest `<Card>`; `<SegmentedControl />` is self-closing (no child elements); omit unavailable optional fields instead of fabricating values."
+    `- ${structureRule}`
   );
 
   for (const extraRule of options.additionalRules ?? []) {
@@ -247,16 +275,17 @@ export function generateSystemPromptSchema(options: PromptGeneratorOptions = {})
     }
   }
 
-  const activeExtended = PRIMITIVES.filter(
-    (item) => item.tier === "extended" && enabledExtended.has(item.tag) && !registeredComponentSet.has(item.jsxName)
-  );
+  const isEnabledPrimitive = (item: PrimitiveSpec): boolean =>
+    !caps.disabledPrimitives.has(item.tag) && !registeredComponentSet.has(item.jsxName);
+
+  const activeExtended = PRIMITIVES.filter((item) => item.tier === "extended" && isEnabledPrimitive(item));
   const dataVisualCore = PRIMITIVES.filter(
-    (item) => item.tier === "core" && DATA_VISUAL_CORE_TAGS.has(item.tag) && !registeredComponentSet.has(item.jsxName)
+    (item) => item.tier === "core" && DATA_VISUAL_CORE_TAGS.has(item.tag) && isEnabledPrimitive(item)
   );
   if (activeExtended.length > 0 || dataVisualCore.length > 0) {
     lines.push("", "### Data & Visualization");
     for (const p of [...activeExtended, ...dataVisualCore]) {
-      lines.push(formatPrimitiveLine(p, includeInteractiveForms));
+      lines.push(formatPrimitiveLine(p, caps));
     }
   }
 
@@ -266,7 +295,7 @@ export function generateSystemPromptSchema(options: PromptGeneratorOptions = {})
       !PROMPT_HIDDEN_CORE_TAGS.has(item.tag) &&
       !DATA_VISUAL_CORE_TAGS.has(item.tag) &&
       !INTERACTIVE_FORM_TAGS.has(item.tag) &&
-      !registeredComponentSet.has(item.jsxName)
+      isEnabledPrimitive(item)
   );
   const layoutPrims = usableCore.filter((p) => LAYOUT_CORE_TAGS.has(p.tag));
   const contentPrims = usableCore.filter((p) => CONTENT_CORE_TAGS.has(p.tag));
@@ -278,45 +307,59 @@ export function generateSystemPromptSchema(options: PromptGeneratorOptions = {})
       !ACTION_CORE_TAGS.has(p.tag)
   );
 
-  lines.push("", "### Layout");
-  for (const p of [...layoutPrims, ...otherPrims]) {
-    lines.push(formatPrimitiveLine(p, includeInteractiveForms));
+  if (layoutPrims.length > 0 || otherPrims.length > 0) {
+    lines.push("", "### Layout");
+    for (const p of [...layoutPrims, ...otherPrims]) {
+      lines.push(formatPrimitiveLine(p, caps));
+    }
   }
 
-  lines.push("", "### Content");
-  for (const p of contentPrims) {
-    lines.push(formatPrimitiveLine(p, includeInteractiveForms));
+  if (contentPrims.length > 0) {
+    lines.push("", "### Content");
+    for (const p of contentPrims) {
+      lines.push(formatPrimitiveLine(p, caps));
+    }
   }
 
-  lines.push("", "### Actions");
-  for (const p of actionPrims) {
-    lines.push(formatPrimitiveLine(p, includeInteractiveForms));
+  if (actionPrims.length > 0) {
+    lines.push("", "### Actions");
+    for (const p of actionPrims) {
+      lines.push(formatPrimitiveLine(p, caps));
+    }
   }
 
-  if (includeInteractiveForms) {
-    const formPrims = PRIMITIVES.filter(
-      (item) => item.tier === "core" && INTERACTIVE_FORM_TAGS.has(item.tag)
-    );
-    lines.push(
-      "",
-      "### Interactive Controls & State",
-      "Declare interactive state with standard React hooks at the top level: `const [x, setX] = useState(init);` and plain derived `const y = ...;` (optional `useMemo`, `useCallback`, `useRef`, `useHostContext()` for `{ theme, breakpoint, locale }`; no `import` or `export default`). Read `x` directly and update via `setX(next)` or `setX(prev => next)`."
-    );
+  const formPrims = PRIMITIVES.filter(
+    (item) => item.tier === "core" && INTERACTIVE_FORM_TAGS.has(item.tag) && isEnabledPrimitive(item)
+  );
+  if (caps.allowStateHooks || formPrims.length > 0) {
+    lines.push("", "### Interactive Controls & State");
+    if (caps.allowStateHooks) {
+      lines.push(
+        "Declare interactive state with standard React hooks at the top level: `const [x, setX] = useState(init);` and plain derived `const y = ...;` (optional `useMemo`, `useCallback`, `useRef`, `useHostContext()` for `{ theme, breakpoint, locale }`; no `import` or `export default`). Read `x` directly and update via `setX(next)` or `setX(prev => next)`."
+      );
+    }
     for (const p of formPrims) {
-      lines.push(formatPrimitiveLine(p, includeInteractiveForms));
+      lines.push(formatPrimitiveLine(p, caps));
     }
   }
 
   // 3. Actions contract
-  lines.push(
-    "",
-    "## Actions",
-    '- Use `onClick={() => useAction()({ type: "issue_new_turn", payload: { message, context? } })}` on `<Button>` or `<Pressable>` to send a follow-up turn (also supports `{ type: "copy", payload: { text } }` and `{ type: "share", payload: { title?, text?, url? } }`).'
-  );
-  if (includeInteractiveForms) {
-    lines.push(
-      "- Use `onClick={() => ...}` for local `useState()` updates, and pass live state values in `context` when calling `issue_new_turn`."
-    );
+  const actionTriggerTags: string[] = [];
+  if (!caps.disabledPrimitives.has("button")) actionTriggerTags.push("`<Button>`");
+  if (!caps.disabledPrimitives.has("pressable")) actionTriggerTags.push("`<Pressable>`");
+  const showHostActionRule = caps.allowActions && actionTriggerTags.length > 0;
+  if (showHostActionRule || caps.allowStateHooks) {
+    lines.push("", "## Actions");
+    if (showHostActionRule) {
+      lines.push(
+        `- Use \`onClick={() => useAction()({ type: "issue_new_turn", payload: { message, context? } })}\` on ${actionTriggerTags.join(" or ")} to send a follow-up turn (also supports \`{ type: "copy", payload: { text } }\` and \`{ type: "share", payload: { title?, text?, url? } }\`).`
+      );
+    }
+    if (caps.allowStateHooks) {
+      lines.push(
+        "- Use `onClick={() => ...}` for local `useState()` updates, and pass live state values in `context` when calling `issue_new_turn`."
+      );
+    }
   }
 
   // 4. Optional Few-Shot Examples
@@ -326,8 +369,8 @@ export function generateSystemPromptSchema(options: PromptGeneratorOptions = {})
     const selected = filterApplicablePromptExamples(
       sourceExamples,
       registeredComponentSet,
-      enabledExtended,
-      includeInteractiveForms,
+      caps.disabledPrimitives,
+      caps.allowStateHooks,
       !isCustom
     );
     lines.push(...formatPromptExamplesSection(selected));

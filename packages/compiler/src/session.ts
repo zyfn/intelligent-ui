@@ -15,6 +15,7 @@ import {
   type RichUIDetectionOptions,
   type RichUIDetectionPolicy,
 } from "./stream-markdown.js";
+import { resolveCompilerCapabilities, type CompilerCapabilities } from "./capabilities.js";
 import type { ComponentRegistry, StaticComponentResultRefs } from "./component-resolver.js";
 import {
   buildMarkdownFallbackPayload,
@@ -93,6 +94,8 @@ export interface UISessionOptions {
   readonly programId: string;
   readonly components?: ComponentRegistry;
   readonly componentResults?: Record<string, ComponentResultEnvelope>;
+  /** Optional capability restrictions shared with `generateSystemPromptSchema` (applied strictly to LLM output). */
+  readonly capabilities?: CompilerCapabilities;
   /** Minimum milliseconds between streaming compilations (default `150`). Pass `0` to compile on every push. */
   readonly throttleMs?: number;
   /** Strip disallowed layout/style props during compilation (default `true`). */
@@ -234,22 +237,36 @@ export function createUISession(options: UISessionOptions): UISession {
   const uiTagNames = collectUiTagNames(options.components);
   const uiTagRe = buildUiTagRegex(options.components);
 
+  const resolvedCapabilities = resolveCompilerCapabilities(options.capabilities);
+  const effectiveOnlyWhenRichUI: RichUIDetectionPolicy = (() => {
+    if (onlyWhenRichUI === false || typeof onlyWhenRichUI === "function") return onlyWhenRichUI;
+    const base: RichUIDetectionOptions = onlyWhenRichUI === true ? {} : onlyWhenRichUI;
+    const mathAllowed = !resolvedCapabilities.disabledPrimitives.has("math");
+    const tableAllowed = !resolvedCapabilities.disabledPrimitives.has("table");
+    if (mathAllowed && tableAllowed) return onlyWhenRichUI;
+    return {
+      ...base,
+      math: (base.math ?? true) && mathAllowed,
+      tables: (base.tables ?? true) && tableAllowed,
+    };
+  })();
+
   const safeMarkdownOpts = {
     uiTagNames,
     uiTagRe,
     holdDisplayMath:
-      onlyWhenRichUI === true ||
-      (typeof onlyWhenRichUI === "object" && (onlyWhenRichUI.math ?? true)),
+      effectiveOnlyWhenRichUI === true ||
+      (typeof effectiveOnlyWhenRichUI === "object" && (effectiveOnlyWhenRichUI.math ?? true)),
     holdPipeTables:
-      onlyWhenRichUI === true ||
-      (typeof onlyWhenRichUI === "object" && (onlyWhenRichUI.tables ?? true)),
+      effectiveOnlyWhenRichUI === true ||
+      (typeof effectiveOnlyWhenRichUI === "object" && (effectiveOnlyWhenRichUI.tables ?? true)),
     unwrapFences: shouldUnwrapFences,
   };
 
   const prepareSource = (): string | null => {
     const text = shouldUnwrapFences ? unwrapMdxFences(buffer, options.components) : buffer.trim();
     if (!text) return null;
-    if (onlyWhenRichUI !== false && !hasRichUiSyntax(text, uiTagRe, onlyWhenRichUI)) return null;
+    if (effectiveOnlyWhenRichUI !== false && !hasRichUiSyntax(text, uiTagRe, effectiveOnlyWhenRichUI)) return null;
     return text;
   };
 
@@ -363,7 +380,7 @@ export function createUISession(options: UISessionOptions): UISession {
     // If onlyWhenRichUI is active and auto-closing stripped an unready Rich UI tail leaving
     // only plain prose before the session has latched, keep streaming safe Markdown without
     // prematurely switching the client to a prose-only UIProgram.
-    if (onlyWhenRichUI !== false && !latchedToProgram && !hasRichUiSyntax(preview, uiTagRe, onlyWhenRichUI)) {
+    if (effectiveOnlyWhenRichUI !== false && !latchedToProgram && !hasRichUiSyntax(preview, uiTagRe, effectiveOnlyWhenRichUI)) {
       if (emitSafeMarkdown) return nextSafeMarkdownFrame();
       return null;
     }
@@ -382,6 +399,7 @@ export function createUISession(options: UISessionOptions): UISession {
         streaming: false,
         fallbackMarkdown: previewFallback(preview),
         components: options.components,
+        capabilities: options.capabilities,
         stripDisallowedProps,
         validateInitialRender: false,
         autoGenerateFallbackMarkdown: false,
@@ -481,6 +499,7 @@ export function createUISession(options: UISessionOptions): UISession {
         fallbackMarkdown: fallback,
         componentResults: currentComponentResults,
         components: options.components,
+        capabilities: options.capabilities,
         stripDisallowedProps,
         validateInitialRender,
         failOnRenderAnomaly: validateInitialRender ? failOnRenderAnomaly : false,
@@ -679,6 +698,7 @@ export function createUISession(options: UISessionOptions): UISession {
           fallbackMarkdown: fallback,
           componentResults: currentComponentResults,
           components: options.components,
+          capabilities: options.capabilities,
           stripDisallowedProps,
           validateInitialRender,
           failOnRenderAnomaly: validateInitialRender ? failOnRenderAnomaly : false,

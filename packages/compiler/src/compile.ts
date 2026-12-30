@@ -49,6 +49,7 @@ import {
 } from "./render-scope.js";
 import { injectStepGuard } from "./step-guard.js";
 import { closeStreamingMdx } from "./stream-closer.js";
+import { resolveCompilerCapabilities, type CompilerCapabilities } from "./capabilities.js";
 
 export interface CompileOptions {
   readonly programId: string;
@@ -56,6 +57,8 @@ export interface CompileOptions {
   readonly fallbackMarkdown: string;
   readonly componentResults?: Record<string, ComponentResultEnvelope>;
   readonly components?: ComponentRegistry;
+  /** Optional capability restrictions applied strictly to LLM-authored MDX (never restricts host components). */
+  readonly capabilities?: CompilerCapabilities;
   readonly streaming?: boolean;
   readonly stripDisallowedProps?: boolean;
   readonly validateInitialRender?: boolean;
@@ -483,11 +486,15 @@ export function compileMdx(source: string, options: CompileOptions): CompileOutp
   const preprocessed = preprocessRestrictedMdx(effectiveSource);
   effectiveSource = preprocessed.code;
 
+  const resolvedCapabilities = resolveCompilerCapabilities(options.capabilities);
   const ast = parseRestrictedMdx(effectiveSource);
   const guardReport = validateAst(ast, {
     registeredComponents: publicComponents,
     componentProps: extractComponentPropsMap(options.components),
     stripDisallowedProps: options.stripDisallowedProps ?? false,
+    disabledPrimitives: resolvedCapabilities.disabledPrimitives,
+    allowStateHooks: resolvedCapabilities.allowStateHooks,
+    allowActions: resolvedCapabilities.allowActions,
   });
   if (guardReport.diagnostics?.length) {
     collectedDiagnostics.push(...guardReport.diagnostics);

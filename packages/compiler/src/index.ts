@@ -1,5 +1,6 @@
 export * from "./stream-closer.js";
 export * from "./stream-markdown.js";
+export * from "./capabilities.js";
 export * from "./mdx-preprocessor.js";
 export * from "./ast-guard.js";
 export * from "./step-guard.js";

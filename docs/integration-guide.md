@@ -88,16 +88,35 @@ const HydratingImage = defineComponent({
 - Inside other host components (like `ProductTile`), render lowercase `<image>` / `<map>` when passing direct URLs/coordinates so you don't pull wrapper definitions unnecessarily.
 - Inside a `Map` wrapper, call `getResult(marker.id, { optional: true })` for markers that already carry explicit `lat`/`lng` so manual pins do not emit false missing-data diagnostics.
 
-### Step 2: Inject the Prompt Schema
+### Step 2: Configure Shared Capabilities & Inject the Prompt Schema
 
-Generate a compact, deterministic system prompt straight from the 32-primitive SSOT and your registered host components (automatically hiding `internalProps` and `internal: true` helper components while documenting `<Card>` and color discipline):
+Define a reusable `CompilerCapabilities` object (optional—defaults to full capabilities) and pass the exact same object to both `generateSystemPromptSchema(...)` and `createUISession(...)` / `compileMdx(...)` so prompt instructions and AST enforcement can never drift:
 
 ```ts
+import {
+  generateSystemPromptSchema,
+  INTERACTIVE_FORM_PRIMITIVE_TAGS,
+  type CompilerCapabilities,
+} from "@intelligent-ui/compiler";
+
+// Example: lightweight inline profile (keeps maps, charts, cards, buttons & follow-ups;
+// disables form inputs, SegmentedControl, and LLM-authored React state hooks).
+// Note: host-registered `defineComponent(...)` bodies ALWAYS retain full primitives and React hooks.
+const inlineCapabilities: CompilerCapabilities = {
+  disabledPrimitives: [...INTERACTIVE_FORM_PRIMITIVE_TAGS, "segmented-control"],
+  allowStateHooks: false,
+};
+
+// Generate system prompt from 32-primitive SSOT + host components + capabilities
 const systemPrompt = generateSystemPromptSchema({
-  enabledExtendedPrimitives: ["chart", "map", "svg", "math"],
   components: hostComponents,
+  capabilities: inlineCapabilities, // omit for full interactive mini-app capabilities
 });
 ```
+
+- Supports both denylist (`disabledPrimitives`) and allowlist (`enabledPrimitives`, implicitly keeping prose `<Markdown>` enabled), plus independent `allowStateHooks` (`useState`/`useRef`/`useMemo`/`useCallback`) and `allowActions` (`useAction`) toggles.
+- Fail-closed on typos: unknown primitive names throw `CompilerError("INVALID_CAPABILITY")` immediately.
+- LLM output violating active capabilities is rejected at AST validation with `PRIMITIVE_DISALLOWED` or `CAPABILITY_DISALLOWED` (including A2 same-name wrappers like `Map` / `Image`), while trusted host components registered via `defineComponent(...)` remain unrestricted.
 
 ### Step 3: Supply Out-of-Band `componentResults` & Stream Assistant MDX (`createUISession`)
 
@@ -107,6 +126,7 @@ const systemPrompt = generateSystemPromptSchema({
 const ui = createUISession({
   programId: messageId,
   components: hostComponents,
+  capabilities: inlineCapabilities, // optional: enforce the same capability policy as your prompt
   componentResults: persistedSessionArtifacts, // optional: hydrate prior-turn entities from Redis / SQL
   throttleMs: 150, // default ~150ms text streaming ticks (data updates bypass this throttle)
   // Optional: let your existing Markdown renderer handle plain text / tables / math

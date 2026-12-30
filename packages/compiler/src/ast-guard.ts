@@ -22,6 +22,7 @@ import {
   FORBIDDEN_PROPERTIES,
   isDisallowedLlmActionObjectWithPayload,
   INTERNAL_RUNTIME_IDENTIFIERS,
+  STATE_HOOK_IDENTIFIERS,
   SVG_ALLOWED_ATTRS,
 } from "./ast-guard-policy.js";
 
@@ -54,6 +55,12 @@ export interface GuardOptions {
   readonly componentName?: string;
   /** Optional column offset on line 1 subtracted from reported locations (used for wrapped component sources). */
   readonly line1ColumnOffset?: number;
+  /** Canonical primitive tags disabled for LLM-authored MDX (ignored when `allowInternalProps: true`). */
+  readonly disabledPrimitives?: ReadonlySet<string>;
+  /** Whether LLM-authored MDX may use React state hooks (`useState`, `useRef`, `useMemo`, `useCallback`). */
+  readonly allowStateHooks?: boolean;
+  /** Whether LLM-authored MDX may call `useAction()`. */
+  readonly allowActions?: boolean;
   /**
    * When true, harmless disallowed/layout props (e.g. `gap`, `padding`, `size`, `style`) and
    * internal props on valid whitelisted primitives are stripped from the AST after security-checking
@@ -274,6 +281,20 @@ export function validateAst(program: AstNode, options: GuardOptions = {}): AstGu
           node
         );
       }
+      if (!allowInternal && options.allowStateHooks === false && STATE_HOOK_IDENTIFIERS.has(name)) {
+        throw makeError(
+          "CAPABILITY_DISALLOWED",
+          `Hook "${name}" is disabled by host capabilities (allowStateHooks: false).`,
+          node
+        );
+      }
+      if (!allowInternal && options.allowActions === false && name === "useAction") {
+        throw makeError(
+          "CAPABILITY_DISALLOWED",
+          'Hook "useAction" is disabled by host capabilities (allowActions: false).',
+          node
+        );
+      }
     }
 
     if (node.type === "MemberExpression") {
@@ -410,6 +431,13 @@ export function validateAst(program: AstNode, options: GuardOptions = {}): AstGu
         usedComponents.add(rawTag);
         const wrappedSpec = resolvePrimitiveTag(rawTag);
         const isSameNameWrapper = Boolean(wrappedSpec && wrappedSpec.jsxName === rawTag);
+        if (!allowInternal && isSameNameWrapper && wrappedSpec && options.disabledPrimitives?.has(wrappedSpec.tag)) {
+          throw makeError(
+            "PRIMITIVE_DISALLOWED",
+            `Primitive "<${wrappedSpec.jsxName}>" is disabled by host capabilities.`,
+            opening
+          );
+        }
         const wrappedInternalProps = new Set(wrappedSpec?.internalProps ?? []);
         const propSpecs = options.componentProps?.[rawTag];
         const allowedComponentProps = propSpecs ? new Set(Object.keys(propSpecs)) : null;
@@ -527,6 +555,13 @@ export function validateAst(program: AstNode, options: GuardOptions = {}): AstGu
           throw makeError(
             "UNKNOWN_PRIMITIVE",
             `Unknown or disallowed JSX tag "<${rawTag}>". Only the 28 Core + 4 Extended primitives are allowed.`,
+            opening
+          );
+        }
+        if (!allowInternal && options.disabledPrimitives?.has(spec.tag)) {
+          throw makeError(
+            "PRIMITIVE_DISALLOWED",
+            `Primitive "<${spec.jsxName}>" is disabled by host capabilities.`,
             opening
           );
         }

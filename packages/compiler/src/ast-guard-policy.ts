@@ -86,6 +86,14 @@ export const INTERNAL_RUNTIME_IDENTIFIERS: ReadonlySet<string> = new Set([
   "ErrorBoundary",
 ]);
 
+/** React state/memoization hooks controlled by `CompilerCapabilities.allowStateHooks`. */
+export const STATE_HOOK_IDENTIFIERS: ReadonlySet<string> = new Set([
+  "useState",
+  "useRef",
+  "useMemo",
+  "useCallback",
+]);
+
 interface PolicyAstNode {
   type: string;
   [key: string]: unknown;

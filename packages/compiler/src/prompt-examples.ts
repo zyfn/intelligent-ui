@@ -19,6 +19,8 @@ export interface PromptExample {
   readonly idealMdx: string;
   /** Host components referenced in `idealMdx`; built-in cases auto-filter if unregistered. */
   readonly requiredComponents?: readonly string[];
+  /** Core or extended primitives referenced in `idealMdx`; built-in cases auto-filter if disabled. */
+  readonly requiredPrimitives?: readonly string[];
   /** Extended primitives referenced in `idealMdx`; built-in cases auto-filter if disabled. */
   readonly requiredExtendedPrimitives?: readonly string[];
   /** Set true if `idealMdx` uses interactive form controls or `useState()`. */
@@ -55,6 +57,7 @@ export const DEFAULT_PROMPT_EXAMPLES: readonly PromptExample[] = [
 | Q2 | $135k | $128k | -5% |
 | Q3 | $142k | $165k | +16% |
 | Q4 | $150k | $196k | +31% |`,
+    requiredPrimitives: ["table"],
     requiredExtendedPrimitives: ["chart"],
   },
   {
@@ -76,6 +79,7 @@ const annual = monthly * 12;
   </Row>
   <Text variant="caption" color="secondary">Twelve equal deposits. Excludes interest and fees.</Text>
 </Card>`,
+    requiredPrimitives: ["card", "row", "text", "slider"],
     requiresInteractiveForms: true,
   },
 ];
@@ -83,16 +87,17 @@ const annual = monthly * 12;
 export function filterApplicablePromptExamples(
   examples: readonly PromptExample[],
   registeredComponents: ReadonlySet<string>,
-  enabledExtended: ReadonlySet<string>,
-  includeInteractiveForms: boolean,
+  disabledPrimitives: ReadonlySet<string>,
+  allowStateHooks: boolean,
   enforceRequirements: boolean
 ): readonly PromptExample[] {
   if (!enforceRequirements) return examples;
   return examples.filter((ex) => {
     const componentsOk = (ex.requiredComponents ?? []).every((name) => registeredComponents.has(name));
-    const extendedOk = (ex.requiredExtendedPrimitives ?? []).every((tag) => enabledExtended.has(tag));
-    const formsOk = !ex.requiresInteractiveForms || includeInteractiveForms;
-    return componentsOk && extendedOk && formsOk;
+    const neededPrims = [...(ex.requiredPrimitives ?? []), ...(ex.requiredExtendedPrimitives ?? [])];
+    const primsOk = neededPrims.every((tag) => !disabledPrimitives.has(tag));
+    const stateOk = !ex.requiresInteractiveForms || allowStateHooks;
+    return componentsOk && primsOk && stateOk;
   });
 }
 
