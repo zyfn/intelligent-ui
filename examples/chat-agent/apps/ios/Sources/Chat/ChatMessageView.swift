@@ -33,7 +33,7 @@ struct ChatMessageView: View {
                 ProgramReply(payload: program, bubbles: assistantUsesBubbles, baseURL: baseURL, action: action)
                     .id(program.programId)
             } else {
-                let text = streaming ? ChatStreamPreview.prefix(message.content) : message.content
+                let text = message.content
                 BubbleRow(enabled: assistantUsesBubbles) {
                     if text.isEmpty && streaming {
                         Text("正在思考…").foregroundStyle(.secondary)

@@ -128,32 +128,44 @@ ui.setComponentResults({
 });
 
 for await (const delta of llmStream) {
-  const payload = ui.push(delta); // deduplicates definitions & lazily emits only referenced componentResults
-  if (payload) sendSSE({ type: "ui_program", payload });
+  // Authoritative discriminated frame: zero MDX parsing on hosts or clients!
+  // - `markdown`: safe monotonic prefix (`delta` for SSE, `text` for snapshot; bypasses text throttleMs)
+  // - `ui_program`: compiled incremental program (one-way latch — never downgrades back to markdown)
+  // - `null`: keep the current screen unchanged
+  const frame = ui.pushFrame(delta);
+  if (frame?.type === "markdown") sendSSE({ type: "delta", text: frame.delta });
+  else if (frame?.type === "ui_program") sendSSE({ type: "ui_program", payload: frame.payload });
 }
 
-// If a tool resolves mid-stream while no text delta is arriving, push("") bypasses throttleMs immediately:
+// If a tool resolves mid-stream while no text delta is arriving, pushFrame("") bypasses throttleMs immediately:
 // ui.setComponentResults({ p2: { status: "resolved", state: ... } });
-// const dataFrame = ui.push("");
-// if (dataFrame) sendSSE({ type: "ui_program", payload: dataFrame });
+// const dataFrame = ui.pushFrame("");
+// if (dataFrame?.type === "ui_program") sendSSE({ type: "ui_program", payload: dataFrame.payload });
 
-const finalPayload = ui.finish();
-if (finalPayload) {
-  if (ui.lastFellBackToMarkdown) {
-    // Compiled via fallbackOnError — log/alert or skip persisting as a rich program
-  }
-  if (ui.lastDiagnostics.length > 0) {
+const final = ui.finishFrame();
+if (final?.type === "ui_program") {
+  if (final.diagnostics.length > 0) {
     // Inspect MISSING_COMPONENT_RESULT / PENDING_COMPONENT_RESULT / INVALID_COMPONENT_RESULT (with resourceId)
   }
-  sendSSE({ type: "ui_program", payload: finalPayload });
+  sendSSE({ type: "ui_program", payload: final.payload });
+  // When using always-UIProgram streaming (`onlyWhenRichUI: false`), check `final.hasRichUI`
+  // to decide whether to persist `final.payload` or plain `final.payload.fallbackMarkdown`.
+} else if (final?.type === "markdown") {
+  if (final.delta) sendSSE({ type: "delta", text: final.delta });
+  if (final.fellBack) {
+    // Compiled via fallbackOnError — log/alert and store clean `final.text` Markdown (no fake UIProgramPayload)
+  }
 }
 ```
 
+- **Two streaming strategies, one API (`pushFrame` / `finishFrame`)**:
+  - **Progressive upgrade (`onlyWhenRichUI: true | { jsx, hooks, math, tables } | predicate`)**: Streams compiler-verified safe `markdown` frames at full token speed (zero sandbox mount for plain text, automatic hold-back on `<Tag`, `const `, ```` ```mdx ````, and residual tool markup), then one-way latches to `ui_program` the moment Rich UI is ready. Clients require **0 lines of MDX parsing**.
+  - **Always-UIProgram (`onlyWhenRichUI: false`)**: Emits `ui_program` from the first frame (zero mid-stream renderer switch) and reports `final.hasRichUI` at `finishFrame()` so the host can still persist pure-Markdown turns as plain text.
+  - Program-only helpers (`ui.push()` / `ui.finish()` / `ui.finishWithRepair()`) remain available when your pipeline consumes `UIProgramPayload | null` directly (with `ui.lastFellBackToMarkdown` and `ui.lastDiagnostics`).
 - **Flat unified payload**: Every emitted `UIProgramPayload` has the exact same shape (`{ version: 1, programId, generation, code, definitions?, componentResults?, requiredPrimitives?, fallbackMarkdown }`)—no `static` vs `interactive` mode switching on either server or client.
-- **Deterministic missing-data semantics**: At runtime, a missing `componentResults` key always returns `{ status: "failed", code: "unavailable", retryable: false }` (loading skeletons require an explicit `{ status: "pending" }` envelope). During streaming `push()`, `UISession` synthesizes `{ status: "pending" }` for statically required IDs that haven't arrived yet and automatically closes any still-missing ID to `unavailable` on `finish()` so live clients never spin forever.
-- **Interactive-safe pruning**: `finish()` keeps the union of all statically referenced JSX/expression branch IDs and first-frame runtime `accessedComponentResultIds`, and fails open (keeping all entries) when dynamic ID expressions are detected. Pass `pruneUnusedComponentResults: false` to disable pruning altogether.
-- **Configurable `onlyWhenRichUI`**: Accepts `boolean`, `{ jsx?, hooks?, math?, tables? }`, or `(unmaskedSource: string) => boolean` evaluated on code-stripped Markdown.
-- **Bounded repair & single-shot compile**: Call `await ui.finishWithRepair(repairFn)` for 1-round bounded LLM self-repair (mirrors `outcome.fellBackToMarkdown` onto `ui.lastFellBackToMarkdown`), or `compileMdx(source, options)` for stateless single-shot builds.
+- **Deterministic missing-data semantics**: At runtime, a missing `componentResults` key always returns `{ status: "failed", code: "unavailable", retryable: false }` (loading skeletons require an explicit `{ status: "pending" }` envelope). During streaming, `UISession` synthesizes `{ status: "pending" }` for statically required IDs that haven't arrived yet and automatically closes any still-missing ID to `unavailable` on finish so live clients never spin forever.
+- **Interactive-safe pruning**: Finalization keeps the union of all statically referenced JSX/expression branch IDs and first-frame runtime `accessedComponentResultIds`, and fails open (keeping all entries) when dynamic ID expressions are detected. Pass `pruneUnusedComponentResults: false` to disable pruning altogether.
+- **Bounded repair & single-shot compile**: Call `await ui.finishFrameWithRepair(repairFn)` for 1-round bounded LLM self-repair (skips repair automatically on pure Markdown), or `compileMdx(source, options)` for stateless single-shot builds.
 
 ---
 

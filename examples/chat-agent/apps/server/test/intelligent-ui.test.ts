@@ -113,6 +113,11 @@ test("Pi tool data hydrates the rendered result, survives reload and never cross
     assert.doesNotMatch(program.code, /book-[ab]/);
     assert.equal(session.messages.at(-2)?.content, "Show hotel");
     assert.ok(events.some(e => e.type === "ui_program" && e.uiProgram.programId === program.programId));
+    const streamedDeltaText = events
+      .filter((e): e is Extract<ChatStreamEvent, { type: "delta" }> => e.type === "delta")
+      .map(e => e.text)
+      .join("");
+    assert.doesNotMatch(streamedDeltaText, /<ProductCard|const\s|useState/);
     const controller = new WebProgramSessionController(program.programId);
     assert.ifError((await controller.load(program)).error);
     assert.match(controller.store.exportMarkdown(), index ? /Hotel B/ : /Hotel A/);

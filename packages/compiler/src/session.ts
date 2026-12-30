@@ -1,5 +1,4 @@
 import {
-  PRIMITIVES,
   type ComponentResultEnvelope,
   type UIProgramPayload,
 } from "@intelligent-ui/protocol";
@@ -7,149 +6,69 @@ import { compileMdx, compileWithRepair } from "./compile.js";
 import type { CompilerDiagnostic } from "./ast-guard.js";
 import { closeStreamingMdx } from "./stream-closer.js";
 import { previewFallback, waitingForContent } from "./stream-text.js";
+import {
+  buildUiTagRegex,
+  collectUiTagNames,
+  computeSafeMarkdownEnd,
+  hasRichUiSyntax,
+  unwrapMdxFences,
+  type RichUIDetectionOptions,
+  type RichUIDetectionPolicy,
+} from "./stream-markdown.js";
 import type { ComponentRegistry, StaticComponentResultRefs } from "./component-resolver.js";
 import {
   buildMarkdownFallbackPayload,
   stripResidualToolMarkup,
   type CompileRepairFn,
   type CompileWithRepairOutput,
+  type RepairDiagnostic,
 } from "./quality-guard.js";
 
-const DISPLAY_MATH_RE = /\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]/;
-const PIPE_TABLE_RE = /(?:^|\n)[ \t]*\|.+\|[ \t]*\n[ \t]*\|[ \t:|-]+\|/;
-
-export interface RichUIDetectionOptions {
-  readonly jsx?: boolean;
-  readonly hooks?: boolean;
-  readonly math?: boolean;
-  readonly tables?: boolean;
-}
-
-export type RichUIDetectionPolicy =
-  | boolean
-  | RichUIDetectionOptions
-  | ((unmaskedSource: string) => boolean);
-
-const INLINE_STATE_RE =
-  /(?:^|\n)[ \t]*(?:export\s+)?const\s+(?:[A-Za-z_$][\w$]*|\[[^\]]*\]|\{[^}]*\})\s*=\s*(?:useState|useId|useMemo|useCallback|useRef|useHostContext)\s*\(/;
-
-const PRESERVED_NON_UI_LANG_RE =
-  /^(?:python|py|swift|bash|sh|zsh|shell|json|sql|go|rust|java|kotlin|c|cpp|csharp|ruby|php|yaml|yml|toml|ini|diff|mermaid|csv|plaintext|text|css|html)$/i;
-
-const PRIMITIVE_JSX_NAMES = [
-  ...new Set(PRIMITIVES.flatMap((p) => [p.jsxName, p.tag, ...(p.aliases ?? [])])),
-];
-
-function buildUiTagRegex(components?: ComponentRegistry): RegExp {
-  const names = components
-    ? [...PRIMITIVE_JSX_NAMES, ...Object.keys(components)]
-    : PRIMITIVE_JSX_NAMES;
-  const escaped = names
-    .filter((n) => /^[A-Za-z][A-Za-z0-9_-]*$/.test(n))
-    .join("|");
-  return new RegExp(`<(?:${escaped})(?=[\\s/>])`);
-}
-
-function stripMarkdownCodeForDetection(text: string): string {
-  return text
-    .replace(/(^|\n)[ \t]{0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:\n[ \t]{0,3}\2[ \t]*(?=\n|$)|$)/g, "$1")
-    .replace(/(`+)[^\n]*?\1/g, "");
-}
-
-function hasRichUiSyntax(
-  text: string,
-  uiTagRe: RegExp,
-  policy: Exclude<RichUIDetectionPolicy, false>
-): boolean {
-  const unmasked = stripMarkdownCodeForDetection(text);
-  if (typeof policy === "function") {
-    return Boolean(policy(unmasked));
-  }
-  const opts: RichUIDetectionOptions = policy === true ? {} : policy;
-  const checkJsx = opts.jsx ?? true;
-  const checkHooks = opts.hooks ?? true;
-  const checkMath = opts.math ?? true;
-  const checkTables = opts.tables ?? true;
-  return (
-    (checkJsx && uiTagRe.test(unmasked)) ||
-    (checkHooks && INLINE_STATE_RE.test(unmasked)) ||
-    (checkMath && DISPLAY_MATH_RE.test(unmasked)) ||
-    (checkTables && PIPE_TABLE_RE.test(unmasked))
-  );
-}
+export type { RichUIDetectionOptions, RichUIDetectionPolicy };
 
 /**
- * Unwraps outer or inline ```` ```mdx / ```jsx / ```tsx ```` fences whenever their body
- * contains React state hooks or known UI primitive / host component JSX tags, while preserving
- * genuine non-UI programming snippets (Python, bash, JSON, SQL, plain JS examples, etc.).
+ * Discriminated streaming presentation frame returned by `UISession.pushFrame(delta)`.
+ * - `{ type: "markdown", delta, text }`: compiler-verified safe Markdown (strict monotonic prefix;
+ *   never leaks partial JSX tags, top-level JS statements, UI fences, or tool markup).
+ * - `{ type: "ui_program", payload }`: compiled incremental `UIProgramPayload` (one-way latch:
+ *   once entered during a turn, streaming never downgrades back to `markdown`).
+ * - `null`: keep the current display unchanged.
  */
-function unwrapMdxFences(text: string, components?: ComponentRegistry): string {
-  const lines = String(text || "").trim().split("\n");
-  const dropLines = new Set<number>();
-  const uiTagRe = buildUiTagRegex(components);
-  let openIdx = -1;
-  let openChar = "";
-  let openLen = 0;
-  let openLang = "";
-
-  const isUiBody = (inner: string): boolean => INLINE_STATE_RE.test(inner) || uiTagRe.test(inner);
-
-  for (let i = 0; i < lines.length; i++) {
-    const match = /^[ \t]{0,3}(`{3,}|~{3,})[ \t]*(.*)$/.exec(lines[i]!);
-    if (!match) continue;
-    const marker = match[1]!;
-    const info = (match[2] ?? "").trim();
-
-    if (openIdx === -1) {
-      openIdx = i;
-      openChar = marker[0]!;
-      openLen = marker.length;
-      openLang = (info.split(/\s+/)[0] ?? "").toLowerCase();
-    } else if (marker[0] === openChar && marker.length >= openLen && info === "") {
-      const inner = lines.slice(openIdx + 1, i).join("\n");
-      const isEmptyFence = inner.trim().length === 0;
-      const allowedLang =
-        openLang === "" ||
-        openLang === "mdx" ||
-        openLang === "jsx" ||
-        openLang === "tsx" ||
-        openLang === "mx" ||
-        ((openLang === "js" || openLang === "javascript" || openLang === "ts" || openLang === "typescript") &&
-          isUiBody(inner));
-      if (isEmptyFence) {
-        for (let k = openIdx; k <= i; k++) dropLines.add(k);
-      } else if (allowedLang && !PRESERVED_NON_UI_LANG_RE.test(openLang) && isUiBody(inner)) {
-        dropLines.add(openIdx);
-        dropLines.add(i);
-      }
-      openIdx = -1;
-      openChar = "";
-      openLen = 0;
-      openLang = "";
+export type UIStreamFrame =
+  | {
+      readonly type: "markdown";
+      readonly delta: string;
+      readonly text: string;
     }
-  }
+  | {
+      readonly type: "ui_program";
+      readonly payload: UIProgramPayload;
+    };
 
-  if (openIdx !== -1 && !PRESERVED_NON_UI_LANG_RE.test(openLang)) {
-    const tail = lines.slice(openIdx + 1).join("\n");
-    const isExplicitMdxLang =
-      openLang === "mdx" || openLang === "jsx" || openLang === "tsx" || openLang === "mx";
-    const isAllowedUnclosedLang =
-      isExplicitMdxLang ||
-      ((openLang === "" ||
-        openLang === "js" ||
-        openLang === "javascript" ||
-        openLang === "ts" ||
-        openLang === "typescript") &&
-        isUiBody(tail));
-    if (tail.trim().length === 0) {
-      for (let k = openIdx; k < lines.length; k++) dropLines.add(k);
-    } else if (isAllowedUnclosedLang) {
-      dropLines.add(openIdx);
+/**
+ * Discriminated terminal presentation result returned by `UISession.finishFrame()`.
+ */
+export type UIFinalFrame =
+  | {
+      readonly type: "markdown";
+      readonly delta: string;
+      readonly text: string;
+      readonly fellBack: boolean;
+      readonly diagnostics: readonly CompilerDiagnostic[];
     }
-  }
+  | {
+      readonly type: "ui_program";
+      readonly payload: UIProgramPayload;
+      /** `true` when the finished document contained Rich UI syntax (useful when `onlyWhenRichUI: false`). */
+      readonly hasRichUI: boolean;
+      readonly fellBack: boolean;
+      readonly diagnostics: readonly CompilerDiagnostic[];
+    };
 
-  return (dropLines.size > 0 ? lines.filter((_, idx) => !dropLines.has(idx)) : lines).join("\n").trim();
-}
+export type UIRepairFinalFrame = UIFinalFrame & {
+  readonly repaired: boolean;
+  readonly repairDiagnostics?: readonly RepairDiagnostic[];
+};
 
 /**
  * Prunes `componentResults` to ONLY the exact resource IDs read via `useComponentResult(id)`
@@ -228,19 +147,34 @@ export interface UISession {
    */
   setComponentResults(next: Record<string, ComponentResultEnvelope>, opts?: { readonly merge?: boolean }): void;
   /**
-   * Appends a streaming LLM text delta, throttles compilation, auto-closes partial MDX,
-   * deduplicates compiled `definitions`, and returns the next monotonically increasing
-   * `UIProgramPayload` (or `null` when throttled or waiting for a recoverable boundary).
+   * Appends a streaming LLM text delta and returns the authoritative next display frame:
+   * - `{ type: "markdown", delta, text }` while in safe-Markdown streaming (`onlyWhenRichUI` enabled),
+   * - `{ type: "ui_program", payload }` once Rich UI compiles (one-way latch; always used when `onlyWhenRichUI: false`),
+   * - `null` when the host should keep the current screen unchanged.
+   */
+  pushFrame(delta: string): UIStreamFrame | null;
+  /**
+   * Finalizes the stream and returns the authoritative terminal `UIFinalFrame` (`markdown` or `ui_program`),
+   * flushing any held-back safe Markdown tail or closing out compiled `UIProgramPayload` with validation and pruning.
+   */
+  finishFrame(fallbackMarkdown?: string): UIFinalFrame | null;
+  /**
+   * Finalizes the stream with up to 1 bounded LLM self-repair round and returns the authoritative `UIRepairFinalFrame`.
+   */
+  finishFrameWithRepair(
+    repairFn?: CompileRepairFn,
+    fallbackMarkdown?: string
+  ): Promise<UIRepairFinalFrame | null>;
+  /**
+   * Program-only streaming helper returning `UIProgramPayload | null` directly (equivalent to `pushFrame` filtered to `ui_program`).
    */
   push(delta: string): UIProgramPayload | null;
   /**
-   * Runs the final complete compile with initial-render validation, exact runtime pruning of
-   * `componentResults`, self-contained `definitions`, and automatic fallback Markdown export.
+   * Program-only finalization returning `UIProgramPayload | null` (validates, prunes `componentResults`, and falls back per `fallbackOnError`).
    */
   finish(fallbackMarkdown?: string): UIProgramPayload | null;
   /**
-   * Runs `compileWithRepair` on the complete accumulated source (up to 1 bounded LLM self-repair
-   * round) and returns the full repair outcome, or `null` when empty / skipped by `onlyWhenRichUI`.
+   * Program-only repair finalization returning `CompileWithRepairOutput | null`.
    */
   finishWithRepair(
     repairFn?: CompileRepairFn,
@@ -293,15 +227,72 @@ export function createUISession(options: UISessionOptions): UISession {
   let lastPreview = "";
   let previewVersion = -1;
   let previewOpen = false;
+  let latchedToProgram = onlyWhenRichUI === false;
+  let emittedMarkdown = "";
   const sentDefinitions = new Map<string, string>();
   const synthesizedPendingIds = new Set<string>();
+  const uiTagNames = collectUiTagNames(options.components);
   const uiTagRe = buildUiTagRegex(options.components);
+
+  const safeMarkdownOpts = {
+    uiTagNames,
+    uiTagRe,
+    holdDisplayMath:
+      onlyWhenRichUI === true ||
+      (typeof onlyWhenRichUI === "object" && (onlyWhenRichUI.math ?? true)),
+    holdPipeTables:
+      onlyWhenRichUI === true ||
+      (typeof onlyWhenRichUI === "object" && (onlyWhenRichUI.tables ?? true)),
+    unwrapFences: shouldUnwrapFences,
+  };
 
   const prepareSource = (): string | null => {
     const text = shouldUnwrapFences ? unwrapMdxFences(buffer, options.components) : buffer.trim();
     if (!text) return null;
     if (onlyWhenRichUI !== false && !hasRichUiSyntax(text, uiTagRe, onlyWhenRichUI)) return null;
     return text;
+  };
+
+  const nextSafeMarkdownFrame = (): UIStreamFrame | null => {
+    const trimmedStart = buffer.trimStart();
+    if (!trimmedStart) return null;
+    const safeEnd = computeSafeMarkdownEnd(trimmedStart, safeMarkdownOpts);
+    const candidate = trimmedStart.slice(0, safeEnd);
+    if (candidate.length <= emittedMarkdown.length || !candidate.startsWith(emittedMarkdown)) {
+      return null;
+    }
+    const delta = candidate.slice(emittedMarkdown.length);
+    emittedMarkdown = candidate;
+    return { type: "markdown", delta, text: emittedMarkdown };
+  };
+
+  const finalizePlainMarkdownFrame = (): UIFinalFrame | null => {
+    const trimmedStart = buffer.trimStart();
+    if (!trimmedStart) {
+      lastFellBackToMarkdown = false;
+      return null;
+    }
+    const scrubbed = stripResidualToolMarkup(trimmedStart);
+    const cleaned = scrubbed.diagnostics.length > 0 ? scrubbed.cleaned : trimmedStart.trimEnd();
+    const finalText = cleaned.length >= emittedMarkdown.length && cleaned.startsWith(emittedMarkdown)
+      ? cleaned
+      : cleaned.trim();
+    if (!finalText) {
+      lastFellBackToMarkdown = false;
+      return null;
+    }
+    const delta = finalText.startsWith(emittedMarkdown) ? finalText.slice(emittedMarkdown.length) : "";
+    emittedMarkdown = finalText;
+    lastError = null;
+    lastFellBackToMarkdown = false;
+    lastDiagnostics = scrubbed.diagnostics;
+    return {
+      type: "markdown",
+      delta,
+      text: finalText,
+      fellBack: false,
+      diagnostics: lastDiagnostics,
+    };
   };
 
   const applyPrunedComponentResults = (
@@ -347,6 +338,184 @@ export function createUISession(options: UISessionOptions): UISession {
     return next;
   };
 
+  const compileStreamStep = (delta: string, emitSafeMarkdown: boolean): UIStreamFrame | null => {
+    if (delta) {
+      buffer += delta;
+    }
+    const prepared = prepareSource();
+    if (!prepared) {
+      if (emitSafeMarkdown && !latchedToProgram) {
+        return nextSafeMarkdownFrame();
+      }
+      return null;
+    }
+
+    const now = clock();
+    const hasPendingDataUpdate = componentResultsVersion !== previewVersion;
+    if (!hasPendingDataUpdate && lastCompileAt !== null && throttleMs > 0 && now - lastCompileAt < throttleMs) {
+      return null;
+    }
+
+    // Strip residual tool markup once and auto-close once (avoid double `closeStreamingMdx` inside `compileMdx`).
+    const scrubbed = stripResidualToolMarkup(prepared);
+    const closed = closeStreamingMdx(scrubbed.cleaned);
+    const preview = closed.closed.trim();
+    // If onlyWhenRichUI is active and auto-closing stripped an unready Rich UI tail leaving
+    // only plain prose before the session has latched, keep streaming safe Markdown without
+    // prematurely switching the client to a prose-only UIProgram.
+    if (onlyWhenRichUI !== false && !latchedToProgram && !hasRichUiSyntax(preview, uiTagRe, onlyWhenRichUI)) {
+      if (emitSafeMarkdown) return nextSafeMarkdownFrame();
+      return null;
+    }
+    // Closing a partially salvaged tag is a real readiness transition.
+    const completed = previewOpen && !closed.wasAutoClosed;
+    if (waitingForContent(preview) || (!completed && preview === lastPreview && previewVersion === componentResultsVersion)) {
+      lastError = null;
+      return null;
+    }
+    const nextGen = generation + 1;
+
+    try {
+      const compiledOut = compileMdx(closed.closed, {
+        programId: options.programId,
+        generation: nextGen,
+        streaming: false,
+        fallbackMarkdown: previewFallback(preview),
+        components: options.components,
+        stripDisallowedProps,
+        validateInitialRender: false,
+        autoGenerateFallbackMarkdown: false,
+        maxSteps: options.maxSteps,
+      });
+      const compiled = compiledOut.payload;
+
+      // Deduplicate compiled host component definitions across streaming frames.
+      let payload = compiled;
+      const hasCompiledDefs = Boolean(compiled.definitions && Object.keys(compiled.definitions).length > 0);
+      if (compiled.definitions) {
+        const deltaDefs: Record<string, string> = {};
+        for (const [name, src] of Object.entries(compiled.definitions)) {
+          if (sentDefinitions.get(name) !== src) {
+            deltaDefs[name] = src;
+            sentDefinitions.set(name, src);
+          }
+        }
+        if (Object.keys(deltaDefs).length === 0) {
+          const { definitions: _omitted, ...rest } = compiled;
+          payload = rest;
+        } else if (Object.keys(deltaDefs).length < Object.keys(compiled.definitions).length) {
+          payload = { ...compiled, definitions: deltaDefs };
+        }
+      }
+
+      // Lazily attach referenced componentResults on stream; synthesize explicit `{ status: "pending" }`
+      // ONLY during streaming `push()` for statically required IDs not yet present in `currentComponentResults`.
+      const refs = compiledOut.staticComponentResultRefs;
+      const hasHostComponent = Boolean(hasCompiledDefs || sentDefinitions.size > 0);
+      const hasResultRef = Boolean(
+        hasHostComponent || (refs && (refs.ids.length > 0 || refs.hasDynamicProps))
+      );
+      if (hasResultRef) {
+        const baseSlice = currentComponentResults
+          ? (!pruneUnusedComponentResults || !refs || refs.hasDynamicProps
+              ? { ...currentComponentResults }
+              : pruneComponentResultsByAccessedIds(currentComponentResults, refs.ids) ?? {})
+          : {};
+        if (refs?.requiredIds.length) {
+          for (const reqId of refs.requiredIds) {
+            if (!Object.prototype.hasOwnProperty.call(baseSlice, reqId)) {
+              baseSlice[reqId] = { status: "pending" };
+              synthesizedPendingIds.add(reqId);
+            }
+          }
+        }
+        if (Object.keys(baseSlice).length > 0) {
+          const sliceKey = Object.entries(baseSlice)
+            .sort(([a], [b]) => a.localeCompare(b))
+            .map(([k, v]) => `${k}:${v.status}`)
+            .join("\0");
+          if (sliceKey !== lastSentResultKeys || componentResultsVersion !== lastSentResultVersion) {
+            payload = { ...payload, componentResults: baseSlice };
+            lastSentResultKeys = sliceKey;
+            lastSentResultVersion = componentResultsVersion;
+          }
+        }
+      }
+
+      lastPreview = preview;
+      previewOpen = closed.wasAutoClosed;
+      previewVersion = componentResultsVersion;
+      lastCompileAt = now;
+      if (!completed && payload.code === lastPayload?.code && !payload.definitions && !payload.componentResults) {
+        lastError = null;
+        return null;
+      }
+      generation = nextGen;
+      lastPayload = payload;
+      lastError = null;
+      latchedToProgram = true;
+      return { type: "ui_program", payload };
+    } catch (err) {
+      lastError = err instanceof Error ? err : new Error(String(err));
+      return null;
+    }
+  };
+
+  const compileFinalPayload = (
+    prepared: string,
+    fallbackMarkdown?: string
+  ):
+    | { readonly ok: true; readonly payload: UIProgramPayload; readonly hasRichUI: boolean }
+    | { readonly ok: false; readonly fallback: string; readonly nextGen: number } => {
+    const nextGen = generation + 1;
+    const fallback = fallbackMarkdown ?? previewFallback(prepared);
+    const needDryRunForPruning =
+      pruneUnusedComponentResults &&
+      currentComponentResults !== undefined &&
+      Object.keys(currentComponentResults).length > 0;
+    try {
+      const compiled = compileMdx(prepared, {
+        programId: options.programId,
+        generation: nextGen,
+        streaming: false,
+        fallbackMarkdown: fallback,
+        componentResults: currentComponentResults,
+        components: options.components,
+        stripDisallowedProps,
+        validateInitialRender,
+        failOnRenderAnomaly: validateInitialRender ? failOnRenderAnomaly : false,
+        collectAccessedComponentResultIds: needDryRunForPruning,
+        autoGenerateFallbackMarkdown,
+        maxSteps: options.maxSteps,
+      });
+      const finalPayload = applyPrunedComponentResults(
+        compiled.payload,
+        compiled.accessedComponentResultIds,
+        compiled.staticComponentResultRefs
+      );
+      const hasRichUI = onlyWhenRichUI !== false || hasRichUiSyntax(prepared, uiTagRe, true);
+      generation = nextGen;
+      lastCompileAt = clock();
+      lastPayload = finalPayload;
+      lastError = null;
+      lastFellBackToMarkdown = false;
+      lastDiagnostics = compiled.diagnostics ?? [];
+      latchedToProgram = true;
+      lastSentResultKeys = finalPayload.componentResults
+        ? Object.entries(finalPayload.componentResults)
+            .sort(([a], [b]) => a.localeCompare(b))
+            .map(([k, v]) => `${k}:${v.status}`)
+            .join("\0")
+        : null;
+      lastSentResultVersion = componentResultsVersion;
+      return { ok: true, payload: finalPayload, hasRichUI };
+    } catch (err) {
+      lastError = err instanceof Error ? err : new Error(String(err));
+      lastDiagnostics = [];
+      return { ok: false, fallback, nextGen };
+    }
+  };
+
   return {
     get programId() {
       return options.programId;
@@ -379,113 +548,91 @@ export function createUISession(options: UISessionOptions): UISession {
       componentResultsVersion += 1;
     },
 
+    pushFrame(delta: string): UIStreamFrame | null {
+      return compileStreamStep(delta, true);
+    },
+
     push(delta: string): UIProgramPayload | null {
-      if (delta) {
-        buffer += delta;
-      }
-      const now = clock();
-      const hasPendingDataUpdate = componentResultsVersion !== previewVersion;
-      if (!hasPendingDataUpdate && lastCompileAt !== null && throttleMs > 0 && now - lastCompileAt < throttleMs) {
-        return null;
-      }
+      const frame = compileStreamStep(delta, false);
+      return frame?.type === "ui_program" ? frame.payload : null;
+    },
+
+    finishFrame(fallbackMarkdown?: string): UIFinalFrame | null {
       const prepared = prepareSource();
-      if (!prepared) return null;
-
-      // Strip residual tool markup once and auto-close once (avoid double `closeStreamingMdx` inside `compileMdx`).
-      const scrubbed = stripResidualToolMarkup(prepared);
-      const closed = closeStreamingMdx(scrubbed.cleaned);
-      const preview = closed.closed.trim();
-      // Closing a partially salvaged tag is a real readiness transition.
-      const completed = previewOpen && !closed.wasAutoClosed;
-      if (waitingForContent(preview) || (!completed && preview === lastPreview && previewVersion === componentResultsVersion)) {
-        lastError = null;
+      if (!prepared) {
+        return finalizePlainMarkdownFrame();
+      }
+      const res = compileFinalPayload(prepared, fallbackMarkdown);
+      if (res.ok) {
+        return {
+          type: "ui_program",
+          payload: res.payload,
+          hasRichUI: res.hasRichUI,
+          fellBack: false,
+          diagnostics: lastDiagnostics,
+        };
+      }
+      if (!fallbackOnError) {
+        lastFellBackToMarkdown = false;
         return null;
       }
-      const nextGen = generation + 1;
-
-      try {
-        const compiledOut = compileMdx(closed.closed, {
-          programId: options.programId,
-          generation: nextGen,
-          streaming: false,
-          fallbackMarkdown: previewFallback(preview),
-          components: options.components,
-          stripDisallowedProps,
-          validateInitialRender: false,
-          autoGenerateFallbackMarkdown: false,
-          maxSteps: options.maxSteps,
-        });
-        const compiled = compiledOut.payload;
-
-        // Deduplicate compiled host component definitions across streaming frames.
-        let payload = compiled;
-        const hasCompiledDefs = Boolean(compiled.definitions && Object.keys(compiled.definitions).length > 0);
-        if (compiled.definitions) {
-          const deltaDefs: Record<string, string> = {};
-          for (const [name, src] of Object.entries(compiled.definitions)) {
-            if (sentDefinitions.get(name) !== src) {
-              deltaDefs[name] = src;
-              sentDefinitions.set(name, src);
-            }
-          }
-          if (Object.keys(deltaDefs).length === 0) {
-            const { definitions: _omitted, ...rest } = compiled;
-            payload = rest;
-          } else if (Object.keys(deltaDefs).length < Object.keys(compiled.definitions).length) {
-            payload = { ...compiled, definitions: deltaDefs };
-          }
-        }
-
-        // Lazily attach referenced componentResults on stream; synthesize explicit `{ status: "pending" }`
-        // ONLY during streaming `push()` for statically required IDs not yet present in `currentComponentResults`.
-        const refs = compiledOut.staticComponentResultRefs;
-        const hasHostComponent = Boolean(hasCompiledDefs || sentDefinitions.size > 0);
-        const hasResultRef = Boolean(
-          hasHostComponent || (refs && (refs.ids.length > 0 || refs.hasDynamicProps))
-        );
-        if (hasResultRef) {
-          const baseSlice = currentComponentResults
-            ? (!pruneUnusedComponentResults || !refs || refs.hasDynamicProps
-                ? { ...currentComponentResults }
-                : pruneComponentResultsByAccessedIds(currentComponentResults, refs.ids) ?? {})
-            : {};
-          if (refs?.requiredIds.length) {
-            for (const reqId of refs.requiredIds) {
-              if (!Object.prototype.hasOwnProperty.call(baseSlice, reqId)) {
-                baseSlice[reqId] = { status: "pending" };
-                synthesizedPendingIds.add(reqId);
-              }
-            }
-          }
-          if (Object.keys(baseSlice).length > 0) {
-            const sliceKey = Object.entries(baseSlice)
-              .sort(([a], [b]) => a.localeCompare(b))
-              .map(([k, v]) => `${k}:${v.status}`)
-              .join("\0");
-            if (sliceKey !== lastSentResultKeys || componentResultsVersion !== lastSentResultVersion) {
-              payload = { ...payload, componentResults: baseSlice };
-              lastSentResultKeys = sliceKey;
-              lastSentResultVersion = componentResultsVersion;
-            }
-          }
-        }
-
-        lastPreview = preview;
-        previewOpen = closed.wasAutoClosed;
-        previewVersion = componentResultsVersion;
-        lastCompileAt = now;
-        if (!completed && payload.code === lastPayload?.code && !payload.definitions && !payload.componentResults) {
-          lastError = null;
-          return null;
-        }
-        generation = nextGen;
-        lastPayload = payload;
-        lastError = null;
-        return payload;
-      } catch (err) {
-        lastError = err instanceof Error ? err : new Error(String(err));
-        return null;
+      lastFellBackToMarkdown = true;
+      if (onlyWhenRichUI !== false) {
+        emittedMarkdown = res.fallback;
+        return {
+          type: "markdown",
+          delta: "",
+          text: res.fallback,
+          fellBack: true,
+          diagnostics: [],
+        };
       }
+      const safe = buildMarkdownFallbackPayload(options.programId, res.nextGen, res.fallback);
+      generation = res.nextGen;
+      lastPayload = safe;
+      return {
+        type: "ui_program",
+        payload: safe,
+        hasRichUI: false,
+        fellBack: true,
+        diagnostics: [],
+      };
+    },
+
+    async finishFrameWithRepair(
+      repairFn?: CompileRepairFn,
+      fallbackMarkdown?: string
+    ): Promise<UIRepairFinalFrame | null> {
+      const prepared = prepareSource();
+      if (!prepared) {
+        const plain = finalizePlainMarkdownFrame();
+        return plain ? { ...plain, repaired: false } : null;
+      }
+      const outcome = await this.finishWithRepair(repairFn, fallbackMarkdown);
+      if (!outcome) return null;
+      if (outcome.fellBackToMarkdown && onlyWhenRichUI !== false) {
+        const finalText = outcome.payload.fallbackMarkdown;
+        emittedMarkdown = finalText;
+        return {
+          type: "markdown",
+          delta: "",
+          text: finalText,
+          fellBack: true,
+          diagnostics: lastDiagnostics,
+          repaired: outcome.repaired,
+          ...(outcome.repairDiagnostics ? { repairDiagnostics: outcome.repairDiagnostics } : {}),
+        };
+      }
+      const hasRichUI = !outcome.fellBackToMarkdown && (onlyWhenRichUI !== false || hasRichUiSyntax(prepared, uiTagRe, true));
+      return {
+        type: "ui_program",
+        payload: outcome.payload,
+        hasRichUI,
+        fellBack: outcome.fellBackToMarkdown,
+        diagnostics: lastDiagnostics,
+        repaired: outcome.repaired,
+        ...(outcome.repairDiagnostics ? { repairDiagnostics: outcome.repairDiagnostics } : {}),
+      };
     },
 
     finish(fallbackMarkdown?: string): UIProgramPayload | null {
@@ -494,60 +641,17 @@ export function createUISession(options: UISessionOptions): UISession {
         lastFellBackToMarkdown = false;
         return null;
       }
-
-      const nextGen = generation + 1;
-      const fallback = fallbackMarkdown ?? previewFallback(prepared);
-      const needDryRunForPruning =
-        pruneUnusedComponentResults &&
-        currentComponentResults !== undefined &&
-        Object.keys(currentComponentResults).length > 0;
-      try {
-        const compiled = compileMdx(prepared, {
-          programId: options.programId,
-          generation: nextGen,
-          streaming: false,
-          fallbackMarkdown: fallback,
-          componentResults: currentComponentResults,
-          components: options.components,
-          stripDisallowedProps,
-          validateInitialRender,
-          failOnRenderAnomaly: validateInitialRender ? failOnRenderAnomaly : false,
-          collectAccessedComponentResultIds: needDryRunForPruning,
-          autoGenerateFallbackMarkdown,
-          maxSteps: options.maxSteps,
-        });
-        const finalPayload = applyPrunedComponentResults(
-          compiled.payload,
-          compiled.accessedComponentResultIds,
-          compiled.staticComponentResultRefs
-        );
-        generation = nextGen;
-        lastCompileAt = clock();
-        lastPayload = finalPayload;
-        lastError = null;
+      const res = compileFinalPayload(prepared, fallbackMarkdown);
+      if (res.ok) return res.payload;
+      if (!fallbackOnError) {
         lastFellBackToMarkdown = false;
-        lastDiagnostics = compiled.diagnostics ?? [];
-        lastSentResultKeys = finalPayload.componentResults
-          ? Object.entries(finalPayload.componentResults)
-              .sort(([a], [b]) => a.localeCompare(b))
-              .map(([k, v]) => `${k}:${v.status}`)
-              .join("\0")
-          : null;
-        lastSentResultVersion = componentResultsVersion;
-        return finalPayload;
-      } catch (err) {
-        lastError = err instanceof Error ? err : new Error(String(err));
-        lastDiagnostics = [];
-        if (!fallbackOnError) {
-          lastFellBackToMarkdown = false;
-          return null;
-        }
-        const safe = buildMarkdownFallbackPayload(options.programId, nextGen, fallback);
-        generation = nextGen;
-        lastPayload = safe;
-        lastFellBackToMarkdown = true;
-        return safe;
+        return null;
       }
+      const safe = buildMarkdownFallbackPayload(options.programId, res.nextGen, res.fallback);
+      generation = res.nextGen;
+      lastPayload = safe;
+      lastFellBackToMarkdown = true;
+      return safe;
     },
 
     async finishWithRepair(
@@ -600,6 +704,7 @@ export function createUISession(options: UISessionOptions): UISession {
       lastError = null;
       lastFellBackToMarkdown = finalOutcome.fellBackToMarkdown;
       lastDiagnostics = finalOutcome.diagnostics ?? [];
+      latchedToProgram = !finalOutcome.fellBackToMarkdown || onlyWhenRichUI === false;
       lastSentResultKeys = finalOutcome.payload.componentResults
         ? Object.entries(finalOutcome.payload.componentResults)
             .sort(([a], [b]) => a.localeCompare(b))
@@ -615,6 +720,8 @@ export function createUISession(options: UISessionOptions): UISession {
       lastPreview = "";
       previewOpen = false;
       previewVersion = -1;
+      latchedToProgram = onlyWhenRichUI === false;
+      emittedMarkdown = "";
       lastCompileAt = null;
       lastPayload = null;
       lastError = null;

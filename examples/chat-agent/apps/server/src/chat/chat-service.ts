@@ -63,6 +63,8 @@ export class ChatService {
           if (Object.keys(results).length > 0) {
             ui.setComponentResults(results);
             Object.assign(turnComponentResults, results);
+            const dataFrame = ui.pushFrame("");
+            if (dataFrame?.type === "ui_program") emit({ type: "ui_program", uiProgram: dataFrame.payload });
           }
         }
         emit({ type: "tool_end", name: event.toolName, toolId: event.toolCallId, ok: !event.isError });
@@ -72,9 +74,9 @@ export class ChatService {
         const text = (separateText ? "\n\n" : "") + event.assistantMessageEvent.delta;
         separateText = false;
         output.content += text;
-        emit({ type: "delta", text });
-        const frame = ui.push(text);
-        if (frame) emit({ type: "ui_program", uiProgram: frame });
+        const frame = ui.pushFrame(text);
+        if (frame?.type === "markdown") emit({ type: "delta", text: frame.delta });
+        else if (frame?.type === "ui_program") emit({ type: "ui_program", uiProgram: frame.payload });
       }
       if (event.type === "message_end" && event.message.role === "assistant") {
         if (event.message.stopReason === "error") failure = safeErrorMessage(event.message.errorMessage || "模型请求失败");
@@ -89,10 +91,13 @@ export class ChatService {
       await agent.prompt(prompt);
       if (failure || signal.aborted) throw new Error(failure || "生成已停止。");
       if (!output.content.trim()) throw new Error("模型没有返回文本内容。");
-      const final = ui.finish();
-      if (final) {
-        output.uiProgram = final;
-        emit({ type: "ui_program", uiProgram: final });
+      const final = ui.finishFrame();
+      if (final?.type === "ui_program") {
+        output.uiProgram = final.payload;
+        emit({ type: "ui_program", uiProgram: final.payload });
+      } else if (final?.type === "markdown") {
+        if (final.delta) emit({ type: "delta", text: final.delta });
+        if (final.fellBack) output.content = final.text;
       }
       if (Object.keys(turnComponentResults).length > 0) {
         session.componentResults = { ...previousComponentResults, ...turnComponentResults };

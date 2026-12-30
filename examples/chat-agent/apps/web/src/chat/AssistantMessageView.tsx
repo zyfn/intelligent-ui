@@ -185,13 +185,10 @@ export function AssistantMessageView({ message, isStreaming }: {
   }
   const program = message.uiProgram ?? frame;
   const source = message.content || "";
-  const preview = isStreaming
-    ? source.split(/(?:^|\n)\s*(?:<[A-Z]|(?:export\s+)?(?:const|let|var|function)\s+|\x60\x60\x60(?:mdx|jsx|tsx)\b)/)[0]
-    : source;
   return <div className="openui-agent-thread-message-assistant"><div className="openui-agent-thread-message-assistant__content lab-message">
     {program ? <Program key={program.programId} payload={program} onAction={onAction} />
-      : preview && <div className="chat-bubble"><TextContentWrapper textMarkdown={preview} /></div>}
-    {!isStreaming && source && <MessageActions content={program?.fallbackMarkdown || source} source={program ? source : ""} />}
+      : source && <div className="chat-bubble"><TextContentWrapper textMarkdown={source} /></div>}
+    {!isStreaming && (program || source) && <MessageActions content={program?.fallbackMarkdown || source} source={program ? source : ""} />}
     {image && <dialog aria-label={image.alt || "图片预览"} ref={d => { if (d && !d.open) d.showModal(); }}
       onClose={() => setImage(null)} onClick={() => setImage(null)}>
       <button onClick={() => setImage(null)}>关闭</button>
