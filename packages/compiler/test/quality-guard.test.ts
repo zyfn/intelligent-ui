@@ -543,3 +543,17 @@ test("P0-1/P0-3/P1-5/P1-11: constructor escapes, ReDoS/default-param recursion, 
     (err: unknown) => err instanceof CompilerError && err.code === "FORBIDDEN_SYNTAX"
   );
 });
+
+test("Adaptive layouts and display roles remain restricted to trusted composites", () => {
+  const options = {programId:"scope",fallbackMarkdown:"",stripDisallowedProps:false};
+  for (const input of ['<Row layout="balanced" />','<Col layout="columns" />','<Card layout="split" />',
+                       '<Text typeRole="amount">12</Text>']) {
+    assert.throws(() => compileMdx(input,options), (e:unknown) =>
+      e instanceof CompilerError && e.code === "INTERNAL_PROP_DISALLOWED");
+  }
+  const components = { Sample: defineComponent({
+    source: '() => <Card><Row layout="actions"><Text typeRole="amount">12</Text><Button label="Open" /></Row></Card>'
+  }) };
+  const {payload}=compileMdx("<Sample />",{...options,components,validateInitialRender:true});
+  assert.ok(payload.definitions?.Sample);
+});

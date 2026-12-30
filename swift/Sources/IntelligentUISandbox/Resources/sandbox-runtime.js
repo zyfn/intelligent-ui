@@ -220,9 +220,10 @@
       tier: "core",
       category: "layout",
       copySemantics: "inline_join",
-      allowedProps: ["align", "justify", "wrap", "grow", "scrollable", "gap", "padding", "border", "surface", "radius", "clip", "key"],
-      internalProps: ["grow", "scrollable", "gap", "padding", "border"],
+      allowedProps: ["layout", "align", "justify", "wrap", "grow", "scrollable", "gap", "padding", "border", "surface", "radius", "clip", "key"],
+      internalProps: ["layout", "grow", "scrollable", "gap", "padding", "border"],
       enumProps: {
+        layout: ["balanced", "summary", "actions", "strip", "track"],
         align: ["start", "center", "end", "stretch", "baseline"],
         justify: ["start", "center", "end", "between", "around", "evenly"],
         wrap: ["nowrap", "wrap"],
@@ -239,9 +240,10 @@
       tier: "core",
       category: "layout",
       copySemantics: "block_join",
-      allowedProps: ["align", "justify", "grow", "gap", "padding", "border", "surface", "radius", "clip", "key"],
-      internalProps: ["grow", "gap", "padding", "border"],
+      allowedProps: ["layout", "align", "justify", "grow", "gap", "padding", "border", "surface", "radius", "clip", "key"],
+      internalProps: ["layout", "grow", "gap", "padding", "border"],
       enumProps: {
+        layout: ["columns"],
         align: ["start", "center", "end", "stretch"],
         justify: ["start", "center", "end", "between", "around", "evenly"],
         gap: ["none", "xs", "sm", "md", "lg", "xl"],
@@ -294,8 +296,10 @@
       tier: "core",
       category: "layout",
       copySemantics: "block_join",
-      allowedProps: ["variant", "key"],
+      allowedProps: ["layout", "variant", "key"],
+      internalProps: ["layout"],
       enumProps: {
+        layout: ["media", "split"],
         variant: ["default", "soft", "clear"]
       }
     },
@@ -371,6 +375,7 @@
       category: "typography",
       copySemantics: "text",
       allowedProps: [
+        "typeRole",
         "variant",
         "color",
         "weight",
@@ -384,7 +389,9 @@
         "tabularNums",
         "key"
       ],
+      internalProps: ["typeRole"],
       enumProps: {
+        typeRole: ["detail", "annotation", "figure", "amount", "fraction", "currency", "comparison", "unit"],
         variant: ["body", "caption", "micro", "number-sm", "number-md", "number-lg"],
         color: ["default", "secondary", "tertiary", "success", "warning", "danger", "info", "highlight"],
         weight: ["normal", "medium", "semibold", "bold"],

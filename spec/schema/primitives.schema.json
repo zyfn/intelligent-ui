@@ -55,8 +55,9 @@
       "tier": "core",
       "category": "layout",
       "copySemantics": "inline_join",
-      "internalProps": ["grow", "scrollable", "gap", "padding", "border"],
+      "internalProps": ["layout", "grow", "scrollable", "gap", "padding", "border"],
       "props": {
+        "layout": { "type": "enum", "values": ["balanced", "summary", "actions", "strip", "track"] },
         "align": { "type": "enum", "values": ["start", "center", "end", "stretch", "baseline"] },
         "justify": { "type": "enum", "values": ["start", "center", "end", "between", "around", "evenly"] },
         "wrap": { "type": "enum", "values": ["nowrap", "wrap"] },
@@ -76,8 +77,9 @@
       "tier": "core",
       "category": "layout",
       "copySemantics": "block_join",
-      "internalProps": ["grow", "gap", "padding", "border"],
+      "internalProps": ["layout", "grow", "gap", "padding", "border"],
       "props": {
+        "layout": { "type": "enum", "values": ["columns"] },
         "align": { "type": "enum", "values": ["start", "center", "end", "stretch"] },
         "justify": { "type": "enum", "values": ["start", "center", "end", "between", "around", "evenly"] },
         "grow": { "type": "boolean" },
@@ -131,7 +133,9 @@
       "tier": "core",
       "category": "layout",
       "copySemantics": "block_join",
+      "internalProps": ["layout"],
       "props": {
+        "layout": { "type": "enum", "values": ["media", "split"] },
         "variant": { "type": "enum", "values": ["default", "soft", "clear"] }
       }
     },
@@ -228,7 +232,9 @@
       "tier": "core",
       "category": "typography",
       "copySemantics": "text",
+      "internalProps": ["typeRole"],
       "props": {
+        "typeRole": { "type": "enum", "values": ["detail", "annotation", "figure", "amount", "fraction", "currency", "comparison", "unit"] },
         "variant": { "type": "enum", "values": ["body", "caption", "micro", "number-sm", "number-md", "number-lg"] },
         "color": { "type": "enum", "values": ["default", "secondary", "tertiary", "success", "warning", "danger", "info", "highlight"] },
         "weight": { "type": "enum", "values": ["normal", "medium", "semibold", "bold"] },

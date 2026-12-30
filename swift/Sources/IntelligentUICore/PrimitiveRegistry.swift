@@ -143,19 +143,19 @@ public enum PrimitiveRegistry {
 
     /// Machine-checked allowed prop names synced 1:1 with `spec/schema/primitives.schema.json`.
     public static let allowedPropsByTag: [String: Set<String>] = [
-        "row": ["align", "justify", "wrap", "grow", "gap", "padding", "border", "surface", "radius", "clip", "scrollable"],
-        "col": ["align", "justify", "grow", "gap", "padding", "border", "surface", "radius", "clip"],
+        "row": ["layout", "align", "justify", "wrap", "grow", "gap", "padding", "border", "surface", "radius", "clip", "scrollable"],
+        "col": ["layout", "align", "justify", "grow", "gap", "padding", "border", "surface", "radius", "clip"],
         "stack": ["block"],
         "stack-item": ["placement", "decorative"],
         "spacer": [],
-        "card": ["variant"],
+        "card": ["layout", "variant"],
         "grid": ["columns"],
         "carousel": ["activeIndex", "snap", "snapAlign", "onChange"],
         "table": ["columns", "rows", "dividers", "stickyHeader", "emptyLabel"],
         "divider": ["orientation", "variant"],
         "message-break": [],
         "title": ["level", "maxLines", "truncate", "tabularNums", "textAlign"],
-        "text": ["variant", "color", "weight", "strong", "italic", "strikethrough", "maxLines", "minLines", "truncate", "textAlign", "tabularNums"],
+        "text": ["typeRole", "variant", "color", "weight", "strong", "italic", "strikethrough", "maxLines", "minLines", "truncate", "textAlign", "tabularNums"],
         "badge": ["color", "variant", "pill"],
         "markdown": ["children"],
         "button": ["variant", "color", "pill", "block", "label", "iconStart", "iconEnd", "disabled", "loading", "action", "onClick"],
@@ -180,6 +180,10 @@ public enum PrimitiveRegistry {
 
     /// Machine-checked enum values synced 1:1 with `spec/schema/primitives.schema.json`.
     public static let enumValuesByProp: [String: [String]] = [
+        "text.typeRole": ["detail", "annotation", "figure", "amount", "fraction", "currency", "comparison", "unit"],
+        "card.layout": ["media", "split"],
+        "col.layout": ["columns"],
+        "row.layout": ["balanced", "summary", "actions", "strip", "track"],
         "row.align": ["start", "center", "end", "stretch", "baseline"],
         "row.justify": ["start", "center", "end", "between", "around", "evenly"],
         "row.wrap": ["nowrap", "wrap"],
@@ -231,8 +235,10 @@ public enum PrimitiveRegistry {
     /// Layout micro-tuning props open to host-registered components (`allowInternalProps: true`) but hidden from LLM output.
     /// Machine-checked 1:1 with `spec/schema/primitives.schema.json`.
     public static let internalPropsByTag: [String: Set<String>] = [
-        "row": ["grow", "scrollable", "gap", "padding", "border"],
-        "col": ["grow", "gap", "padding", "border"],
+        "text": ["typeRole"],
+        "card": ["layout"],
+        "row": ["layout", "grow", "scrollable", "gap", "padding", "border"],
+        "col": ["layout", "grow", "gap", "padding", "border"],
         "icon": ["size"],
         "image": ["size"],
         "button": ["iconEnd"],
