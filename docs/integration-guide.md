@@ -1,6 +1,6 @@
 # Integration Guide
 
-This guide walks through integrating `@intelligent-ui/compiler` on your backend (3 lines with `createUISession`) and `IntelligentUI` in a native Apple app (1 line with `IntelligentUIView`), plus running the standalone interactive Workbench & visual review exporter.
+This guide walks through integrating `@intelligent-ui/compiler` on your backend (`createUISession`), `@intelligent-ui/web` + `@intelligent-ui/sandbox-runtime/source` in a browser app, and `IntelligentUI` in a native Apple app (`IntelligentUIView`), plus running the standalone interactive Workbench & visual review exporter.
 
 ---
 
@@ -34,7 +34,7 @@ export const hostComponents: ComponentRegistry = {
       return (
         <Card variant="default">
           <Row align="stretch">
-            <Image src={String(item.imageUrl || "")} alt={String(item.title || "")} size="thumb" aspectRatio={0.67} radius="md" hideOnFailure={true} />
+            <image src={String(item.imageUrl || "")} alt={String(item.title || "")} size="thumb" aspectRatio={0.67} radius="md" hideOnFailure={true} />
             <Col grow={true} justify="between">
               <Col>
                 <Title level={3} maxLines={2} truncate={true}>{String(item.title || "")}</Title>
@@ -55,6 +55,39 @@ export const hostComponents: ComponentRegistry = {
 };
 ```
 
+#### Optional Same-Name Primitive Wrappers (`Image` / `Map`)
+
+The 32 built-in primitives are pure rendering primitives—the sandbox kernel never guesses business fields (`imageUrl`, `lat`/`lng`, `bookingUrl`, etc.) on `<image>` or `<map>`. If you want models to reference tool-backed media or map pins by short `id` (`<Image id="img1" />`, `<Map markers={[{ id: "h1" }]} />`), register PascalCase host wrappers with the same names using the host-only `useComponentResults()` hook and render lowercase `<image>` / `<map>` inside them (see `createHydratingPrimitiveWrappers()` in [examples/shared/components/index.mjs](../examples/shared/components/index.mjs)):
+
+```ts
+const HydratingImage = defineComponent({
+  description: "Trusted image wrapper hydrated by tool result id.",
+  props: {
+    id: { type: "string" },
+    src: { type: "string" },
+    alt: { type: "string" },
+    aspectRatio: { type: "number" },
+    fit: { type: "enum", values: ["cover", "contain"] },
+    radius: { type: "enum", values: ["none", "sm", "md", "lg", "xl", "full"] },
+    hideOnFailure: { type: "boolean" },
+  },
+  source: `(props) => {
+    const getResult = useComponentResults();
+    const env = props.id ? getResult(props.id) : null;
+    if (env && env.status === "pending") return <loading variant="skeleton" aspectRatio={props.aspectRatio || 16 / 9} />;
+    if (env && env.status !== "resolved") return null;
+    const item = env && env.state ? env.state : null;
+    const src = String((item && (item.imageUrl || item.url)) || props.src || "");
+    if (!src) return null;
+    return <image src={src} alt={props.alt || String((item && item.title) || "")} aspectRatio={props.aspectRatio} fit={props.fit} radius={props.radius} hideOnFailure={props.hideOnFailure} />;
+  }`,
+});
+```
+
+- When a host registers `Image` or `Map`, `generateSystemPromptSchema(...)` automatically deduplicates it from the primitive list while the AST guard still enforces all URL and `internalProps` restrictions on LLM output.
+- Inside other host components (like `ProductTile`), render lowercase `<image>` / `<map>` when passing direct URLs/coordinates so you don't pull wrapper definitions unnecessarily.
+- Inside a `Map` wrapper, call `getResult(marker.id, { optional: true })` for markers that already carry explicit `lat`/`lng` so manual pins do not emit false missing-data diagnostics.
+
 ### Step 2: Inject the Prompt Schema
 
 Generate a compact, deterministic system prompt straight from the 32-primitive SSOT and your registered host components (automatically hiding `internalProps` and `internal: true` helper components while documenting `<Card>` and color discipline):
@@ -68,15 +101,19 @@ const systemPrompt = generateSystemPromptSchema({
 
 ### Step 3: Supply Out-of-Band `componentResults` & Stream Assistant MDX (`createUISession`)
 
+`@intelligent-ui/protocol` stays UI-only (`ComponentResultEnvelope`, `UIProgramPayload`, `PatchOp`); your application's MCP/tool bridge maps tool outputs (`content` for the model, `structuredContent.componentResults` for trusted UI data) into `UISession.setComponentResults(...)`:
+
 ```ts
 const ui = createUISession({
   programId: messageId,
   components: hostComponents,
   componentResults: persistedSessionArtifacts, // optional: hydrate prior-turn entities from Redis / SQL
-  throttleMs: 150, // default ~150ms streaming ticks
+  throttleMs: 150, // default ~150ms text streaming ticks (data updates bypass this throttle)
+  // Optional: let your existing Markdown renderer handle plain text / tables / math
+  onlyWhenRichUI: { jsx: true, hooks: true, math: false, tables: false },
 });
 
-// Your MCP tool bridge extracts `structuredContent.componentResults` for UI hydration (model reads `content` only)
+// Out-of-band tool hydration (URLs/secrets stay out of LLM context)
 ui.setComponentResults({
   p1: {
     status: "resolved",
@@ -95,17 +132,128 @@ for await (const delta of llmStream) {
   if (payload) sendSSE({ type: "ui_program", payload });
 }
 
-const finalPayload = ui.finish(); // isolated VM validation + exact runtime accessedComponentResultIds pruning + fallbackMarkdown
-if (finalPayload) sendSSE({ type: "ui_program", payload: finalPayload });
+// If a tool resolves mid-stream while no text delta is arriving, push("") bypasses throttleMs immediately:
+// ui.setComponentResults({ p2: { status: "resolved", state: ... } });
+// const dataFrame = ui.push("");
+// if (dataFrame) sendSSE({ type: "ui_program", payload: dataFrame });
+
+const finalPayload = ui.finish();
+if (finalPayload) {
+  if (ui.lastFellBackToMarkdown) {
+    // Compiled via fallbackOnError — log/alert or skip persisting as a rich program
+  }
+  if (ui.lastDiagnostics.length > 0) {
+    // Inspect MISSING_COMPONENT_RESULT / PENDING_COMPONENT_RESULT / INVALID_COMPONENT_RESULT (with resourceId)
+  }
+  sendSSE({ type: "ui_program", payload: finalPayload });
+}
 ```
 
-- Every emitted `UIProgramPayload` has the exact same flat shape (`{ version: 1, programId, generation, code, definitions?, componentResults?, requiredPrimitives?, fallbackMarkdown }`)—no `static` vs `interactive` mode switching on either server or client.
-- Need 1-round bounded LLM self-repair on compile or `NaN`/anomaly errors? Call `await ui.finishWithRepair(repairFn)`.
-- For stateless single-shot compilation (e.g. batch jobs or previews), you can still call `compileMdx(source, options)` directly.
+- **Flat unified payload**: Every emitted `UIProgramPayload` has the exact same shape (`{ version: 1, programId, generation, code, definitions?, componentResults?, requiredPrimitives?, fallbackMarkdown }`)—no `static` vs `interactive` mode switching on either server or client.
+- **Deterministic missing-data semantics**: At runtime, a missing `componentResults` key always returns `{ status: "failed", code: "unavailable", retryable: false }` (loading skeletons require an explicit `{ status: "pending" }` envelope). During streaming `push()`, `UISession` synthesizes `{ status: "pending" }` for statically required IDs that haven't arrived yet and automatically closes any still-missing ID to `unavailable` on `finish()` so live clients never spin forever.
+- **Interactive-safe pruning**: `finish()` keeps the union of all statically referenced JSX/expression branch IDs and first-frame runtime `accessedComponentResultIds`, and fails open (keeping all entries) when dynamic ID expressions are detected. Pass `pruneUnusedComponentResults: false` to disable pruning altogether.
+- **Configurable `onlyWhenRichUI`**: Accepts `boolean`, `{ jsx?, hooks?, math?, tables? }`, or `(unmaskedSource: string) => boolean` evaluated on code-stripped Markdown.
+- **Bounded repair & single-shot compile**: Call `await ui.finishWithRepair(repairFn)` for 1-round bounded LLM self-repair (mirrors `outcome.fellBackToMarkdown` onto `ui.lastFellBackToMarkdown`), or `compileMdx(source, options)` for stateless single-shot builds.
 
 ---
 
-## 2. Apple Platform Integration (SwiftPM)
+## 2. Web Integration (`@intelligent-ui/web`)
+
+Install `@intelligent-ui/protocol`, `@intelligent-ui/sandbox-runtime`, and `@intelligent-ui/web`. `@intelligent-ui/sandbox-runtime/source` exports the prebuilt ES2020 sandbox runtime as a plain string (`SANDBOX_RUNTIME_SOURCE`) with TypeScript definitions—no bundler-specific `?raw` suffix or relative `dist/` paths required:
+
+```tsx
+import { Component, createElement, useEffect, useReducer, useRef, useState, type ReactNode } from "react";
+import { mergeUIProgramPayload, type ActionEnvelope, type UIProgramPayload } from "@intelligent-ui/protocol";
+import { SANDBOX_RUNTIME_SOURCE } from "@intelligent-ui/sandbox-runtime/source";
+import {
+  createNodeErrorBoundary,
+  IframeSandboxHost,
+  renderStoreToVNode,
+  WebControlEventStore,
+  WebInteractionCapabilityGate,
+  WebProgramSessionController,
+} from "@intelligent-ui/web";
+
+// Shared opaque-origin iframe sandbox (or use IframeSandboxHost.fromRunnerUrl(httpsUrl) for dedicated origin hosting)
+const sandbox = IframeSandboxHost.fromBundleSource(SANDBOX_RUNTIME_SOURCE);
+const NodeErrorBoundary = createNodeErrorBoundary(Component);
+
+// Merge incremental SSE delta payloads without dropping earlier definitions or componentResults
+function applyStreamFrame(prior: UIProgramPayload | null, incoming: UIProgramPayload): UIProgramPayload {
+  return prior ? mergeUIProgramPayload(prior, incoming) : incoming;
+}
+
+export function ProgramBubble({
+  payload,
+  onAction,
+}: {
+  payload: UIProgramPayload;
+  onAction: (action: ActionEnvelope) => void;
+}) {
+  const [controller] = useState(
+    () =>
+      new WebProgramSessionController(crypto.randomUUID(), sandbox, {
+        // Optional: restrict extended primitives (defaults to all 4: chart, map, svg, math)
+        enabledExtendedPrimitives: new Set(["chart", "map", "svg", "math"]),
+      })
+  );
+  const [controlEvents] = useState(() => new WebControlEventStore());
+  const [gestureGate] = useState(() => new WebInteractionCapabilityGate());
+  const activeGestureRef = useRef<ReturnType<WebInteractionCapabilityGate["captureFromEvent"]>>(null);
+  const [, redraw] = useReducer((n) => n + 1, 0);
+
+  useEffect(() => controlEvents.subscribe(() => redraw()), [controlEvents]);
+  useEffect(() => () => {
+    gestureGate.dispose();
+    void controller.unmount();
+  }, [controller, gestureGate]);
+
+  useEffect(() => {
+    let active = true;
+    void controller.load(payload).then(() => {
+      if (active) redraw();
+    });
+    return () => { active = false; };
+  }, [controller, payload]);
+
+  const captureGesture = (ev: { nativeEvent?: { isTrusted?: boolean }; isTrusted?: boolean }) => {
+    if (activeGestureRef.current) gestureGate.revoke(activeGestureRef.current);
+    activeGestureRef.current = gestureGate.captureFromEvent(ev);
+  };
+
+  if (!controller.isMounted) return null;
+
+  return (
+    <div
+      onClickCapture={captureGesture}
+      onChangeCapture={captureGesture}
+      onKeyDownCapture={captureGesture}
+      onPointerUpCapture={captureGesture}
+    >
+      {renderStoreToVNode<ReactNode>(controller.store, createElement, {
+        onAction,
+        controlEventStore: controlEvents,
+        nodeErrorBoundary: NodeErrorBoundary,
+        async onCallback(id, args) {
+          const isTrusted = gestureGate.consume(activeGestureRef.current);
+          activeGestureRef.current = null;
+          const result = await controller.dispatchCallback(id, args, isTrusted);
+          redraw();
+          result.emittedActions?.forEach(onAction);
+        },
+      })}
+    </div>
+  );
+}
+```
+
+- **Capability enforcement**: When a payload requires a disabled extended primitive, `controller.load(...)` fails fast without mounting with `error.code === "MISSING_CAPABILITY"` (and `"UNSUPPORTED_PRIMITIVE"` for unknown tags), matching Swift `ProgramSessionController`.
+- **Live host updates**: Push external state or async tool hydration without recompiling JS via `controller.updateProgramState(nextState)`, `controller.updateComponentResults(nextResults)`, and `controller.updateHostContext({ theme, breakpoint, locale })`.
+- See [AssistantMessageView.tsx](../examples/chat-agent/apps/web/src/chat/AssistantMessageView.tsx) for a complete production reference including `<MessageBreak />` multi-bubble splitting, error fallback, and action routing.
+
+---
+
+## 3. Apple Platform Integration (SwiftPM)
 
 Add the package to your Xcode project or `Package.swift` and link the umbrella **`IntelligentUI`** product:
 
@@ -116,19 +264,35 @@ import IntelligentUI
 
 struct MessageCardView: View {
     let payload: UIProgramPayload
+    let componentResults: [String: ComponentResultEnvelope]?
+    let programState: [String: PropValue]?
     let onAction: @MainActor (ActionEnvelope) -> Void
+    let onStateChange: @MainActor ([String: PropValue]) -> Void
 
     var body: some View {
-        IntelligentUIView(payload: payload, onAction: onAction)
+        IntelligentUIView(
+            payload: payload,
+            componentResults: componentResults,
+            programState: programState,
+            onAction: onAction
+        )
+        .onProgramStateChange(onStateChange)
     }
 }
+```
+
+When consuming SSE delta frames in your view model, use the built-in protocol merge helper instead of hand-rolling dictionary merges:
+
+```swift
+let merged = UIProgramPayload.merge(prior: currentPayload, incoming: incomingFrame)
 ```
 
 `IntelligentUIView` handles the entire lifecycle out of the box:
 - Pre-warmed singleton `JavaScriptCoreSandbox` execution (~0.5–1 ms per frame)
 - Monotonic `payload.generation` updates via `updateGeneration` (**100% true incremental Tree Diff**, zero flicker, preserved local React `useState()` state)
+- Live external `programState` syncing (without remounting) and automatic fresh initialization when a reused view switches to a new `payload.programId`
 - Automatic Light/Dark, Dynamic Type, `horizontalSizeClass`, and `Locale` syncing via `updateHostContext`
-- Interactive callback routing (`onCallback`), optional live program state updates (`onProgramStateChange`), async tool hydration (`componentResults`), and deterministic sandbox unmount on disappear
+- Interactive callback routing (`onCallback`), live state persistence (`onProgramStateChange`), async tool hydration (`componentResults`), and deterministic sandbox unmount on disappear
 
 ### Low-Level 3-Layer Control (Optional)
 
@@ -188,20 +352,20 @@ struct CustomSurfaceView: View {
 
 1. **Adaptive Theming (`IntelligentUITheme`)**: Pass `.standard` for built-in Light & Dark tokens, or construct a custom `IntelligentUITheme(light: ..., dark: ...)` with brand typography and surface overrides.
 2. **Localization (`IntelligentUIStrings`)**: Choose `.chinese` (default), `.english`, or customize any UI string label on `IntelligentUIRenderConfig.strings`.
-3. **Authenticated Media (`IntelligentUIImageLoader` & `MediaUrlPolicy`)**: Inject a custom `IntelligentUIImageLoader` for authenticated headers/cookies or local caches, and configure `MediaUrlPolicy` to restrict external hosts in shared/read-only views.
+3. **Authenticated Media (`IntelligentUIImageLoader` & `MediaUrlPolicy`)**: Inject a custom `IntelligentUIImageLoader` for authenticated headers/cookies or local caches (with optional `imageCacheScope` UUID for value-type loaders), and configure `MediaUrlPolicy` to restrict external hosts in shared/read-only views.
 4. **Action Handling (`onAction`)**: Handle validated `ActionEnvelope`s (`open_url`, `open_image_lightbox`, `issue_new_turn`, `copy`, `share`, or custom host action types).
-5. **Async Data Hydration**: Push tool results without recompiling JS via `await controller.updateComponentResults(["key": .resolved(state: ...)])`.
-6. **Extended Primitives**: All 4 pure native extended primitives (`chart`, `map`, `svg`, `math`) are enabled by default and require zero WebViews.
+5. **Async Data & State Sync**: Push tool results without recompiling JS via `await controller.updateComponentResults(["key": .resolved(state: ...)])` and sync external snapshots via `await controller.updateProgramState(nextState)`.
+6. **Extended Primitives**: All 4 pure native extended primitives (`chart`, `map`, `svg`, `math`) are enabled by default and require zero WebViews; pass a custom `enabledExtendedPrimitives` set to opt out of any subset.
 
 ---
 
-## 3. Run the Pi assistant
+## 4. Run the Pi assistant
 
 Follow the [Pi workspace guide](../examples/chat-agent/README.md) to install the app dependencies and configure model access. From the SDK root, run `npm run agent` for the Pi server and Web app or `npm run agent:ios` to build the iOS client. The model and tool loop runs in Pi. The server streams Restricted MDX through the compiler and sends compiled programs to both clients. Run `npm run test:agent` for integration tests.
 
 ---
 
-## 4. Interactive Workbench & Visual Review Workflow
+## 5. Interactive Workbench & Visual Review Workflow
 
 ### Native macOS 3-Pane Primitive & Component Studio (`IUIGallery`)
 
