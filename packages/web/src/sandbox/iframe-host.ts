@@ -49,7 +49,7 @@ function buildIsolatedSrcdoc(runtimeSource: string, nonce: string, handshakeToke
   return [
     "<!doctype html>",
     "<html><head><meta charset=\"utf-8\">",
-    `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; base-uri 'none'; form-action 'none'; connect-src 'none'; img-src 'none'; style-src 'none'; object-src 'none'">`,
+    `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}' 'unsafe-eval'; base-uri 'none'; form-action 'none'; connect-src 'none'; img-src 'none'; style-src 'none'; object-src 'none'">`,
     "</head><body>",
     `<script nonce="${nonce}">${safeRuntime}\n${glue}</script>`,
     "</body></html>",
@@ -73,7 +73,9 @@ export class IframeSandboxHost implements WebSandboxHostContract {
   private readonly watchdog = new VisibilityAwareWatchdog();
   private iframe: HTMLIFrameElement | null = null;
   private port: MessagePort | null = null;
+  private pendingBootPort: MessagePort | null = null;
   private bootListener: ((ev: MessageEvent) => void) | null = null;
+  private activeBootAbort: ((err: Error) => void) | null = null;
   private readyPromise: Promise<MessagePort> | null = null;
   private disposed = false;
   private nextReqId = 1;
@@ -159,6 +161,7 @@ export class IframeSandboxHost implements WebSandboxHostContract {
       const bootTimerId = this.watchdog.schedule(this.timeoutMs, () => {
         if (settled) return;
         settled = true;
+        this.activeBootAbort = null;
         this.teardownFrameOnly();
         reject(new Error(`Iframe sandbox failed to boot within ${this.timeoutMs}ms`));
       });
@@ -166,9 +169,18 @@ export class IframeSandboxHost implements WebSandboxHostContract {
       const finishError = (message: string) => {
         if (settled) return;
         settled = true;
+        this.activeBootAbort = null;
         this.watchdog.cancel(bootTimerId);
         this.teardownFrameOnly();
         reject(new Error(message));
+      };
+
+      this.activeBootAbort = (err: Error) => {
+        if (settled) return;
+        settled = true;
+        this.activeBootAbort = null;
+        this.watchdog.cancel(bootTimerId);
+        reject(err);
       };
 
       const onBootMessage = (ev: MessageEvent) => {
@@ -183,6 +195,7 @@ export class IframeSandboxHost implements WebSandboxHostContract {
 
         const channel = new MessageChannel();
         const port = channel.port1;
+        this.pendingBootPort = port;
         port.onmessage = (m: MessageEvent) => {
           const payload = m.data as { type?: string; token?: string; id?: number; json?: string } | undefined;
           if (!payload) return;
@@ -190,7 +203,9 @@ export class IframeSandboxHost implements WebSandboxHostContract {
             if (this.mode.kind === "srcdoc" && payload.token !== handshakeToken) return;
             if (settled) return;
             settled = true;
+            this.activeBootAbort = null;
             this.watchdog.cancel(bootTimerId);
+            if (this.pendingBootPort === port) this.pendingBootPort = null;
             this.port = port;
             this.retriedPreReady = false;
             resolve(port);
@@ -236,10 +251,16 @@ export class IframeSandboxHost implements WebSandboxHostContract {
   }
 
   private teardownFrameOnly(): void {
+    const abortBoot = this.activeBootAbort;
+    this.activeBootAbort = null;
     if (this.bootListener && typeof window !== "undefined") {
       window.removeEventListener("message", this.bootListener);
       this.bootListener = null;
     }
+    try {
+      this.pendingBootPort?.close();
+    } catch {}
+    this.pendingBootPort = null;
     try {
       this.port?.close();
     } catch {}
@@ -249,6 +270,9 @@ export class IframeSandboxHost implements WebSandboxHostContract {
       this.iframe?.remove();
     } catch {}
     this.iframe = null;
+    if (abortBoot) {
+      abortBoot(new Error(this.disposed ? "Iframe sandbox host was disposed" : "Iframe sandbox frame was recycled"));
+    }
   }
 
   private recycleFrame(failurePayload: WebSandboxStepResult): void {
@@ -267,6 +291,18 @@ export class IframeSandboxHost implements WebSandboxHostContract {
         error: { code: "SANDBOX_DISPOSED", message: "Iframe sandbox host was disposed" },
       } as T;
     }
+    let json: string;
+    try {
+      json = JSON.stringify(payload);
+    } catch (err) {
+      return {
+        ops: [],
+        error: {
+          code: "RPC_ENCODE_FAILED",
+          message: err instanceof Error ? err.message : String(err),
+        },
+      } as T;
+    }
     let port: MessagePort;
     try {
       port = await this.ensureReadyPort();
@@ -274,8 +310,17 @@ export class IframeSandboxHost implements WebSandboxHostContract {
       return {
         ops: [],
         error: {
-          code: "SANDBOX_BOOT_FAILED",
+          code: this.disposed ? "SANDBOX_DISPOSED" : "SANDBOX_BOOT_FAILED",
           message: err instanceof Error ? err.message : String(err),
+        },
+      } as T;
+    }
+    if (this.disposed || port !== this.port) {
+      return {
+        ops: [],
+        error: {
+          code: this.disposed ? "SANDBOX_DISPOSED" : "SANDBOX_RECYCLED",
+          message: this.disposed ? "Iframe sandbox host was disposed" : "Iframe sandbox port was recycled before send",
         },
       } as T;
     }
@@ -289,7 +334,19 @@ export class IframeSandboxHost implements WebSandboxHostContract {
         });
       });
       this.pending.set(id, { resolve: resolve as (val: unknown) => void, timerId });
-      port.postMessage({ id, json: JSON.stringify(payload) });
+      try {
+        port.postMessage({ id, json });
+      } catch (err) {
+        this.watchdog.cancel(timerId);
+        this.pending.delete(id);
+        resolve({
+          ops: [],
+          error: {
+            code: "SANDBOX_RPC_FAILED",
+            message: err instanceof Error ? err.message : String(err),
+          },
+        } as T);
+      }
     });
   }
 

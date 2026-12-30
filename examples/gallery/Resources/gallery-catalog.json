@@ -134,7 +134,6 @@
         "padding",
         "border"
       ],
-      "internalEnumValues": {},
       "presets": [
         {
           "id": "continuous-reading",
@@ -262,7 +261,6 @@
         "padding",
         "border"
       ],
-      "internalEnumValues": {},
       "presets": [
         {
           "id": "header-bar",
@@ -315,7 +313,6 @@
         ]
       },
       "internalProps": [],
-      "internalEnumValues": {},
       "presets": [
         {
           "id": "kpi-sm",
@@ -368,7 +365,6 @@
         ]
       },
       "internalProps": [],
-      "internalEnumValues": {},
       "presets": [
         {
           "id": "adaptive-depth",
@@ -441,7 +437,6 @@
         ]
       },
       "internalProps": [],
-      "internalEnumValues": {},
       "presets": [
         {
           "id": "mandatory-snap",
@@ -488,7 +483,6 @@
       ],
       "enumProps": {},
       "internalProps": [],
-      "internalEnumValues": {},
       "presets": [
         {
           "id": "hero-overlay",
@@ -548,7 +542,6 @@
         ]
       },
       "internalProps": [],
-      "internalEnumValues": {},
       "presets": [
         {
           "id": "four-corners",
@@ -605,7 +598,6 @@
         ]
       },
       "internalProps": [],
-      "internalEnumValues": {},
       "presets": [
         {
           "id": "solid-dashed",
@@ -650,7 +642,6 @@
       "allowedProps": [],
       "enumProps": {},
       "internalProps": [],
-      "internalEnumValues": {},
       "presets": [
         {
           "id": "multi-bubble",
@@ -695,7 +686,6 @@
       "allowedProps": [],
       "enumProps": {},
       "internalProps": [],
-      "internalEnumValues": {},
       "presets": [
         {
           "id": "push-apart",
@@ -757,7 +747,6 @@
         ]
       },
       "internalProps": [],
-      "internalEnumValues": {},
       "presets": [
         {
           "id": "levels",
@@ -844,7 +833,6 @@
         ]
       },
       "internalProps": [],
-      "internalEnumValues": {},
       "presets": [
         {
           "id": "scale",
@@ -906,7 +894,6 @@
         ]
       },
       "internalProps": [],
-      "internalEnumValues": {},
       "presets": [
         {
           "id": "soft-pills",
@@ -953,7 +940,6 @@
       ],
       "enumProps": {},
       "internalProps": [],
-      "internalEnumValues": {},
       "presets": [
         {
           "id": "prose-citations",
@@ -1004,7 +990,6 @@
       ],
       "enumProps": {},
       "internalProps": [],
-      "internalEnumValues": {},
       "presets": [
         {
           "id": "proportional-5col",
@@ -1081,7 +1066,6 @@
       "internalProps": [
         "size"
       ],
-      "internalEnumValues": {},
       "presets": [
         {
           "id": "ratios",
@@ -1148,7 +1132,6 @@
       "internalProps": [
         "size"
       ],
-      "internalEnumValues": {},
       "presets": [
         {
           "id": "palette",
@@ -1214,7 +1197,6 @@
         ]
       },
       "internalProps": [],
-      "internalEnumValues": {},
       "presets": [
         {
           "id": "variants",
@@ -1263,7 +1245,6 @@
       ],
       "enumProps": {},
       "internalProps": [],
-      "internalEnumValues": {},
       "presets": [
         {
           "id": "selectable-options",
@@ -1322,7 +1303,6 @@
         ]
       },
       "internalProps": [],
-      "internalEnumValues": {},
       "presets": [
         {
           "id": "controlled-validation",
@@ -1377,7 +1357,6 @@
       ],
       "enumProps": {},
       "internalProps": [],
-      "internalEnumValues": {},
       "presets": [
         {
           "id": "auto-resize",
@@ -1429,7 +1408,6 @@
       ],
       "enumProps": {},
       "internalProps": [],
-      "internalEnumValues": {},
       "presets": [
         {
           "id": "checklist",
@@ -1486,7 +1464,6 @@
         ]
       },
       "internalProps": [],
-      "internalEnumValues": {},
       "presets": [
         {
           "id": "row-chips",
@@ -1538,7 +1515,6 @@
       ],
       "enumProps": {},
       "internalProps": [],
-      "internalEnumValues": {},
       "presets": [
         {
           "id": "panel-switch",
@@ -1592,7 +1568,6 @@
       ],
       "enumProps": {},
       "internalProps": [],
-      "internalEnumValues": {},
       "presets": [
         {
           "id": "searchable",
@@ -1646,7 +1621,6 @@
       ],
       "enumProps": {},
       "internalProps": [],
-      "internalEnumValues": {},
       "presets": [
         {
           "id": "budget-marks",
@@ -1700,7 +1674,6 @@
       ],
       "enumProps": {},
       "internalProps": [],
-      "internalEnumValues": {},
       "presets": [
         {
           "id": "bounded",
@@ -1758,7 +1731,6 @@
         "aspectRatio",
         "lines"
       ],
-      "internalEnumValues": {},
       "presets": [
         {
           "id": "both-variants",
@@ -1817,7 +1789,6 @@
         ]
       },
       "internalProps": [],
-      "internalEnumValues": {},
       "presets": [
         {
           "id": "dual-bar-line",
@@ -1928,7 +1899,6 @@
         ]
       },
       "internalProps": [],
-      "internalEnumValues": {},
       "presets": [
         {
           "id": "grouped-walk",
@@ -1982,7 +1952,6 @@
       ],
       "enumProps": {},
       "internalProps": [],
-      "internalEnumValues": {},
       "presets": [
         {
           "id": "pipeline-diagram",
@@ -2036,7 +2005,6 @@
       ],
       "enumProps": {},
       "internalProps": [],
-      "internalEnumValues": {},
       "presets": [
         {
           "id": "display-math",
@@ -2091,7 +2059,6 @@
       ],
       "enumProps": {},
       "internalProps": [],
-      "internalEnumValues": {},
       "presets": [
         {
           "id": "top-media",
@@ -2302,7 +2269,6 @@
       ],
       "enumProps": {},
       "internalProps": [],
-      "internalEnumValues": {},
       "presets": [
         {
           "id": "two-leg-flight",
@@ -2442,14 +2408,13 @@
       "titleZh": "天气实况与趋势视图",
       "titleEn": "Weather Forecast View",
       "signature": "<WeatherCard id=\"w1\" />",
-      "summaryZh": "基于 useComponentResult(id) 三态数据分离的紧凑天气预报宏：模型仅传工具返回的短 id，整数大字温度、天气图标、自动去重副标题与横向可滚逐小时/多日条带（≥2 项）全部从服务端 componentResults 旁路注入。",
+      "summaryZh": "基于 useComponentResult(id) 三态数据分离的紧凑天气预报组件：模型仅传工具返回的短 id，整数大字温度、天气图标、自动去重副标题与横向可滚逐小时/多日条带（≥2 项）全部从服务端 componentResults 旁路注入。",
       "summaryEn": "Three-state data-separated weather forecast card via useComponentResult(id): models pass only the tool-returned short id, while rounded integer hero temperatures, weather artwork, deduplicated sky summary, and scrollable hourly/daily strips (>= 2 slots) hydrate out-of-band.",
       "allowedProps": [
         "id"
       ],
       "enumProps": {},
       "internalProps": [],
-      "internalEnumValues": {},
       "presets": [
         {
           "id": "today-hourly",
@@ -2644,7 +2609,6 @@
       ],
       "enumProps": {},
       "internalProps": [],
-      "internalEnumValues": {},
       "presets": [
         {
           "id": "day-itinerary",
@@ -2698,7 +2662,6 @@
       ],
       "enumProps": {},
       "internalProps": [],
-      "internalEnumValues": {},
       "presets": [
         {
           "id": "stacked-suggestions",
@@ -4638,7 +4601,6 @@
           "padding",
           "border"
         ],
-        "enumValues": {},
         "purposeZh": "响应布局模式（layout）、主轴弹性伸展（grow）、横向条带（scrollable）及微间距/边框",
         "purposeEn": "Adaptive row layouts (`layout`), main-axis expansion (`grow`), horizontal strips (`scrollable`), and semantic gap/padding/border"
       },
@@ -4651,7 +4613,6 @@
           "padding",
           "border"
         ],
-        "enumValues": {},
         "purposeZh": "无障碍列优先重排（layout）、主轴伸展（grow）及微间距/边框",
         "purposeEn": "Accessibility column-major reading (`layout`), flexible expansion (`grow`), and semantic gap/padding/border"
       },
@@ -4661,7 +4622,6 @@
         "props": [
           "size"
         ],
-        "enumValues": {},
         "purposeZh": "左侧缩略图固定尺寸档位（thumb 96×128 / sm / md / lg / full）",
         "purposeEn": "Fixed leading thumbnail & container sizing tiers"
       },
@@ -4671,7 +4631,6 @@
         "props": [
           "size"
         ],
-        "enumValues": {},
         "purposeZh": "精确指示图标字号（xs 6pt / sm 12pt / md 16pt / lg 22pt）",
         "purposeEn": "Exact indicator sizing (xs 6pt / sm 12pt / md 16pt / lg 22pt)"
       },
@@ -4682,7 +4641,6 @@
           "aspectRatio",
           "lines"
         ],
-        "enumValues": {},
         "purposeZh": "骨架屏防跳动占位比例（aspectRatio）与行数（lines），仅在宿主组件 pending 态使用",
         "purposeEn": "CLS-safe skeleton media aspectRatio and line count inside host component pending states"
       }

@@ -1,15 +1,5 @@
 import type { AstNode } from "./ast-guard.js";
-
-const HOOK_NAME_RE = /^use[A-Z]/;
-
-function isFunctionNode(node: AstNode | null | undefined): boolean {
-  return Boolean(
-    node &&
-      (node.type === "FunctionDeclaration" ||
-        node.type === "FunctionExpression" ||
-        node.type === "ArrowFunctionExpression")
-  );
-}
+import { containsDirectHookCall, HOOK_NAME_RE, isFunctionNode } from "./render-scope.js";
 
 function getDirectHookCalleeName(node: AstNode | null | undefined): string | null {
   if (!node || node.type !== "CallExpression") return null;
@@ -18,27 +8,6 @@ function getDirectHookCalleeName(node: AstNode | null | undefined): string | nul
     return String(callee.name);
   }
   return null;
-}
-
-function containsDirectHookCall(node: AstNode | null | undefined): boolean {
-  if (!node || typeof node !== "object") return false;
-  if (isFunctionNode(node)) return false;
-  if (getDirectHookCalleeName(node) !== null) return true;
-  for (const [key, val] of Object.entries(node)) {
-    if (key === "type" || key === "start" || key === "end" || key === "loc") continue;
-    if (node.type === "Property" && key === "key" && node.computed === false) continue;
-    if (node.type === "MemberExpression" && key === "property" && node.computed === false) continue;
-    if (Array.isArray(val)) {
-      for (const item of val) {
-        if (item && typeof item === "object" && "type" in item && containsDirectHookCall(item as AstNode)) {
-          return true;
-        }
-      }
-    } else if (val && typeof val === "object" && "type" in val && containsDirectHookCall(val as AstNode)) {
-      return true;
-    }
-  }
-  return false;
 }
 
 function extractExplicitStateKey(optionsArg: AstNode | undefined): string | null {
@@ -132,7 +101,7 @@ export function transformProgramHooks(
         } else if (boundStateName && args.length <= 1) {
           const finalKey = allocUniqueKey(boundStateName);
           if (args.length === 0) {
-            args.push({ type: "Identifier", name: "undefined" });
+            args.push({ type: "Literal", value: null, raw: "null" });
           }
           args.push(makeKeyOptionsObject(finalKey));
           node.arguments = args;

@@ -51,7 +51,6 @@ const DEFAULT_MAX_STEPS = 50000;
 
 export {
   ALLOWED_INTRINSIC_GLOBALS,
-  SANDBOX_RUNNER_PARAMS,
   SANDBOX_SCOPE_PARAM,
   buildScopedRunnerBody,
   mergeComponentResults,
@@ -109,7 +108,6 @@ export interface SandboxHost {
   unmount(contextId: string): { ok: boolean };
   getContextCount(): number;
   getContextIds(): string[];
-  inspectState(contextId: string): Record<string, unknown> | null;
   exportProgramState(contextId: string): Record<string, unknown> | null;
   /** Stages a precompiled runner (used in V8 vm contexts with codeGeneration.strings=false). */
   registerPrecompiledRunner?(
@@ -178,25 +176,54 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
     );
   };
 
-  const evaluateAndCommit = (
-    ctx: MountedContext,
-    recompileModule: boolean,
-    pendingHostContext?: HostContext
-  ): SandboxStepResult => {
+  const beginStep = (ctx: MountedContext): void => {
     ctx.budget.reset();
     ctx.pendingActions = [];
-    ctx.accessedComponentResultIds.clear();
     ctx.nodeErrors = [];
     ctx.fatalError = null;
     ctx.renderError = null;
     ctx.reactSession.container.uncaughtError = null;
     ctx.reactSession.drainOps();
     discardPendingQueues();
+  };
+
+  const rollbackCommittedOrDiverged = (
+    ctx: MountedContext,
+    prevStateSnap: ReturnType<ProgramStateStore["takeSnapshot"]>,
+    restoreExtra?: () => void
+  ): void => {
+    discardPendingQueues();
+    const emitted = ctx.reactSession.drainOps();
+    const hadUncaught = ctx.reactSession.container.uncaughtError !== null;
+    ctx.reactSession.container.uncaughtError = null;
+    ctx.stateStore.restoreSnapshot(prevStateSnap);
+    restoreExtra?.();
+    // If React already committed mutations (structural OR prop/text/unkeyed local useState) before
+    // aborting, evict the context so HostContainer can never diverge from the native host;
+    // session controllers transparently remount from the last committed snapshot on next interaction.
+    if (ctx.hasCommittedTree && (emitted.length > 0 || hadUncaught)) {
+      ctx.reactSession.unmountSync();
+      contexts.delete(ctx.contextId);
+    }
+  };
+
+  const evaluateAndCommit = (
+    ctx: MountedContext,
+    recompileModule: boolean,
+    pending?: {
+      readonly hostContext?: HostContext;
+      readonly componentResults?: Record<string, ComponentResultEnvelope>;
+      readonly applyState?: () => SandboxStepResult | null;
+    }
+  ): SandboxStepResult => {
+    beginStep(ctx);
+    ctx.accessedComponentResultIds.clear();
 
     const prevStateSnap = ctx.stateStore.takeSnapshot();
     const prevRenderFn = ctx.renderFn;
     const prevHookSignature = ctx.hookSignature;
     const prevHostContext = ctx.hostContext;
+    const prevComponentResults = ctx.componentResults;
     const prevDefCache = new Map(ctx.definitionCache);
     const prevComponentsView: Record<string, ComponentFn> = Object.assign(
       Object.create(null),
@@ -205,55 +232,33 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
     const prevRevision = ctx.renderRevision;
 
     const restoreAll = (): void => {
-      discardPendingQueues();
-      const emitted = ctx.reactSession.drainOps();
-      const hadUncaught = ctx.reactSession.container.uncaughtError !== null;
-      ctx.reactSession.container.uncaughtError = null;
-      ctx.stateStore.restoreSnapshot(prevStateSnap);
-      ctx.renderFn = prevRenderFn;
-      ctx.hookSignature = prevHookSignature;
-      ctx.hostContext = prevHostContext;
-      ctx.definitionCache = prevDefCache;
-      for (const k of Object.keys(ctx.componentsView)) delete ctx.componentsView[k];
-      Object.assign(ctx.componentsView, prevComponentsView);
-      ctx.renderRevision = prevRevision;
-
-      if (!ctx.hasCommittedTree) return;
-      if (emitted.length === 0 && !hadUncaught) return;
-      const hasStructural =
-        hadUncaught ||
-        emitted.some((op) => op[0] === 1 || op[0] === 2 || op[0] === 3 || op[0] === 4);
-      if (!hasStructural) {
-        // Only prop/text mutations occurred before rollback; reconcile HostContainer silently
-        // back to the restored snapshot so node IDs and callback IDs stay 100% in sync.
-        ctx.budget.reset();
-        ctx.fatalError = null;
-        ctx.renderError = null;
-        ctx.stateStore.beginRenderPass(false);
-        try {
-          ctx.reactSession.renderSync(buildRootElement(ctx));
-        } catch {
-          ctx.reactSession.unmountSync();
-          contexts.delete(ctx.contextId);
-        } finally {
-          ctx.stateStore.endRenderPass(false);
-          ctx.reactSession.drainOps();
-          discardPendingQueues();
-        }
-      } else {
-        // Structural mutations occurred on the live Fiber tree before rollback; evict so no
-        // diverged tree can emit ghost nodes or dead callbacks (controllers auto-remount cleanly).
-        ctx.reactSession.unmountSync();
-        contexts.delete(ctx.contextId);
-      }
+      rollbackCommittedOrDiverged(ctx, prevStateSnap, () => {
+        ctx.renderFn = prevRenderFn;
+        ctx.hookSignature = prevHookSignature;
+        ctx.hostContext = prevHostContext;
+        ctx.componentResults = prevComponentResults;
+        ctx.definitionCache = prevDefCache;
+        for (const k of Object.keys(ctx.componentsView)) delete ctx.componentsView[k];
+        Object.assign(ctx.componentsView, prevComponentsView);
+        ctx.renderRevision = prevRevision;
+      });
     };
 
     try {
-      if (recompileModule) {
-        if (pendingHostContext) {
-          ctx.hostContext = freezeHostContext(pendingHostContext);
+      if (pending?.hostContext) {
+        ctx.hostContext = freezeHostContext(pending.hostContext);
+      }
+      if (pending?.componentResults) {
+        ctx.componentResults = pending.componentResults;
+      }
+      if (pending?.applyState) {
+        const earlyResult = pending.applyState();
+        if (earlyResult !== null) {
+          return earlyResult;
         }
+      }
 
+      if (recompileModule) {
         const precompiledDefs = stagedPrecompiledDefinitions;
         stagedPrecompiledDefinitions = null;
 
@@ -287,7 +292,7 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
               code: "INVALID_COMPONENT_DEFINITION",
             });
           }
-          ctx.definitionCache.set(name, { source, factory, impl: fn });
+          ctx.definitionCache.set(name, { source, impl: fn });
         }
 
         let runner: CompiledProgramRunner;
@@ -507,7 +512,7 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
       if (componentResults !== undefined) {
         ctx.componentResults = mergeComponentResults(ctx.componentResults, componentResults);
       }
-      const step = evaluateAndCommit(ctx, true, hostContext);
+      const step = evaluateAndCommit(ctx, true, hostContext ? { hostContext } : undefined);
       if (step.error) {
         ctx.generation = prevGeneration;
         ctx.code = prevCode;
@@ -540,8 +545,7 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
       ) {
         return { ops: [] };
       }
-      ctx.componentResults = next;
-      return evaluateAndCommit(ctx, false);
+      return evaluateAndCommit(ctx, false, { componentResults: next });
     },
 
     updateHostContext(contextId, hostContext) {
@@ -565,8 +569,7 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
       ) {
         return { ops: [] };
       }
-      ctx.hostContext = next;
-      return evaluateAndCommit(ctx, false);
+      return evaluateAndCommit(ctx, false, { hostContext: next });
     },
 
     updateProgramState(contextId, programState) {
@@ -578,22 +581,18 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
         };
       }
       touchLru(ctx);
-      const prevSnap = ctx.stateStore.takeSnapshot();
-      const applied = ctx.stateStore.applyExternalSnapshot(programState);
-      if (!applied.ok) {
-        return {
-          ops: [],
-          error: { code: applied.code, message: applied.message },
-        };
-      }
-      if (!applied.changed) {
-        return { ops: [] };
-      }
-      const step = evaluateAndCommit(ctx, false);
-      if (step.error) {
-        ctx.stateStore.restoreSnapshot(prevSnap);
-      }
-      return step;
+      return evaluateAndCommit(ctx, false, {
+        applyState: () => {
+          const applied = ctx.stateStore.applyExternalSnapshot(programState);
+          if (!applied.ok) {
+            return {
+              ops: [],
+              error: { code: applied.code, message: applied.message },
+            };
+          }
+          return applied.changed ? null : { ops: [] };
+        },
+      });
     },
 
     dispatchCallback(contextId, callbackId, args = [], isUserInteraction = true) {
@@ -613,47 +612,9 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
         };
       }
 
-      ctx.budget.reset();
-      ctx.pendingActions = [];
-      ctx.nodeErrors = [];
-      ctx.fatalError = null;
-      ctx.renderError = null;
-      ctx.reactSession.container.uncaughtError = null;
-      ctx.reactSession.drainOps();
-      discardPendingQueues();
-
+      beginStep(ctx);
       const prevStateSnap = ctx.stateStore.takeSnapshot();
-
-      const rollbackCallback = (): void => {
-        discardPendingQueues();
-        const emitted = ctx.reactSession.drainOps();
-        const hadUncaught = ctx.reactSession.container.uncaughtError !== null;
-        ctx.reactSession.container.uncaughtError = null;
-        ctx.stateStore.restoreSnapshot(prevStateSnap);
-        if (emitted.length === 0 && !hadUncaught) return;
-        const hasStructural =
-          hadUncaught ||
-          emitted.some((op) => op[0] === 1 || op[0] === 2 || op[0] === 3 || op[0] === 4);
-        if (!hasStructural) {
-          ctx.budget.reset();
-          ctx.fatalError = null;
-          ctx.renderError = null;
-          ctx.stateStore.beginRenderPass(false);
-          try {
-            ctx.reactSession.renderSync(buildRootElement(ctx));
-          } catch {
-            ctx.reactSession.unmountSync();
-            contexts.delete(ctx.contextId);
-          } finally {
-            ctx.stateStore.endRenderPass(false);
-            ctx.reactSession.drainOps();
-            discardPendingQueues();
-          }
-        } else {
-          ctx.reactSession.unmountSync();
-          contexts.delete(ctx.contextId);
-        }
-      };
+      const rollbackCallback = (): void => rollbackCommittedOrDiverged(ctx, prevStateSnap);
 
       try {
         runInSyncBatch(() => {
@@ -734,13 +695,6 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
 
     getContextIds() {
       return [...contexts.keys()];
-    },
-
-    inspectState(contextId) {
-      const ctx = contexts.get(contextId);
-      if (!ctx) return null;
-      const res = ctx.stateStore.exportSnapshot();
-      return res.ok ? (res.snapshot ?? null) : null;
     },
 
     exportProgramState(contextId) {

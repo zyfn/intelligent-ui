@@ -1,6 +1,6 @@
 export type PrimitiveTier = "core" | "extended";
 
-export type PrimitiveCategory =
+type PrimitiveCategory =
   | "layout"
   | "typography"
   | "interactive"
@@ -37,7 +37,6 @@ export interface PrimitiveSpec {
   readonly allowedProps: readonly string[];
   readonly enumProps?: Readonly<Record<string, readonly (string | number)[]>>;
   readonly internalProps?: readonly string[];
-  readonly internalEnumValues?: Readonly<Record<string, readonly (string | number)[]>>;
 }
 
 export const FORBIDDEN_PROPS: ReadonlySet<string> = new Set([
@@ -111,15 +110,6 @@ export const SVG_ALLOWED_ATTRS: ReadonlySet<string> = new Set([
   "dominant-baseline",
   "transform",
 ]);
-
-export const ICON_LIBRARY = "lucide" as const;
-
-const ICON_NAME_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-
-/** Validates standard Lucide kebab-case icon names. */
-export function isValidIconName(name: string): boolean {
-  return ICON_NAME_RE.test(name.trim().toLowerCase().replace(/_/g, "-"));
-}
 
 export const PRIMITIVES: readonly PrimitiveSpec[] = [
   // Core: Layout (11)
@@ -525,7 +515,7 @@ export const PRIMITIVE_BY_TAG: ReadonlyMap<string, PrimitiveSpec> = new Map(
   PRIMITIVES.map((p) => [p.tag, p])
 );
 
-export const PRIMITIVE_BY_JSX_NAME: ReadonlyMap<string, PrimitiveSpec> = new Map(
+const PRIMITIVE_BY_JSX_NAME: ReadonlyMap<string, PrimitiveSpec> = new Map(
   PRIMITIVES.flatMap((p) => [
     [p.jsxName, p] as const,
     [p.tag, p] as const,

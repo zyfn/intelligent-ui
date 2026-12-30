@@ -1194,12 +1194,11 @@ function buildDesignSpec() {
   };
 
   const internalPropsMatrix = PRIMITIVES.filter(
-    (p) => (p.internalProps && p.internalProps.length > 0) || p.internalEnumValues
+    (p) => p.internalProps && p.internalProps.length > 0
   ).map((p) => ({
     tag: p.tag,
     jsxName: p.jsxName,
     props: [...(p.internalProps ?? [])],
-    enumValues: stringifyEnumMap(p.internalEnumValues),
     purposeZh: internalPropsPurpose[p.tag]?.purposeZh ?? "",
     purposeEn: internalPropsPurpose[p.tag]?.purposeEn ?? "",
   }));
@@ -1362,7 +1361,6 @@ function main() {
       allowedProps: prim.allowedProps.filter((p) => p !== "key"),
       enumProps: stringifyEnumMap(prim.enumProps),
       internalProps: [...(prim.internalProps ?? [])],
-      internalEnumValues: stringifyEnumMap(prim.internalEnumValues),
       presets: compiledPresets,
     });
   }
@@ -1437,7 +1435,6 @@ function main() {
       allowedProps: [...(spec.allowedProps ?? [])],
       enumProps: stringifyEnumMap(spec.enumProps),
       internalProps: [],
-      internalEnumValues: {},
       presets: compiledPresets,
     });
   }

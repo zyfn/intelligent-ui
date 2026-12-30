@@ -586,7 +586,7 @@ extension ChartPrimitiveView {
     }
 
     func niceCeiling(_ rawMax: Double, steps: Int) -> Double {
-        let clampedMax = rawMax.isFinite ? min(max(rawMax, 1.0), 1e15) : 100.0
+        let clampedMax = (rawMax.isFinite && rawMax > 0) ? min(max(rawMax, 1e-12), 1e15) : 100.0
         let rawStep = clampedMax / Double(max(1, steps))
         let magnitude = pow(10.0, floor(log10(rawStep)))
         let normalized = rawStep / magnitude

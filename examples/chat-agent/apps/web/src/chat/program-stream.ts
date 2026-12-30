@@ -24,6 +24,7 @@ export function publishFrame(thread: string, next?: UIProgramPayload) {
   const prior = frames.get(thread);
   if (!next) frames.delete(thread);
   else if (!prior || next.programId !== prior.programId) frames.set(thread, next);
+  else if (next.generation < prior.generation) return;
   else {
     const definitions = prior.definitions || next.definitions
       ? { ...(prior.definitions ?? {}), ...(next.definitions ?? {}) }

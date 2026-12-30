@@ -89,6 +89,7 @@ final class ChatViewModel: ObservableObject {
                     created = try await api.selectModel(sessionID: created.id, modelId: modelID)
                 }
                 active = created
+                updateSessionList(created)
             }
             guard let id = active?.id else { return false }
             let presentation = Self.currentPresentation()
@@ -114,7 +115,10 @@ final class ChatViewModel: ObservableObject {
             return true
         } catch {
             self.error = error.localizedDescription
-            if let id = active?.id, let reloaded = try? await api.session(id: id) { active = reloaded }
+            if let id = active?.id, let reloaded = try? await api.session(id: id) {
+                active = reloaded
+                updateSessionList(reloaded)
+            }
             return false
         }
     }

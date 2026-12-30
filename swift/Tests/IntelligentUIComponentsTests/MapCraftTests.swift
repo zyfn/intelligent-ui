@@ -35,7 +35,7 @@ func standaloneRoutes() throws {
     let rect = try #require(MapCameraGeometry.overviewRect(for:route.direct.map(\.location),
                     viewport:CGSize(width:280,height:160),labelHeight:0))
     for point in route.direct { #expect(rect.contains(MKMapPoint(point.location))) }
-    let request = MapRouteRequest(routes:routes,displayCRS:"gcj02")
+    let request = MapRouteRequest(routes:routes)
     let resolver = MapRouteResolver()
     resolver.load(request)
     #expect(resolver.isSchematic(route,request:request))
@@ -51,7 +51,7 @@ func routeTrust() async throws {
         MapRouteSpec(id: 7, group: nil, mode: mode, direct: line, routing: line)
     }
     let leg = route(.walking, [start, end])
-    let request = MapRouteRequest(routes: [leg], displayCRS: "wgs84")
+    let request = MapRouteRequest(routes: [leg])
     let resolver = MapRouteResolver(debounceNanoseconds: 0) { _, _, _ in
         MapDirectionLegOperation(calculate: {
             var points = [start.location, mid.location, end.location]
@@ -68,12 +68,12 @@ func routeTrust() async throws {
     #expect(resolver.displayPaths(for: leg, request: request).first?.count == 3)
     #expect(resolver.notice(for: request, strings: .english) == nil)
     let revised = route(.driving, [end, start])
-    let pending = MapRouteRequest(routes: [revised], displayCRS: "wgs84")
+    let pending = MapRouteRequest(routes: [revised])
     #expect(resolver.displayPaths(for: revised, request: pending).isEmpty)
     resolver.cancel()
     #expect(resolver.displayPaths(for: leg, request: request).isEmpty)
     let line = route(.line, [start, end])
-    let sketch = MapRouteRequest(routes: [line], displayCRS: "wgs84")
+    let sketch = MapRouteRequest(routes: [line])
     #expect(resolver.displayPaths(for: line, request: sketch) == [[start, end]])
     #expect(resolver.notice(for: sketch, strings: .english) == IntelligentUIStrings.english.mapSketch)
     let pins = MapEndpoint.markers(for: [line], unitsPerPoint: 10)

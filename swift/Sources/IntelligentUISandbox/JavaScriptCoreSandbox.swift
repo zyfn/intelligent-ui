@@ -63,9 +63,9 @@ private final class JSCWorker: @unchecked Sendable {
     private var bridge: JSValue?
     private var bootError: SandboxError?
 
-    init(id: Int, queueLabel: String) {
+    init(id: Int, queueLabel: String, activeClock: @escaping @Sendable () -> Double) {
         self.id = id
-        self.queue = SandboxWorkQueue(label: "\(queueLabel).\(id)")
+        self.queue = SandboxWorkQueue(label: "\(queueLabel).\(id)", activeClock: activeClock)
     }
 
     func ensureBootedLocked() -> (JSContext?, JSValue?, SandboxError?) {
@@ -133,8 +133,6 @@ public final class JavaScriptCoreSandbox: @unchecked Sendable {
     private var nextWorkerId = 1
     private var activeWorker: JSCWorker
     private var recentRecycleTimestamps: [Date] = []
-    private let encoder = JSONEncoder()
-    private let decoder = JSONDecoder()
 
     public init(
         queueLabel: String = "dev.intelligentui.sandbox.jsc",
@@ -143,12 +141,10 @@ public final class JavaScriptCoreSandbox: @unchecked Sendable {
         self.queueLabel = queueLabel
         self.watchdogTimeoutSeconds = watchdogTimeoutSeconds.isFinite
             ? max(0, watchdogTimeoutSeconds) : ProgramStateLimits.watchdogTimeoutSeconds
-        self.activeWorker = JSCWorker(id: 0, queueLabel: queueLabel)
-    }
-
-    /// Pauses or resumes active watchdog deadlines when the host application enters or leaves the background.
-    public func setApplicationBackgrounded(_ isBackgrounded: Bool) {
-        watchdog.setBackgrounded(isBackgrounded)
+        let clock: @Sendable () -> Double = { [weak watchdog] in
+            watchdog?.activeNow() ?? Date().timeIntervalSinceReferenceDate
+        }
+        self.activeWorker = JSCWorker(id: 0, queueLabel: queueLabel, activeClock: clock)
     }
 
     /// Eagerly boots the active `JSVirtualMachine` and evaluates `sandbox-runtime.js` before the first render.
@@ -182,7 +178,10 @@ public final class JavaScriptCoreSandbox: @unchecked Sendable {
         recentRecycleTimestamps.append(now)
         let id = nextWorkerId
         nextWorkerId &+= 1
-        activeWorker = JSCWorker(id: id, queueLabel: queueLabel)
+        let clock: @Sendable () -> Double = { [weak watchdog] in
+            watchdog?.activeNow() ?? Date().timeIntervalSinceReferenceDate
+        }
+        activeWorker = JSCWorker(id: id, queueLabel: queueLabel, activeClock: clock)
         return true
     }
 
@@ -255,7 +254,7 @@ public final class JavaScriptCoreSandbox: @unchecked Sendable {
     }
 
     private func sendRPC<Request: Encodable>(_ request: Request, isUserInteraction: Bool = false) async -> SandboxStepResult {
-        guard let reqData = try? encoder.encode(request),
+        guard let reqData = try? JSONEncoder().encode(request),
               let reqJson = String(data: reqData, encoding: .utf8) else {
             return SandboxStepResult(
                 ops: [],
@@ -289,7 +288,7 @@ public final class JavaScriptCoreSandbox: @unchecked Sendable {
         }
 
         do {
-            let decoded = try self.decoder.decode(SandboxStepResult.self, from: respData)
+            let decoded = try JSONDecoder().decode(SandboxStepResult.self, from: respData)
 
             // Defense-in-depth Swift-side validation of persisted program state quota & actions
             if let state = decoded.programState {
@@ -464,12 +463,12 @@ public final class JavaScriptCoreSandbox: @unchecked Sendable {
         struct SnapshotResp: Decodable {
             let state: [String: PropValue]?
         }
-        guard let reqData = try? encoder.encode(SnapshotReq(contextId: contextId)),
+        guard let reqData = try? JSONEncoder().encode(SnapshotReq(contextId: contextId)),
               let reqJson = String(data: reqData, encoding: .utf8),
               case let .success(raw) = await sendRawRPC(reqJson),
               !ProgramStateValidator.containsLoneSurrogateEscape(in: raw),
               let data = raw.data(using: .utf8),
-              let decoded = try? decoder.decode(SnapshotResp.self, from: data),
+              let decoded = try? JSONDecoder().decode(SnapshotResp.self, from: data),
               let state = decoded.state,
               (try? ProgramStateValidator.validate(state)) != nil else {
             return nil
@@ -480,7 +479,7 @@ public final class JavaScriptCoreSandbox: @unchecked Sendable {
     public func hardenReport() async -> SandboxHardenReport? {
         guard case let .success(raw) = await sendRawRPC("{\"method\":\"hardenReport\"}"),
               let data = raw.data(using: .utf8),
-              let report = try? decoder.decode(SandboxHardenReport.self, from: data) else {
+              let report = try? JSONDecoder().decode(SandboxHardenReport.self, from: data) else {
             return nil
         }
         return report
@@ -489,7 +488,7 @@ public final class JavaScriptCoreSandbox: @unchecked Sendable {
     public func contextSummary() async -> SandboxContextSummary? {
         guard case let .success(raw) = await sendRawRPC("{\"method\":\"getContextCount\"}"),
               let data = raw.data(using: .utf8),
-              let summary = try? decoder.decode(SandboxContextSummary.self, from: data) else {
+              let summary = try? JSONDecoder().decode(SandboxContextSummary.self, from: data) else {
             return nil
         }
         return summary

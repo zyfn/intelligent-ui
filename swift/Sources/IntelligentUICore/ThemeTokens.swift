@@ -81,21 +81,12 @@ public struct AutoSpacingTokens: Sendable, Equatable {
     public var listItemGap: Double { md }
 
     public var verticalDefault: Double { md }
-    public var beforeTitleDefault: Double { xl }
-    public var afterTitleDefault: Double { md }
-    public var afterTitleToText: Double { sm }
-    public var beforeTextDefault: Double { md }
     public var textToText: Double { xs }
-    public var beforeButtonDefault: Double { md }
-    public var buttonToButton: Double { sm }
-    public var afterMediaDefault: Double { lg }
-    public var afterMediaInGridToTypography: Double { sm }
     public var aroundVerticalDivider: Double { lg }
 
     public var horizontalDefault: Double { sm }
     public var controlToControl: Double { max(xs, sm - 2) }
     public var ghostOrIconToSame: Double { max(2, xs / 2) }
-    public var aroundHorizontalDivider: Double { md }
 
     public var cardDefaultPadding: Double { lg }
     public var cardSoftPadding: Double { md }

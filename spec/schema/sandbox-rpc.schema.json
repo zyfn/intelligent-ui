@@ -93,14 +93,6 @@
       "type": "object",
       "required": ["method", "contextId"],
       "properties": {
-        "method": { "const": "inspectState" },
-        "contextId": { "type": "string", "minLength": 1 }
-      }
-    },
-    {
-      "type": "object",
-      "required": ["method", "contextId"],
-      "properties": {
         "method": { "const": "exportProgramState" },
         "contextId": { "type": "string", "minLength": 1 }
       }

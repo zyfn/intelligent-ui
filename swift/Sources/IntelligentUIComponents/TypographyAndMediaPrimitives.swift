@@ -394,7 +394,7 @@ private struct CachedRemoteImageView: View {
                 shimmerView(shape: shape)
             }
         }
-        .task(id: request) {
+        .task {
             if let cached = IUIImageCache.shared.image(for: request) {
                 loaded = cached
                 return
@@ -597,8 +597,8 @@ struct ImagePrimitiveView: View {
     nonisolated static func resolveMediaURL(_ src: String, baseURL: URL?) -> URL? {
         let trimmed = src.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
-        if trimmed.hasPrefix("//") {
-            return URL(string: "https:" + trimmed)
+        if trimmed.hasPrefix("//") || trimmed.hasPrefix("/\\") {
+            return nil
         }
         if trimmed.lowercased().hasPrefix("http://"),
            let candidate = URL(string: trimmed),

@@ -111,16 +111,16 @@ const boundaries = [
     ["符号和数字", "窄胶囊里的短计数可识别", "使用大字号时加号与数字都不贴边", '<Badge pill={true} variant="soft">+99</Badge>', ["+99"]],
   ]],
   ["button", "按钮", [
-    ["长块按钮", "整宽主操作可读且触达区域合理", "确认换行后的文字、图标和点击区域", '<Button block={true} onClick={() => useAction()({type:"issue_new_turn",payload:{message:"确认使用优惠"}})}><Icon name="check" />确认使用剩余的全部优惠额度</Button>', ["确认使用剩余"]],
+    ["长块按钮", "整宽主操作可读且触达区域合理", "确认换行后的文字、图标和点击区域", '<Button block={true} onClick={() => sendAction({type:"issue_new_turn",payload:{message:"确认使用优惠"}})}><Icon name="check" />确认使用剩余的全部优惠额度</Button>', ["确认使用剩余"]],
     ["显式禁用", "禁用态保留说明性标签", "尝试触发时事件应被禁用", button("库存不足", "加入购物车", 'disabled={true}'), ["库存不足"]],
     ["等待确认", "加载态提示操作在进行", "等待期间重复点击不会造成额外提交", button("确认票种", "购买确认", 'loading={true}'), ["确认票种"]],
     ["回调更新", "动作后附近立即展示结果", "点击一次得到一次状态变化且文案匹配", 'const [done, setDone] = useState(false);\n\n<Col><Button label="确认地址" onClick={() => setDone(true)} /><Text>{done ? "已确认" : "等待确认"}</Text></Col>', ["等待确认"]],
   ]],
   ["pressable", "可点击容器", [
-    ["图片和替代语义", "图像与说明组成单个操作节点", "点击图和文字都跳向相同航线，读屏朗读自定义标签", `<Pressable ariaLabel="查看海岸线" onClick={() => useAction()({type:"issue_new_turn",payload:{message:"查看海岸线"}})}>${image("coastal-wide", "海岸照片")}${text("查看航线")}</Pressable>`, ["查看航线"]],
-    ["临时禁用", "条目禁用时其说明仍可读", "触发动作应被禁用，保留原因", '<Pressable disabled={true} ariaLabel="停用入口" onClick={() => useAction()({type:"issue_new_turn",payload:{message:"打开入口"}})}><Text>维护中，周二开放</Text></Pressable>', ["周二开放"]],
+    ["图片和替代语义", "图像与说明组成单个操作节点", "点击图和文字都跳向相同航线，读屏朗读自定义标签", `<Pressable ariaLabel="查看海岸线" onClick={() => sendAction({type:"issue_new_turn",payload:{message:"查看海岸线"}})}>${image("coastal-wide", "海岸照片")}${text("查看航线")}</Pressable>`, ["查看航线"]],
+    ["临时禁用", "条目禁用时其说明仍可读", "触发动作应被禁用，保留原因", '<Pressable disabled={true} ariaLabel="停用入口" onClick={() => sendAction({type:"issue_new_turn",payload:{message:"打开入口"}})}><Text>维护中，周二开放</Text></Pressable>', ["周二开放"]],
     ["恢复回调选择", "整条的点击改变所选说明", "状态提示跟随所选项，同时只触发一次回调", 'const [picked, setPicked] = useState(false);\n\n<Pressable ariaLabel="选择段落" onClick={() => setPicked(true)}><Text>{picked ? "已选择" : "可选择"}</Text></Pressable>', ["可选择"]],
-    ["多同行邻居", "多条并列卡具有独立可定位动作", "点第一条和第二条，核对动作载荷与文字一致", '<Col><Pressable ariaLabel="开东门地图" onClick={() => useAction()({type:"issue_new_turn",payload:{message:"东门地图"}})}><Text>东门入口</Text></Pressable><Pressable ariaLabel="开西门地图" onClick={() => useAction()({type:"issue_new_turn",payload:{message:"西门地图"}})}><Text>西门入口</Text></Pressable></Col>', ["东门入口", "西门入口"]],
+    ["多同行邻居", "多条并列卡具有独立可定位动作", "点第一条和第二条，核对动作载荷与文字一致", '<Col><Pressable ariaLabel="开东门地图" onClick={() => sendAction({type:"issue_new_turn",payload:{message:"东门地图"}})}><Text>东门入口</Text></Pressable><Pressable ariaLabel="开西门地图" onClick={() => sendAction({type:"issue_new_turn",payload:{message:"西门地图"}})}><Text>西门入口</Text></Pressable></Col>', ["东门入口", "西门入口"]],
   ]],
 ].map(([primitive, name, variants]) => [name, variants.map(([variant, target, check, mdx, expected]) =>
   [variant, target, check, mdx, [primitive], expected, { primitive }])]);

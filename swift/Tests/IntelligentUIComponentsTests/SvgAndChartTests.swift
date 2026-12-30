@@ -37,12 +37,9 @@ func svgRgbaAndChartHorizontalStackedScatterCoverage() throws {
     #expect(SvgPathParser.parseColor("rgba(142,142,147,0.22)", fallback: .black) != nil)
     #expect(SvgPathParser.parseColor("none", fallback: .black) == nil)
 
-    // 2. Chart layout modes: horizontal stacked bar, numeric scatter, categorical scatter
+    // 2. Chart layout modes & horizontal bar sizing
     #expect(ChartPrimitiveView.resolvedLayout("horizontal") == "horizontal")
     #expect(ChartPrimitiveView.resolvedLayout(nil) == "vertical")
-    #expect(ChartPrimitiveView.resolvedLayoutMode(seriesTypes: ["bar", "bar"], layout: "horizontal", stacked: true, hasPoints: true, allNumericX: false) == .horizontalBar)
-    #expect(ChartPrimitiveView.resolvedLayoutMode(seriesTypes: ["scatter"], layout: nil, stacked: false, hasPoints: true, allNumericX: true) == .scatterNumeric)
-    #expect(ChartPrimitiveView.resolvedLayoutMode(seriesTypes: ["scatter"], layout: nil, stacked: false, hasPoints: true, allNumericX: false) == .scatterCategorical)
     #expect(ChartPrimitiveView.horizontalChartHeight(categoryCount: 5, multiBar: true, stacked: true, fullscreen: false) >= 180)
     #expect(ChartPrimitiveView.horizontalChartHeight(categoryCount: 5, multiBar: true, stacked: true, fullscreen: true) >= 260)
 
@@ -128,8 +125,7 @@ func swiftRendererParityFixesCoverage() throws {
     #expect(SvgPathParser.parseTransform("rotate(90 10 10)") != nil)
     #expect(SvgPathParser.parseTransform("matrix(1 0 0 1 4 8)")?.tx == 4)
 
-    // 2. Chart mixed bar + line stays vertical even with layout="horizontal"
-    #expect(ChartPrimitiveView.resolvedLayoutMode(seriesTypes: ["bar", "line"], layout: "horizontal", stacked: false, hasPoints: true, allNumericX: false) == .vertical)
+    // 2. Chart default bar series & semantic color resolution
     let defaultBarEl = VirtualElementNode(
         id: 1,
         type: "chart",
@@ -164,4 +160,25 @@ func swiftRendererParityFixesCoverage() throws {
         Issue.record("Expected GFM taskList block")
     }
     _ = MarkdownBlockContentView(raw: "- [x] Done\n- [ ] Open").body
+
+    // 4. Audit regressions: mismatched closing tag in <script> stripper, multi-index citation [1, 2], protocol-relative URL, fractional niceCeiling, Math \left./\left\{
+    let mismatched = MarkdownBlockContentView.sanitizeMalformedHtmlInline("A <script>x</style>evil()</script> B")
+    #expect(!mismatched.contains("evil()"))
+    let multiCite = MarkdownBlockContentView.styledInlineAttributed(
+        "Evidence [1, 2]",
+        font: .body,
+        baseSize: 16,
+        tokens: .light
+    )
+    let citeLinks = multiCite?.runs.compactMap(\.link) ?? []
+    #expect(citeLinks.contains(where: { $0.absoluteString == "iui-citation://1,2" }))
+    #expect(ImagePrimitiveView.resolveMediaURL("//evil.example/a.png", baseURL: URL(string: "https://host.example")) == nil)
+
+    let fracChart = ChartPrimitiveView(element: VirtualElementNode(id: 99, type: "chart", props: [:]), config: .init())
+    let smallCeil = fracChart.niceCeiling(0.05, steps: 4)
+    #expect(smallCeil > 0.049 && smallCeil < 0.2, "Fractional niceCeiling must not blow up to >= 1.0 (got \(smallCeil))")
+
+    let mathParsed = MathParser.parse(#"\left\{ x \right."#)
+    let mathDesc = String(describing: mathParsed)
+    #expect(mathDesc.contains("{") && !mathDesc.contains("\".\""))
 }

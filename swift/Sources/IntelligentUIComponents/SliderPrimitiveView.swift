@@ -10,7 +10,7 @@ struct SliderPrimitiveView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var optimistic: OptimisticControlState<Double>
     @State private var response: AsyncStream<PropValue>?
-    @GestureState private var dragAxis: Axis?
+    @State private var dragAxis: Axis?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.iuiInsideRow) private var insideRow
     private var isDragging: Bool { dragAxis == .horizontal }
@@ -229,15 +229,17 @@ struct SliderPrimitiveView: View {
                 .onTapGesture(coordinateSpace: .local, perform: move)
                 .simultaneousGesture(
                     DragGesture(minimumDistance: 6)
-                        .updating($dragAxis) { gesture, axis, _ in
-                            if axis == nil { axis = Self.axis(for: gesture.translation) }
-                        }
                         .onChanged { gesture in
-                            guard (dragAxis ?? Self.axis(for: gesture.translation)) == .horizontal else { return }
+                            if dragAxis == nil {
+                                dragAxis = Self.axis(for: gesture.translation)
+                            }
+                            guard dragAxis == .horizontal else { return }
                             move(gesture.location)
                         }
                         .onEnded { gesture in
-                            guard (dragAxis ?? Self.axis(for: gesture.translation)) == .horizontal else { return }
+                            let locked = dragAxis ?? Self.axis(for: gesture.translation)
+                            dragAxis = nil
+                            guard locked == .horizontal else { return }
                             move(gesture.location)
                         }
                 )
@@ -265,7 +267,6 @@ struct SliderPrimitiveView: View {
                             .foregroundStyle(config.tokens.semanticForegroundColor(for: "secondary"))
                             .monospacedDigit()
                             .lineLimit(1)
-                            .fixedSize()
                     }
                 }
             }
@@ -309,8 +310,9 @@ private struct SliderMarksLayout: Layout {
             )
             let sz = sizes[idx]
             let rawX = bounds.minX + centerX - sz.width / 2
-            let clampedX = min(max(bounds.minX, rawX), bounds.maxX - sz.width)
-            desiredRects.append(CGRect(x: clampedX, y: bounds.minY, width: sz.width, height: sz.height))
+            let maxX = max(bounds.minX, bounds.maxX - sz.width)
+            let clampedX = min(max(bounds.minX, rawX), maxX)
+            desiredRects.append(CGRect(x: clampedX, y: bounds.minY, width: min(sz.width, bounds.width), height: sz.height))
         }
 
         // Always place first and last marks; place interior marks when they do not collide with neighbors.
@@ -328,8 +330,8 @@ private struct SliderMarksLayout: Layout {
                 subviews[idx].place(at: rect.origin, proposal: ProposedViewSize(rect.size))
                 placed.append(rect)
             } else {
-                // Hide colliding interior mark cleanly off-size when overcrowded
-                subviews[idx].place(at: CGPoint(x: bounds.maxX + 10_000, y: bounds.minY), proposal: .zero)
+                // Collapse colliding interior marks to zero size inside bounds so they never overflow or leak to VoiceOver.
+                subviews[idx].place(at: bounds.origin, proposal: ProposedViewSize(width: 0, height: 0))
             }
         }
     }

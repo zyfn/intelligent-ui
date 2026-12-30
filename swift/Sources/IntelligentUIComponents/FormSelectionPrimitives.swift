@@ -361,7 +361,7 @@ struct DatePickerPrimitiveView: View {
         let fmt = DateFormatter()
         fmt.calendar = Calendar(identifier: .iso8601)
         fmt.locale = Locale(identifier: "en_US_POSIX")
-        fmt.timeZone = .current
+        fmt.timeZone = .autoupdatingCurrent
         fmt.dateFormat = "yyyy-MM-dd"
         return fmt
     }()
@@ -390,7 +390,15 @@ struct DatePickerPrimitiveView: View {
         let displayLabel = hasValue ? optimistic.value : (placeholder.isEmpty ? config.strings.selectPlaceholder : placeholder)
 
         let binding = Binding<Date>(
-            get: { Self.isoFormatter.date(from: optimistic.value) ?? minDate ?? Date() },
+            get: {
+                if let parsed = Self.isoFormatter.date(from: optimistic.value) {
+                    return parsed
+                }
+                var fallback = Date()
+                if let minDate, fallback < minDate { fallback = minDate }
+                if let maxDate, fallback > maxDate { fallback = maxDate }
+                return fallback
+            },
             set: { next in
                 let iso = Self.isoFormatter.string(from: next)
                 optimistic.applyLocalEdit(iso)
@@ -508,10 +516,22 @@ struct ChoiceOption: Identifiable {
 
 func parseChoiceOptions(_ prop: PropValue?) -> [ChoiceOption] {
     guard let arr = prop?.arrayValue else { return [] }
-    return arr.compactMap { item in
-        guard let obj = item.objectValue, let val = obj["value"]?.stringValue else { return nil }
+    var seenIds = Set<String>()
+    var out: [ChoiceOption] = []
+    for (idx, item) in arr.enumerated() {
+        guard let obj = item.objectValue, let rawVal = obj["value"] else { continue }
+        let val: String
+        if let s = rawVal.stringValue {
+            val = s
+        } else if let n = rawVal.numberValue, n.isFinite {
+            val = n.rounded() == n ? String(Int(n)) : String(n)
+        } else {
+            continue
+        }
         let label = obj["label"]?.stringValue ?? val
         let disabled = obj["disabled"]?.boolValue ?? false
-        return ChoiceOption(id: val, value: val, label: label, disabled: disabled)
+        let uniqueId = seenIds.insert(val).inserted ? val : "\(val)#\(idx)"
+        out.append(ChoiceOption(id: uniqueId, value: val, label: label, disabled: disabled))
     }
+    return out
 }

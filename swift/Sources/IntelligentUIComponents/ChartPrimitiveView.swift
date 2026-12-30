@@ -14,16 +14,6 @@ struct ChartPrimitiveView: View {
     @State var isExpanded = false
     @State private var datasetCache = DatasetCache()
 
-    enum ChartLayoutMode: Equatable, Sendable {
-        case empty
-        case pie
-        case horizontalBar
-        case scatterNumeric
-        case scatterCategorical
-        case dualAxis
-        case vertical
-    }
-
     var body: some View {
         Group {
             if cardDepth == 0 {
@@ -703,25 +693,6 @@ struct ChartPrimitiveView: View {
         let minH: CGFloat = fullscreen ? 260 : 168
         let maxH: CGFloat = fullscreen ? 560 : 420
         return min(maxH, max(minH, CGFloat(max(1, categoryCount)) * perRow + 36))
-    }
-
-    nonisolated static func resolvedLayoutMode(
-        seriesTypes: [String],
-        layout: String?,
-        stacked: Bool,
-        hasPoints: Bool,
-        allNumericX: Bool
-    ) -> ChartLayoutMode {
-        guard hasPoints, !seriesTypes.isEmpty else { return .empty }
-        if seriesTypes.allSatisfy({ $0 == "pie" }) { return .pie }
-        if resolvedLayout(layout) == "horizontal", seriesTypes.allSatisfy({ $0 == "bar" }) {
-            return .horizontalBar
-        }
-        if seriesTypes.allSatisfy({ $0 == "scatter" }) {
-            return allNumericX ? .scatterNumeric : .scatterCategorical
-        }
-        _ = stacked
-        return .vertical
     }
 
     nonisolated static func stackedCategoryTotals(points: [DataPoint]) -> [String: Double] {

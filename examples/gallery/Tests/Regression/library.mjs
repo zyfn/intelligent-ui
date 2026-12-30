@@ -10,7 +10,7 @@ export const col = (...children) => `<Col>${children.join("\n")}</Col>`;
 export const row = (...children) => `<Row>${children.join("\n")}</Row>`;
 export const card = (...children) => `<Card>${children.join("\n")}</Card>`;
 export const button = (label, message = label, attrs = "") =>
-  `<Button label={${JSON.stringify(label)}} onClick={() => useAction()(${JSON.stringify({
+  `<Button label={${JSON.stringify(label)}} onClick={() => sendAction(${JSON.stringify({
     type: "issue_new_turn", payload: { message },
   })})}${attrs ? " " + attrs : ""} />`;
 export const table = (columns, rows, attrs = "") =>
@@ -22,7 +22,10 @@ export function familyCases(suite, group, letter, families) {
     const family = `${letter}${String(familyIndex + 1).padStart(2, "0")}`;
     return variants.map(([variant, target, check, mdx, tags, text, extra], index) => ({
       id: `${family}-${String(index + 1).padStart(2, "0")}`,
-      suite, group, family, title: `${name} · ${variant}`, variant, target, check, mdx,
+      suite, group, family, title: `${name} · ${variant}`, variant, target, check,
+      mdx: mdx.includes("sendAction(") && !/\bconst\s+sendAction\b/.test(mdx)
+        ? `const sendAction = useAction();\n\n${mdx}`
+        : mdx,
       tier: "public", expect: { tags, text }, ...extra,
     }));
   });

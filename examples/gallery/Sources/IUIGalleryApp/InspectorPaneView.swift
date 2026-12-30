@@ -80,7 +80,7 @@ public struct InspectorPaneView: View {
                         .overlay {
                             Capsule().strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.5)
                         }
-                } else if sidebarMode == .components, let comp = selectedComponent, !comp.internalProps.isEmpty || !comp.internalEnumValues.isEmpty {
+                } else if sidebarMode == .components, let comp = selectedComponent, !comp.internalProps.isEmpty {
                     Text("Internal")
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(.secondary)
@@ -116,16 +116,11 @@ public struct InspectorPaneView: View {
                     FlowChipWrap(spacing: 5) {
                         ForEach(comp.allowedProps, id: \.self) { prop in
                             let isInternal = internalSet.contains(prop)
-                            let internalEnums = comp.internalEnumValues[prop]
                             HStack(spacing: 3) {
                                 Text(prop)
                                     .font(.system(size: 10.5, weight: .medium, design: .monospaced))
                                 if isInternal {
                                     Text("internal")
-                                        .font(.system(size: 9, weight: .semibold))
-                                        .foregroundStyle(.secondary)
-                                } else if let internalEnums, !internalEnums.isEmpty {
-                                    Text("+\(internalEnums.joined(separator: "/"))")
                                         .font(.system(size: 9, weight: .semibold))
                                         .foregroundStyle(.secondary)
                                 }

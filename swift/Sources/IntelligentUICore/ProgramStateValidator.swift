@@ -6,7 +6,6 @@ public enum ProgramStateLimits {
     public static let maxKeys: Int = 128
     public static let maxExecutionSteps: Int = 50000
     public static let stepLimitErrorCode: String = "STEP_LIMIT_EXCEEDED"
-    public static let defaultLruContexts: Int = 32
     public static let watchdogTimeoutSeconds: Double = 5.0
 }
 

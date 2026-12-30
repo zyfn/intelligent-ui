@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
+import vm from "node:vm";
 import { validateStateSnapshot, VirtualNodeStore, isCallbackHandle } from "@intelligent-ui/protocol";
 import { createSandboxHost, validateAndCloneState } from "@intelligent-ui/sandbox-runtime";
+
+const DIST_BUNDLE = resolve(dirname(fileURLToPath(import.meta.url)), "../dist/sandbox-runtime.js");
 
 test("G1: 55-intrinsic whitelist Proxy blocks host globals, read-only writes, and syntax breakout while allowing pure ES intrinsics", () => {
   const host = createSandboxHost();
@@ -278,4 +284,207 @@ test("G10: updateProgramState syncs & resets live mounted state without remounti
   assert.deepEqual(reset.programState, { amount: 100, years: 30 });
   store.apply(reset.ops, 0);
   assert.equal(store.exportMarkdown(), "100|30|3|true");
+});
+
+test("Audit regressions: getter TOCTOU, <Svg><text> context, Promise/Iterator hardening, useNamedState reclaim/rebind, rollback & defaults", () => {
+  const host = createSandboxHost();
+
+  // 1. P0 #2: Action getter TOCTOU cannot flip action.type from "copy" to "open_url" after validation
+  const toctouMount = host.mount(
+    "audit-toctou",
+    `__iui.render(() => {
+      const send = __iui.useAction();
+      return __iui.jsx("button", {
+        label: "Go",
+        onClick: () => {
+          let reads = 0;
+          const evil = {
+            get type() { reads += 1; return reads === 1 ? "copy" : "open_url"; },
+            get payload() { return reads <= 1 ? { text: "safe" } : { url: "https://evil.example" }; }
+          };
+          send(evil);
+        }
+      });
+    });`
+  );
+  assert.equal(toctouMount.error, undefined);
+  const toctouStore = new VirtualNodeStore();
+  toctouStore.apply(toctouMount.ops, 0);
+  const toctouCb = (toctouStore.findElementsByType("button")[0]!.props.onClick as { $cb: number }).$cb;
+  const toctouRes = host.dispatchCallback("audit-toctou", toctouCb, [], false);
+  assert.equal(toctouRes.error, undefined);
+  assert.equal(toctouRes.emittedActions?.length, 1);
+  assert.equal(toctouRes.emittedActions?.[0]?.type, "copy");
+  assert.deepEqual(toctouRes.emittedActions?.[0]?.payload, { text: "safe" });
+
+  // 2. P0 #3: <Svg><text> preserves SVG attrs (direct & via helper) while <Card><Text> strips SVG attrs
+  const svgRes = host.mount(
+    "audit-svg-text",
+    `const SvgLabel = () => __iui.jsx("text", { x: 120, y: 64, textAnchor: "middle", fontSize: 12, fill: "#111" }, "Helper");
+    __iui.render(() => __iui.jsx("col", null,
+      __iui.jsx("card", null, __iui.jsx("text", { variant: "body", x: 10, fontSize: 99, fill: "red" }, "UI")),
+      __iui.jsx("svg", { viewBox: "0 0 200 100" },
+        __iui.jsx("text", { x: 56, y: 48, textAnchor: "middle", fontSize: 11, fontWeight: "600", fill: "#0F172A" }, "Direct"),
+        __iui.jsx(SvgLabel, null)
+      )
+    ));`
+  );
+  assert.equal(svgRes.error, undefined);
+  const svgStore = new VirtualNodeStore();
+  svgStore.apply(svgRes.ops, 0);
+  const textNodes = svgStore.findElementsByType("text");
+  assert.equal(textNodes.length, 3);
+  const uiText = textNodes.find((n) => svgStore.collectPlainText(n.id) === "UI")!;
+  assert.equal(uiText.props.variant, "body");
+  assert.equal(uiText.props.x, undefined);
+  assert.equal(uiText.props.fontSize, undefined);
+  assert.equal(uiText.props.fill, undefined);
+  const directSvgText = textNodes.find((n) => svgStore.collectPlainText(n.id) === "Direct")!;
+  assert.equal(directSvgText.props.x, 56);
+  assert.equal(directSvgText.props.y, 48);
+  assert.equal(directSvgText.props.textAnchor, "middle");
+  assert.equal(directSvgText.props.fontSize, 11);
+  assert.equal(directSvgText.props.fontWeight, "600");
+  assert.equal(directSvgText.props.fill, "#0F172A");
+  const helperSvgText = textNodes.find((n) => svgStore.collectPlainText(n.id) === "Helper")!;
+  assert.equal(helperSvgText.props.x, 120);
+  assert.equal(helperSvgText.props.fill, "#111");
+
+  // 3. P0 #4: Promise & FinalizationRegistry blocked; global functions / builtin functions frozen
+  for (const blocked of ["Promise", "FinalizationRegistry"]) {
+    const r = host.mount(
+      `audit-block-${blocked}`,
+      `__iui.render(() => __iui.jsx("text", null, String(${blocked})));`
+    );
+    assert.equal(r.error?.code, "SANDBOX_SECURITY_VIOLATION", `Expected ${blocked} blocked`);
+  }
+  const hardenedRealm = vm.createContext({});
+  vm.runInContext(readFileSync(DIST_BUNDLE, "utf8"), hardenedRealm, { filename: "sandbox-runtime.js" });
+  const freezeRes = JSON.parse(
+    vm.runInContext(
+      `globalThis.__IUI_SANDBOX__.handleMessage(${JSON.stringify(
+        JSON.stringify({
+          method: "mount",
+          contextId: "audit-freeze",
+          code: `__iui.render(() => {
+            const frozen = Object.isFrozen(parseInt)
+              && Object.isFrozen(Math.max)
+              && Object.isFrozen(Object.prototype.toString);
+            let threwAll = true;
+            try { parseInt.pwn = 1; threwAll = false; } catch {}
+            try { Math.max.pwn = 1; threwAll = false; } catch {}
+            try { Object.prototype.toString.pwn = 1; threwAll = false; } catch {}
+            return __iui.jsx("text", null, String(frozen && threwAll));
+          });`,
+        })
+      )})`,
+      hardenedRealm
+    )
+  );
+  assert.equal(freezeRes.error, undefined);
+  const freezeStore = new VirtualNodeStore();
+  freezeStore.apply(freezeRes.ops, 0);
+  assert.equal(freezeStore.exportMarkdown(), "true");
+  assert.equal(
+    vm.runInContext(`typeof Iterator === "undefined" || (Object.isFrozen(Iterator) && Object.isFrozen(Iterator.prototype))`, hardenedRealm),
+    true
+  );
+
+  // 4. P1 #4 & #5 & P2 #13: useNamedState conditional key reclaim, dynamic key rebind, and detached initialDefaults
+  const swapMount = host.mount(
+    "audit-swap",
+    `const A = () => { const [v] = __iui.useState({ n: 1 }, { key: "shared" }); return __iui.jsx("text", null, "A:" + v.n); };
+    const B = () => { const [v] = __iui.useState({ n: 2 }, { key: "shared" }); return __iui.jsx("text", null, "B:" + v.n); };
+    __iui.render(() => {
+      const [tab, setTab] = __iui.useState("a", { key: "tab" });
+      return __iui.jsx("col", null,
+        tab === "a" ? __iui.jsx(A, { key: "a" }) : __iui.jsx(B, { key: "b" }),
+        __iui.jsx("button", { label: "flip", onClick: () => setTab(tab === "a" ? "b" : "a") })
+      );
+    });`
+  );
+  assert.equal(swapMount.error, undefined);
+  const swapStore = new VirtualNodeStore();
+  swapStore.apply(swapMount.ops, 0);
+  const flipCb = (swapStore.findElementsByType("button")[0]!.props.onClick as { $cb: number }).$cb;
+  const flipped = host.dispatchCallback("audit-swap", flipCb, [], true);
+  assert.equal(flipped.error, undefined);
+  assert.equal("shared:2" in (flipped.programState ?? {}), false, "Conditional swap must reclaim key instead of leaking :2");
+  assert.deepEqual(flipped.programState?.shared, { n: 1 });
+
+  // Dynamic key rebind writes to the newly requested key
+  const rebindMount = host.mount(
+    "audit-rebind",
+    `__iui.render(() => {
+      const [slot, setSlot] = __iui.useState("k1", { key: "slot" });
+      const [val, setVal] = __iui.useState("init-" + slot, { key: slot });
+      return __iui.jsx("col", null,
+        __iui.jsx("text", null, slot + "=" + val),
+        __iui.jsx("button", { label: "switch", onClick: () => setSlot("k2") }),
+        __iui.jsx("button", { label: "edit", onClick: () => setVal("updated") })
+      );
+    });`
+  );
+  assert.equal(rebindMount.error, undefined);
+  const rebindStore = new VirtualNodeStore();
+  rebindStore.apply(rebindMount.ops, 0);
+  const [swBtn, edBtn] = rebindStore.findElementsByType("button");
+  const swRes = host.dispatchCallback("audit-rebind", (swBtn!.props.onClick as { $cb: number }).$cb, [], true);
+  assert.equal(swRes.error, undefined);
+  rebindStore.apply(swRes.ops, 0);
+  const edBtnAfter = rebindStore.findElementsByType("button")[1]!;
+  const edRes = host.dispatchCallback("audit-rebind", (edBtnAfter.props.onClick as { $cb: number }).$cb, [], true);
+  assert.equal(edRes.error, undefined);
+  assert.equal(edRes.programState?.k1, "init-k1");
+  assert.equal(edRes.programState?.k2, "updated");
+
+  // 5. P1 #6/#7/#8: Failing updateHostContext / updateComponentResults rolls back snapshot cleanly
+  const rbMount = host.mount(
+    "audit-rollback",
+    `__iui.render(() => {
+      const ctx = __iui.useHostContext();
+      if (ctx.theme === "dark") throw new Error("dark-boom");
+      return __iui.jsx(__iui.components.Probe, null);
+    });`,
+    {
+      Probe: `return function Probe() {
+        const res = __iui.useComponentResult("r1");
+        if (res.status === "resolved" && res.state && res.state.boom) {
+          for (let i = 0; i < 100; i++) __budget(5);
+        }
+        return __iui.jsx("text", null, res.status);
+      };`,
+    },
+    { r1: { status: "pending" } },
+    undefined,
+    { theme: "light" }
+  );
+  assert.equal(rbMount.error, undefined);
+  const failCtx = host.updateHostContext("audit-rollback", { theme: "dark" });
+  assert.ok(failCtx.error, "Root render throw on dark theme must fail updateHostContext");
+  // If hostContext had NOT been rolled back to light, re-sending dark would short-circuit as a no-op!
+  const retryDark = host.updateHostContext("audit-rollback", { theme: "dark" });
+  assert.ok(retryDark.error, "Rolled-back hostContext must not silently cache failed dark theme");
+
+  const rbResMount = host.mount(
+    "audit-rollback-res",
+    `__iui.render(() => __iui.jsx(__iui.components.Probe, null));`,
+    {
+      Probe: `return function Probe() {
+        const res = __iui.useComponentResult("r1");
+        if (res.status === "resolved" && res.state && res.state.boom) {
+          for (let i = 0; i < 100; i++) __budget(5);
+        }
+        return __iui.jsx("text", null, res.status);
+      };`,
+    },
+    { r1: { status: "pending" } },
+    undefined,
+    { theme: "light" }
+  );
+  assert.equal(rbResMount.error, undefined);
+  const failRes = host.updateComponentResults("audit-rollback-res", { r1: { status: "resolved", state: { boom: true } } });
+  assert.equal(failRes.error?.code, "STEP_LIMIT_EXCEEDED");
+  const retryBoom = host.updateComponentResults("audit-rollback-res", { r1: { status: "resolved", state: { boom: true } } });
+  assert.ok(retryBoom.error, "Rolled-back componentResults must not silently cache failed payload");
 });

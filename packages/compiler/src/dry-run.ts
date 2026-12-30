@@ -83,6 +83,11 @@ export function runIsolatedDryRun(
     });
     const rpcSlot = "__iui_dry_run_rpc__";
     try {
+      Object.defineProperty(vmCtx, "__IUI_HOST_OPTIONS__", {
+        value: { maxContexts: 1, maxSteps },
+        configurable: true,
+        enumerable: false,
+      });
       nodeVm.script.runInContext(vmCtx, { timeout: DRY_RUN_TIMEOUT_MS });
       const bridge = nodeVm.vm.runInContext(
         "(() => { const b = globalThis.__IUI_SANDBOX__; delete globalThis.__IUI_SANDBOX__; return b; })()",

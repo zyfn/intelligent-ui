@@ -126,7 +126,6 @@ public struct GalleryComponentDoc: Codable, Sendable, Equatable, Identifiable {
     public let allowedProps: [String]
     public let enumProps: [String: [String]]
     public let internalProps: [String]
-    public let internalEnumValues: [String: [String]]
     public let presets: [GalleryComponentPreset]
 
     public var id: String { tag }
@@ -134,7 +133,7 @@ public struct GalleryComponentDoc: Codable, Sendable, Equatable, Identifiable {
     private enum CodingKeys: String, CodingKey {
         case tag, jsxName, groupId, groupTitleZh, groupTitleEn
         case titleZh, titleEn, signature, summaryZh, summaryEn
-        case allowedProps, enumProps, internalProps, internalEnumValues, presets
+        case allowedProps, enumProps, internalProps, presets
     }
 
     public init(from decoder: Decoder) throws {
@@ -152,7 +151,6 @@ public struct GalleryComponentDoc: Codable, Sendable, Equatable, Identifiable {
         self.allowedProps = try c.decodeIfPresent([String].self, forKey: .allowedProps) ?? []
         self.enumProps = try c.decodeIfPresent([String: [String]].self, forKey: .enumProps) ?? [:]
         self.internalProps = try c.decodeIfPresent([String].self, forKey: .internalProps) ?? []
-        self.internalEnumValues = try c.decodeIfPresent([String: [String]].self, forKey: .internalEnumValues) ?? [:]
         self.presets = try c.decodeIfPresent([GalleryComponentPreset].self, forKey: .presets) ?? []
     }
 

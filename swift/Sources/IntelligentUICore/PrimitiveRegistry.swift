@@ -234,10 +234,6 @@ public enum PrimitiveRegistry {
         "loading": ["aspectRatio", "lines"],
     ]
 
-    /// Enum values open to host-registered components but hidden from LLM output.
-    /// Machine-checked 1:1 with `spec/schema/primitives.schema.json`.
-    public static let internalEnumValuesByProp: [String: [String]] = [:]
-
     public static let coreTags: Set<PrimitiveTag> = Set(
         descriptors.values.filter { $0.tier == .core }.map(\.tag)
     )

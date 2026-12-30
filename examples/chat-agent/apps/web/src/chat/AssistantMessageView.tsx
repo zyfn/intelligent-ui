@@ -19,13 +19,18 @@ if (typeof document !== "undefined") {
   void sandbox.prewarm().catch(() => {});
 }
 const NodeErrorBoundary = createNodeErrorBoundary(Component);
-const FATAL_ERROR_CODES = new Set(["STEP_LIMIT_EXCEEDED", "EFFECT_LOOP_EXCEEDED", "SANDBOX_TIMEOUT"]);
+const FATAL_ERROR_CODES = new Set([
+  "STEP_LIMIT_EXCEEDED",
+  "EFFECT_LOOP_EXCEEDED",
+  "SANDBOX_TIMEOUT",
+  "UNSUPPORTED_PRIMITIVE",
+  "MISSING_CAPABILITY",
+]);
 
 function readHostContext(): HostContext {
-  const dark = typeof window !== "undefined" && window.matchMedia?.("(prefers-color-scheme: dark)").matches;
   const width = typeof window !== "undefined" ? window.innerWidth : 1024;
   return {
-    theme: dark ? "dark" : "light",
+    theme: "light",
     breakpoint: width >= 768 ? "regular" : "compact",
     locale: typeof navigator !== "undefined" && navigator.language ? navigator.language : "zh-CN",
   };
@@ -57,16 +62,13 @@ function Program({ payload, onAction }: { payload: UIProgramPayload; onAction: (
   }, [controller, payload]);
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const media = window.matchMedia?.("(prefers-color-scheme: dark)");
     const syncHost = () => {
       if (!controller.isMounted) return;
       void controller.updateHostContext(readHostContext()).then(() => redraw()).catch(() => {});
     };
     window.addEventListener("resize", syncHost);
-    media?.addEventListener?.("change", syncHost);
     return () => {
       window.removeEventListener("resize", syncHost);
-      media?.removeEventListener?.("change", syncHost);
     };
   }, [controller]);
   const captureGesture = (ev: { nativeEvent?: { isTrusted?: boolean }; isTrusted?: boolean }) => {

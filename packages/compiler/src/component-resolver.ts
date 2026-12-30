@@ -1,10 +1,11 @@
 import {
   CompilerError,
-  parseRestrictedMdx,
+  parseJsxModule,
   validateAst,
   type AstNode,
   type ComponentPropSpec,
 } from "./ast-guard.js";
+import { extractStaticString } from "./ast-guard-policy.js";
 
 export interface ComponentDefinition {
   /**
@@ -97,7 +98,7 @@ export function resolveComponents(
     const wrappedSource = `${wrapperPrefix}${def.source};`;
     let ast;
     try {
-      ast = parseRestrictedMdx(wrappedSource);
+      ast = parseJsxModule(wrappedSource);
     } catch (err) {
       if (err instanceof CompilerError) {
         const adjCol =
@@ -161,22 +162,6 @@ export function extractStaticComponentResultRefs(
   const ids = new Set<string>();
   let hasDynamicProps = false;
 
-  const readStaticString = (node: AstNode | undefined): string | null => {
-    if (!node) return null;
-    if (node.type === "Literal" && typeof node.value === "string") return node.value;
-    if (
-      node.type === "TemplateLiteral" &&
-      Array.isArray(node.expressions) &&
-      node.expressions.length === 0 &&
-      Array.isArray(node.quasis) &&
-      node.quasis.length === 1
-    ) {
-      const quasi = (node.quasis[0] as { value?: { cooked?: string; raw?: string } })?.value;
-      return quasi?.cooked ?? quasi?.raw ?? null;
-    }
-    return null;
-  };
-
   const collectMapMarkerIds = (attrValue: AstNode): void => {
     const expr = attrValue.type === "JSXExpressionContainer" ? (attrValue.expression as AstNode | undefined) : attrValue;
     if (!expr || expr.type !== "ArrayExpression") {
@@ -201,7 +186,7 @@ export function extractStaticComponentResultRefs(
               ? keyNode.value
               : null;
         if (propName !== "id") continue;
-        const staticId = readStaticString(prop.value as AstNode | undefined);
+        const staticId = extractStaticString(prop.value as AstNode | undefined);
         if (staticId !== null) ids.add(staticId);
         else hasDynamicProps = true;
       }
@@ -244,7 +229,7 @@ export function extractStaticComponentResultRefs(
             ids.add(val.value);
           } else if (val.type === "JSXExpressionContainer") {
             const expr = val.expression as AstNode | undefined;
-            const staticId = readStaticString(expr);
+            const staticId = extractStaticString(expr);
             if (staticId !== null) ids.add(staticId);
             else if (expr && expr.type !== "JSXEmptyExpression") hasDynamicProps = true;
           }
@@ -264,7 +249,7 @@ export function extractStaticComponentResultRefs(
             if (expr?.type === "Literal") {
               if (typeof expr.value === "string") ids.add(expr.value);
             } else {
-              const staticId = readStaticString(expr);
+              const staticId = extractStaticString(expr);
               if (staticId !== null) {
                 ids.add(staticId);
               } else if (expr && expr.type !== "JSXEmptyExpression") {

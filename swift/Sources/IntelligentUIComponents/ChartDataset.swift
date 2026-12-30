@@ -38,15 +38,43 @@ extension ChartPrimitiveView {
         }
     }
 
-    /// One entry per mounted chart. Palette changes invalidate Color values.
+    /// One entry per mounted chart. Palette, surface, and semantic ink token changes invalidate Color values.
     /// Panning, toggling the sheet and changing text size never parse rows.
     @MainActor
     final class DatasetCache {
-        private var entry: (source: [String: PropValue], colors: [SemanticRGBA], dataset: Dataset)?
+        private struct ColorSignature: Equatable {
+            let palette: [SemanticRGBA]
+            let cardSurface: SemanticRGBA
+            let accent: SemanticRGBA
+            let info: SemanticRGBA
+            let warning: SemanticRGBA
+            let success: SemanticRGBA
+            let danger: SemanticRGBA
+            let discovery: SemanticRGBA
+            let highlight: SemanticRGBA
+            let textSecondary: SemanticRGBA?
+            let textTertiary: SemanticRGBA?
+
+            init(_ t: ThemeTokens) {
+                self.palette = t.chartPalette
+                self.cardSurface = t.cardSurface
+                self.accent = t.accentColor
+                self.info = t.infoColor
+                self.warning = t.warningColor
+                self.success = t.successColor
+                self.danger = t.dangerColor
+                self.discovery = t.discoveryColor
+                self.highlight = t.highlightColor
+                self.textSecondary = t.textSecondary
+                self.textTertiary = t.textTertiary
+            }
+        }
+
+        private var entry: (source: [String: PropValue], colors: ColorSignature, dataset: Dataset)?
 
         func resolve(_ view: ChartPrimitiveView) -> Dataset {
             let props = view.element.props
-            let colors = view.config.tokens.chartPalette
+            let colors = ColorSignature(view.config.tokens)
             if let entry, entry.source == props, entry.colors == colors { return entry.dataset }
             let result = Dataset(view)
             entry = (props, colors, result)

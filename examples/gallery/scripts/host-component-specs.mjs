@@ -207,7 +207,7 @@ export const HOST_COMPONENT_SPECS = [
     titleEn: "Weather Forecast View",
     signature: '<WeatherCard id="w1" />',
     summaryZh:
-      "基于 useComponentResult(id) 三态数据分离的紧凑天气预报宏：模型仅传工具返回的短 id，整数大字温度、天气图标、自动去重副标题与横向可滚逐小时/多日条带（≥2 项）全部从服务端 componentResults 旁路注入。",
+      "基于 useComponentResult(id) 三态数据分离的紧凑天气预报组件：模型仅传工具返回的短 id，整数大字温度、天气图标、自动去重副标题与横向可滚逐小时/多日条带（≥2 项）全部从服务端 componentResults 旁路注入。",
     summaryEn:
       "Three-state data-separated weather forecast card via useComponentResult(id): models pass only the tool-returned short id, while rounded integer hero temperatures, weather artwork, deduplicated sky summary, and scrollable hourly/daily strips (>= 2 slots) hydrate out-of-band.",
     allowedProps: ["id"],

@@ -461,7 +461,8 @@ struct TablePrimitiveView: View {
 
     private func parseColumns() -> [TableCol] {
         guard let rawCols = element.props["columns"]?.arrayValue else { return [] }
-        return rawCols.compactMap { item in
+        var seenIds = Set<String>()
+        return rawCols.enumerated().compactMap { idx, item in
             guard let obj = item.objectValue, let key = obj["key"]?.stringValue else { return nil }
             let label = obj["label"]?.stringValue ?? key
             let (align, textAlign): (Alignment, TextAlignment) = switch obj["align"]?.stringValue {
@@ -469,7 +470,8 @@ struct TablePrimitiveView: View {
             case "end": (.trailing, .trailing)
             default: (.leading, .leading)
             }
-            return TableCol(id: key, key: key, label: label, align: align, textAlign: textAlign)
+            let uniqueId = seenIds.insert(key).inserted ? key : "\(key)#\(idx)"
+            return TableCol(id: uniqueId, key: key, label: label, align: align, textAlign: textAlign)
         }
     }
 

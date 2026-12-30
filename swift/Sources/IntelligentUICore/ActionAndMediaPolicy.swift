@@ -238,8 +238,9 @@ public struct DefaultMediaUrlPolicy: MediaUrlPolicy, Sendable, Equatable {
         }
         guard scheme == "https" else { return false }
         if !allowExternalMedia { return false }
-        if let allowedHosts, let host = url.host?.lowercased() {
-            return allowedHosts.contains(host)
+        guard let host = url.host?.lowercased(), !host.isEmpty else { return false }
+        if let allowedHosts {
+            return allowedHosts.contains { $0.lowercased() == host }
         }
         return true
     }

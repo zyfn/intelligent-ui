@@ -128,8 +128,13 @@ function renderTextWithCitationsAndMath<T>(
   let match: RegExpExecArray | null;
   while ((match = INLINE_MATH_RE.exec(raw)) !== null) {
     const isBlock = match[1] !== undefined;
-    const formula = (match[1] ?? match[2] ?? "").trim();
-    if (!isBlock && !looksLikeLatex(formula)) continue;
+    const rawInline = match[2];
+    const formula = (match[1] ?? rawInline ?? "").trim();
+    if (!isBlock && (rawInline === undefined || /^\s|\s$/.test(rawInline) || !looksLikeLatex(formula))) {
+      // Do not swallow the closing `$` — it may open a genuine `$...$` formula after a currency amount.
+      INLINE_MATH_RE.lastIndex = match.index + match[0].length - 1;
+      continue;
+    }
     if (match.index > cursor) pushPlain(raw.slice(cursor, match.index), `${path}-m${cursor}`);
     parts.push(
       renderMathElement(
@@ -246,6 +251,7 @@ export function renderMarkdown<T>(
           n.checked == null
             ? null
             : h("input", {
+                key: `${path}-cb`,
                 type: "checkbox",
                 checked: n.checked,
                 readOnly: true,

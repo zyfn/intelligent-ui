@@ -30,7 +30,6 @@ struct IconPrimitiveView: View {
     let element: VirtualElementNode
     let config: IntelligentUIRenderConfig
 
-    @Environment(\.iuiInsideTextFlow) private var insideTextFlow
     @Environment(\.colorScheme) private var colorScheme
 
     /// Weather icons overridden by bundled 3D PNG artwork on top of the Lucide library.
@@ -46,14 +45,14 @@ struct IconPrimitiveView: View {
         let color = config.tokens.semanticForegroundColor(for: element.props["color"]?.stringValue)
 
         if !rawName.isEmpty, let custom = config.iconResolver?(rawName) ?? config.iconResolver?(name) {
-            let artSize = insideTextFlow ? CGFloat(config.tokens.bodySize + 2) : Self.artworkSize(for: sizeToken)
+            let artSize = Self.artworkSize(for: sizeToken)
             custom
                 .renderingMode(.original)
                 .resizable()
                 .scaledToFit()
                 .frame(width: artSize, height: artSize)
         } else if Self.weatherIconNames.contains(name), let artwork = Self.bundledWeatherImage(for: name) {
-            let artSize = insideTextFlow ? CGFloat(config.tokens.bodySize + 2) : Self.artworkSize(for: sizeToken)
+            let artSize = Self.artworkSize(for: sizeToken)
             IUIImageCache.swiftUIImage(artwork)
                 .renderingMode(.original)
                 .resizable()
@@ -65,10 +64,8 @@ struct IconPrimitiveView: View {
                 .strokeBorder(color, lineWidth: sizeToken == "xs" ? 1.5 : 2)
                 .frame(width: ptSize, height: ptSize)
         } else if let lucideIcon = LucideIconCatalog.shared.parsedIcon(named: name) {
-            let glyphSize = insideTextFlow ? CGFloat(config.tokens.bodySize) : ptSize
-            LucideVectorIconView(icon: lucideIcon, size: glyphSize)
+            LucideVectorIconView(icon: lucideIcon, size: ptSize)
                 .foregroundStyle(color)
-                .offset(y: insideTextFlow ? 1 : 0)
         } else {
             // Unknown icon safely returns empty view without error (L11).
             EmptyView()

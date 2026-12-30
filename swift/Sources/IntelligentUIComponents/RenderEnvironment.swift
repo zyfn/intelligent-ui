@@ -95,14 +95,26 @@ public struct IntelligentUIRenderConfig: Sendable {
         self.iconResolver = iconResolver
     }
 
-    func resolved(for colorScheme: ColorScheme, fontScale: Double = 1.0) -> IntelligentUIRenderConfig {
+    func resolved(
+        for colorScheme: ColorScheme,
+        fontScale: Double = 1.0,
+        valueLoaderScope: UUID? = nil
+    ) -> IntelligentUIRenderConfig {
         let resolvedTokens = theme.resolve(isDark: colorScheme == .dark).scaledTypography(by: fontScale)
+        let effectiveScope: UUID?
+        if let explicit = imageLoader.imageCacheScope {
+            effectiveScope = explicit
+        } else if type(of: imageLoader) is AnyClass {
+            effectiveScope = nil
+        } else {
+            effectiveScope = valueLoaderScope ?? imageLoaderScope
+        }
         return IntelligentUIRenderConfig(
             theme: theme,
             resolvedTokens: resolvedTokens,
             strings: strings,
             imageLoader: imageLoader,
-            imageLoaderScope: imageLoaderScope,
+            imageLoaderScope: effectiveScope,
             mediaUrlPolicy: mediaUrlPolicy,
             baseURL: baseURL,
             enabledExtendedPrimitives: enabledExtendedPrimitives,
@@ -150,10 +162,6 @@ private struct InsideGridKey: EnvironmentKey {
     static let defaultValue: Bool = false
 }
 
-private struct InsideTextFlowKey: EnvironmentKey {
-    static let defaultValue: Bool = false
-}
-
 private struct InsideRowKey: EnvironmentKey {
     static let defaultValue: Bool = false
 }
@@ -187,11 +195,6 @@ public extension EnvironmentValues {
     var iuiInsideGrid: Bool {
         get { self[InsideGridKey.self] }
         set { self[InsideGridKey.self] = newValue }
-    }
-
-    var iuiInsideTextFlow: Bool {
-        get { self[InsideTextFlowKey.self] }
-        set { self[InsideTextFlowKey.self] = newValue }
     }
 
     var iuiInsideRow: Bool {
@@ -364,9 +367,30 @@ extension ThemeTokens {
         return .system(size: CGFloat(size), weight: fallbackWeight)
     }
 
+    private static let fontAvailabilityCache = FontAvailabilityCache()
+
     private static func isFontAvailable(_ postScriptName: String) -> Bool {
+        fontAvailabilityCache.isAvailable(postScriptName)
+    }
+}
+
+private final class FontAvailabilityCache: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cache: [String: Bool] = [:]
+
+    func isAvailable(_ postScriptName: String) -> Bool {
+        lock.lock()
+        if let hit = cache[postScriptName] {
+            lock.unlock()
+            return hit
+        }
+        lock.unlock()
         let ctFont = CTFontCreateWithName(postScriptName as CFString, 16, nil)
         let resolved = CTFontCopyPostScriptName(ctFont) as String
-        return resolved.caseInsensitiveCompare(postScriptName) == .orderedSame
+        let available = resolved.caseInsensitiveCompare(postScriptName) == .orderedSame
+        lock.lock()
+        cache[postScriptName] = available
+        lock.unlock()
+        return available
     }
 }

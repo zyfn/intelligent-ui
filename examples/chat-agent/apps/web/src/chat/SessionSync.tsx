@@ -10,24 +10,39 @@ export function SessionSync() {
   const selected = useThreadList((state) => state.selectedThreadId);
   const loadThreads = useThreadList((state) => state.loadThreads);
   const previous = useRef(false);
+  const previousThread = useRef<string | null>(null);
   const revision = useRef(0);
   const current = useRef({ selected, running, messages });
   current.current = { selected, running, messages };
+  useEffect(() => {
+    if (previousThread.current && previousThread.current !== selected) {
+      publishFrame(previousThread.current, undefined);
+    }
+    previousThread.current = selected;
+  }, [selected]);
   useEffect(() => {
     const version = ++revision.current;
     const finished = previous.current && !running;
     previous.current = running;
     if (!finished || !selected) return;
-    void chatStorage.thread.getMessages(selected).then((messages) => {
-      if (revision.current === version && current.current.selected === selected && !current.current.running) {
+    const finishedThread = selected;
+    void chatStorage.thread.getMessages(finishedThread).then((messages) => {
+      if (revision.current === version && current.current.selected === finishedThread && !current.current.running) {
         const existing = current.current.messages;
         const equal = (a: Message | undefined, b: Message) => a?.role === b.role && a.content === b.content;
         // Even text-only turns need the server's creation time after optimistic delivery.
         setMessages(messages.map((message, index) => equal(existing[index], message) ? { ...message, id: existing[index]!.id } : message));
-        publishFrame(selected, undefined);
+        publishFrame(finishedThread, undefined);
         loadThreads();
+      } else if (current.current.selected !== finishedThread) {
+        publishFrame(finishedThread, undefined);
       }
-    }).catch(() => { /* The SDK retains its connection error and visible messages. */ });
+    }).catch(() => {
+      if (current.current.selected !== finishedThread) {
+        publishFrame(finishedThread, undefined);
+      }
+      /* The SDK retains its connection error and visible messages. */
+    });
   }, [running, selected, setMessages, loadThreads]);
   return null;
 }

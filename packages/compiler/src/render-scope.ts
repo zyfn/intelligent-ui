@@ -1,8 +1,8 @@
 import type { AstNode } from "./ast-guard.js";
 
-const HOOK_NAME_RE = /^use[A-Z]/;
+export const HOOK_NAME_RE = /^use[A-Z]/;
 
-function isFunctionNode(node: AstNode | null | undefined): boolean {
+export function isFunctionNode(node: AstNode | null | undefined): boolean {
   return Boolean(
     node &&
       (node.type === "FunctionDeclaration" ||
@@ -11,7 +11,7 @@ function isFunctionNode(node: AstNode | null | undefined): boolean {
   );
 }
 
-export function astContainsJsx(node: AstNode | null | undefined): boolean {
+function astContainsJsx(node: AstNode | null | undefined): boolean {
   if (!node || typeof node !== "object") return false;
   if (node.type === "JSXElement" || node.type === "JSXFragment") return true;
   for (const [key, val] of Object.entries(node)) {
@@ -74,7 +74,7 @@ function collectDeclaredNames(pattern: AstNode | null | undefined, out: Set<stri
  * OUTSIDE nested function bodies (hooks inside helper components belong to that helper component,
  * not to top-level `Program()`).
  */
-function expressionCallsDirectHook(expr: AstNode | null | undefined): boolean {
+export function containsDirectHookCall(expr: AstNode | null | undefined): boolean {
   if (!expr || typeof expr !== "object") return false;
   if (isFunctionNode(expr)) return false;
   if (expr.type === "CallExpression") {
@@ -89,11 +89,11 @@ function expressionCallsDirectHook(expr: AstNode | null | undefined): boolean {
     if (expr.type === "MemberExpression" && key === "property" && expr.computed === false) continue;
     if (Array.isArray(val)) {
       for (const item of val) {
-        if (item && typeof item === "object" && "type" in item && expressionCallsDirectHook(item as AstNode)) {
+        if (item && typeof item === "object" && "type" in item && containsDirectHookCall(item as AstNode)) {
           return true;
         }
       }
-    } else if (val && typeof val === "object" && "type" in val && expressionCallsDirectHook(val as AstNode)) {
+    } else if (val && typeof val === "object" && "type" in val && containsDirectHookCall(val as AstNode)) {
       return true;
     }
   }
@@ -128,7 +128,7 @@ function isSafeStaticInit(node: AstNode | null | undefined): boolean {
   }
 }
 
-export function astReferencesAnyBinding(
+function astReferencesAnyBinding(
   root: AstNode | null | undefined,
   bindings: ReadonlySet<string>
 ): boolean {
@@ -230,7 +230,7 @@ function isPureModuleHoistCandidate(stmt: AstNode): boolean {
     if (!init) return false;
     if (isFunctionNode(init)) return true;
     if (astContainsJsx(init)) return false;
-    if (expressionCallsDirectHook(init)) return false;
+    if (containsDirectHookCall(init)) return false;
     return isSafeStaticInit(init);
   });
 }

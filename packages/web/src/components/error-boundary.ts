@@ -25,16 +25,12 @@ export class NodeFailureTracker {
     return this.failed.has(nodeId);
   }
 
-  getFailedNodes(): readonly WebNodeErrorRecord[] {
-    return [...this.failed.values()];
-  }
-
   reset(): void {
     this.failed.clear();
   }
 }
 
-export interface NodeErrorBoundaryProps {
+interface NodeErrorBoundaryProps {
   readonly nodeId: number;
   readonly nodeType: string;
   readonly resetKey: number;
@@ -48,7 +44,7 @@ interface NodeErrorBoundaryState {
   readonly lastResetKey: number;
 }
 
-export interface ComponentBaseConstructor {
+interface ComponentBaseConstructor {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   new (props: any): { props: any; state: any };
 }
@@ -79,6 +75,14 @@ export function createNodeErrorBoundary(ComponentBase: ComponentBaseConstructor)
     constructor(props: NodeErrorBoundaryProps) {
       super(props);
       this.state = { failed: false, lastResetKey: props.resetKey } satisfies NodeErrorBoundaryState;
+    }
+
+    componentDidUpdate(_prevProps: NodeErrorBoundaryProps, prevState: NodeErrorBoundaryState): void {
+      const state = this.state as NodeErrorBoundaryState;
+      if (prevState.failed && !state.failed) {
+        const props = this.props as NodeErrorBoundaryProps;
+        props.failureTracker?.clearNode(props.nodeId);
+      }
     }
 
     componentDidCatch(error: unknown): void {

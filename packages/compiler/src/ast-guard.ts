@@ -6,9 +6,8 @@ import {
 } from "@intelligent-ui/protocol";
 import {
   CompilerError,
-  insertTopLevelJsxSemicolons,
   locOf,
-  normalizeRestrictedMdxBoundaries,
+  parseJsxModule,
   parseRestrictedMdx,
   type AstNode,
   type SourceLocation,
@@ -28,8 +27,7 @@ import {
 
 export {
   CompilerError,
-  insertTopLevelJsxSemicolons,
-  normalizeRestrictedMdxBoundaries,
+  parseJsxModule,
   parseRestrictedMdx,
   SVG_ALLOWED_ATTRS,
   type AstNode,
@@ -47,7 +45,7 @@ export interface GuardOptions {
   readonly componentProps?: Readonly<Record<string, Readonly<Record<string, ComponentPropSpec>>>>;
   /**
    * When true, validates a host-registered component body: permits `internalProps`,
-   * `internalEnumValues`, `useComponentResult`, and external `open_url` actions while still
+   * `useComponentResult`, and external `open_url` actions while still
    * enforcing the 32-primitive allowlist, enums, and security rules.
    * Defaults to `false` (strict LLM-authored MDX).
    */
@@ -500,7 +498,6 @@ export function validateAst(program: AstNode, options: GuardOptions = {}): AstGu
           }
 
           const allowedEnum = spec.enumProps?.[propName];
-          const internalEnumVals = !allowInternal ? spec.internalEnumValues?.[propName] : undefined;
           let strippedEnumAttr = false;
           if (allowedEnum && attr.value) {
             const literalNodes = collectStaticEnumLiteralNodes(attr.value as AstNode);
@@ -534,18 +531,6 @@ export function validateAst(program: AstNode, options: GuardOptions = {}): AstGu
                 throw makeError(
                   "INVALID_PROP_VALUE",
                   `Invalid value ${JSON.stringify(sv)} for prop "${propName}" on <${rawTag}>. Allowed: ${allowedEnum.join(", ")}.`,
-                  attr
-                );
-              }
-              if (internalEnumVals && internalEnumVals.includes(sv)) {
-                if (options.stripDisallowedProps === true) {
-                  if (attr.value) visit(attr.value as AstNode, nextInsideSvg);
-                  strippedEnumAttr = true;
-                  break;
-                }
-                throw makeError(
-                  "INTERNAL_PROP_DISALLOWED",
-                  `Value ${JSON.stringify(sv)} for prop "${propName}" on <${rawTag}> is reserved for host-registered components.`,
                   attr
                 );
               }

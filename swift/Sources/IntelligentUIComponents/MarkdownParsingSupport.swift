@@ -61,9 +61,9 @@ extension MarkdownBlockContentView {
         guard input.contains("<") else { return input }
         var out = input
         out = out.replacingOccurrences(of: #"<!--[\s\S]*?(?:-->|$)"#, with: "", options: .regularExpression)
-        // Strip dangerous container elements along with their inner payloads.
+        // Strip dangerous container elements along with their inner payloads (backreference `\1` prevents mismatched close tags from terminating early).
         out = out.replacingOccurrences(
-            of: "<(?:\(dangerousContentTagPattern))\\b[^>]*>[\\s\\S]*?(?:</(?:\(dangerousContentTagPattern))\\s*>|$)",
+            of: "<(\(dangerousContentTagPattern))\\b[^>]*>[\\s\\S]*?(?:</\\1\\s*>|$)",
             with: "",
             options: [.regularExpression, .caseInsensitive]
         )
@@ -148,11 +148,16 @@ extension MarkdownBlockContentView {
                         i = scan
                         continue
                     }
-                    let label = String(chars[(i + 1)..<(end - 1)])
-                    if !label.isEmpty, label.allSatisfy({ $0.isASCII && $0.isNumber }),
+                    let rawLabel = String(chars[(i + 1)..<(end - 1)])
+                    let refTokens = rawLabel.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+                    let isNumericCitation = !refTokens.isEmpty && refTokens.allSatisfy { token in
+                        !token.isEmpty && token.allSatisfy { $0.isASCII && $0.isNumber }
+                    }
+                    if isNumericCitation,
                        !(i > 0 && chars[i - 1] == "!"),
                        !(end < chars.count && chars[end] == ":") {
-                        out += "[\u{2039}\(label)\u{203A}](iui-citation://\(label))"
+                        let compactRef = refTokens.joined(separator: ",")
+                        out += "[\u{2039}\(compactRef)\u{203A}](iui-citation://\(compactRef))"
                         i = end
                         continue
                     }

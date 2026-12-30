@@ -50,4 +50,32 @@ func componentCrashAndHangHardeningRegressions() {
     let renderer = ImageRenderer(content: surface.frame(width: 340))
     _ = renderer.cgImage
     #expect(store.hasValidTree == true)
+
+    // P2 #26: Deeply nested SVG <g> (> 32) and negative/NaN strokeDasharray render without crashing
+    var svgStore = VirtualNodeStore()
+    svgStore.apply([
+        .createElement(id: 1, type: "svg"),
+        .setProp(id: 1, name: "viewBox", value: .string("0 0 100 100")),
+        .moveNode(id: 1, parentId: 0, index: 0),
+    ], generation: 1)
+    var parentId = 1
+    for i in 2...45 {
+        svgStore.apply([
+            .createElement(id: i, type: "g"),
+            .moveNode(id: i, parentId: parentId, index: 0),
+        ], generation: 1)
+        parentId = i
+    }
+    svgStore.apply([
+        .createElement(id: 50, type: "line"),
+        .setProp(id: 50, name: "x1", value: .number(0)),
+        .setProp(id: 50, name: "y1", value: .number(0)),
+        .setProp(id: 50, name: "x2", value: .number(100)),
+        .setProp(id: 50, name: "y2", value: .number(100)),
+        .setProp(id: 50, name: "strokeDasharray", value: .string("-5, NaN, 4")),
+        .moveNode(id: 50, parentId: parentId, index: 0),
+    ], generation: 1)
+    let svgRenderer = ImageRenderer(content: IntelligentUISurfaceView(store: svgStore, fallbackMarkdown: "Fallback").frame(width: 200))
+    _ = svgRenderer.cgImage
+    #expect(svgStore.hasValidTree == true)
 }

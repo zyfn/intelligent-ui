@@ -318,7 +318,7 @@ func parityUpgradesUnitCoverage() async throws {
     let p2 = MapRouteCoord(latitude: 35.6580, longitude: 139.7016)
     let mid = MapRouteCoord(latitude: 35.6740, longitude: 139.7040)
     let routeSpec = MapRouteSpec(id: 0, group: "Day 1", mode: .walking, direct: [p1, p2], routing: [p1, p2])
-    let request = MapRouteRequest(routes: [routeSpec], displayCRS: "wgs84")
+    let request = MapRouteRequest(routes: [routeSpec])
     let resolver = MapRouteResolver(debounceNanoseconds: 0, timeoutNanoseconds: 2_000_000_000) { _, _, _ in
         MapDirectionLegOperation(
             calculate: {

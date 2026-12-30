@@ -1,4 +1,5 @@
 import { PRIMITIVES } from "@intelligent-ui/protocol";
+import { isLikelyJsStatementStart } from "./mdx-inline-helpers.js";
 import { mathBoundary, stableInlineTail, tableBoundary } from "./stream-text.js";
 
 export interface StreamCloseResult {
@@ -424,6 +425,10 @@ export function closeStreamingMdx(source: string): StreamCloseResult {
   let openFenceChar: string | null = null;
   let openFenceLen = 0;
   let held = -1;
+  let inJsStatement = false;
+  let jsStmtStartIdx = -1;
+  let jsParen = 0;
+  let jsBracket = 0;
   // The first child of an adaptive grid would occupy the entire bubble
   // until its peers arrive. Retain the preceding narrative instead. Three
   // complete direct peers fill even the smallest tracks at phone widths.
@@ -436,10 +441,20 @@ export function closeStreamingMdx(source: string): StreamCloseResult {
     const ch = source[i]!;
     const atLineStart = i === 0 || source[i - 1] === "\n";
 
-    // Track Markdown fenced code blocks at line start outside JSX tags/expressions
+    // Track Markdown fenced code blocks at line start outside JSX tags/expressions/JS statements
     if (atLineStart && !inTag && braceDepth === 0 && !inSingle && !inDouble && !inTemplate) {
       const restLine = source.slice(i);
-      if (openFenceChar === null) {
+      const nlPos = restLine.indexOf("\n");
+      const lineText = nlPos === -1 ? restLine : restLine.slice(0, nlPos);
+      const lineTrim = lineText.trim();
+      if (inJsStatement && jsParen === 0 && jsBracket === 0) {
+        // Exit previous top-level JS statement unless the new line continues a member/operator chain
+        if (!/^(?:\.|&&|\|\||\?|:)/.test(lineTrim)) {
+          inJsStatement = false;
+          jsStmtStartIdx = -1;
+        }
+      }
+      if (openFenceChar === null && !inJsStatement) {
         const openMatch = /^[ \t]{0,3}(`{3,}|~{3,})[^\n]*(?:\n|$)/.exec(restLine);
         if (openMatch) {
           openFenceChar = openMatch[1]![0]!;
@@ -447,7 +462,13 @@ export function closeStreamingMdx(source: string): StreamCloseResult {
           i += openMatch[0].length;
           continue;
         }
-      } else {
+        if (tagStack.length === 0 && isLikelyJsStatementStart(lineTrim)) {
+          inJsStatement = true;
+          jsStmtStartIdx = i;
+          jsParen = 0;
+          jsBracket = 0;
+        }
+      } else if (openFenceChar !== null) {
         const closeRe = new RegExp(`^[ \\t]{0,3}${openFenceChar}{${openFenceLen},}[ \\t]*(?:\\n|$)`);
         const closeMatch = closeRe.exec(restLine);
         if (closeMatch) {
@@ -481,7 +502,7 @@ export function closeStreamingMdx(source: string): StreamCloseResult {
       continue;
     }
 
-    if (!inTag && braceDepth === 0 && tagStack.length === 0) {
+    if (!inTag && !inJsStatement && braceDepth === 0 && tagStack.length === 0) {
       if (atLineStart && /^[ \t]{0,3}\|/.test(source.slice(i,i+4))) {
         const table = tableBoundary(source, i);
         if (table.held) { held = table.end; break; }
@@ -495,8 +516,8 @@ export function closeStreamingMdx(source: string): StreamCloseResult {
       }
     }
 
-    // Skip inline Markdown backtick spans outside JSX tags/expressions
-    if (!inTag && braceDepth === 0 && ch === "`") {
+    // Skip inline Markdown backtick spans outside JSX tags/expressions/JS statements
+    if (!inTag && !inJsStatement && braceDepth === 0 && ch === "`") {
       const ticks = /^`+/.exec(source.slice(i))![0];
       const close = source.indexOf(ticks, i + ticks.length);
       if (close !== -1) {
@@ -507,8 +528,8 @@ export function closeStreamingMdx(source: string): StreamCloseResult {
       break;
     }
 
-    // Skip JS comments & track string literals inside JS expressions or JSX opening tags
-    if (braceDepth > 0 || inTag) {
+    // Skip JS comments & track string literals inside JS expressions, JSX opening tags, or top-level JS statements
+    if (braceDepth > 0 || inTag || inJsStatement) {
       if (ch === "/" && source[i + 1] === "/") {
         const nl = source.indexOf("\n", i + 2);
         if (nl === -1) {
@@ -521,6 +542,9 @@ export function closeStreamingMdx(source: string): StreamCloseResult {
       if (ch === "/" && source[i + 1] === "*") {
         const close = source.indexOf("*/", i + 2);
         if (close === -1) {
+          if (inJsStatement && !inTag && braceDepth === 0 && tagStack.length === 0 && jsStmtStartIdx >= 0) {
+            held = jsStmtStartIdx;
+          }
           i = source.length;
           break;
         }
@@ -541,6 +565,12 @@ export function closeStreamingMdx(source: string): StreamCloseResult {
         inTemplate = true;
         i++;
         continue;
+      }
+      if (inJsStatement && !inTag && braceDepth === 0 && tagStack.length === 0) {
+        if (ch === "(") jsParen += 1;
+        else if (ch === ")") jsParen = Math.max(0, jsParen - 1);
+        else if (ch === "[") jsBracket += 1;
+        else if (ch === "]") jsBracket = Math.max(0, jsBracket - 1);
       }
     }
 
@@ -635,6 +665,10 @@ export function closeStreamingMdx(source: string): StreamCloseResult {
     }
 
     i++;
+  }
+
+  if (held < 0 && inJsStatement && tagStack.length === 0 && !inTag && braceDepth === 0 && (inSingle || inDouble || inTemplate || jsParen > 0 || jsBracket > 0) && jsStmtStartIdx >= 0) {
+    held = jsStmtStartIdx;
   }
 
   let output = source;

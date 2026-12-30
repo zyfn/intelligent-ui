@@ -110,12 +110,16 @@ struct SvgPrimitiveView: View {
         }
     }
 
+    private static let maxGroupDepth = 32
+
     private func drawElementNode(
         _ el: VirtualElementNode,
         inherited: SvgInheritedStyle,
+        depth: Int = 0,
         in ctx: inout GraphicsContext,
         guides: inout LabelGuides
     ) {
+        guard depth <= Self.maxGroupDepth else { return }
         let style = inherited.merged(
             with: el.props,
             num: { svgOptionalNum($0, $1, alt: $2) },
@@ -130,7 +134,7 @@ struct SvgPrimitiveView: View {
                 var local = LabelGuides()
                 for childId in el.children {
                     if let child = store.element(for: childId), SvgSanitizer.isAllowedElementTag(child.type) {
-                        drawElementNode(child, inherited: style, in: &layer, guides: &local)
+                        drawElementNode(child, inherited: style, depth: depth + 1, in: &layer, guides: &local)
                     }
                 }
             }
@@ -200,7 +204,10 @@ struct SvgPrimitiveView: View {
         let dash: [CGFloat] = (style.strokeDasharray ?? "")
             .replacingOccurrences(of: ",", with: " ")
             .split(whereSeparator: { $0.isWhitespace })
-            .compactMap { Double($0).map { CGFloat($0) } }
+            .compactMap { raw -> CGFloat? in
+                guard let v = Double(raw), v.isFinite, v >= 0 else { return nil }
+                return CGFloat(v)
+            }
 
         func paint(_ path: Path) {
             ctx.drawLayer { layer in

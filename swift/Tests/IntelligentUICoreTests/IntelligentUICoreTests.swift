@@ -276,7 +276,6 @@ func themeTokensAndPropRegistryCoverage() {
     #expect(PrimitiveRegistry.internalProps(for: .loading) == Set(["aspectRatio", "lines"]))
     #expect(!PrimitiveRegistry.llmVisibleProps(for: .loading).contains("aspectRatio"))
     #expect(!PrimitiveRegistry.llmVisibleProps(for: .loading).contains("lines"))
-    #expect(PrimitiveRegistry.internalEnumValuesByProp.isEmpty)
     #expect(!PrimitiveRegistry.llmVisibleProps(for: .row).contains("grow"))
     #expect(!PrimitiveRegistry.llmVisibleProps(for: .row).contains("scrollable"))
     #expect(!PrimitiveRegistry.llmVisibleProps(for: .row).contains("gap"))
@@ -463,4 +462,25 @@ func coreHardeningRegressions() throws {
     let resolvedJSON = Data(#"{"status":"resolved","state":{"count":2}}"#.utf8)
     let decodedJSON = try JSONDecoder().decode(ComponentResultEnvelope.self, from: resolvedJSON)
     #expect(decodedJSON == .resolved(state: ["count": .number(2)]))
+
+    // Audit regressions: DefaultMediaUrlPolicy empty-host rejection & case-insensitive allowedHosts
+    let restrictedPolicy = DefaultMediaUrlPolicy(allowExternalMedia: true, allowedHosts: ["CDN.Example.COM"])
+    #expect(restrictedPolicy.isAllowed(url: URL(string: "https:///path-without-host")!) == false)
+    #expect(restrictedPolicy.isAllowed(url: URL(string: "https://cdn.example.com/photo.jpg")!) == true)
+    #expect(restrictedPolicy.isAllowed(url: URL(string: "https://evil.example.com/photo.jpg")!) == false)
+    let offlinePolicy = DefaultMediaUrlPolicy(allowExternalMedia: false, allowedHosts: ["CDN.Example.COM"])
+    #expect(offlinePolicy.isAllowed(url: URL(string: "https://cdn.example.com/photo.jpg")!) == false)
+
+    // Audit regression P2 #14: styled <Col> with border/padding is preserved rather than unwrapped on message-break
+    var styledColStore = VirtualNodeStore()
+    styledColStore.apply([
+        .createElement(id: 1, type: "col"),
+        .setProp(id: 1, name: "border", value: .bool(true)),
+        .createElement(id: 2, type: "text"),
+        .createText(id: 3, text: "Boxed"),
+        .moveNode(id: 3, parentId: 2, index: 0),
+        .moveNode(id: 2, parentId: 1, index: 0),
+        .moveNode(id: 1, parentId: 0, index: 0),
+    ], generation: 1)
+    #expect(styledColStore.messageSegments == [MessageSegment(index: 0, nodeIds: [1])])
 }

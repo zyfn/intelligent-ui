@@ -337,3 +337,121 @@ test("G10 Web: WebProgramSessionController.updateProgramState syncs and resets l
   assert.equal(ctrl.store.exportMarkdown(), "count=5|id=true");
   await ctrl.unmount();
 });
+
+test("Audit regressions Web: controller unmount/barrier/retention/requiredPrimitives, gate StrictMode, form recovery, and markdown currency+math", async () => {
+  // 1. P0 #8 & P1 #18: Gate rejects undefined/{} and survives React StrictMode dispose + reuse
+  const gate = new WebInteractionCapabilityGate();
+  assert.equal(gate.captureFromEvent(undefined), null);
+  assert.equal(gate.captureFromEvent({}), null);
+  gate.dispose();
+  const reusedCap = gate.captureFromEvent({ isTrusted: true });
+  assert.ok(reusedCap, "Gate must remain usable after StrictMode dispose");
+  assert.equal(gate.consume(reusedCap), true);
+  gate.dispose();
+
+  // 2. P0 #6, P0 #7, P1 #10, P1 #22: WebProgramSessionController unmount reset, cross-program barrier, definition retention, requiredPrimitives
+  const events: string[] = [];
+  let failOnce = true;
+  let releaseGate!: () => void;
+  const hold = new Promise<void>((r) => { releaseGate = r; });
+  const mockHost: WebSandboxHostContract = {
+    async mount(_ctxId, code, defs) {
+      events.push(`mount:${code}:${Object.keys(defs ?? {}).join(",")}`);
+      if (code === "HOLD_A") await hold;
+      return { ops: [patchOp.createElement(1, "text"), patchOp.moveNode(1, 0, 0)] };
+    },
+    async updateGeneration(_ctxId, gen, _code, defs) {
+      events.push(`update:${gen}:${Object.keys(defs ?? {}).join(",")}`);
+      if (failOnce) {
+        failOnce = false;
+        return { ops: [], error: { code: "SANDBOX_RUNTIME_ERROR", message: "transient" } };
+      }
+      return { ops: [] };
+    },
+    async updateComponentResults(_ctxId, results) {
+      events.push(`results:${Object.keys(results).join(",")}`);
+      return { ops: [] };
+    },
+    async updateHostContext() { return { ops: [] }; },
+    async dispatchCallback() { return { ops: [] }; },
+    async exportProgramState() { return {}; },
+    async unmount() { events.push("unmount"); },
+    async prewarm() {},
+  };
+
+  const ctrl = new WebProgramSessionController("audit-web-ctrl", mockHost);
+
+  // P1 #22: Unsupported primitive fails immediately without mounting
+  const badPrim = await ctrl.load({
+    version: 1,
+    programId: "bad-prim",
+    generation: 1,
+    code: "BAD",
+    requiredPrimitives: ["totally-unknown-tag"],
+    fallbackMarkdown: "fb",
+  });
+  assert.equal(badPrim.error?.code, "UNSUPPORTED_PRIMITIVE");
+  assert.equal(events.length, 0);
+
+  // P0 #7: Barrier ordering keeps progA results before progB mount
+  const loadA = ctrl.load({ version: 1, programId: "A", generation: 1, code: "HOLD_A", fallbackMarkdown: "a" });
+  await Promise.resolve();
+  const resA = ctrl.updateComponentResults({ r1: { status: "resolved", state: { v: 1 } } });
+  const loadB = ctrl.load({ version: 1, programId: "B", generation: 1, code: "CODE_B", fallbackMarkdown: "b" });
+  releaseGate();
+  await Promise.all([loadA, resA, loadB]);
+  assert.deepEqual(events, ["mount:HOLD_A:", "results:r1", "unmount", "mount:CODE_B:"]);
+
+  // P1 #10: Failed streaming update retains deduplicated definitions for the next frame
+  const failFrame = await ctrl.load({
+    version: 1, programId: "B", generation: 2, code: "CODE_B2",
+    definitions: { CompX: "return () => null;" }, fallbackMarkdown: "b",
+  });
+  assert.equal(failFrame.error?.code, "SANDBOX_RUNTIME_ERROR");
+  const okFrame = await ctrl.load({
+    version: 1, programId: "B", generation: 3, code: "CODE_B3", fallbackMarkdown: "b",
+  });
+  assert.equal(okFrame.error, undefined);
+  assert.equal(events.at(-1), "update:3:CompX", "Retained definition from failed frame must be re-sent on next frame");
+
+  // P0 #6: unmount() resets mountedProgramId/mountedGeneration/sentDefinitions so lower gen remounts cleanly
+  await ctrl.unmount();
+  const remount = await ctrl.load({
+    version: 1, programId: "B", generation: 1, code: "CODE_B_FRESH",
+    definitions: { CompX: "return () => null;" }, fallbackMarkdown: "b",
+  });
+  assert.equal(remount.error, undefined);
+  assert.equal(events.at(-1), "mount:CODE_B_FRESH:CompX");
+
+  // 3. P1 #10 & #13 & #15: Sync throw in form callback doesn't lock event store; date-picker wrapper stable; markdown currency + math
+  const formStore = new VirtualNodeStore();
+  formStore.apply([
+    patchOp.createElement(1, "input"),
+    patchOp.setProp(1, "value", "a"),
+    patchOp.setProp(1, "onChange", { $cb: 10 }),
+    patchOp.moveNode(1, 0, 0),
+    patchOp.createElement(2, "date-picker"),
+    patchOp.setProp(2, "value", ""),
+    patchOp.setProp(2, "clearable", true),
+    patchOp.moveNode(2, 0, 1),
+    patchOp.createElement(3, "markdown"),
+    patchOp.setProp(3, "children", "Price is $50 and $x+1$ plus $5 + $x=2$."),
+    patchOp.moveNode(3, 0, 2),
+  ], 1);
+  const evStore = new WebControlEventStore();
+  const tree = renderStoreToVNode<MockVNode>(formStore, mockH, {
+    controlEventStore: evStore,
+    onCallback: () => { throw new Error("sync-cb-boom"); },
+  });
+  const inputNode = tree.children[0] as MockVNode;
+  assert.throws(() => (inputNode.props?.onChange as (ev: { target: { value: string } }) => void)({ target: { value: "b" } }), /sync-cb-boom/);
+  assert.equal(evStore.hasPendingEvent("n-1"), false, "Sync throw in onCallback must release pending control gate");
+
+  const datePickerNode = tree.children[1] as MockVNode;
+  assert.equal(datePickerNode.tag, "div", "clearable date-picker must keep stable div wrapper even when empty");
+
+  const mdJson = JSON.stringify(tree.children[2]);
+  assert.ok(mdJson.includes("$50"), "Currency $50 must remain intact");
+  assert.ok(mdJson.includes('"role":"math"') && mdJson.includes('"aria-label":"x+1"'), "Inline math $x+1$ after currency must render as math");
+  assert.ok(mdJson.includes('"aria-label":"x=2"'), "Inline math $x=2$ after $5 + must render as math");
+});

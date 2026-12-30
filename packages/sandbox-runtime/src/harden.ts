@@ -3,7 +3,7 @@
  * built-in constructors and prototypes before any untrusted code executes.
  */
 
-export type ProgramFactory = (...args: string[]) => (...values: unknown[]) => unknown;
+type ProgramFactory = (...args: string[]) => (...values: unknown[]) => unknown;
 
 const FROZEN_BUILTIN_NAMES: readonly string[] = [
   "Object",
@@ -53,6 +53,15 @@ const EXTRA_FROZEN_GLOBAL_NAMES: readonly string[] = [
   "Atomics",
   "WeakRef",
   "FinalizationRegistry",
+  "Iterator",
+  "decodeURI",
+  "decodeURIComponent",
+  "encodeURI",
+  "encodeURIComponent",
+  "isFinite",
+  "isNaN",
+  "parseFloat",
+  "parseInt",
   "WebAssembly",
   "URL",
   "URLSearchParams",
@@ -60,7 +69,6 @@ const EXTRA_FROZEN_GLOBAL_NAMES: readonly string[] = [
 ];
 
 let capturedFunctionCtor: ProgramFactory | null = null;
-let hardened = false;
 
 export function captureFunctionConstructor(): ProgramFactory {
   if (!capturedFunctionCtor) {
@@ -69,10 +77,38 @@ export function captureFunctionConstructor(): ProgramFactory {
   return capturedFunctionCtor;
 }
 
-export interface HardenReport {
+interface HardenReport {
   readonly blockedFunctionConstructors: number;
   readonly frozenBuiltins: number;
   readonly frozenIntrinsicPrototypes?: number;
+}
+
+function freezeOwnFunctionMembers(target: object, seen: Set<object>): void {
+  let keys: (string | symbol)[];
+  try {
+    keys = Reflect.ownKeys(target);
+  } catch {
+    return;
+  }
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i]!;
+    let desc: PropertyDescriptor | undefined;
+    try {
+      desc = Object.getOwnPropertyDescriptor(target, key);
+    } catch {
+      continue;
+    }
+    if (!desc || !("value" in desc)) continue;
+    const val = desc.value;
+    if (typeof val === "function" && !seen.has(val)) {
+      seen.add(val);
+      try {
+        Object.freeze(val);
+      } catch {
+        // Ignore exotic engine function restriction
+      }
+    }
+  }
 }
 
 function safeFreezeChain(obj: unknown, seen: Set<object>): number {
@@ -82,6 +118,7 @@ function safeFreezeChain(obj: unknown, seen: Set<object>): number {
     const target = cur as object;
     if (seen.has(target)) break;
     seen.add(target);
+    freezeOwnFunctionMembers(target, seen);
     try {
       Object.freeze(target);
       count++;
@@ -198,6 +235,7 @@ export function hardenRealm(globalObj: Record<string, unknown> = globalThis as u
       // Ignore exotic host restriction
     }
     try {
+      freezeOwnFunctionMembers(builtin, seenProtos);
       Object.freeze(builtin);
     } catch {
       // Ignore exotic host restriction
@@ -263,7 +301,6 @@ export function hardenRealm(globalObj: Record<string, unknown> = globalThis as u
     intrinsicProtoCount += safeFreezeChain(proto, seenProtos);
   }
 
-  hardened = true;
   return {
     blockedFunctionConstructors: blockedCount,
     frozenBuiltins: frozenCount,

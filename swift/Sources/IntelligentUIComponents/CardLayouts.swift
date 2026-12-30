@@ -14,6 +14,12 @@ struct ValueActionLayout: Layout {
     }
 
     private func plan(_ proposed: CGFloat?, _ views: Subviews) -> (CGFloat, CGRect, CGRect) {
+        if views.count == 1 {
+            let natural = views[0].sizeThatFits(.unspecified)
+            let width = proposed.flatMap { $0.isFinite ? $0 : nil } ?? natural.width
+            let fitted = natural.width <= width ? natural : views[0].sizeThatFits(.init(width: width, height: nil))
+            return (width, CGRect(origin: .zero, size: fitted), .zero)
+        }
         guard views.count == 2 else { return (0, .zero, .zero) }
         let value = views[0].sizeThatFits(.unspecified)
         let action = views[1].sizeThatFits(.unspecified)

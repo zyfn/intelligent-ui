@@ -1,13 +1,18 @@
 import React from "react";
-import type { ComponentResultEnvelope, HostContext } from "@intelligent-ui/protocol";
-import { clonePlainJsonValue, deepFreezeValue, safeKey } from "./runtime-guards.js";
+import {
+  clonePlainJsonValue,
+  deepFreezeValue,
+  type ComponentResultEnvelope,
+  type HostContext,
+} from "@intelligent-ui/protocol";
+import { safeKey } from "./runtime-guards.js";
 
 export interface ComponentResultsContextValue {
   readonly results: Record<string, ComponentResultEnvelope>;
   readonly accessedIds: Set<string>;
 }
 
-export const DEFAULT_HOST_CONTEXT: HostContext = Object.freeze({
+const DEFAULT_HOST_CONTEXT: HostContext = Object.freeze({
   theme: "light",
   breakpoint: "compact",
   locale: "en-US",
@@ -30,7 +35,7 @@ export const ComponentResultsCtx = React.createContext<ComponentResultsContextVa
 });
 export const RenderRevisionCtx = React.createContext<number>(0);
 
-export interface ComponentErrorBoundaryProps {
+interface ComponentErrorBoundaryProps {
   readonly name: string;
   readonly resetKey: number;
   readonly onError: (component: string, error: unknown) => void;
@@ -80,7 +85,7 @@ export class ComponentErrorBoundary extends React.Component<
   }
 }
 
-export interface PublicErrorBoundaryProps {
+interface PublicErrorBoundaryProps {
   readonly fallback?: React.ReactNode | ((error: unknown) => React.ReactNode);
   readonly resetKey?: unknown;
   readonly children?: React.ReactNode;

@@ -31,7 +31,7 @@ public final class GallerySceneEngine: ObservableObject {
     @Published public private(set) var isStreaming = false
     @Published public private(set) var streamingProgress: Double = 1.0
 
-    private var controller: ProgramSessionController?
+    nonisolated(unsafe) private var controller: ProgramSessionController?
     private var mountedContextKey: String?
     private var mountedComponentResults: [String: ComponentResultEnvelope]?
     private var lastHostContext: HostContext?
@@ -45,6 +45,9 @@ public final class GallerySceneEngine: ObservableObject {
     deinit {
         activeTask?.cancel()
         streamingTask?.cancel()
+        if let controller {
+            Task { await controller.unmount() }
+        }
     }
 
     public func mountPrecompiled(
@@ -80,6 +83,7 @@ public final class GallerySceneEngine: ObservableObject {
         Task { @MainActor [weak self] in
             guard let self else { return }
             let updated = await controller.updateHostContext(hostContext)
+            guard self.controller === controller else { return }
             self.store = updated
             await self.drainActions(from: controller)
         }
@@ -211,6 +215,7 @@ public final class GallerySceneEngine: ObservableObject {
                 args: args,
                 isUserInteraction: true
             )
+            guard self.controller === controller else { return }
             self.store = updated
             await self.drainActions(from: controller)
         }
@@ -292,9 +297,10 @@ public final class GallerySceneEngine: ObservableObject {
             )
             self.controller = created
             let updated = await created.load(payload: payload, hostContext: hostContext)
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, self.controller === created else { return }
             self.store = updated
             self.fallbackMarkdown = await created.fallbackMarkdown
+            guard !Task.isCancelled, self.controller === created else { return }
             await self.drainActions(from: created)
         }
     }
@@ -332,15 +338,18 @@ public final class GallerySceneEngine: ObservableObject {
             activeController = created
         }
         let updated = await activeController.load(payload: payload, hostContext: hostContext)
+        guard !Task.isCancelled, self.controller === activeController else { return }
         withAnimation(.easeOut(duration: 0.14)) {
             store = updated
         }
         fallbackMarkdown = await activeController.fallbackMarkdown
+        guard !Task.isCancelled, self.controller === activeController else { return }
         await drainActions(from: activeController)
     }
 
     private func drainActions(from controller: ProgramSessionController) async {
         let emitted = await controller.emittedActions
+        guard self.controller === controller else { return }
         guard emitted.count > lastDrainedControllerActionCount else { return }
         let fresh = emitted.dropFirst(lastDrainedControllerActionCount)
         lastDrainedControllerActionCount = emitted.count

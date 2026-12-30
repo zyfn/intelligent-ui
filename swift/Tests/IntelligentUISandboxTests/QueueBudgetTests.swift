@@ -85,3 +85,31 @@ func expiredRequestsDoNotEnterTheVM() throws {
     #expect(!lane.isRetired)
     #expect(events.events == ["SANDBOX_QUEUE_TIMEOUT", "ready"])
 }
+
+@Test("Queued wait deadlines pause while the active clock is backgrounded")
+func queueWaitDeadlinePausesInBackground() throws {
+    let watchdog = SandboxWatchdog(observeLifecycle: false)
+    let lane = SandboxWorkQueue(label: "test.worker.bgclock", activeClock: { watchdog.activeNow() })
+    let entered = DispatchSemaphore(value: 0)
+    let release = DispatchSemaphore(value: 0)
+    let secondRan = DispatchSemaphore(value: 0)
+    let events = LaneObservations()
+
+    lane.submit(bytes: 2, waitLimit: 2) {
+        entered.signal()
+        _ = release.wait(timeout: .now() + 2)
+    } reject: { events.record($0.code) }
+    try #require(entered.wait(timeout: .now() + 2) == .success)
+
+    watchdog.setBackgrounded(true)
+    lane.submit(bytes: 2, waitLimit: 0.08) {
+        events.record("second-ok")
+        secondRan.signal()
+    } reject: { events.record($0.code) }
+
+    Thread.sleep(forTimeInterval: 0.16)
+    watchdog.setBackgrounded(false)
+    release.signal()
+    try #require(secondRan.wait(timeout: .now() + 2) == .success)
+    #expect(events.events == ["second-ok"])
+}

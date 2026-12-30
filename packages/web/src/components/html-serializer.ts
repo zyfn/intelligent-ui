@@ -1,4 +1,5 @@
 import {
+  SVG_ALLOWED_ATTRS,
   SVG_ALLOWED_TAGS,
   type PropValue,
   type VirtualElementNode,
@@ -6,59 +7,18 @@ import {
 } from "@intelligent-ui/protocol";
 import type { WebThemeTokens } from "../core/index.js";
 
-export interface HtmlNode {
+interface HtmlNode {
   readonly html: string;
 }
 
-export const SVG_SAFE_ATTRS: ReadonlySet<string> = new Set([
-  "d",
-  "x",
-  "y",
-  "width",
-  "height",
-  "rx",
-  "ry",
-  "cx",
-  "cy",
-  "r",
-  "x1",
-  "y1",
-  "x2",
-  "y2",
-  "points",
-  "fill",
-  "fillOpacity",
-  "fill-opacity",
-  "stroke",
-  "strokeOpacity",
-  "stroke-opacity",
-  "strokeWidth",
-  "stroke-width",
-  "strokeDasharray",
-  "stroke-dasharray",
-  "strokeLinecap",
-  "stroke-linecap",
-  "strokeLinejoin",
-  "stroke-linejoin",
-  "opacity",
-  "fontSize",
-  "font-size",
-  "fontWeight",
-  "font-weight",
-  "textAnchor",
-  "text-anchor",
-  "dominantBaseline",
-  "dominant-baseline",
-  "transform",
-]);
+const SAFE_HTML_ATTR_NAME_RE = /^[A-Za-z][A-Za-z0-9:-]*$/;
+const SAFE_CSS_PROP_NAME_RE = /^[a-zA-Z-]+$/;
+const MAX_SVG_DEPTH = 32;
 
-export const SAFE_HTML_ATTR_NAME_RE = /^[A-Za-z][A-Za-z0-9:-]*$/;
-export const SAFE_CSS_PROP_NAME_RE = /^[a-zA-Z-]+$/;
-
-export function sanitizeSvgChildAttrs(raw: Record<string, PropValue>): Record<string, string | number> {
+function sanitizeSvgChildAttrs(raw: Record<string, PropValue>): Record<string, string | number> {
   const safe: Record<string, string | number> = {};
   for (const [k, v] of Object.entries(raw)) {
-    if (!SVG_SAFE_ATTRS.has(k)) continue;
+    if (k === "key" || !SVG_ALLOWED_ATTRS.has(k)) continue;
     if (typeof v === "number" && Number.isFinite(v)) {
       safe[k] = v;
     } else if (typeof v === "string") {
@@ -70,7 +30,7 @@ export function sanitizeSvgChildAttrs(raw: Record<string, PropValue>): Record<st
   return safe;
 }
 
-export function isSafeCssValue(raw: string): boolean {
+function isSafeCssValue(raw: string): boolean {
   return !/[;{}]|url\s*\(|expression\s*\(|javascript:/i.test(raw);
 }
 
@@ -118,7 +78,8 @@ export function renderSvgElement<TNode>(
 ): TNode {
   const strVal = (v: PropValue | undefined, fallback = ""): string =>
     typeof v === "string" ? v : typeof v === "number" ? String(v) : fallback;
-  const renderSvgChild = (cid: number, idx: number): TNode | null => {
+  const renderSvgChild = (cid: number, idx: number, depth: number): TNode | null => {
+    if (depth > MAX_SVG_DEPTH) return null;
     const child = store.getNode(cid);
     if (!child || child.kind !== "element") return null;
     const cTag = child.type.toLowerCase();
@@ -129,12 +90,12 @@ export function renderSvgElement<TNode>(
         const gn = store.getNode(gc);
         if (!gn) return null;
         if (gn.kind === "text") return gn.text as unknown as TNode;
-        return renderSvgChild(gc, gi);
+        return renderSvgChild(gc, gi, depth + 1);
       })
       .filter((x): x is TNode => x !== null);
     return h(cTag, { key: `sc-${idx}`, ...safeAttrs }, ...nested);
   };
-  const childElems = el.children.map((cid, idx) => renderSvgChild(cid, idx)).filter((x): x is TNode => x !== null);
+  const childElems = el.children.map((cid, idx) => renderSvgChild(cid, idx, 0)).filter((x): x is TNode => x !== null);
   return h(
     "svg",
     {

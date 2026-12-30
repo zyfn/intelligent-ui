@@ -7,12 +7,13 @@ import IntelligentUICore
 final class SandboxWorkQueue: @unchecked Sendable {
     private struct Request: Sendable {
         let bytes: Int
-        let deadline: DispatchTime
+        let deadline: Double
         let run: @Sendable () -> Void
         let reject: @Sendable (SandboxError) -> Void
     }
 
     private let queue: DispatchQueue
+    private let activeClock: @Sendable () -> Double
     private let lock = NSLock()
     private var retirement: SandboxError?
     private var draining = false
@@ -22,10 +23,16 @@ final class SandboxWorkQueue: @unchecked Sendable {
     private let maxRequests: Int
     private let maxBytes: Int
 
-    init(label: String, maxRequests: Int = 512, maxBytes: Int = 32 * 1024 * 1024) {
+    init(
+        label: String,
+        maxRequests: Int = 512,
+        maxBytes: Int = 32 * 1024 * 1024,
+        activeClock: @escaping @Sendable () -> Double = { Date().timeIntervalSinceReferenceDate }
+    ) {
         self.queue = DispatchQueue(label: label, qos: .userInitiated)
         self.maxRequests = maxRequests
         self.maxBytes = maxBytes
+        self.activeClock = activeClock
     }
 
     var isRetired: Bool { lock.withLock { retirement != nil } }
@@ -44,7 +51,7 @@ final class SandboxWorkQueue: @unchecked Sendable {
             reject(SandboxError(code: "SANDBOX_BUSY", message: "Sandbox queue is at capacity"))
             return
         }
-        waiting.append(Request(bytes: weight, deadline: .now() + waitLimit, run: run, reject: reject))
+        waiting.append(Request(bytes: weight, deadline: activeClock() + waitLimit, run: run, reject: reject))
         bytes += weight
         let shouldStart = !draining
         draining = true
@@ -71,7 +78,7 @@ final class SandboxWorkQueue: @unchecked Sendable {
 
     private func drain() {
         while let job = next() {
-            if DispatchTime.now() > job.deadline {
+            if activeClock() > job.deadline {
                 job.reject(SandboxError(code: "SANDBOX_QUEUE_TIMEOUT", message: "Sandbox queue wait expired"))
             } else {
                 autoreleasepool { job.run() }

@@ -1,4 +1,5 @@
 import "./jsc-shim.js";
+import { utf8ByteLength } from "@intelligent-ui/protocol";
 import { captureFunctionConstructor, hardenRealm } from "./harden.js";
 import { uninstallJscTimerShim } from "./jsc-shim.js";
 import {
@@ -6,12 +7,31 @@ import {
   type CompiledDefinitionRunner,
   type CompiledProgramRunner,
 } from "./runtime.js";
-import { utf8ByteLength } from "./state-guard.js";
 
 const MAX_RPC_RESPONSE_BYTES = 2 * 1024 * 1024;
 
+function consumeHostBootOptions(): { maxContexts?: number; maxSteps?: number } {
+  const g = globalThis as unknown as Record<string, unknown>;
+  const raw = g.__IUI_HOST_OPTIONS__;
+  try {
+    delete g.__IUI_HOST_OPTIONS__;
+  } catch {
+    // Ignore non-configurable host option
+  }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const rec = raw as Record<string, unknown>;
+  const opts: { maxContexts?: number; maxSteps?: number } = {};
+  if (typeof rec.maxContexts === "number" && Number.isInteger(rec.maxContexts) && rec.maxContexts > 0) {
+    opts.maxContexts = rec.maxContexts;
+  }
+  if (typeof rec.maxSteps === "number" && Number.isFinite(rec.maxSteps) && rec.maxSteps > 0) {
+    opts.maxSteps = rec.maxSteps;
+  }
+  return opts;
+}
+
 /**
- * Embedded single-file bundle entry executed inside JavaScriptCore, QuickJS, Node VM, or Web Workers.
+ * Embedded single-file bundle entry executed inside JavaScriptCore, QuickJS, Node VM, or isolated Iframes.
  * Order is security-critical:
  * 1. `jsc-shim.ts` runs first so React's `scheduler` initializes cleanly in bare JSC / Node VM.
  * 2. Capture private Function constructor closure for module compilation.
@@ -21,7 +41,7 @@ const MAX_RPC_RESPONSE_BYTES = 2 * 1024 * 1024;
  * 6. Expose ONLY the controlled `__IUI_SANDBOX__` RPC bridge on globalThis.
  */
 captureFunctionConstructor();
-const host = createSandboxHost();
+const host = createSandboxHost(consumeHostBootOptions());
 uninstallJscTimerShim();
 const hardenReport = hardenRealm(globalThis as unknown as Record<string, unknown>);
 
@@ -35,7 +55,6 @@ const bridge = Object.freeze({
   unmount: host.unmount,
   getContextCount: host.getContextCount,
   getContextIds: host.getContextIds,
-  inspectState: host.inspectState,
   exportProgramState: host.exportProgramState,
   registerPrecompiled: (
     runner: CompiledProgramRunner,
@@ -121,9 +140,6 @@ const bridge = Object.freeze({
           break;
         case "getContextCount":
           result = { count: host.getContextCount(), ids: host.getContextIds() };
-          break;
-        case "inspectState":
-          result = { state: host.inspectState(req.contextId ?? "") };
           break;
         case "exportProgramState":
           result = { state: host.exportProgramState(req.contextId ?? "") };

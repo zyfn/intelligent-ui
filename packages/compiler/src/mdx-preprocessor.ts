@@ -31,18 +31,13 @@ import {
   extractDeclaredIdentifiers,
   extractReadableJsxText,
   isLikelyInlineLatex,
-  startsWithProse,
+  isLikelyJsStatementStart,
   renderInlinePartsAsJsxChildren,
   sanitizeMarkdownHtmlFragment,
   scanMalformedHtmlInMarkdown,
+  type InlinePart,
 } from "./mdx-inline-helpers.js";
 import { normalizeStructuralJsxShorthands } from "./mdx-shorthands.js";
-
-const JS_STATEMENT_START_RE =
-  /^(?:export\b|import\b|const\b|let\b|var\b|function\b|async\s+function\b|class\b|if\s*\(|for\s*\(|while\s*\(|do\b|switch\s*\(|try\b|return\b|throw\b|debugger\b|with\s*\(|\/\/|\/\*)/;
-
-const EXPLICIT_SECURITY_CALL_RE =
-  /^(?:eval|Function|AsyncFunction|GeneratorFunction|AsyncGeneratorFunction|fetch|setTimeout|setInterval|setImmediate|queueMicrotask)\s*\(|^(?:globalThis|window|document|process|self|Reflect|Proxy|XMLHttpRequest|WebSocket)\b/;
 
 const INLINE_JSX_TAGS = new Set([
   "Text",
@@ -67,10 +62,6 @@ const SAFE_GLOBAL_EXPR_ROOTS = new Set([
   "JSON",
   "Boolean",
 ]);
-
-function isLikelyJsStatementStart(trimmed: string): boolean {
-  return (!startsWithProse(trimmed) && JS_STATEMENT_START_RE.test(trimmed)) || EXPLICIT_SECURITY_CALL_RE.test(trimmed);
-}
 
 type SentinelItem =
   | { readonly kind: "jsx"; readonly jsx: string; readonly isBlock: boolean }
@@ -329,7 +320,7 @@ interface MdastNode {
 function serializePhrasingToJsExpr(
   nodes: readonly MdastNode[],
   sentinels: ReadonlyMap<string, SentinelItem>
-): { readonly jsExpr: string; readonly hasJsxSentinel: boolean; readonly inlineParts: Array<{ kind: "str"; val: string } | { kind: "jsx"; code: string }> } {
+): { readonly jsExpr: string; readonly hasJsxSentinel: boolean; readonly inlineParts: InlinePart[] } {
   let mdText = "";
   const walk = (list: readonly MdastNode[]) => {
     for (const n of list) {
@@ -383,7 +374,7 @@ function serializePhrasingToJsExpr(
   let hasJsxSentinel = false;
   let plainOut = "";
   let tpl = "";
-  const inlineParts: Array<{ kind: "str"; val: string } | { kind: "jsx"; code: string }> = [];
+  const inlineParts: InlinePart[] = [];
 
   for (const chunk of chunks) {
     const item = sentinels.get(chunk);
@@ -394,13 +385,13 @@ function serializePhrasingToJsExpr(
     } else if (item.kind === "expr") {
       hasExpr = true;
       tpl += `\${${item.expr}}`;
-      inlineParts.push({ kind: "jsx", code: `{${item.expr}}` });
+      inlineParts.push({ kind: "jsx", code: `{${item.expr}}`, isBlock: false });
     } else {
       hasJsxSentinel = true;
       const readable = extractReadableJsxText(item.jsx);
       plainOut += readable;
       tpl += escapeTemplateChunk(readable);
-      inlineParts.push({ kind: "jsx", code: item.jsx });
+      inlineParts.push({ kind: "jsx", code: item.jsx, isBlock: item.isBlock });
     }
   }
 
@@ -476,7 +467,7 @@ function compileMdastNodesToJsxBlocks(
         const ser = serializePhrasingToJsExpr(children, sentinels);
         if (ser.hasJsxSentinel) {
           // Separate any block-level JSX sentinels from inline content
-          let inlineAcc: Array<{ kind: "str"; val: string } | { kind: "jsx"; code: string }> = [];
+          let inlineAcc: InlinePart[] = [];
           const flushInline = () => {
             if (inlineAcc.length === 0) return;
             const onlyWs = inlineAcc.every((p) => p.kind === "str" && p.val.trim().length === 0);
@@ -486,20 +477,10 @@ function compileMdastNodesToJsxBlocks(
             inlineAcc = [];
           };
           for (const part of ser.inlineParts) {
-            if (part.kind === "jsx") {
-              // Check if this JSX code matches a block sentinel
-              let isBlockJsx = false;
-              for (const s of sentinels.values()) {
-                if (s.kind === "jsx" && s.jsx === part.code && s.isBlock) {
-                  isBlockJsx = true;
-                  break;
-                }
-              }
-              if (isBlockJsx) {
-                flushInline();
-                blocks.push(part.code);
-                continue;
-              }
+            if (part.kind === "jsx" && part.isBlock) {
+              flushInline();
+              blocks.push(part.code);
+              continue;
             }
             inlineAcc.push(part);
           }
@@ -512,7 +493,7 @@ function compileMdastNodesToJsxBlocks(
 
       case "list": {
         const items = node.children ?? [];
-        const mdLines: string[] = [];
+        const mdLines: Array<{ readonly prefix: string; readonly jsExpr: string }> = [];
         let hasComplexChild = false;
         items.forEach((li, idx) => {
           const prefix = node.ordered ? `${(node.start ?? 1) + idx}. ` : "- ";
@@ -521,7 +502,7 @@ function compileMdastNodesToJsxBlocks(
           if (liChildren.length === 1 && liChildren[0]?.type === "paragraph") {
             const ser = serializePhrasingToJsExpr(liChildren[0].children ?? [], sentinels);
             if (!ser.hasJsxSentinel) {
-              mdLines.push({ prefix: prefix + checkPrefix, jsExpr: ser.jsExpr } as unknown as string);
+              mdLines.push({ prefix: prefix + checkPrefix, jsExpr: ser.jsExpr });
               return;
             }
           }
@@ -529,13 +510,12 @@ function compileMdastNodesToJsxBlocks(
         });
 
         if (!hasComplexChild && mdLines.length > 0) {
-          const entries = mdLines as unknown as Array<{ prefix: string; jsExpr: string }>;
-          const anyTemplate = entries.some((e) => e.jsExpr.startsWith("`"));
+          const anyTemplate = mdLines.some((e) => e.jsExpr.startsWith("`"));
           if (!anyTemplate) {
-            const joined = entries.map((e) => e.prefix + (JSON.parse(e.jsExpr) as string)).join("\n");
+            const joined = mdLines.map((e) => e.prefix + (JSON.parse(e.jsExpr) as string)).join("\n");
             blocks.push(`<Markdown>{${JSON.stringify(joined)}}</Markdown>`);
           } else {
-            const tplLines = entries.map((e) => {
+            const tplLines = mdLines.map((e) => {
               const body = e.jsExpr.startsWith("`") ? e.jsExpr.slice(1, -1) : escapeTemplateChunk(JSON.parse(e.jsExpr) as string);
               return escapeTemplateChunk(e.prefix) + body;
             });
@@ -636,7 +616,6 @@ function compileMdastNodesToJsxBlocks(
 
 export interface MdxPreprocessResult {
   readonly code: string;
-  readonly hadMarkdownProse: boolean;
 }
 
 /**
@@ -794,12 +773,12 @@ export function preprocessRestrictedMdx(source: string): MdxPreprocessResult {
   if (!hasMdRegions) {
     // Pure JS+JSX document: return normalized JS+JSX directly (compiler wraps top-level roots in Fragment).
     if (rawRegions.length === 0) {
-      return { code: normalizeJsxInJsSource(source), hadMarkdownProse: false };
+      return { code: normalizeJsxInJsSource(source) };
     }
     const only = rawRegions[0];
     if (rawRegions.length === 1 && only?.kind === "jsx" && !only.code.trimStart().startsWith("{")) {
       const preamble = jsBlocks.length > 0 ? jsBlocks.join("\n") + "\n\n" : "";
-      return { code: `${preamble}${only.code}`, hadMarkdownProse: false };
+      return { code: `${preamble}${only.code}` };
     }
   }
 
@@ -820,7 +799,7 @@ export function preprocessRestrictedMdx(source: string): MdxPreprocessResult {
 
   const dedupedUiBlocks = dedupeAdjacentDisplayMathBlocks(uiBlocks);
   if (dedupedUiBlocks.length === 0) {
-    return { code: normalizeJsxInJsSource(source), hadMarkdownProse: false };
+    return { code: normalizeJsxInJsSource(source) };
   }
 
   const preamble = jsBlocks.length > 0 ? jsBlocks.join("\n") + "\n\n" : "";
@@ -831,6 +810,5 @@ export function preprocessRestrictedMdx(source: string): MdxPreprocessResult {
 
   return {
     code: `${preamble}${body}`,
-    hadMarkdownProse: true,
   };
 }

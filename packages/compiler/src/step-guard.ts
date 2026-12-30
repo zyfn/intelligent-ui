@@ -1,5 +1,6 @@
 import { STATE_LIMITS } from "@intelligent-ui/protocol";
 import type { AstNode } from "./ast-guard.js";
+import { isFunctionNode } from "./render-scope.js";
 
 function makeStepCheckCall(limit: number): AstNode {
   return {
@@ -90,11 +91,7 @@ export function injectStepGuard(ast: AstNode, maxSteps: number = STATE_LIMITS.ma
       return;
     }
 
-    if (
-      node.type === "FunctionDeclaration" ||
-      node.type === "FunctionExpression" ||
-      node.type === "ArrowFunctionExpression"
-    ) {
+    if (isFunctionNode(node)) {
       instrumentParamDefaults(node.params as AstNode[] | undefined, maxSteps);
       const body = node.body as AstNode;
       if (body.type === "BlockStatement") {

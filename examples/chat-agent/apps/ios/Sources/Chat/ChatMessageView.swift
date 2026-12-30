@@ -116,14 +116,17 @@ private struct ProgramReply: View {
     }
 
     var body: some View {
+        let _ = {
+            runtime.onAction = action
+        }()
         let store = runtime.store
         let config = IntelligentUIRenderConfig(
             strings: .chinese, baseURL: baseURL,
             onCallback: { [weak runtime] id, args in
                 Task { @MainActor in runtime?.dispatchCallback(callbackId: id, args: args) }
             },
-            onAction: { [weak runtime] value in
-                Task { @MainActor in runtime?.onAction?(value) }
+            onAction: { value in
+                Task { @MainActor in action(value) }
             })
         VStack(alignment: .leading, spacing: 12) {
             if !bubbles || store.surfaceState.shouldFallbackToMarkdown(hasValidTree: store.hasValidTree) {

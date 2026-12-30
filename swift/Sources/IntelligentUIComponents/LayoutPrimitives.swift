@@ -183,7 +183,7 @@ struct CardPrimitiveView: View {
         .frame(maxHeight: alignedFooters ? .infinity : nil, alignment: .topLeading)
         .environment(\.iuiCardDepth, nextDepth)
         .frame(maxWidth: .infinity, maxHeight: alignedFooters ? .infinity : nil, alignment: .topLeading)
-        .clipShape(shape)
+        .modifier(ConditionalClipModifier(enabled: surfaceMode != .clear, shape: shape))
         .background {
             switch surfaceMode {
             case .elevated:
@@ -310,6 +310,7 @@ struct CarouselPrimitiveView: View {
     let config: IntelligentUIRenderConfig
 
     @State private var scrolledNodeId: Int?
+    @State private var programmaticTargetId: Int?
     @State private var containerWidth: CGFloat = 0
 
     var body: some View {
@@ -352,21 +353,41 @@ struct CarouselPrimitiveView: View {
         }
         .onAppear {
             let requested = element.props["activeIndex"]?.intValue ?? 0
-            if element.children.indices.contains(requested) {
-                scrolledNodeId = element.children[requested]
-            } else {
-                scrolledNodeId = element.children.first
-            }
+            let target = element.children.indices.contains(requested)
+                ? element.children[requested]
+                : element.children.first
+            programmaticTargetId = target
+            scrolledNodeId = target
         }
         .onChange(of: element.props["activeIndex"]?.intValue) { _, nextIdx in
             if let nextIdx, element.children.indices.contains(nextIdx) {
-                scrolledNodeId = element.children[nextIdx]
+                let target = element.children[nextIdx]
+                programmaticTargetId = target
+                scrolledNodeId = target
             }
         }
         .onChange(of: scrolledNodeId) { _, nextId in
+            if nextId == programmaticTargetId {
+                programmaticTargetId = nil
+                return
+            }
+            programmaticTargetId = nil
             if let nextId, let idx = element.children.firstIndex(of: nextId), let onChangeCb {
                 config.onCallback(onChangeCb, [.number(Double(idx))])
             }
+        }
+    }
+}
+
+private struct ConditionalClipModifier: ViewModifier {
+    let enabled: Bool
+    let shape: RoundedRectangle
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content.clipShape(shape)
+        } else {
+            content
         }
     }
 }

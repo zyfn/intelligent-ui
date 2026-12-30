@@ -17,7 +17,7 @@
 flowchart TB
     Web[apps/web] --> Wire[packages/chat-contract]
     Server[apps/server] --> Wire
-    Web --> React[React 聊天界面与 Intelligent UI Worker]
+    Web --> React[React 聊天界面与 Intelligent UI Iframe 沙箱]
     IOS[apps/ios] --> Swift[Swift SDK]
     Registration[共享 JSX 组件] --> Export[SDK generateSystemPromptSchema]
     Export --> Contract[Restricted MDX 契约]
@@ -64,7 +64,7 @@ Web 的 `api/chat-api.ts` 只处理 HTTP；`chat/chat-storage.ts` 适配官方 C
 
 iOS 的 `ChatView` 负责页面，`ChatSidebar` 负责左侧会话栏及助理展示设置，`ChatViewModel` 负责页面状态及会话动作，`ChatAPIClient` 负责 HTTP 和 SSE，`ChatMessageView` 负责消息外观，`Intelligent UI 消息视图` 将 UI 内容交给 SDK 渲染。用户消息固定为气泡；侧栏内的切换只影响助理回复展示，不影响会话内容和模型提示词。
 
-Pi 返回的文字增量同时交给 ChatService 和每轮独立的 createUISession。编译器生成的 ui_program 由 HTTP 层映射为原生事件或 AG-UI CUSTOM。两个客户端分别通过 Swift SDK 和 Web Worker 渲染。完成时保存包含 definitions 和运行时实际读取的 componentResults 的自包含 uiProgram。用户追问通过 context 字段传回，客户端可见文本和 Pi 输入分开。
+Pi 返回的文字增量同时交给 ChatService 和每轮独立的 createUISession。编译器生成的 ui_program 由 HTTP 层映射为原生事件或 AG-UI CUSTOM。两个客户端分别通过 Swift SDK 和 Iframe 沙箱渲染。完成时保存包含 definitions 和运行时实际读取的 componentResults 的自包含 uiProgram。用户追问通过 context 字段传回，客户端可见文本和 Pi 输入分开。
 
 Pi 的 read 工具只读项目 Skill 和 SDK 参考文件。Skill 元数据及完整 SDK 组件契约常驻系统提示词，正文和组合指引按需加载。系统从 packages/compiler 和共享组件动态生成契约，npm run contract:export 更新只读参考副本。开发者无需为聊天应用手写第二份组件列表。
 

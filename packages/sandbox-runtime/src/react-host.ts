@@ -1,25 +1,58 @@
 import "./jsc-shim.js";
 import React from "react";
-import Reconciler, { type FiberRootHandle } from "react-reconciler";
+import Reconciler from "react-reconciler";
 import { ConcurrentRoot, DiscreteEventPriority } from "react-reconciler/constants.js";
-import type { PatchOp, PropValue } from "@intelligent-ui/protocol";
+import {
+  clonePlainJsonValue,
+  deepEqual,
+  FORBIDDEN_PROP_KEYS,
+  PRIMITIVE_BY_TAG,
+  SVG_ALLOWED_ATTRS,
+  SVG_ALLOWED_TAGS,
+  type PatchOp,
+  type PropValue,
+} from "@intelligent-ui/protocol";
 import { drainJscShimTimers } from "./jsc-shim.js";
 
-const FORBIDDEN_PROP_KEYS = new Set(["__proto__", "constructor", "prototype", "$cb"]);
 const SKIPPED_HOST_PROPS = new Set(["children", "key", "ref"]);
 const MAX_PROP_DEPTH = 24;
 const MAX_EFFECT_FLUSH_ROUNDS = 8;
 const MAX_MICROTASK_DRAINS = 64;
+const UI_TEXT_ALLOWED_PROPS = new Set<string>(PRIMITIVE_BY_TAG.get("text")?.allowedProps ?? []);
+
+interface ReconcilerHostContext {
+  readonly inSvg: boolean;
+}
+
+const ROOT_HOST_CONTEXT: ReconcilerHostContext = Object.freeze({ inSvg: false });
+const SVG_HOST_CONTEXT: ReconcilerHostContext = Object.freeze({ inSvg: true });
+
+function filterContextualProps(
+  type: string,
+  props: Record<string, unknown>,
+  inSvg: boolean
+): Record<string, unknown> {
+  if (type !== "text") return props;
+  const allowed = inSvg ? SVG_ALLOWED_ATTRS : UI_TEXT_ALLOWED_PROPS;
+  const filtered: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(props)) {
+    if (k === "children" || k === "key" || k === "ref" || allowed.has(k)) {
+      filtered[k] = v;
+    }
+  }
+  return filtered;
+}
 
 export interface NodeErrorRecord {
   readonly component: string;
   readonly message: string;
 }
 
-export interface HostElement {
+interface HostElement {
   readonly kind: "element";
   id: number;
   readonly type: string;
+  readonly inSvg: boolean;
   mounted: boolean;
   rawProps: Record<string, unknown>;
   committedProps: Record<string, PropValue>;
@@ -29,7 +62,7 @@ export interface HostElement {
   publicHandle: Readonly<{ id: number; type: string }>;
 }
 
-export interface HostText {
+interface HostText {
   readonly kind: "text";
   id: number;
   text: string;
@@ -37,7 +70,7 @@ export interface HostText {
   parent: HostElement | HostContainer | null;
 }
 
-export type HostNode = HostElement | HostText;
+type HostNode = HostElement | HostText;
 
 export interface HostContainer {
   readonly kind: "container";
@@ -49,69 +82,6 @@ export interface HostContainer {
   nextCallbackId: number;
   callbacks: Map<number, (...args: unknown[]) => unknown>;
   uncaughtError: unknown;
-}
-
-function deepEqual(a: unknown, b: unknown): boolean {
-  if (Object.is(a, b)) return true;
-  if (typeof a !== typeof b || a === null || b === null) return false;
-  if (Array.isArray(a) && Array.isArray(b)) {
-    if (a.length !== b.length) return false;
-    for (let i = 0; i < a.length; i++) {
-      if (!deepEqual(a[i], b[i])) return false;
-    }
-    return true;
-  }
-  if (typeof a === "object" && typeof b === "object" && !Array.isArray(a) && !Array.isArray(b)) {
-    const ka = Object.keys(a as Record<string, unknown>);
-    const kb = Object.keys(b as Record<string, unknown>);
-    if (ka.length !== kb.length) return false;
-    for (const k of ka) {
-      if (
-        !Object.prototype.hasOwnProperty.call(b, k) ||
-        !deepEqual((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k])
-      ) {
-        return false;
-      }
-    }
-    return true;
-  }
-  return false;
-}
-
-function sanitizePropValue(value: unknown, depth = 0, seen?: Set<object>): PropValue {
-  if (depth > MAX_PROP_DEPTH) return null;
-  if (value === null || value === undefined) return null;
-  if (typeof value === "boolean" || typeof value === "string") return value;
-  if (typeof value === "number") return Number.isFinite(value) ? value : null;
-  if (typeof value !== "object") return null;
-
-  const tracker = seen ?? new Set<object>();
-  if (tracker.has(value)) return null;
-  tracker.add(value);
-  try {
-    if (Array.isArray(value)) {
-      const arr: PropValue[] = [];
-      for (let i = 0; i < value.length; i++) {
-        arr.push(sanitizePropValue(value[i], depth + 1, tracker));
-      }
-      return arr;
-    }
-    const out: Record<string, PropValue> = {};
-    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      if (FORBIDDEN_PROP_KEYS.has(k)) continue;
-      if (v !== undefined && typeof v !== "function") {
-        Object.defineProperty(out, k, {
-          value: sanitizePropValue(v, depth + 1, tracker),
-          enumerable: true,
-          writable: true,
-          configurable: true,
-        });
-      }
-    }
-    return out;
-  } finally {
-    tracker.delete(value);
-  }
 }
 
 function findContainer(node: HostElement | HostContainer): HostContainer | null {
@@ -151,7 +121,7 @@ function emitMountSubtree(container: HostContainer, node: HostNode, parentId: nu
       node.committedProps[propName] = handle;
       container.ops.push([5, id, propName, handle]);
     } else {
-      const sanitized = sanitizePropValue(rawVal);
+      const sanitized = clonePlainJsonValue(rawVal, MAX_PROP_DEPTH);
       node.committedProps[propName] = sanitized;
       container.ops.push([5, id, propName, sanitized]);
     }
@@ -269,7 +239,7 @@ function patchMountedElementProps(
         container.callbacks.delete(prevCb);
         instance.callbackIds.delete(propName);
       }
-      const sanitized = sanitizePropValue(rawVal);
+      const sanitized = clonePlainJsonValue(rawVal, MAX_PROP_DEPTH);
       if (!deepEqual(instance.committedProps[propName], sanitized)) {
         instance.committedProps[propName] = sanitized;
         container.ops.push([5, instance.id, propName, sanitized]);
@@ -278,7 +248,6 @@ function patchMountedElementProps(
   }
 }
 
-const ROOT_HOST_CONTEXT = Object.freeze({});
 const HostTransitionContext = React.createContext<unknown>(null);
 let currentUpdatePriority: number = DiscreteEventPriority;
 const pendingMicrotasks: Array<() => void> = [];
@@ -325,8 +294,12 @@ const reconciler = Reconciler<HostContainer>({
   getRootHostContext() {
     return ROOT_HOST_CONTEXT;
   },
-  getChildHostContext(parentHostContext: unknown) {
-    return parentHostContext;
+  getChildHostContext(parentHostContext: unknown, type: string) {
+    const parent = parentHostContext as ReconcilerHostContext | null;
+    if (type === "svg" || (parent?.inSvg && type === "g")) {
+      return SVG_HOST_CONTEXT;
+    }
+    return ROOT_HOST_CONTEXT;
   },
   getPublicInstance(instance: HostElement) {
     return instance.publicHandle;
@@ -339,13 +312,26 @@ const reconciler = Reconciler<HostContainer>({
   shouldSetTextContent() {
     return false;
   },
-  createInstance(type: string, props: Record<string, unknown>): HostElement {
+  createInstance(
+    type: string,
+    props: Record<string, unknown>,
+    _rootContainer: HostContainer,
+    hostContext: unknown
+  ): HostElement {
+    const inSvg = Boolean((hostContext as ReconcilerHostContext | null)?.inSvg);
+    if (inSvg ? !SVG_ALLOWED_TAGS.has(type) : !PRIMITIVE_BY_TAG.has(type)) {
+      throw Object.assign(
+        new Error(`Unknown or disallowed element tag "${type}" inside intelligent-ui sandbox`),
+        { code: "UNKNOWN_PRIMITIVE" }
+      );
+    }
     const el: HostElement = {
       kind: "element",
       id: 0,
       type,
+      inSvg,
       mounted: false,
-      rawProps: props ?? {},
+      rawProps: filterContextualProps(type, props ?? {}, inSvg),
       committedProps: Object.create(null),
       callbackIds: new Map(),
       children: [],
@@ -393,11 +379,12 @@ const reconciler = Reconciler<HostContainer>({
     _prevProps: Record<string, unknown>,
     nextProps: Record<string, unknown>
   ) {
+    const filtered = filterContextualProps(instance.type, nextProps ?? {}, instance.inSvg);
     const container = findContainer(instance);
     if (container) {
-      patchMountedElementProps(container, instance, nextProps ?? {});
+      patchMountedElementProps(container, instance, filtered);
     } else {
-      instance.rawProps = nextProps ?? {};
+      instance.rawProps = filtered;
     }
   },
   commitTextUpdate(textInstance: HostText, oldText: string, newText: string) {
@@ -474,7 +461,6 @@ const reconciler = Reconciler<HostContainer>({
 
 export interface ReactHostSession {
   readonly container: HostContainer;
-  readonly fiberRoot: FiberRootHandle;
   renderSync(element: React.ReactNode): void;
   flushEffectsAndSync(checkFatal?: () => unknown): void;
   unmountSync(): void;
@@ -535,7 +521,6 @@ export function createReactHostSession(): ReactHostSession {
 
   return {
     container,
-    fiberRoot,
     renderSync(element: React.ReactNode): void {
       reconciler.flushSyncFromReconciler(() => {
         reconciler.updateContainer(element, fiberRoot, null, null);

@@ -79,7 +79,6 @@ struct MapRouteSpec: Identifiable, Equatable {
 
 struct MapRouteRequest: Equatable {
     let routes: [MapRouteSpec]
-    let displayCRS: String
 }
 
 enum MapCoordinateTransform {
@@ -274,7 +273,7 @@ final class MapRouteResolver: ObservableObject {
                     paths.append(legCoords)
                 }
                 if paths.count == specs.count {
-                    snapshot.roadsByRouteId[route.id] = convertPaths(paths, displayCRS: request.displayCRS)
+                    snapshot.roadsByRouteId[route.id] = convertPaths(paths)
                 }
             }
             return
@@ -371,7 +370,7 @@ final class MapRouteResolver: ObservableObject {
                 }
                 guard paths.count == legSpecs.count else { continue }
                 if let self {
-                    self.snapshot.roadsByRouteId[route.id] = self.convertPaths(paths, displayCRS: request.displayCRS)
+                    self.snapshot.roadsByRouteId[route.id] = self.convertPaths(paths)
                 }
             }
         }
@@ -384,8 +383,7 @@ final class MapRouteResolver: ObservableObject {
         }
     }
 
-    private func convertPaths(_ paths: [[MapRouteCoord]], displayCRS: String) -> [[MapRouteCoord]] {
-        let _ = displayCRS
+    private func convertPaths(_ paths: [[MapRouteCoord]]) -> [[MapRouteCoord]] {
         return paths.map { leg in
             leg.map { pt in
                 let display = MapCoordinateTransform.wgs84ToGcj02(lat: pt.latitude, lng: pt.longitude)

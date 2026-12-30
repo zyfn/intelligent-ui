@@ -77,10 +77,15 @@ export function extractReadableJsxText(jsx: string): string {
     .trim();
 }
 
-// A reserved word followed by two prose words cannot start a binding.
-// Keep identifiers, destructuring patterns and initializers on the JS path.
-export function startsWithProse(text: string): boolean {
-  return /^(?:const|let|var|function)\s+[\p{L}_$][\p{L}\p{N}_$]*\s+[\p{L}]/u.test(text);
+const JS_STATEMENT_START_RE =
+  /^(?:(?:const|let|var)\s+(?:[\[{]|[A-Za-z_$][\w$]*(?:\s*(?:[=;,]|$)))|(?:async\s+)?function(?:\s*\*|\s+[A-Za-z_$][\w$]*\s*\(|\s*\()|export\s+(?:default\b|const\b|let\b|var\b|function\b|async\s+function\b|class\b|\{|\*)|import\s*(?:\(|['"*{]|[A-Za-z_$][\w$]*\s*(?:from\b|,))|class\s+(?:[A-Za-z_$][\w$]*\s*(?:extends\b|\{)|\{)|try\s*\{|do\s*(?:\{|[^\n]*\bwhile\s*\()|return(?:\s*(?:;|$|[(\[{<'"`!~+\-\d])|\s+(?:new|typeof|void|delete|await|function|async|true|false|null|undefined)\b|\s+[A-Za-z_$][\w$]*(?:\s*(?:[;.,(\[?:=+\-*/%&|^!<>]|$)))|throw\s+(?:new\b|['"`\[{(]|[A-Za-z_$][\w$]*(?:\s*(?:[;.(\[]|$)))|if\s*\(|for\s*\(|while\s*\(|switch\s*\(|with\s*\(|debugger\b(?:\s*;|\s*$)|\/\/|\/\*)/;
+
+const EXPLICIT_SECURITY_CALL_RE =
+  /^(?:eval|Function|AsyncFunction|GeneratorFunction|AsyncGeneratorFunction|Promise|FinalizationRegistry|fetch|setTimeout|setInterval|setImmediate|queueMicrotask)\s*\(|^(?:globalThis|window|document|process|self|Reflect|Proxy|XMLHttpRequest|WebSocket)\b/;
+
+/** Distinguishes genuine top-level JS/ESM statements from prose starting with JS keywords (`let's ...`, `return to ...`, `try the ...`, `do not ...`). */
+export function isLikelyJsStatementStart(trimmed: string): boolean {
+  return JS_STATEMENT_START_RE.test(trimmed) || EXPLICIT_SECURITY_CALL_RE.test(trimmed);
 }
 
 export function isLikelyInlineLatex(formula: string): boolean {
@@ -107,7 +112,7 @@ export function isLikelyInlineLatex(formula: string): boolean {
   return false;
 }
 
-export type InlinePart = { kind: "str"; val: string } | { kind: "jsx"; code: string };
+export type InlinePart = { kind: "str"; val: string } | { kind: "jsx"; code: string; isBlock?: boolean };
 
 function renderItalicizedStr(val: string): string {
   const segs = val.split(/(?<!\*)\*(?!\*)/);

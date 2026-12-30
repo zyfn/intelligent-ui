@@ -1,3 +1,4 @@
+import { FORBIDDEN_OBJECT_KEYS } from "@intelligent-ui/protocol";
 export { SVG_ALLOWED_ATTRS } from "@intelligent-ui/protocol";
 
 export const FORBIDDEN_IDENTIFIERS: ReadonlySet<string> = new Set([
@@ -6,6 +7,8 @@ export const FORBIDDEN_IDENTIFIERS: ReadonlySet<string> = new Set([
   "AsyncFunction",
   "GeneratorFunction",
   "AsyncGeneratorFunction",
+  "Promise",
+  "FinalizationRegistry",
   "RegExp",
   "Symbol",
   "constructor",
@@ -51,11 +54,7 @@ export const FORBIDDEN_IDENTIFIERS: ReadonlySet<string> = new Set([
   "opener",
 ]);
 
-export const FORBIDDEN_PROPERTIES: ReadonlySet<string> = new Set([
-  "__proto__",
-  "prototype",
-  "constructor",
-]);
+export const FORBIDDEN_PROPERTIES = FORBIDDEN_OBJECT_KEYS;
 
 export const FORBIDDEN_NODE_TYPES: ReadonlySet<string> = new Set([
   "ImportDeclaration",
@@ -75,8 +74,8 @@ export const FORBIDDEN_NODE_TYPES: ReadonlySet<string> = new Set([
   "YieldExpression",
 ]);
 
-export const INTERNAL_ACTION_TYPES: ReadonlySet<string> = new Set(["open_url"]);
-export const INTERNAL_MAP_MARKER_KEYS: ReadonlySet<string> = new Set(["image", "imageUrl", "url"]);
+const INTERNAL_ACTION_TYPES: ReadonlySet<string> = new Set(["open_url"]);
+const INTERNAL_MAP_MARKER_KEYS: ReadonlySet<string> = new Set(["image", "imageUrl", "url"]);
 export const INTERNAL_RUNTIME_IDENTIFIERS: ReadonlySet<string> = new Set([
   "useComponentResult",
   "useEffect",

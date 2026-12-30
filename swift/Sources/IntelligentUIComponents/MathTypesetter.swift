@@ -422,7 +422,40 @@ enum MathParser {
                 return .text("  ")
             }
             if cmd == "left" || cmd == "right" {
-                return parseAtom(chars, &idx, depth: depth + 1)
+                skipSpaces(chars, &idx)
+                guard idx < chars.count else { return .text("") }
+                let delim = chars[idx]
+                if delim == "." {
+                    idx += 1
+                    return .text("")
+                }
+                if delim == "\\" {
+                    idx += 1
+                    guard idx < chars.count else { return .text("") }
+                    if !chars[idx].isLetter {
+                        let esc = chars[idx]
+                        idx += 1
+                        return .text(esc == "|" ? "\u{2016}" : String(esc))
+                    }
+                    let dStart = idx
+                    while idx < chars.count && chars[idx].isLetter { idx += 1 }
+                    let dCmd = String(chars[dStart..<idx])
+                    switch dCmd {
+                    case "langle": return .text("\u{27E8}")
+                    case "rangle": return .text("\u{27E9}")
+                    case "lfloor": return .text("\u{230A}")
+                    case "rfloor": return .text("\u{230B}")
+                    case "lceil": return .text("\u{2308}")
+                    case "rceil": return .text("\u{2309}")
+                    case "lbrace": return .text("{")
+                    case "rbrace": return .text("}")
+                    case "vert": return .text("|")
+                    case "Vert": return .text("\u{2016}")
+                    default: return .text(symbols[dCmd] ?? "")
+                    }
+                }
+                idx += 1
+                return .text(String(delim))
             }
             if let sym = symbols[cmd] {
                 return .text(sym)

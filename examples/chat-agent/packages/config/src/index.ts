@@ -82,11 +82,12 @@ export function loadConfig(env: Environment, modelDocument: unknown = JSON.parse
 export type AppConfig = ReturnType<typeof loadConfig>;
 function environment(): Environment {
   const read = (path: string) => existsSync(path) ? parseEnv(readFileSync(path, "utf8")) : {};
+  const explicitFile = process.env.CHAT_AGENT_ENV_FILE?.trim();
+  if (explicitFile) {
+    return { ...read(resolve(workspaceRoot, explicitFile)), ...process.env };
+  }
   const local = read(resolve(workspaceRoot, ".env"));
-  const file = resolve(
-    workspaceRoot,
-    process.env.CHAT_AGENT_ENV_FILE || local.CHAT_AGENT_ENV_FILE || process.env.OPENUI_PI_ENV_FILE || local.OPENUI_PI_ENV_FILE || ".env.local"
-  );
+  const file = resolve(workspaceRoot, local.CHAT_AGENT_ENV_FILE || ".env.local");
   return { ...read(file), ...local, ...process.env };
 }
 export const config = loadConfig(environment());

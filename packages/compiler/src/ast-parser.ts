@@ -317,19 +317,31 @@ export function normalizeRestrictedMdxBoundaries(source: string): {
   return { code: out, firstJsxRootPos: adjustedRootPos };
 }
 
-export function insertTopLevelJsxSemicolons(source: string): string {
-  return normalizeRestrictedMdxBoundaries(source).code;
+function extractParseErrLoc(err: unknown): SourceLocation | undefined {
+  const loc = (err as { loc?: { line?: unknown; column?: unknown } })?.loc;
+  if (loc && typeof loc.line === "number" && typeof loc.column === "number") {
+    return { line: loc.line, column: loc.column };
+  }
+  return undefined;
+}
+
+/** Parses pure JS + JSX source directly (used for host-registered component definitions without MDX root boundaries). */
+export function parseJsxModule(source: string): AstNode {
+  try {
+    return JsxParser.parse(source, {
+      ecmaVersion: 2022,
+      sourceType: "module",
+      allowReturnOutsideFunction: true,
+      locations: true,
+    }) as unknown as AstNode;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    throw new CompilerError("PARSE_ERROR", `Failed to parse restricted MDX: ${msg}`, extractParseErrLoc(err));
+  }
 }
 
 export function parseRestrictedMdx(source: string): AstNode {
   const { code: normalized, firstJsxRootPos } = normalizeRestrictedMdxBoundaries(source);
-  const extractErrLoc = (err: unknown): SourceLocation | undefined => {
-    const loc = (err as { loc?: { line?: unknown; column?: unknown } })?.loc;
-    if (loc && typeof loc.line === "number" && typeof loc.column === "number") {
-      return { line: loc.line, column: loc.column };
-    }
-    return undefined;
-  };
   try {
     return JsxParser.parse(normalized, {
       ecmaVersion: 2022,
@@ -351,9 +363,9 @@ export function parseRestrictedMdx(source: string): AstNode {
         }) as unknown as AstNode;
       } catch (wrapErr) {
         const wrapMsg = wrapErr instanceof Error ? wrapErr.message : String(wrapErr);
-        throw new CompilerError("PARSE_ERROR", `Failed to parse restricted MDX: ${wrapMsg}`, extractErrLoc(wrapErr));
+        throw new CompilerError("PARSE_ERROR", `Failed to parse restricted MDX: ${wrapMsg}`, extractParseErrLoc(wrapErr));
       }
     }
-    throw new CompilerError("PARSE_ERROR", `Failed to parse restricted MDX: ${msg}`, extractErrLoc(err));
+    throw new CompilerError("PARSE_ERROR", `Failed to parse restricted MDX: ${msg}`, extractParseErrLoc(err));
   }
 }

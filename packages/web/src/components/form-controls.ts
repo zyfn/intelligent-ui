@@ -21,7 +21,7 @@ export function renderFormControl<T>(
   const disabled = p.disabled === true;
   const invalid = p.invalid === true;
   const cb = isCallbackHandle(p.onChange) ? p.onChange.$cb : undefined;
-  const html = Object.is(h, htmlCreateElement) || config.htmlFormAttributes === true;
+  const html = Object.is(h, htmlCreateElement);
   const data = (args?: PropValue[]) =>
     disabled || cb === undefined || !config.emitInteractiveAttributes
       ? {}
@@ -33,7 +33,13 @@ export function renderFormControl<T>(
   const send = (value: PropValue) => {
     if (disabled || cb === undefined) return;
     const rev = eventStore?.begin(key, value);
-    const outcome = config.onCallback?.(cb, [value]);
+    let outcome: void | Promise<unknown>;
+    try {
+      outcome = config.onCallback?.(cb, [value]);
+    } catch (err) {
+      if (eventStore && rev !== undefined) eventStore.complete(key, rev);
+      throw err;
+    }
     if (eventStore && rev !== undefined) {
       if (outcome && typeof (outcome as PromiseLike<unknown>).then === "function") {
         Promise.resolve(outcome).then(
@@ -289,7 +295,7 @@ export function renderFormControl<T>(
   const inputNode = h(
     textarea ? "textarea" : "input",
     {
-      ...common,
+      ...(clearable ? { key: `${key}-input`, "data-iui": el.type } : common),
       ...data(),
       disabled,
       style: clearable ? { ...field, flex: "1 1 auto" } : field,
@@ -303,33 +309,35 @@ export function renderFormControl<T>(
     },
     textarea && html ? value : null,
   );
-  if (clearable && value && !disabled) {
+  if (clearable) {
     return h(
       "div",
-      { key: `${key}-wrap`, style: { display: "flex", alignItems: "center", gap: "6px", width: "100%" } },
+      { key, style: { display: "flex", alignItems: "center", gap: "6px", width: "100%" } },
       inputNode,
-      h(
-        "button",
-        {
-          key: `${key}-clear`,
-          type: "button",
-          "aria-label": "Clear",
-          ...data([""]),
-          onClick: () => send(""),
-          style: {
-            flex: "0 0 auto",
-            minWidth: "36px",
-            minHeight: "36px",
-            borderRadius: "999px",
-            border: `1px solid ${t.separatorColor}`,
-            background: t.cardSurface,
-            color: t.textSecondary,
-            cursor: "pointer",
-            font: "inherit",
-          },
-        },
-        "×",
-      ),
+      value && !disabled
+        ? h(
+            "button",
+            {
+              key: `${key}-clear`,
+              type: "button",
+              "aria-label": "Clear",
+              ...data([""]),
+              onClick: () => send(""),
+              style: {
+                flex: "0 0 auto",
+                minWidth: "36px",
+                minHeight: "36px",
+                borderRadius: "999px",
+                border: `1px solid ${t.separatorColor}`,
+                background: t.cardSurface,
+                color: t.textSecondary,
+                cursor: "pointer",
+                font: "inherit",
+              },
+            },
+            "×",
+          )
+        : null,
     );
   }
   return inputNode;

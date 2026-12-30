@@ -112,3 +112,18 @@ func inspectChartRows() {
     #expect(ChartValuesTable.format(.number(2e15), prefix: "", suffix: "") == "2000000000000000")
     #expect(ChartValuesTable.format(.number(.infinity), prefix: "", suffix: "") == nil)
 }
+
+@Test("DatasetCache invalidates when non-palette surface colors change (e.g. cardSurface contrast)")
+@MainActor
+func chartDatasetInvalidatesOnSurfaceColorChange() {
+    let cache = ChartPrimitiveView.DatasetCache()
+    let el = observations(3)
+    let lightTokens = ThemeTokens.light
+    let tweaked = ThemeTokens(
+        cardSurface: SemanticRGBA(r: 0.1, g: 0.1, b: 0.12),
+        chartPalette: lightTokens.chartPalette
+    )
+    let d1 = cache.resolve(ChartPrimitiveView(element: el, config: .init(tokens: lightTokens)))
+    let d2 = cache.resolve(ChartPrimitiveView(element: el, config: .init(tokens: tweaked)))
+    #expect(d1 !== d2)
+}

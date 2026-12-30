@@ -120,10 +120,8 @@ export function scanJsxTagHeader(src: string, startIdx: number): ScannedTagHeade
   if (src[i] === "/") {
     isClosing = true;
     i += 1;
-  } else if ((src[i] === " " || src[i] === "\t") && /^[ \t]+[A-Z][A-Za-z0-9]*[\s/>]/.test(src.slice(i))) {
-    while (i < len && (src[i] === " " || src[i] === "\t")) i += 1;
   }
-  // Do not consume HTML comments or `<!doctype`
+  // Do not consume HTML comments, `<!doctype`, or prose comparisons like `Price < Budget > 0`
   const nameMatch = /^[A-Za-z][A-Za-z0-9_-]*/.exec(src.slice(i));
   if (!nameMatch) return null;
   const rawName = nameMatch[0]!;
@@ -489,18 +487,31 @@ function normalizeJsxAttributes(rawAttrs: string): string {
   return out;
 }
 
-export function consumeBalancedBracesWithJsxNormalize(
+const JSX_PRECEDING_KEYWORDS = new Set([
+  "return",
+  "throw",
+  "case",
+  "else",
+  "do",
+  "yield",
+  "await",
+]);
+
+function normalizeJsRegion(
   src: string,
-  startIdx: number
+  startIdx: number,
+  stopAtCloseBrace: boolean
 ): { readonly code: string; readonly endIdx: number } {
   const len = src.length;
-  let i = startIdx + 1;
-  let depth = 1;
-  let out = "{";
-  // Track last significant JS character to distinguish JSX `<Tag` from JS comparison `x < Tag`
-  let lastSig = "{";
+  let i = stopAtCloseBrace ? startIdx + 1 : startIdx;
+  let depth = stopAtCloseBrace ? 1 : 0;
+  let out = stopAtCloseBrace ? "{" : "";
+  // Track last significant token (`lastSig` / `lastWord`) to distinguish JSX `<Tag` (including
+  // `return <Text>A > B</Text>`) from JS comparison `x < Tag`.
+  let lastSig = stopAtCloseBrace ? "{" : ";";
+  let lastWord = "";
 
-  while (i < len && depth > 0) {
+  while (i < len && (!stopAtCloseBrace || depth > 0)) {
     const ch = src[i]!;
     const next = src[i + 1] ?? "";
 
@@ -528,6 +539,7 @@ export function consumeBalancedBracesWithJsxNormalize(
       if (j < len) j += 1;
       out += src.slice(i, j);
       lastSig = q;
+      lastWord = "";
       i = j;
       continue;
     }
@@ -537,6 +549,7 @@ export function consumeBalancedBracesWithJsxNormalize(
       if (j < len && src[j] === "\u201d") {
         out += JSON.stringify(src.slice(i + 1, j));
         lastSig = '"';
+        lastWord = "";
         i = j + 1;
         continue;
       }
@@ -544,30 +557,53 @@ export function consumeBalancedBracesWithJsxNormalize(
     if (
       ch === "<" &&
       (next === ">" || /[A-Za-z]/.test(next)) &&
-      /[({[:,;?=|&!~+\-*%^<>]/.test(lastSig)
+      (/[({[:,;?=|&!~+\-*%^<>]/.test(lastSig) || JSX_PRECEDING_KEYWORDS.has(lastWord))
     ) {
       const sub = consumeAndNormalizeJsxSubtree(src, i);
       if (sub) {
         out += sub.jsx;
         lastSig = ">";
+        lastWord = "";
         i = sub.endIdx;
         continue;
       }
     }
-    if (ch === "{") depth += 1;
-    else if (ch === "}") {
-      depth -= 1;
-      if (depth === 0) {
-        out += "}";
-        i += 1;
-        break;
+    if (stopAtCloseBrace) {
+      if (ch === "{") depth += 1;
+      else if (ch === "}") {
+        depth -= 1;
+        if (depth === 0) {
+          out += "}";
+          i += 1;
+          break;
+        }
       }
     }
+    if (/[A-Za-z_$]/.test(ch)) {
+      let j = i + 1;
+      while (j < len && /[A-Za-z0-9_$]/.test(src[j]!)) j += 1;
+      const word = src.slice(i, j);
+      out += word;
+      lastWord = word;
+      lastSig = word[word.length - 1]!;
+      i = j;
+      continue;
+    }
     out += ch;
-    if (!/\s/.test(ch)) lastSig = ch;
+    if (!/\s/.test(ch)) {
+      lastSig = ch;
+      lastWord = "";
+    }
     i += 1;
   }
   return { code: out, endIdx: i };
+}
+
+export function consumeBalancedBracesWithJsxNormalize(
+  src: string,
+  startIdx: number
+): { readonly code: string; readonly endIdx: number } {
+  return normalizeJsRegion(src, startIdx, true);
 }
 
 /**
@@ -629,68 +665,5 @@ export function scanJsDelimiters(
 }
 
 export function normalizeJsxInJsSource(src: string): string {
-  const len = src.length;
-  let i = 0;
-  let out = "";
-  let lastSig = ";";
-
-  while (i < len) {
-    const ch = src[i]!;
-    const next = src[i + 1] ?? "";
-
-    if (ch === "/" && next === "/") {
-      const nl = src.indexOf("\n", i);
-      const end = nl === -1 ? len : nl + 1;
-      out += src.slice(i, end);
-      i = end;
-      continue;
-    }
-    if (ch === "/" && next === "*") {
-      const close = src.indexOf("*/", i + 2);
-      const end = close === -1 ? len : close + 2;
-      out += src.slice(i, end);
-      i = end;
-      continue;
-    }
-    if (ch === "'" || ch === '"' || ch === "`") {
-      const q = ch;
-      let j = i + 1;
-      while (j < len && src[j] !== q) {
-        if (src[j] === "\\") j += 2;
-        else j += 1;
-      }
-      if (j < len) j += 1;
-      out += src.slice(i, j);
-      lastSig = q;
-      i = j;
-      continue;
-    }
-    if (ch === "\u201c") {
-      let j = i + 1;
-      while (j < len && src[j] !== "\u201d" && src[j] !== "\n") j += 1;
-      if (j < len && src[j] === "\u201d") {
-        out += JSON.stringify(src.slice(i + 1, j));
-        lastSig = '"';
-        i = j + 1;
-        continue;
-      }
-    }
-    if (
-      ch === "<" &&
-      (next === ">" || /[A-Za-z]/.test(next)) &&
-      /[({[:,;?=|&!~+\-*%^<>]/.test(lastSig)
-    ) {
-      const sub = consumeAndNormalizeJsxSubtree(src, i);
-      if (sub) {
-        out += sub.jsx;
-        lastSig = ">";
-        i = sub.endIdx;
-        continue;
-      }
-    }
-    out += ch;
-    if (!/\s/.test(ch)) lastSig = ch;
-    i += 1;
-  }
-  return out;
+  return normalizeJsRegion(src, 0, false).code;
 }

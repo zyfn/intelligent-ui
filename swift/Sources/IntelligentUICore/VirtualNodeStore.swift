@@ -124,11 +124,10 @@ public struct VirtualNodeStore: Sendable, Equatable {
     public var messageSegments: [MessageSegment] {
         guard !rootIds.isEmpty else { return [] }
         var topLevel = rootIds
-        if topLevel.count == 1, hasMessageBreakInTransparentRoot(topLevel[0], depth: 0) {
+        if topLevel.count == 1, hasDirectTransparentMessageBreak(topLevel[0], depth: 0) {
             var depth = 0
             while topLevel.count == 1, depth < 4, let el = element(for: topLevel[0]) {
-                let isTransparent = el.type == "col" || (el.type == "card" && el.props["variant"]?.stringValue == "clear")
-                guard isTransparent, hasMessageBreakInTransparentRoot(el.id, depth: 0) else { break }
+                guard isTransparentContainer(el), hasDirectTransparentMessageBreak(el.id, depth: 0) else { break }
                 topLevel = el.children
                 depth += 1
             }
@@ -155,12 +154,25 @@ public struct VirtualNodeStore: Sendable, Equatable {
         return segments
     }
 
-    private func hasMessageBreakInTransparentRoot(_ id: Int, depth: Int) -> Bool {
-        guard depth <= 4, let el = element(for: id) else { return false }
-        if el.type == "message-break" { return true }
-        let isTransparent = el.type == "col" || (el.type == "card" && el.props["variant"]?.stringValue == "clear")
-        guard isTransparent else { return false }
-        return el.children.contains { hasMessageBreakInTransparentRoot($0, depth: depth + 1) }
+    private func isTransparentContainer(_ el: VirtualElementNode) -> Bool {
+        if el.type == "card" { return el.props["variant"]?.stringValue == "clear" }
+        guard el.type == "col" else { return false }
+        let surface = el.props["surface"]?.stringValue
+        let border = el.props["border"]?.stringValue
+        let padding = el.props["padding"]?.stringValue
+        let radius = el.props["radius"]?.stringValue
+        return (surface == nil || surface == "clear")
+            && (border == nil || border == "none")
+            && (padding == nil || padding == "none")
+            && (radius == nil || radius == "none")
+    }
+
+    private func hasDirectTransparentMessageBreak(_ id: Int, depth: Int) -> Bool {
+        guard depth <= 4, let el = element(for: id), isTransparentContainer(el) else { return false }
+        if el.children.contains(where: { element(for: $0)?.type == "message-break" }) {
+            return true
+        }
+        return el.children.count == 1 && hasDirectTransparentMessageBreak(el.children[0], depth: depth + 1)
     }
 
     private func isEmptySegmentNode(_ id: Int, depth: Int = 0, segmented: Bool = true) -> Bool {

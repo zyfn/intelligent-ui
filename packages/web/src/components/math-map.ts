@@ -34,7 +34,7 @@ const accents: Record<string, Accent> = {
   hat: "hat", underline: "underline", dot: "dot", ddot: "ddot",
 };
 
-export type WebMathNode =
+type WebMathNode =
   | { readonly kind: "text"; readonly value: string }
   | { readonly kind: "seq"; readonly children: readonly WebMathNode[]; readonly accent?: Accent }
   | { readonly kind: "frac"; readonly num: WebMathNode; readonly den: WebMathNode }
@@ -132,6 +132,22 @@ export function parseMathLatex(raw: string): WebMathNode {
       skipSpaces();
       const delim = input[pos];
       if (!delim) return { kind: "text", value: "" };
+      if (delim === "\\") {
+        pos++;
+        if (pos >= input.length) return { kind: "text", value: "" };
+        if (!/[A-Za-z]/.test(input[pos]!)) {
+          const esc = input[pos++]!;
+          return { kind: "text", value: esc === "|" ? "‖" : esc };
+        }
+        const dStart = pos;
+        while (pos < input.length && /[A-Za-z]/.test(input[pos]!)) pos++;
+        const dCmd = input.slice(dStart, pos);
+        const namedDelims: Record<string, string> = {
+          langle: "⟨", rangle: "⟩", lfloor: "⌊", rfloor: "⌋",
+          lceil: "⌈", rceil: "⌉", lbrace: "{", rbrace: "}", vert: "|", Vert: "‖",
+        };
+        return { kind: "text", value: namedDelims[dCmd] ?? LATEX_SYMBOLS[dCmd] ?? "" };
+      }
       pos++;
       return { kind: "text", value: delim === "." ? "" : delim };
     }

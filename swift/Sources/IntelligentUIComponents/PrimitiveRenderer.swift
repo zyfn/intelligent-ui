@@ -12,6 +12,7 @@ public struct IntelligentUISurfaceView: View {
 
     @Environment(\.colorScheme) private var colorScheme
     @ScaledMetric(relativeTo: .body) private var typeScale: CGFloat = 1.0
+    @State private var surfaceImageScope = UUID()
 
     public init(
         store: VirtualNodeStore,
@@ -26,7 +27,11 @@ public struct IntelligentUISurfaceView: View {
     }
 
     public var body: some View {
-        let activeConfig = config.resolved(for: colorScheme, fontScale: Double(typeScale))
+        let activeConfig = config.resolved(
+            for: colorScheme,
+            fontScale: Double(typeScale),
+            valueLoaderScope: surfaceImageScope
+        )
         Group {
             if store.surfaceState.shouldFallbackToMarkdown(hasValidTree: store.hasValidTree) {
                 FallbackMarkdownView(markdown: fallbackMarkdown, config: activeConfig)

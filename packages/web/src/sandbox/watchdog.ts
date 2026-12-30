@@ -1,8 +1,8 @@
 /**
- * Visibility-aware watchdog timer for browser sandbox hosts (`WebWorkerSandboxHost`,
- * `IframeSandboxHost`). Pauses active timers while the document is hidden (`document.hidden`)
- * and resumes them with their remaining budget upon returning to foreground so background tab
- * throttling never false-kills healthy sandboxes.
+ * Visibility-aware watchdog timer for browser sandbox hosts (`IframeSandboxHost`).
+ * Pauses active timers while the document is hidden (`document.hidden`) and resumes them with
+ * their remaining budget upon returning to foreground so background tab throttling never
+ * false-kills healthy sandboxes.
  */
 interface TrackedTimer {
   remainingMs: number;
@@ -34,11 +34,8 @@ export class VisibilityAwareWatchdog {
     }
   }
 
-  get isPaused(): boolean {
-    return this.paused;
-  }
-
   schedule(timeoutMs: number, onTimeout: () => void): number {
+    if (this.disposed) return -1;
     const id = this.nextId++;
     const safeMs = Number.isFinite(timeoutMs) ? Math.max(0, timeoutMs) : 5000;
     const entry: TrackedTimer = {
@@ -48,7 +45,7 @@ export class VisibilityAwareWatchdog {
       onTimeout,
     };
     this.timers.set(id, entry);
-    if (!this.paused && !this.disposed) {
+    if (!this.paused) {
       this.arm(id, entry);
     }
     return id;

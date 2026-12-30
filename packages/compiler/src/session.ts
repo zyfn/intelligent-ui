@@ -9,6 +9,7 @@ import { previewFallback, waitingForContent } from "./stream-text.js";
 import type { ComponentRegistry } from "./component-resolver.js";
 import {
   buildMarkdownFallbackPayload,
+  stripResidualToolMarkup,
   type CompileRepairFn,
   type CompileWithRepairOutput,
 } from "./quality-guard.js";
@@ -56,7 +57,7 @@ function hasRichUiSyntax(text: string, uiTagRe: RegExp): boolean {
  * contains React state hooks or known UI primitive / host component JSX tags, while preserving
  * genuine non-UI programming snippets (Python, bash, JSON, SQL, plain JS examples, etc.).
  */
-export function unwrapMdxFences(text: string, components?: ComponentRegistry): string {
+function unwrapMdxFences(text: string, components?: ComponentRegistry): string {
   const lines = String(text || "").trim().split("\n");
   const dropLines = new Set<number>();
   const uiTagRe = buildUiTagRegex(components);
@@ -320,9 +321,9 @@ export function createUISession(options: UISessionOptions): UISession {
       const prepared = prepareSource();
       if (!prepared) return null;
 
-      // Skip work while a suffix cannot change the visible program. A data-only
-      // update still has to pass through even if the author supplied no text.
-      const closed = closeStreamingMdx(prepared);
+      // Strip residual tool markup once and auto-close once (avoid double `closeStreamingMdx` inside `compileMdx`).
+      const scrubbed = stripResidualToolMarkup(prepared);
+      const closed = closeStreamingMdx(scrubbed.cleaned);
       const preview = closed.closed.trim();
       // Closing a partially salvaged tag is a real readiness transition.
       const completed = previewOpen && !closed.wasAutoClosed;
@@ -333,10 +334,10 @@ export function createUISession(options: UISessionOptions): UISession {
       const nextGen = generation + 1;
 
       try {
-        const compiledOut = compileMdx(prepared, {
+        const compiledOut = compileMdx(closed.closed, {
           programId: options.programId,
           generation: nextGen,
-          streaming: true,
+          streaming: false,
           fallbackMarkdown: previewFallback(preview),
           components: options.components,
           stripDisallowedProps,

@@ -21,11 +21,98 @@ export const GESTURE_REQUIRED_ACTIONS: ReadonlySet<string> = new Set([
   "share",
 ]);
 
-export const FORBIDDEN_STATE_KEYS: ReadonlySet<string> = new Set([
+export const FORBIDDEN_OBJECT_KEYS: ReadonlySet<string> = new Set([
   "__proto__",
   "constructor",
   "prototype",
 ]);
+
+export const FORBIDDEN_STATE_KEYS = FORBIDDEN_OBJECT_KEYS;
+
+export const FORBIDDEN_PROP_KEYS: ReadonlySet<string> = new Set([
+  "__proto__",
+  "constructor",
+  "prototype",
+  "$cb",
+]);
+
+export function deepEqual(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== typeof b || a === null || b === null) return false;
+  if (Array.isArray(a) && Array.isArray(b)) {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) {
+      if (!deepEqual(a[i], b[i])) return false;
+    }
+    return true;
+  }
+  if (typeof a === "object" && typeof b === "object" && !Array.isArray(a) && !Array.isArray(b)) {
+    const ka = Object.keys(a as Record<string, unknown>);
+    const kb = Object.keys(b as Record<string, unknown>);
+    if (ka.length !== kb.length) return false;
+    for (const k of ka) {
+      if (
+        !Object.prototype.hasOwnProperty.call(b, k) ||
+        !deepEqual((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k])
+      ) {
+        return false;
+      }
+    }
+    return true;
+  }
+  return false;
+}
+
+export function clonePlainJsonValue(val: unknown, maxDepth = 16, depth = 0, seen?: Set<object>): PropValue {
+  if (depth > maxDepth || val === null || val === undefined) return null;
+  if (typeof val === "boolean" || typeof val === "string") return val;
+  if (typeof val === "number") return Number.isFinite(val) ? val : null;
+  if (typeof val !== "object") return null;
+  const tracker = seen ?? new Set<object>();
+  if (tracker.has(val)) return null;
+  tracker.add(val);
+  try {
+    if (Array.isArray(val)) {
+      const arr: PropValue[] = [];
+      for (let i = 0; i < val.length; i++) {
+        arr.push(clonePlainJsonValue(val[i], maxDepth, depth + 1, tracker));
+      }
+      return arr;
+    }
+    const out: Record<string, PropValue> = {};
+    for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+      if (FORBIDDEN_PROP_KEYS.has(k) || v === undefined || typeof v === "function") continue;
+      Object.defineProperty(out, k, {
+        value: clonePlainJsonValue(v, maxDepth, depth + 1, tracker),
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
+    }
+    return out;
+  } finally {
+    tracker.delete(val);
+  }
+}
+
+export function deepFreezeValue<T>(val: T, seen = new Set<object>()): T {
+  if (!val || typeof val !== "object") return val;
+  if (seen.has(val as object)) return val;
+  seen.add(val as object);
+  if (Array.isArray(val)) {
+    for (let i = 0; i < val.length; i++) deepFreezeValue(val[i], seen);
+  } else {
+    for (const k of Object.keys(val as Record<string, unknown>)) {
+      deepFreezeValue((val as Record<string, unknown>)[k], seen);
+    }
+  }
+  try {
+    Object.freeze(val);
+  } catch {
+    // Best-effort freeze
+  }
+  return val;
+}
 
 export function isAllowedActionUrl(raw: unknown): boolean {
   if (typeof raw !== "string") return false;
@@ -91,14 +178,15 @@ export function utf8ByteLength(text: string): number {
   return bytes;
 }
 
-export interface StateValidationResult {
+export interface GuardedStateResult {
   readonly ok: boolean;
+  readonly snapshot?: Record<string, unknown>;
   readonly code?: string;
   readonly message?: string;
   readonly bytes?: number;
 }
 
-export function validateStateSnapshot(value: unknown): StateValidationResult {
+export function validateAndCloneState(value: unknown): GuardedStateResult {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return { ok: false, code: "STATE_ROOT_NOT_OBJECT", message: "State snapshot root must be a plain object" };
   }
@@ -110,24 +198,24 @@ export function validateStateSnapshot(value: unknown): StateValidationResult {
   let totalEntries = 0;
   const seen = new Set<object>();
 
-  const walk = (node: unknown, depth: number): StateValidationResult | null => {
+  const cloneChecked = (node: unknown, depth: number): { ok: true; value: unknown } | GuardedStateResult => {
     if (depth > STATE_LIMITS.maxDepth) {
       return { ok: false, code: "STATE_MAX_DEPTH", message: `State exceeds max depth ${STATE_LIMITS.maxDepth}` };
     }
     if (node === null || typeof node === "boolean") {
-      return null;
+      return { ok: true, value: node };
     }
     if (typeof node === "number") {
       if (!Number.isFinite(node)) {
         return { ok: false, code: "STATE_NON_FINITE", message: "State cannot contain NaN or Infinity" };
       }
-      return null;
+      return { ok: true, value: node };
     }
     if (typeof node === "string") {
       if (hasLoneSurrogate(node)) {
         return { ok: false, code: "STATE_LONE_SURROGATE", message: "State string contains lone UTF-16 surrogate" };
       }
-      return null;
+      return { ok: true, value: node };
     }
     if (typeof node !== "object") {
       return { ok: false, code: "STATE_UNSUPPORTED_TYPE", message: `Unsupported state value type: ${typeof node}` };
@@ -144,6 +232,7 @@ export function validateStateSnapshot(value: unknown): StateValidationResult {
       if (Reflect.ownKeys(node).length !== node.length + 1) {
         return { ok: false, code: "STATE_NON_PLAIN_ARRAY", message: "Sparse or expando arrays are forbidden in state" };
       }
+      const out: unknown[] = [];
       for (let i = 0; i < node.length; i++) {
         totalEntries += 1;
         if (totalEntries > STATE_LIMITS.maxKeys) {
@@ -157,11 +246,12 @@ export function validateStateSnapshot(value: unknown): StateValidationResult {
             message: "Accessor or sparse array elements are forbidden in state",
           };
         }
-        const err = walk(desc.value, depth + 1);
-        if (err) return err;
+        const child = cloneChecked(desc.value, depth + 1);
+        if (!child.ok) return child;
+        out.push((child as { ok: true; value: unknown }).value);
       }
       seen.delete(node);
-      return null;
+      return { ok: true, value: out };
     }
 
     const proto = Object.getPrototypeOf(node);
@@ -169,6 +259,7 @@ export function validateStateSnapshot(value: unknown): StateValidationResult {
       return { ok: false, code: "STATE_NON_PLAIN_OBJECT", message: "Only plain objects are allowed in state" };
     }
 
+    const out: Record<string, unknown> = {};
     const keys = Reflect.ownKeys(node);
     for (const key of keys) {
       if (typeof key !== "string") {
@@ -191,18 +282,24 @@ export function validateStateSnapshot(value: unknown): StateValidationResult {
       if (!desc.enumerable) {
         return { ok: false, code: "STATE_NON_PLAIN_OBJECT", message: `Non-enumerable property "${key}" is forbidden` };
       }
-      const err = walk(desc.value, depth + 1);
-      if (err) return err;
+      const child = cloneChecked(desc.value, depth + 1);
+      if (!child.ok) return child;
+      Object.defineProperty(out, key, {
+        value: (child as { ok: true; value: unknown }).value,
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
     }
     seen.delete(node);
-    return null;
+    return { ok: true, value: out };
   };
 
-  const err = walk(value, 0);
-  if (err) return err;
+  const checked = cloneChecked(value, 0);
+  if (!checked.ok) return checked;
 
-  const serialized = JSON.stringify(value);
-  const bytes = utf8ByteLength(serialized);
+  const snapshot = (checked as { ok: true; value: Record<string, unknown> }).value;
+  const bytes = utf8ByteLength(JSON.stringify(snapshot));
   if (bytes > STATE_LIMITS.maxBytes) {
     return {
       ok: false,
@@ -210,22 +307,54 @@ export function validateStateSnapshot(value: unknown): StateValidationResult {
       message: `Serialized state is ${bytes} bytes (limit ${STATE_LIMITS.maxBytes})`,
     };
   }
-  return { ok: true, bytes };
+  return { ok: true, snapshot, bytes };
 }
 
-export function validateActionEnvelope(action: ActionEnvelope): { ok: boolean; code?: string; message?: string } {
+export function validateStateSnapshot(value: unknown): GuardedStateResult {
+  return validateAndCloneState(value);
+}
+
+export interface ActionGestureCapability {
+  consumed: boolean;
+}
+
+export interface ValidateActionChainOptions {
+  readonly allowOpenUrl?: boolean;
+  readonly requireGestureCheck?: boolean;
+  readonly interactionCapability?: ActionGestureCapability | null;
+}
+
+/**
+ * Single-pass, getter-TOCTOU-proof validator & deep cloner for `ActionEnvelope` chains.
+ * Reads `type`, `payload`, and `fallbackAction` from each link exactly once, validates types,
+ * URLs, gesture authority, and privilege-escalation rules solely against the captured snapshot,
+ * and returns a deeply frozen detached `ActionEnvelope`.
+ */
+export function validateAndCloneActionChain(
+  action: unknown,
+  options: ValidateActionChainOptions = {}
+): { ok: true; cloned: ActionEnvelope } | { ok: false; code: string; message: string } {
+  const allowOpenUrl = options.allowOpenUrl ?? true;
+  const requireGestureCheck = options.requireGestureCheck ?? false;
+  const interactionCapability = options.interactionCapability ?? null;
+
   if (typeof action !== "object" || action === null || Array.isArray(action)) {
     return { ok: false, code: "ACTION_INVALID_TYPE", message: "Action must be a non-null object" };
   }
-  // Pass 1: detect cycles & max depth structurally before payload/URL checks.
-  const chain: ActionEnvelope[] = [];
-  const visited = new Set<ActionEnvelope>();
-  let current: ActionEnvelope | undefined = action;
+
+  // Pass 1: traverse fallback chain structurally, capturing each property ONCE to defeat stateful getters.
+  const captured: Array<{ readonly type: unknown; readonly payload: unknown }> = [];
+  const visited = new Set<object>();
+  let current: unknown = action;
   let depth = 0;
 
-  while (current !== undefined) {
-    if (typeof current !== "object" || current === null || Array.isArray(current)) {
-      return { ok: false, code: "ACTION_INVALID_TYPE", message: "Action in fallbackAction chain must be a non-null object" };
+  while (current !== undefined && current !== null) {
+    if (typeof current !== "object" || Array.isArray(current)) {
+      return {
+        ok: false,
+        code: "ACTION_INVALID_TYPE",
+        message: "Action in fallbackAction chain must be a non-null object",
+      };
     }
     if (visited.has(current)) {
       return { ok: false, code: "ACTION_CYCLE", message: "Cyclic fallbackAction chain detected" };
@@ -234,30 +363,51 @@ export function validateActionEnvelope(action: ActionEnvelope): { ok: boolean; c
       return { ok: false, code: "ACTION_MAX_DEPTH", message: "fallbackAction chain exceeds maximum depth" };
     }
     visited.add(current);
-    chain.push(current);
-    current = current.fallbackAction;
-    depth++;
+    const rec = current as Record<string, unknown>;
+    captured.push({ type: rec.type, payload: rec.payload });
+    current = rec.fallbackAction;
+    depth += 1;
   }
 
-  // Pass 2: validate action types and URL schemes on every link first, then check privilege escalation.
+  // Pass 2: validate and clone exclusively from the captured locals (never re-reading source objects).
+  const normalized: Array<{ readonly type: string; readonly payload?: Record<string, PropValue> }> = [];
   let prevRequiresGesture: boolean | null = null;
   let escalatedType: string | null = null;
-  for (const link of chain) {
+  let firstGestureAction: string | null = null;
+
+  for (const link of captured) {
     if (typeof link.type !== "string" || link.type.trim().length === 0) {
       return { ok: false, code: "ACTION_INVALID_TYPE", message: "Action type must be a non-empty string" };
     }
     const actionType = link.type.trim();
+    if (!allowOpenUrl && actionType === "open_url") {
+      return {
+        ok: false,
+        code: "INTERNAL_ACTION_DISALLOWED",
+        message:
+          'Action "open_url" is reserved for host-registered components and cannot be authored directly by LLM output.',
+      };
+    }
+
     const requiresGesture = GESTURE_REQUIRED_ACTIONS.has(actionType);
     if (prevRequiresGesture === false && requiresGesture && escalatedType === null) {
       escalatedType = actionType;
     }
     prevRequiresGesture = requiresGesture;
-    const payloadObj =
-      link.payload && typeof link.payload === "object" && !Array.isArray(link.payload)
-        ? (link.payload as Record<string, unknown>)
-        : undefined;
+    if (requiresGesture && firstGestureAction === null) {
+      firstGestureAction = actionType;
+    }
+
+    let clonedPayload: Record<string, PropValue> | undefined;
+    if (link.payload !== undefined && link.payload !== null) {
+      if (typeof link.payload !== "object" || Array.isArray(link.payload)) {
+        return { ok: false, code: "ACTION_INVALID_TYPE", message: "Action payload must be a plain object" };
+      }
+      clonedPayload = clonePlainJsonValue(link.payload) as Record<string, PropValue>;
+    }
+
     if (actionType === "open_url") {
-      if (!isAllowedActionUrl(payloadObj?.url)) {
+      if (!isAllowedActionUrl(clonedPayload?.url)) {
         return {
           ok: false,
           code: "ACTION_UNSAFE_URL",
@@ -265,7 +415,7 @@ export function validateActionEnvelope(action: ActionEnvelope): { ok: boolean; c
         };
       }
     } else if (actionType === "open_image_lightbox") {
-      if (!isAllowedActionUrl(payloadObj?.src) || !isAllowedLightboxImages(payloadObj?.images)) {
+      if (!isAllowedActionUrl(clonedPayload?.src) || !isAllowedLightboxImages(clonedPayload?.images)) {
         return {
           ok: false,
           code: "ACTION_UNSAFE_URL",
@@ -274,8 +424,8 @@ export function validateActionEnvelope(action: ActionEnvelope): { ok: boolean; c
       }
     } else if (
       actionType === "share" &&
-      payloadObj?.url !== undefined &&
-      !isAllowedActionUrl(payloadObj.url)
+      clonedPayload?.url !== undefined &&
+      !isAllowedActionUrl(clonedPayload.url)
     ) {
       return {
         ok: false,
@@ -283,7 +433,18 @@ export function validateActionEnvelope(action: ActionEnvelope): { ok: boolean; c
         message: `${actionType} action url must be an http://, https://, or single-slash relative URL`,
       };
     }
+
+    normalized.push({ type: actionType, ...(clonedPayload ? { payload: clonedPayload } : {}) });
   }
+
+  if (requireGestureCheck && firstGestureAction !== null && (!interactionCapability || interactionCapability.consumed)) {
+    return {
+      ok: false,
+      code: "ACTION_GESTURE_REQUIRED",
+      message: `Action "${firstGestureAction}" requires an unconsumed direct user interaction gesture`,
+    };
+  }
+
   if (escalatedType !== null) {
     return {
       ok: false,
@@ -291,7 +452,27 @@ export function validateActionEnvelope(action: ActionEnvelope): { ok: boolean; c
       message: `Non-privileged action cannot fall back to gesture-required action "${escalatedType}"`,
     };
   }
-  return { ok: true };
+
+  if (requireGestureCheck && firstGestureAction !== null && interactionCapability) {
+    interactionCapability.consumed = true;
+  }
+
+  let nextFallback: ActionEnvelope | undefined;
+  for (let i = normalized.length - 1; i >= 0; i--) {
+    const item = normalized[i]!;
+    nextFallback = Object.freeze({
+      type: item.type,
+      ...(item.payload ? { payload: deepFreezeValue(item.payload) } : {}),
+      ...(nextFallback ? { fallbackAction: nextFallback } : {}),
+    });
+  }
+
+  return { ok: true, cloned: nextFallback! };
+}
+
+export function validateActionEnvelope(action: ActionEnvelope): { ok: boolean; code?: string; message?: string } {
+  const res = validateAndCloneActionChain(action, { allowOpenUrl: true, requireGestureCheck: false });
+  return res.ok ? { ok: true } : res;
 }
 
 export function isGestureRequiredAction(actionType: string): boolean {

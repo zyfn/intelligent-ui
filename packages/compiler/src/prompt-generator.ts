@@ -18,7 +18,6 @@ export interface PromptGeneratorOptions {
   /** Optional host-specific rules appended to `## Rules`. */
   readonly additionalRules?: readonly string[];
   readonly enabledExtendedPrimitives?: readonly string[];
-  readonly registeredComponentNames?: readonly string[];
   readonly components?: ComponentRegistry;
   /**
    * Optional concrete few-shot examples.
@@ -68,7 +67,7 @@ const INTERACTIVE_FORM_TAGS: ReadonlySet<string> = new Set([
 /**
  * Non-enum structured/format prop shapes (`"<tag>.<prop>"`).
  * Enum props are NEVER hand-written here; they are derived directly from `PRIMITIVES[].enumProps`
- * (minus `internalProps` and `internalEnumValues`) so the prompt can never drift from the protocol SSOT.
+ * (minus `internalProps`) so the prompt can never drift from the protocol SSOT.
  */
 const STRUCTURED_PROP_SHAPES: Readonly<Record<string, string>> = {
   "table.columns": 'columns=[{ key, label, align?: "start"|"center"|"end" }]',
@@ -166,12 +165,8 @@ function formatPrimitiveLine(p: PrimitiveSpec, includeInteractiveForms: boolean)
 
     const rawEnums = p.enumProps?.[propName];
     if (rawEnums && rawEnums.length > 0) {
-      const hiddenEnumVals = new Set<string | number>(p.internalEnumValues?.[propName] ?? []);
-      const visibleEnums = rawEnums.filter((v) => !hiddenEnumVals.has(v));
-      if (visibleEnums.length > 0) {
-        formattedProps.push(formatEnumProp(propName, visibleEnums));
-        continue;
-      }
+      formattedProps.push(formatEnumProp(propName, rawEnums));
+      continue;
     }
 
     formattedProps.push(propName);
@@ -201,7 +196,7 @@ export function generateSystemPromptSchema(options: PromptGeneratorOptions = {})
   const components = options.components;
   const rawNames = components
     ? Object.keys(components).filter((name) => !components[name]?.internal)
-    : [...(options.registeredComponentNames ?? [])];
+    : [];
   const componentNames = components
     ? [...rawNames].sort((a, b) => (components[a]?.priority ?? 2) - (components[b]?.priority ?? 2))
     : rawNames;

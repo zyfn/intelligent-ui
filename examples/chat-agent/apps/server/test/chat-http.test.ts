@@ -165,3 +165,26 @@ test("model selection is validated, persisted, and preserves transcript across A
   assert.deepEqual(restored.get(session.id)?.agentMessages, transcript);
   assert.equal((await patch("deepseek-flash")).status, 200);
 });
+
+test("GET and PATCH rename return immediately without blocking on an active streaming turn", async t => {
+  const f = await fixture(t, true);
+  const session = await f.create();
+  const streamResponse = await f.post(`/api/sessions/${session.id}/messages`, { content: "流式阻塞检查" });
+  await f.promptStarted;
+
+  const getRes = await fetch(`${f.base}/api/sessions/${session.id}`);
+  assert.equal(getRes.status, 200);
+  const snapshot = await getRes.json() as ChatSession;
+  assert.equal(snapshot.busy, true);
+
+  const renameRes = await fetch(`${f.base}/api/sessions/${session.id}`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ title: "活跃中重命名" }),
+  });
+  assert.equal(renameRes.status, 200);
+  assert.equal(((await renameRes.json()) as ChatSession).title, "活跃中重命名");
+
+  await streamResponse.body!.cancel();
+  await f.sessions.get(session.id)!.settled;
+});

@@ -59,7 +59,6 @@ export interface WebRenderConfig {
   readonly failureTracker?: NodeFailureTracker;
   readonly onNodeError?: (record: WebNodeErrorRecord) => void;
   readonly emitInteractiveAttributes?: boolean;
-  readonly htmlFormAttributes?: boolean;
   readonly chartLabels?: { view: string; data: string; category: string; missing: string };
 }
 
@@ -114,7 +113,8 @@ export function renderStoreToVNode<TNode>(
     extraStyle: Record<string, unknown> = {},
     justify?: string,
     explicitGap?: number,
-    insidePressable = false
+    insidePressable = false,
+    key?: string
   ): TNode => {
     const visibleIds = childIds.filter((id) => !isHiddenEmptyImage(id));
     const items = visibleIds.map((id, idx) => {
@@ -136,10 +136,17 @@ export function renderStoreToVNode<TNode>(
     });
     const alignItems = align === "center" ? "center" : align === "end" ? "flex-end" : align === "stretch" ? "stretch" : "flex-start";
     const justifyContent = justifyContentFor(justify);
-    return h("div", { style: { display: "flex", flexDirection: "column", minWidth: 0, maxWidth: "100%", alignItems, justifyContent, ...extraStyle } }, ...items);
+    return h(
+      "div",
+      {
+        ...(key !== undefined ? { key } : {}),
+        style: { display: "flex", flexDirection: "column", minWidth: 0, maxWidth: "100%", alignItems, justifyContent, ...extraStyle },
+      },
+      ...items
+    );
   };
 
-  const renderHStack = (el: VirtualElementNode, insidePressable = false): TNode => {
+  const renderHStack = (el: VirtualElementNode, key: string, insidePressable = false): TNode => {
     const scrollable = bool(el.props.scrollable);
     const last = store.getNode(el.children[1] ?? -1);
     const actionPair = el.children.length === 2 && el.props.justify === "between" && last?.kind === "element" && last.type === "button";
@@ -199,6 +206,7 @@ export function renderStoreToVNode<TNode>(
     return h(
       "div",
       {
+        key,
         "data-iui": "row",
         ...(scrollable ? { "data-scrollable": "true" } : {}),
         ...(hasBorder ? { "data-border": "subtle" } : {}),
@@ -238,7 +246,7 @@ export function renderStoreToVNode<TNode>(
     const key = `n-${el.id}`;
     switch (el.type) {
       case "row":
-        return renderHStack(el, insidePressable);
+        return renderHStack(el, key, insidePressable);
       case "col": {
         const box = containerStyle(el, tokens, nodeType);
         return renderVStack(
@@ -253,7 +261,8 @@ export function renderStoreToVNode<TNode>(
           },
           str(el.props.justify) || undefined,
           resolveScalePx(el.props.gap, tokens),
-          insidePressable
+          insidePressable,
+          key
         );
       }
       case "stack":

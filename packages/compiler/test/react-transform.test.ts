@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { VirtualNodeStore } from "@intelligent-ui/protocol";
 import { createSandboxHost } from "@intelligent-ui/sandbox-runtime";
-import { compileMdx, defineComponent } from "../dist-ts/index.js";
+import { compileMdx, CompilerError, closeStreamingMdx, defineComponent } from "../dist-ts/index.js";
 
 test("Host defineComponent supports real JSX ErrorBoundary, createContext/Provider, Fragment, and local helpers", () => {
   const hostComp = defineComponent({
@@ -139,4 +139,68 @@ function add(x = base) { return x + 5; }
   const store3 = new VirtualNodeStore();
   store3.apply(res3.ops, 1);
   assert.ok(store3.exportMarkdown().includes("Survived"));
+});
+
+test("Audit regressions: zero-arg useState(), prose JS keywords, comparison ops, JS string streaming closure, and dry-run maxSteps", () => {
+  const host = createSandboxHost();
+
+  // 1. P1 #9: Zero-arg useState() defaults to null instead of undefined (no STATE_UNSUPPORTED_TYPE)
+  const zeroArg = compileMdx(
+    `const [picked, setPicked] = useState();
+<Text>{picked === null ? "null-ok" : "bad"}</Text>`,
+    { programId: "zero-arg-state", fallbackMarkdown: "fb", validateInitialRender: true }
+  );
+  const zRes = host.mount("zero-arg-state", zeroArg.payload.code);
+  assert.equal(zRes.error, undefined);
+  assert.equal(zRes.programState?.picked, null);
+
+  // 2. P1 #10: English prose starting with JS keywords does not trigger JS statement misparse
+  const proseKeywords = [
+    "let's plan your weekend trip.",
+    "",
+    "return to the station before dusk.",
+    "",
+    "try the roasted chestnuts near the bridge.",
+    "",
+    "do not miss the morning ferry.",
+    "",
+    "Price < Budget > 0 for all three options.",
+    "",
+    "<Text>Done</Text>",
+  ].join("\n");
+  const proseCompiled = compileMdx(proseKeywords, {
+    programId: "prose-keywords",
+    fallbackMarkdown: "fb",
+    validateInitialRender: true,
+    autoGenerateFallbackMarkdown: true,
+  });
+  assert.ok(proseCompiled.payload.fallbackMarkdown.includes("let's plan your weekend trip."));
+  assert.ok(proseCompiled.payload.fallbackMarkdown.includes("return to the station"));
+  assert.ok(proseCompiled.payload.fallbackMarkdown.includes("try the roasted chestnuts"));
+  assert.ok(proseCompiled.payload.fallbackMarkdown.includes("do not miss the morning ferry."));
+  assert.ok(proseCompiled.payload.fallbackMarkdown.includes("Price < Budget > 0"));
+
+  // 3. P1 #11B: `return <Text>A > B</Text>` normalizes bare `>` inside JSX returned after keyword
+  const returnJsx = compileMdx(
+    `export default function App() { return <Text>A > B</Text>; }`,
+    { programId: "return-jsx-gt", fallbackMarkdown: "fb", validateInitialRender: true, autoGenerateFallbackMarkdown: true }
+  );
+  assert.ok(returnJsx.payload.fallbackMarkdown.includes("A > B"));
+
+  // 4. P1 #12: closeStreamingMdx ignores JSX tags, backticks, and braces inside top-level JS string literals
+  const jsStringMdx = `const sep = "\`";\nconst tag = "<Grid>";\nconst brace = "foo { bar";\n<Text>{sep.length + ":" + tag.length + ":" + brace.length}</Text>`;
+  const closed = closeStreamingMdx(jsStringMdx);
+  assert.equal(closed.closed.includes("</Grid>"), false, "Must not synthesize </Grid> from JS string literal");
+  const jsStringCompiled = compileMdx(closed.closed, { programId: "js-string-closer", fallbackMarkdown: "fb", validateInitialRender: true, autoGenerateFallbackMarkdown: true });
+  assert.equal(jsStringCompiled.payload.fallbackMarkdown, "1:6:9");
+
+  // 5. P2 #16: dry-run honors custom maxSteps option
+  assert.throws(
+    () =>
+      compileMdx(
+        `let s = 0;\nfor (let i = 0; i < 40; i++) { s += i; }\n<Text>{String(s)}</Text>`,
+        { programId: "dry-run-steps", fallbackMarkdown: "fb", validateInitialRender: true, maxSteps: 10 }
+      ),
+    (err: unknown) => err instanceof CompilerError && err.code === "STEP_LIMIT_EXCEEDED"
+  );
 });

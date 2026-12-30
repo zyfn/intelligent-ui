@@ -1,4 +1,4 @@
-import { isLikelyInlineLatex, startsWithProse } from "./mdx-inline-helpers.js";
+import { isLikelyInlineLatex, isLikelyJsStatementStart } from "./mdx-inline-helpers.js";
 
 // Streaming only. The final compiler always receives the original document.
 // Return the offset after a closed expression, -1 for a held suffix, or the
@@ -59,10 +59,10 @@ export function waitingForContent(text: string): boolean {
   if (DECLARATIONS.some(prefix => prefix.startsWith(text))) return true;
   const last = text.slice(text.lastIndexOf("\n")+1).trimStart();
   if (last && DECLARATIONS.some(prefix => prefix.startsWith(last))) return true;
-  if (!startsWithProse(last) && /^(?:export\s+)?(?:const|let|var)\s/.test(last) && !/<[A-Za-z]/.test(last) &&
+  if (isLikelyJsStatementStart(last) && /^(?:export\s+)?(?:const|let|var)\s/.test(last) && !/<[A-Za-z]/.test(last) &&
       !/[;)}\]]$/.test(last)) return true;
   const visible = text
-    .replace(/^[ \t]*(?:export\s+)?(?:const|let|var)\s+[^\n]*$/gm, line => startsWithProse(line.trimStart()) ? line : "")
+    .replace(/^[ \t]*(?:export\s+)?(?:const|let|var)\s+[^\n]*$/gm, line => isLikelyJsStatementStart(line.trimStart()) ? "" : line)
     .replace(/<\/?(?:Card|Col|Row|Grid|Carousel|Title|Text|Badge|MessageBreak|message_break|message-break|Spacer|Stack|StackItem)\b[^>]*>/g,"");
   return !visible.trim();
 }

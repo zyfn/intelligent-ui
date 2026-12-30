@@ -12,7 +12,6 @@ import {
   SANDBOX_SCOPE_PARAM,
   type SandboxHost,
 } from "@intelligent-ui/sandbox-runtime";
-import { VisibilityAwareWatchdog } from "./watchdog.js";
 
 export { IframeSandboxHost, type IframeSandboxHostOptions } from "./iframe-host.js";
 export {
@@ -33,7 +32,7 @@ export interface WebSandboxStepResult {
 }
 
 /**
- * Singleton Web sandbox contract (isolated JS engine / Web Worker / hardened Node VM).
+ * Singleton Web sandbox contract (isolated Iframe / hardened Node VM).
  * Mirrors `IntelligentUISandbox` on iOS and `:sandbox` on Android.
  */
 export interface WebSandboxHostContract {
@@ -141,13 +140,19 @@ function getNodeVmHandle(): NodeVmHandle | null {
 export class IsolatedNodeVmSandboxHost implements WebSandboxHostContract {
   private readonly handle: NodeVmHandle;
   private readonly timeoutMs: number;
+  private readonly hostOptions: { readonly maxContexts?: number; readonly maxSteps?: number };
   private vmCtx: object;
   private bridge: NodeVmBridge;
   private rpcSeq = 0;
 
-  constructor(handle: NodeVmHandle, timeoutMs = 5000) {
+  constructor(
+    handle: NodeVmHandle,
+    timeoutMs = 5000,
+    hostOptions: { readonly maxContexts?: number; readonly maxSteps?: number } = {}
+  ) {
     this.handle = handle;
     this.timeoutMs = timeoutMs;
+    this.hostOptions = hostOptions;
     const booted = this.bootContext();
     this.vmCtx = booted.ctx;
     this.bridge = booted.bridge;
@@ -157,6 +162,13 @@ export class IsolatedNodeVmSandboxHost implements WebSandboxHostContract {
     const ctx = this.handle.vm.createContext(Object.create(null), {
       codeGeneration: { strings: false, wasm: false },
     });
+    if (this.hostOptions.maxContexts !== undefined || this.hostOptions.maxSteps !== undefined) {
+      Object.defineProperty(ctx, "__IUI_HOST_OPTIONS__", {
+        value: this.hostOptions,
+        configurable: true,
+        enumerable: false,
+      });
+    }
     this.handle.script.runInContext(ctx, { timeout: this.timeoutMs });
     const bridge = this.handle.vm.runInContext(
       "(() => { const b = globalThis.__IUI_SANDBOX__; delete globalThis.__IUI_SANDBOX__; return b; })()",
@@ -327,174 +339,10 @@ export class IsolatedNodeVmSandboxHost implements WebSandboxHostContract {
 }
 
 /**
- * Browser Web Worker sandbox host running the bundled hardened `sandbox-runtime.js` off the UI
- * thread with a visibility-aware watchdog that pauses while hidden and respawns wedged Workers cleanly.
- */
-export class WebWorkerSandboxHost implements WebSandboxHostContract {
-  private readonly workerScriptUrl: string;
-  private readonly timeoutMs: number;
-  private readonly ownsBlobUrl: boolean;
-  private readonly watchdog = new VisibilityAwareWatchdog();
-  private worker: Worker | null = null;
-  private disposed = false;
-  private nextReqId = 1;
-  private pending = new Map<number, { resolve: (val: unknown) => void; timerId: number }>();
-
-  constructor(workerScriptUrl: string, timeoutMs = 5000, ownsBlobUrl = false) {
-    this.workerScriptUrl = workerScriptUrl;
-    this.timeoutMs = timeoutMs;
-    this.ownsBlobUrl = ownsBlobUrl;
-  }
-
-  /** Creates a Blob-URL Web Worker from a bundled `sandbox-runtime.js` source string. */
-  static fromBundleSource(runtimeSource: string, timeoutMs = 5000): WebWorkerSandboxHost {
-    const workerGlue = `${runtimeSource}\n(function() {\n  var bridge = globalThis.__IUI_SANDBOX__;\n  try { delete globalThis.__IUI_SANDBOX__; } catch (e) {}\n  self.onmessage = function(ev) {\n    var msg = ev.data || {};\n    var out = bridge.handleMessage(msg.json || "{}");\n    self.postMessage({ id: msg.id, json: out });\n  };\n})();\n`;
-    const blob = new Blob([workerGlue], { type: "application/javascript" });
-    return new WebWorkerSandboxHost(URL.createObjectURL(blob), timeoutMs, true);
-  }
-
-  async prewarm(): Promise<void> {
-    if (this.disposed) return;
-    await this.sendRpc({ method: "getContextCount" });
-  }
-
-  dispose(): void {
-    this.disposed = true;
-    this.recycleWorker({ ops: [], error: { code: "WORKER_DISPOSED", message: "Web Worker sandbox host was disposed" } });
-    this.watchdog.dispose();
-    if (this.ownsBlobUrl) {
-      try {
-        URL.revokeObjectURL(this.workerScriptUrl);
-      } catch {}
-    }
-  }
-
-  private ensureWorker(): Worker {
-    if (this.worker) return this.worker;
-    const w = new Worker(this.workerScriptUrl);
-    w.onmessage = (ev: MessageEvent) => {
-      const data = ev.data as { id?: number; json?: string } | undefined;
-      if (!data || typeof data.id !== "number") return;
-      const entry = this.pending.get(data.id);
-      if (!entry) return;
-      this.watchdog.cancel(entry.timerId);
-      this.pending.delete(data.id);
-      try {
-        entry.resolve(JSON.parse(data.json || "{}"));
-      } catch {
-        entry.resolve({ ops: [], error: { code: "RPC_DECODE_FAILED", message: "Invalid JSON from Worker" } });
-      }
-    };
-    w.onerror = (err) => {
-      this.recycleWorker({ ops: [], error: { code: "WORKER_ERROR", message: err.message || "Worker crashed" } });
-    };
-    this.worker = w;
-    return w;
-  }
-
-  private recycleWorker(failurePayload: WebSandboxStepResult): void {
-    const old = this.worker;
-    this.worker = null;
-    try {
-      old?.terminate();
-    } catch {}
-    for (const [, entry] of this.pending) {
-      this.watchdog.cancel(entry.timerId);
-      entry.resolve(failurePayload);
-    }
-    this.pending.clear();
-  }
-
-  private sendRpc<T = WebSandboxStepResult>(payload: Record<string, unknown>): Promise<T> {
-    if (this.disposed) {
-      return Promise.resolve({
-        ops: [],
-        error: { code: "WORKER_DISPOSED", message: "Web Worker sandbox host was disposed" },
-      } as T);
-    }
-    return new Promise((resolve) => {
-      const w = this.ensureWorker();
-      const id = this.nextReqId++;
-      const timerId = this.watchdog.schedule(this.timeoutMs, () => {
-        this.recycleWorker({
-          ops: [],
-          error: { code: "SANDBOX_TIMEOUT", message: `Web Worker timed out after ${this.timeoutMs}ms` },
-        });
-      });
-      this.pending.set(id, { resolve: resolve as (val: unknown) => void, timerId });
-      w.postMessage({ id, json: JSON.stringify(payload) });
-    });
-  }
-
-  async mount(
-    contextId: string,
-    code: string,
-    definitions?: Record<string, string>,
-    componentResults?: Record<string, ComponentResultEnvelope>,
-    programState?: Record<string, unknown>,
-    hostContext?: PartialHostContext
-  ): Promise<WebSandboxStepResult> {
-    return this.sendRpc({ method: "mount", contextId, code, definitions, componentResults, programState, hostContext });
-  }
-
-  async updateGeneration(
-    contextId: string,
-    generation: number,
-    code: string,
-    definitions?: Record<string, string>,
-    componentResults?: Record<string, ComponentResultEnvelope>
-  ): Promise<WebSandboxStepResult> {
-    return this.sendRpc({ method: "updateGeneration", contextId, generation, code, definitions, componentResults });
-  }
-
-  async updateComponentResults(
-    contextId: string,
-    componentResults: Record<string, ComponentResultEnvelope>
-  ): Promise<WebSandboxStepResult> {
-    return this.sendRpc({ method: "updateComponentResults", contextId, componentResults });
-  }
-
-  async updateHostContext(
-    contextId: string,
-    hostContext: PartialHostContext
-  ): Promise<WebSandboxStepResult> {
-    return this.sendRpc({ method: "updateHostContext", contextId, hostContext });
-  }
-
-  async updateProgramState(
-    contextId: string,
-    programState: Record<string, unknown>
-  ): Promise<WebSandboxStepResult> {
-    return this.sendRpc({ method: "updateProgramState", contextId, programState });
-  }
-
-  async dispatchCallback(
-    contextId: string,
-    callbackId: number,
-    args: readonly PropValue[],
-    isUserInteraction = true
-  ): Promise<WebSandboxStepResult> {
-    return this.sendRpc({ method: "dispatchCallback", contextId, callbackId, args, isUserInteraction });
-  }
-
-  async exportProgramState(contextId: string): Promise<Record<string, unknown> | null> {
-    const res = await this.sendRpc<{ state?: Record<string, unknown> | null }>({
-      method: "exportProgramState",
-      contextId,
-    });
-    return res?.state && typeof res.state === "object" ? res.state : null;
-  }
-
-  async unmount(contextId: string): Promise<void> {
-    await this.sendRpc({ method: "unmount", contextId });
-  }
-}
-
-/**
  * Default Web sandbox host: automatically uses an isolated hardened Node `vm` realm when running
  * on Node.js (zero host-realm execution, `codeGeneration.strings=false`, hard 5s timeout),
- * or falls back to an in-process sandbox host only in browser test environments without a Worker.
- * Production browser apps should pass `WebWorkerSandboxHost` to run untrusted code off-thread.
+ * or falls back to an in-process sandbox host only in browser test environments without an Iframe host.
+ * Production browser apps should pass `IframeSandboxHost` (`fromBundleSource` or `fromRunnerUrl`).
  */
 export class EmbeddedWebSandboxHost implements WebSandboxHostContract {
   private readonly isolatedVm: IsolatedNodeVmSandboxHost | null;
@@ -503,12 +351,12 @@ export class EmbeddedWebSandboxHost implements WebSandboxHostContract {
   constructor(maxContexts = 32, maxSteps = 50_000, options: { allowInProcessBrowserHost?: boolean } = {}) {
     const vmHandle = getNodeVmHandle();
     if (vmHandle) {
-      this.isolatedVm = new IsolatedNodeVmSandboxHost(vmHandle, 5000);
+      this.isolatedVm = new IsolatedNodeVmSandboxHost(vmHandle, 5000, { maxContexts, maxSteps });
       this.fallbackHost = null;
     } else {
       if (typeof window !== "undefined" && !options.allowInProcessBrowserHost) {
         throw new Error(
-          "EmbeddedWebSandboxHost refuses unisolated execution in a browser window; pass WebWorkerSandboxHost or explicitly set allowInProcessBrowserHost: true for local tests."
+          "EmbeddedWebSandboxHost refuses unisolated execution in a browser window; pass IframeSandboxHost or explicitly set allowInProcessBrowserHost: true for local tests."
         );
       }
       this.isolatedVm = null;

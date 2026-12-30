@@ -169,9 +169,7 @@ final class IUIGallerySnapshotTests: XCTestCase {
                                 loader: EvaluationImageLoader, outputURL: URL, width: CGFloat = 393,
                                 scale: DynamicTypeSize? = nil,
                                 prepare: (@MainActor (UIView) throws -> Void)? = nil) async throws -> CGFloat {
-        let maxHeight: CGFloat = 6800
-        let maxTileHeight: CGFloat = 2400
-        let bg = dark ? UIColor(red: 0.067, green: 0.067, blue: 0.075, alpha: 1) : UIColor.white
+        let bg = Self.canvasBackground(isDark: dark)
         let config = IntelligentUIRenderConfig(theme: .standard, strings: .chinese, imageLoader: loader,
             mediaUrlPolicy: DefaultMediaUrlPolicy(allowExternalMedia: true), enabledExtendedPrimitives: PrimitiveRegistry.extendedTags)
         let surface = IntelligentUISurfaceView(store: store, fallbackMarkdown: fallback, config: config)
@@ -184,71 +182,21 @@ final class IUIGallerySnapshotTests: XCTestCase {
             if let scale { surface.dynamicTypeSize(scale) }
             else { surface }
         }
-        let container = UIViewController()
-        container.overrideUserInterfaceStyle = dark ? .dark : .light
-        container.view.backgroundColor = bg
-        container.view.clipsToBounds = true
-        let hosting = UIHostingController(rootView: root)
-        hosting.overrideUserInterfaceStyle = dark ? .dark : .light
-        hosting.safeAreaRegions = []
-        hosting.view.backgroundColor = bg
-        container.addChild(hosting)
-        container.view.addSubview(hosting.view)
-        hosting.didMove(toParent: container)
-        window.overrideUserInterfaceStyle = dark ? .dark : .light
-        window.backgroundColor = bg
-        window.rootViewController = container
-        window.frame = CGRect(x: 0, y: 0, width: width, height: 1200)
-        container.view.frame = window.bounds
-        hosting.view.frame = window.bounds
-
-        func fitHeight() throws -> CGFloat {
-            let measured = ceil(hosting.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height)
-            guard measured.isFinite, measured > 32, measured <= maxHeight else {
-                throw NSError(domain: "CapabilityCapture", code: 3, userInfo: [NSLocalizedDescriptionKey: "Invalid or clipped capture height \(measured) for \(outputURL.lastPathComponent)"])
-            }
-            // Capture just the reply, including its 16 pt insets. The Gallery's
-            // minimum canvas height artificially centers short one-line answers.
-            let height = measured
-            window.frame = CGRect(x: 0, y: 0, width: width, height: min(height, maxTileHeight))
-            container.view.frame = window.bounds
-            hosting.view.frame = CGRect(x: 0, y: 0, width: width, height: height)
-            hosting.view.setNeedsLayout()
-            window.setNeedsLayout()
-            window.layoutIfNeeded()
-            return height
-        }
-        _ = try fitHeight()
-        try await settle(milliseconds: 160, window: window)
-        await waitForImagesIdle(timeoutSeconds: 4, window: window)
         func containsMap(_ id: Int) -> Bool {
             guard let element = store.element(for: id) else { return false }
             return element.type == "map" || element.children.contains(where: containsMap)
         }
-        try await settle(milliseconds: store.rootIds.contains(where: containsMap) ? 1400 : 200, window: window)
-        let height = try fitHeight()
-        try await settle(milliseconds: 100, window: window)
-        if let prepare {
-            try prepare(hosting.view)
-            try await settle(milliseconds: 220, window: window)
-        }
-        let tileHeight = min(height, maxTileHeight)
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 2
-        format.opaque = true
-        let image = UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: format).image { _ in
-            var offset: CGFloat = 0
-            while offset < height {
-                hosting.view.frame = CGRect(x: 0, y: -offset, width: width, height: height)
-                window.layoutIfNeeded()
-                window.drawHierarchy(in: CGRect(x: 0, y: offset, width: width, height: tileHeight), afterScreenUpdates: true)
-                offset += tileHeight
-            }
-        }
-        let png = try XCTUnwrap(image.pngData())
-        guard png.count > 1_000 else { throw NSError(domain: "CapabilityCapture", code: 4, userInfo: [NSLocalizedDescriptionKey: "Blank snapshot: \(outputURL.lastPathComponent)"]) }
-        try png.write(to: outputURL, options: .atomic)
-        return height
+        return try await captureTiledView(
+            rootView: root,
+            isDark: dark,
+            width: width,
+            clampMinHeight: nil,
+            hasMap: store.rootIds.contains(where: containsMap),
+            minBytes: 1_000,
+            window: window,
+            outputURL: outputURL,
+            prepare: prepare
+        )
     }
     private struct SnapshotManifestEntry: Encodable {
         let id: String
@@ -504,10 +452,6 @@ final class IUIGallerySnapshotTests: XCTestCase {
         window: UIWindow,
         outputURL: URL
     ) async throws -> CGFloat {
-        let bg = isDark
-            ? UIColor(red: 0.067, green: 0.067, blue: 0.075, alpha: 1)
-            : UIColor.white
-
         let rootView = GallerySnapshotCanvasView(
             item: item,
             modeBadge: item.modeBadge(for: payload),
@@ -518,81 +462,113 @@ final class IUIGallerySnapshotTests: XCTestCase {
         )
         .environment(\.colorScheme, isDark ? .dark : .light)
 
-        let containerVC = UIViewController()
-        containerVC.overrideUserInterfaceStyle = isDark ? .dark : .light
-        containerVC.view.backgroundColor = bg
-        containerVC.view.clipsToBounds = true
+        return try await captureTiledView(
+            rootView: rootView,
+            isDark: isDark,
+            width: width,
+            clampMinHeight: 280,
+            hasMap: item.primitives.contains("map"),
+            minBytes: 8_000,
+            window: window,
+            outputURL: outputURL
+        )
+    }
+
+    private static func canvasBackground(isDark: Bool) -> UIColor {
+        isDark ? UIColor(red: 0.067, green: 0.067, blue: 0.075, alpha: 1) : .white
+    }
+
+    private func captureTiledView<V: View>(
+        rootView: V,
+        isDark: Bool,
+        width: CGFloat,
+        clampMinHeight: CGFloat?,
+        hasMap: Bool,
+        minBytes: Int,
+        window: UIWindow,
+        outputURL: URL,
+        prepare: (@MainActor (UIView) throws -> Void)? = nil
+    ) async throws -> CGFloat {
+        let maxHeight: CGFloat = 6800
+        let maxTileHeight: CGFloat = 2400
+        let bg = Self.canvasBackground(isDark: isDark)
+
+        let container = UIViewController()
+        container.overrideUserInterfaceStyle = isDark ? .dark : .light
+        container.view.backgroundColor = bg
+        container.view.clipsToBounds = true
 
         let hosting = UIHostingController(rootView: rootView)
         hosting.overrideUserInterfaceStyle = isDark ? .dark : .light
         hosting.safeAreaRegions = []
         hosting.view.backgroundColor = bg
 
-        containerVC.addChild(hosting)
-        containerVC.view.addSubview(hosting.view)
-        hosting.didMove(toParent: containerVC)
+        container.addChild(hosting)
+        container.view.addSubview(hosting.view)
+        hosting.didMove(toParent: container)
 
         window.overrideUserInterfaceStyle = isDark ? .dark : .light
         window.backgroundColor = bg
-        window.rootViewController = containerVC
+        window.rootViewController = container
         window.frame = CGRect(x: 0, y: 0, width: width, height: 1200)
-        containerVC.view.frame = window.bounds
+        container.view.frame = window.bounds
         hosting.view.frame = window.bounds
         window.setNeedsLayout()
         window.layoutIfNeeded()
 
-        let maxHeight: CGFloat = 6800
-        let maxTileHeight: CGFloat = 2400
-
-        func fitHeight() -> CGFloat {
-            let measured = hosting.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height
-            let fullH = min(max(ceil(measured), 280), maxHeight)
-            let winH = min(fullH, maxTileHeight)
-            window.frame = CGRect(x: 0, y: 0, width: width, height: winH)
-            containerVC.view.frame = window.bounds
-            hosting.view.frame = CGRect(x: 0, y: 0, width: width, height: fullH)
+        func fitHeight() throws -> CGFloat {
+            let measured = ceil(hosting.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height)
+            let height: CGFloat
+            if let clampMinHeight {
+                height = min(max(measured, clampMinHeight), maxHeight)
+            } else {
+                guard measured.isFinite, measured > 32, measured <= maxHeight else {
+                    throw NSError(domain: "CapabilityCapture", code: 3, userInfo: [NSLocalizedDescriptionKey: "Invalid or clipped capture height \(measured) for \(outputURL.lastPathComponent)"])
+                }
+                height = measured
+            }
+            window.frame = CGRect(x: 0, y: 0, width: width, height: min(height, maxTileHeight))
+            container.view.frame = window.bounds
+            hosting.view.frame = CGRect(x: 0, y: 0, width: width, height: height)
             hosting.view.setNeedsLayout()
             window.setNeedsLayout()
             window.layoutIfNeeded()
-            return fullH
+            return height
         }
 
-        _ = fitHeight()
+        _ = try fitHeight()
         try await settle(milliseconds: 160, window: window)
         await waitForImagesIdle(timeoutSeconds: 4.0, window: window)
+        try await settle(milliseconds: hasMap ? 1400 : 200, window: window)
 
-        if item.primitives.contains("map") {
-            try await settle(milliseconds: 1400, window: window)
-        } else {
-            try await settle(milliseconds: 180, window: window)
+        let finalHeight = try fitHeight()
+        try await settle(milliseconds: 100, window: window)
+        if let prepare {
+            try prepare(hosting.view)
+            try await settle(milliseconds: 220, window: window)
         }
 
-        let finalHeight = fitHeight()
-        try await settle(milliseconds: 100, window: window)
-
-        let tileH = min(finalHeight, maxTileHeight)
-        window.frame = CGRect(x: 0, y: 0, width: width, height: tileH)
-        containerVC.view.frame = window.bounds
+        let tileHeight = min(finalHeight, maxTileHeight)
+        window.frame = CGRect(x: 0, y: 0, width: width, height: tileHeight)
+        container.view.frame = window.bounds
 
         let format = UIGraphicsImageRendererFormat()
         format.scale = 2.0
         format.opaque = true
-        let renderer = UIGraphicsImageRenderer(size: CGSize(width: width, height: finalHeight), format: format)
-        let image = renderer.image { _ in
-            var yOffset: CGFloat = 0
-            while yOffset < finalHeight {
-                hosting.view.frame = CGRect(x: 0, y: -yOffset, width: width, height: finalHeight)
+        let image = UIGraphicsImageRenderer(size: CGSize(width: width, height: finalHeight), format: format).image { _ in
+            var offset: CGFloat = 0
+            while offset < finalHeight {
+                hosting.view.frame = CGRect(x: 0, y: -offset, width: width, height: finalHeight)
                 window.layoutIfNeeded()
-                window.drawHierarchy(
-                    in: CGRect(x: 0, y: yOffset, width: width, height: tileH),
-                    afterScreenUpdates: true
-                )
-                yOffset += tileH
+                window.drawHierarchy(in: CGRect(x: 0, y: offset, width: width, height: tileHeight), afterScreenUpdates: true)
+                offset += tileHeight
             }
         }
 
         let png = try XCTUnwrap(image.pngData())
-        XCTAssertGreaterThan(png.count, 8_000, "Snapshot appeared blank for \(outputURL.lastPathComponent)")
+        guard png.count > minBytes else {
+            throw NSError(domain: "CapabilityCapture", code: 4, userInfo: [NSLocalizedDescriptionKey: "Blank snapshot: \(outputURL.lastPathComponent)"])
+        }
         try png.write(to: outputURL, options: .atomic)
         return finalHeight
     }

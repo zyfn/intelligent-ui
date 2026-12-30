@@ -29,6 +29,7 @@ export class WebInteractionCapabilityGate {
   private readonly records = new WeakMap<WebInteractionToken, CapabilityRecord>();
   private readonly activeTokens = new Set<WebInteractionToken>();
   private readonly onVisibilityChange: (() => void) | null;
+  private listenerAttached = false;
 
   constructor() {
     if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
@@ -37,22 +38,35 @@ export class WebInteractionCapabilityGate {
           this.revokeAll();
         }
       };
-      document.addEventListener("visibilitychange", this.onVisibilityChange);
+      this.attachVisibilityListener();
     } else {
       this.onVisibilityChange = null;
     }
   }
 
+  private attachVisibilityListener(): void {
+    if (
+      !this.listenerAttached &&
+      this.onVisibilityChange &&
+      typeof document !== "undefined" &&
+      typeof document.addEventListener === "function"
+    ) {
+      document.addEventListener("visibilitychange", this.onVisibilityChange);
+      this.listenerAttached = true;
+    }
+  }
+
   /**
-   * Mints a single-use capability token only when the DOM event is trusted and (when available)
-   * browser `navigator.userActivation.isActive` is true while the document is visible.
+   * Mints a single-use capability token only when the DOM event is trusted (`isTrusted === true`)
+   * and (when available) browser `navigator.userActivation.isActive` is true while visible.
    */
   captureFromEvent(event?: BrowserGestureEventLike | null): WebInteractionToken | null {
+    this.attachVisibilityListener();
     if (typeof document !== "undefined" && document.hidden) {
       return null;
     }
     const native = event?.nativeEvent ?? event;
-    if (native && native.isTrusted === false) {
+    if (!native || native.isTrusted !== true) {
       return null;
     }
     const nav = typeof navigator !== "undefined"
@@ -109,8 +123,14 @@ export class WebInteractionCapabilityGate {
 
   dispose(): void {
     this.revokeAll();
-    if (this.onVisibilityChange && typeof document !== "undefined" && typeof document.removeEventListener === "function") {
+    if (
+      this.listenerAttached &&
+      this.onVisibilityChange &&
+      typeof document !== "undefined" &&
+      typeof document.removeEventListener === "function"
+    ) {
       document.removeEventListener("visibilitychange", this.onVisibilityChange);
+      this.listenerAttached = false;
     }
   }
 }

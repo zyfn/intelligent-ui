@@ -1,7 +1,13 @@
-import { useCallback, useId, useLayoutEffect, useSyncExternalStore } from "react";
-import { validateAndCloneState, type GuardedStateResult } from "./state-guard.js";
+import React, { useCallback, useId, useLayoutEffect, useSyncExternalStore } from "react";
+import {
+  clonePlainJsonValue,
+  deepEqual,
+  FORBIDDEN_STATE_KEYS,
+  STATE_LIMITS,
+  validateAndCloneState,
+  type GuardedStateResult,
+} from "@intelligent-ui/protocol";
 
-const FORBIDDEN_STATE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 const setForEach = Set.prototype.forEach;
 
 function setOwnDataProp(target: Record<string, unknown>, key: string, value: unknown): void {
@@ -13,45 +19,18 @@ function setOwnDataProp(target: Record<string, unknown>, key: string, value: unk
   });
 }
 
-function deepEqual(a: unknown, b: unknown): boolean {
-  if (Object.is(a, b)) return true;
-  if (typeof a !== typeof b || a === null || b === null) return false;
-  if (Array.isArray(a) && Array.isArray(b)) {
-    if (a.length !== b.length) return false;
-    for (let i = 0; i < a.length; i++) {
-      if (!deepEqual(a[i], b[i])) return false;
-    }
-    return true;
-  }
-  if (typeof a === "object" && typeof b === "object" && !Array.isArray(a) && !Array.isArray(b)) {
-    const ka = Object.keys(a as Record<string, unknown>);
-    const kb = Object.keys(b as Record<string, unknown>);
-    if (ka.length !== kb.length) return false;
-    for (const k of ka) {
-      if (
-        !Object.prototype.hasOwnProperty.call(b, k) ||
-        !deepEqual((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k])
-      ) {
-        return false;
-      }
-    }
-    return true;
-  }
-  return false;
-}
-
 function makeStateError(code: string, message: string): Error & { code: string } {
   return Object.assign(new Error(message), { code });
 }
 
-export interface ProgramStateSnapshot {
+interface ProgramStateSnapshot {
   readonly data: Record<string, unknown>;
   readonly dirtyKeys: Set<string>;
   readonly restoredInitialKeys: Set<string>;
   readonly initialDefaults: Map<string, unknown>;
   readonly slotToKey: Map<string, string>;
   readonly keyToSlot: Map<string, string>;
-  readonly version: number;
+  readonly slotRequestedKey: Map<string, string>;
 }
 
 export class ProgramStateStore {
@@ -61,10 +40,11 @@ export class ProgramStateStore {
   private readonly initialDefaults = new Map<string, unknown>();
   private readonly renderedKeys = new Set<string>();
   private readonly syncedKeysInGeneration = new Set<string>();
+  private readonly provisionalKeys = new Set<string>();
   private readonly slotToKey = new Map<string, string>();
   private readonly keyToSlot = new Map<string, string>();
+  private readonly slotRequestedKey = new Map<string, string>();
   private readonly listeners = new Set<() => void>();
-  private version = 0;
   private isGenerationSync = false;
 
   // Batched write buffer used during user event callbacks so multiple setState calls
@@ -100,8 +80,12 @@ export class ProgramStateStore {
       throw makeStateError("STATE_FORBIDDEN_KEY", `Forbidden state key "${String(requestedKey)}"`);
     }
     const existing = this.slotToKey.get(slotId);
-    if (existing !== undefined) {
+    const prevRequested = this.slotRequestedKey.get(slotId);
+    if (existing !== undefined && prevRequested === requestedKey) {
       return existing;
+    }
+    if (existing !== undefined) {
+      this.releaseSlot(slotId);
     }
     let resolved = requestedKey;
     let suffix = 2;
@@ -111,7 +95,34 @@ export class ProgramStateStore {
     }
     this.slotToKey.set(slotId, resolved);
     this.keyToSlot.set(resolved, slotId);
+    this.slotRequestedKey.set(slotId, requestedKey);
     return resolved;
+  }
+
+  /**
+   * Called in `useLayoutEffect` after unmounting sibling fibers have released their slots.
+   * If this slot only received a disambiguated suffix (`key:2`) because a dying sibling held
+   * `requestedKey` during render, reclaim `requestedKey` cleanly and drop the provisional suffix.
+   */
+  reclaimIfFreed(slotId: string, requestedKey: string): boolean {
+    const current = this.slotToKey.get(slotId);
+    if (!current || current === requestedKey || this.keyToSlot.has(requestedKey)) {
+      return false;
+    }
+    if (this.keyToSlot.get(current) === slotId) {
+      this.keyToSlot.delete(current);
+    }
+    this.slotToKey.set(slotId, requestedKey);
+    this.keyToSlot.set(requestedKey, slotId);
+    this.slotRequestedKey.set(slotId, requestedKey);
+    if (this.provisionalKeys.has(current)) {
+      delete this.data[current];
+      this.initialDefaults.delete(current);
+      this.provisionalKeys.delete(current);
+      this.renderedKeys.delete(current);
+      this.dirtyKeys.delete(current);
+    }
+    return true;
   }
 
   releaseSlot(slotId: string): void {
@@ -122,11 +133,13 @@ export class ProgramStateStore {
       }
       this.slotToKey.delete(slotId);
     }
+    this.slotRequestedKey.delete(slotId);
   }
 
   resetSlotClaims(): void {
     this.slotToKey.clear();
     this.keyToSlot.clear();
+    this.slotRequestedKey.clear();
   }
 
   readonly subscribe = (listener: () => void): (() => void) => {
@@ -160,7 +173,7 @@ export class ProgramStateStore {
       initialDefaults: new Map(this.initialDefaults),
       slotToKey: new Map(this.slotToKey),
       keyToSlot: new Map(this.keyToSlot),
-      version: this.version,
+      slotRequestedKey: new Map(this.slotRequestedKey),
     };
   }
 
@@ -179,7 +192,9 @@ export class ProgramStateStore {
     for (const [slot, key] of snap.slotToKey) this.slotToKey.set(slot, key);
     this.keyToSlot.clear();
     for (const [key, slot] of snap.keyToSlot) this.keyToSlot.set(key, slot);
-    this.version = snap.version;
+    this.slotRequestedKey.clear();
+    for (const [slot, req] of snap.slotRequestedKey) this.slotRequestedKey.set(slot, req);
+    this.provisionalKeys.clear();
     this.batchDepth = 0;
     this.stagedData = null;
     this.stagedDirtyKeys = null;
@@ -248,7 +263,6 @@ export class ProgramStateStore {
     for (const k of nextDirty) this.dirtyKeys.add(k);
     this.restoredInitialKeys.clear();
     for (const k of nextRestored) this.restoredInitialKeys.add(k);
-    this.version += 1;
     this.notify();
     return { ok: true, changed: true };
   }
@@ -256,12 +270,14 @@ export class ProgramStateStore {
   beginRenderPass(generationChanged: boolean): void {
     this.renderedKeys.clear();
     this.syncedKeysInGeneration.clear();
+    this.provisionalKeys.clear();
     this.isGenerationSync = generationChanged;
   }
 
   endRenderPass(pruneUnused: boolean): void {
     this.isGenerationSync = false;
     this.syncedKeysInGeneration.clear();
+    this.provisionalKeys.clear();
     if (!pruneUnused) return;
     for (const k of Object.keys(this.data)) {
       if (!this.renderedKeys.has(k) && !this.dirtyKeys.has(k) && !this.restoredInitialKeys.has(k)) {
@@ -311,7 +327,6 @@ export class ProgramStateStore {
             setOwnDataProp(this.data, k, checked.snapshot[k]);
           }
         }
-        this.version += 1;
         this.notify();
       }
     }
@@ -346,9 +361,10 @@ export class ProgramStateStore {
           checked.message ?? "Program state violated hard quota"
         );
       }
-      // Preserve referential identity for untouched keys while inserting cloned value for `key`.
+      // Keep live data and recorded initial default detached so in-place mutations cannot corrupt defaults.
       setOwnDataProp(this.data, key, checked.snapshot[key]);
-      this.initialDefaults.set(key, checked.snapshot[key]);
+      this.initialDefaults.set(key, clonePlainJsonValue(checked.snapshot[key], STATE_LIMITS.maxDepth));
+      this.provisionalKeys.add(key);
       this.syncedKeysInGeneration.add(key);
       return this.data[key] as T;
     }
@@ -358,7 +374,7 @@ export class ProgramStateStore {
         typeof initialValue === "function" ? (initialValue as () => T)() : initialValue;
       const checkedDefault = validateAndCloneState({ [key]: defaultResolved });
       if (checkedDefault.ok && checkedDefault.snapshot) {
-        this.initialDefaults.set(key, checkedDefault.snapshot[key]);
+        this.initialDefaults.set(key, clonePlainJsonValue(checkedDefault.snapshot[key], STATE_LIMITS.maxDepth));
       }
     }
 
@@ -380,7 +396,7 @@ export class ProgramStateStore {
           );
         }
         setOwnDataProp(this.data, key, checked.snapshot[key]);
-        this.initialDefaults.set(key, checked.snapshot[key]);
+        this.initialDefaults.set(key, clonePlainJsonValue(checked.snapshot[key], STATE_LIMITS.maxDepth));
       }
     }
 
@@ -426,7 +442,6 @@ export class ProgramStateStore {
     this.dirtyKeys.add(key);
     if (!Object.is(prev, resolved)) {
       setOwnDataProp(this.data, key, checked.snapshot[key]);
-      this.version += 1;
       this.notify();
     }
   }
@@ -439,7 +454,7 @@ export class ProgramStateStore {
 /**
  * Official React 19 `useSyncExternalStore`-backed hook for keyed top-level program state.
  * Auto-disambiguates duplicate `{ key }` claims across concurrent instances (`key`, `key:2`, ...),
- * releases claims on unmount, and preserves user edits across streaming generations.
+ * rebinds cleanly on dynamic `{ key }` changes or conditional/keyed swaps, and releases claims on unmount.
  */
 export function useNamedState<T>(
   store: ProgramStateStore,
@@ -447,12 +462,17 @@ export function useNamedState<T>(
   initialValue: T | (() => T)
 ): [T, (next: T | ((prev: T) => T)) => void] {
   const slotId = useId();
+  const [, bumpRebind] = React.useState(0);
   const key = store.claimKey(slotId, requestedKey);
   useLayoutEffect(() => {
-    store.claimKey(slotId, requestedKey);
     return () => {
       store.releaseSlot(slotId);
     };
+  }, [store, slotId]);
+  useLayoutEffect(() => {
+    if (store.reclaimIfFreed(slotId, requestedKey)) {
+      bumpRebind((n) => n + 1);
+    }
   }, [store, slotId, requestedKey]);
   store.ensureKey(key, initialValue);
   const value = useSyncExternalStore(

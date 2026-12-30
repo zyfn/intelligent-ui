@@ -16,7 +16,7 @@ export type ComponentResultEnvelope =
  * - `structuredContent`: structured JSON consumed by host / UI components (e.g. `componentResults`).
  * - `_meta`: protocol/technical metadata only.
  */
-export interface ToolTextContent {
+interface ToolTextContent {
   readonly type: "text";
   readonly text: string;
 }
@@ -54,8 +54,6 @@ export const PatchOpCode = {
   SetText: 6,
 } as const;
 
-export type PatchOpCodeValue = (typeof PatchOpCode)[keyof typeof PatchOpCode];
-
 export type PatchOp =
   | readonly [typeof PatchOpCode.CreateElement, number, string]
   | readonly [typeof PatchOpCode.CreateText, number, string]
@@ -85,13 +83,6 @@ export interface UIProgramPayload {
   readonly requiredPrimitives?: readonly string[];
   readonly fallbackMarkdown: string;
 }
-
-export type BuiltInActionType =
-  | "open_url"
-  | "open_image_lightbox"
-  | "issue_new_turn"
-  | "copy"
-  | "share";
 
 export interface ActionEnvelope {
   readonly type: string;

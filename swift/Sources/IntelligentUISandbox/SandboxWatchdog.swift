@@ -22,6 +22,8 @@ final class SandboxWatchdog: @unchecked Sendable {
     private var nextId: UInt64 = 1
     private var entries: [UInt64: Entry] = [:]
     private var backgrounded = false
+    private var pausedAt: Date?
+    private var accumulatedPausedSeconds: Double = 0
     private var observers: [NSObjectProtocol] = []
 
     init(observeLifecycle: Bool = true) {
@@ -47,8 +49,12 @@ final class SandboxWatchdog: @unchecked Sendable {
         cancelAll()
     }
 
-    var isBackgrounded: Bool {
-        lock.withLock { backgrounded }
+    /// Foreground-only monotonic clock (seconds) frozen while the app is backgrounded.
+    func activeNow() -> Double {
+        lock.withLock {
+            let ref = (pausedAt ?? Date()).timeIntervalSinceReferenceDate
+            return ref - accumulatedPausedSeconds
+        }
     }
 
     func setBackgrounded(_ isBackgrounded: Bool) {
@@ -63,6 +69,7 @@ final class SandboxWatchdog: @unchecked Sendable {
         backgrounded = isBackgrounded
         let now = Date()
         if isBackgrounded {
+            pausedAt = now
             for entry in entries.values {
                 if let item = entry.workItem {
                     itemsToCancel.append(item)
@@ -75,6 +82,10 @@ final class SandboxWatchdog: @unchecked Sendable {
                 }
             }
         } else {
+            if let pausedAt {
+                accumulatedPausedSeconds += max(0, now.timeIntervalSince(pausedAt))
+                self.pausedAt = nil
+            }
             for (id, entry) in entries {
                 let item = makeWorkItemLocked(id: id, entry: entry)
                 entry.startedAt = now

@@ -20,7 +20,6 @@ export {
   VisibilityAwareWatchdog,
   WebInteractionCapabilityGate,
   WebProgramSessionController,
-  WebWorkerSandboxHost,
   type BrowserGestureEventLike,
   type IframeSandboxHostOptions,
   type WebInteractionToken,

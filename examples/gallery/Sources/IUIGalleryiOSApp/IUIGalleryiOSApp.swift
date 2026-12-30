@@ -161,7 +161,17 @@ public struct GalleryiOSHomeView: View {
                 Section(section.localizedTitle(isEnglish: preferences.isEnglish)) {
                     ForEach(items) { item in
                         NavigationLink {
-                            GalleryiOSDetailView(item: item, preferences: preferences)
+                            GalleryiOSPresetDetailView(
+                                title: item.localizedTitle(isEnglish: preferences.isEnglish),
+                                summary: nil,
+                                pickerTitle: preferences.isEnglish ? "Example" : "示例",
+                                presets: item.presets,
+                                enabledExtended: item.enabledExtendedPrimitives,
+                                contextKeyPrefix: nil,
+                                preserveOnSameKey: true,
+                                useSizeClassBreakpoint: true,
+                                preferences: preferences
+                            )
                         } label: {
                             VStack(alignment: .leading, spacing: 5) {
                                 HStack(spacing: 8) {
@@ -210,7 +220,17 @@ public struct GalleryiOSHomeView: View {
                 Section(preferences.isEnglish ? group.titleEn : group.titleZh) {
                     ForEach(comps) { comp in
                         NavigationLink {
-                            GalleryiOSComponentDetailView(component: comp, preferences: preferences)
+                            GalleryiOSPresetDetailView(
+                                title: "\(comp.jsxName) · \(comp.localizedTitle(isEnglish: preferences.isEnglish))",
+                                summary: comp.localizedSummary(isEnglish: preferences.isEnglish),
+                                pickerTitle: "Preset",
+                                presets: comp.presets,
+                                enabledExtended: comp.enabledExtendedPrimitives,
+                                contextKeyPrefix: "ios-comp::\(comp.tag)::",
+                                preserveOnSameKey: false,
+                                useSizeClassBreakpoint: false,
+                                preferences: preferences
+                            )
                         } label: {
                             HStack {
                                 Text(comp.jsxName)
@@ -228,32 +248,50 @@ public struct GalleryiOSHomeView: View {
     }
 }
 
-private struct GalleryiOSDetailView: View {
-    let item: GalleryItem
+private struct GalleryiOSPresetDetailView: View {
+    let title: String
+    let summary: String?
+    let pickerTitle: String
+    let presets: [GalleryComponentPreset]
+    let enabledExtended: Set<PrimitiveTag>
+    let contextKeyPrefix: String?
+    let preserveOnSameKey: Bool
+    let useSizeClassBreakpoint: Bool
     @Bindable var preferences: GalleryPreferences
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @StateObject private var engine = GallerySceneEngine()
-    @State private var lightboxItem: GalleryiOSLightboxItem?
     @State private var selectedPreset = 0
+    @State private var lightboxItem: GalleryiOSLightboxItem?
+
+    private var breakpoint: HostBreakpoint {
+        useSizeClassBreakpoint && horizontalSizeClass == .regular ? .regular : .compact
+    }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                if item.presets.count > 1 {
-                    Picker(preferences.isEnglish ? "Example" : "示例", selection: $selectedPreset) {
-                        ForEach(Array(item.presets.enumerated()), id: \.element.id) { index, preset in
+                if let summary, !summary.isEmpty {
+                    Text(summary)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+
+                if presets.count > 1 {
+                    Picker(pickerTitle, selection: $selectedPreset) {
+                        ForEach(Array(presets.enumerated()), id: \.element.id) { index, preset in
                             Text(preset.localizedLabel(isEnglish: preferences.isEnglish)).tag(index)
                         }
                     }
                     .pickerStyle(.segmented)
                 }
+
                 let config = IntelligentUIRenderConfig(
                     theme: .standard,
                     strings: preferences.strings,
                     imageLoader: GalleryDemoImageLoader.shared,
                     mediaUrlPolicy: DefaultMediaUrlPolicy(allowExternalMedia: true),
-                    enabledExtendedPrimitives: item.enabledExtendedPrimitives,
+                    enabledExtendedPrimitives: enabledExtended,
                     onCallback: { [weak engine] cbId, args in
                         Task { @MainActor in engine?.dispatchCallback(callbackId: cbId, args: args) }
                     },
@@ -281,7 +319,7 @@ private struct GalleryiOSDetailView: View {
                 ? Color(red: 0.1294, green: 0.1294, blue: 0.1294)
                 : Color.white).ignoresSafeArea()
         )
-        .navigationTitle(item.localizedTitle(isEnglish: preferences.isEnglish))
+        .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { sync() }
         .onChange(of: selectedPreset) { _, _ in sync() }
@@ -291,103 +329,20 @@ private struct GalleryiOSDetailView: View {
     }
 
     private func sync() {
-        let preset = item.presets[selectedPreset]
+        guard !presets.isEmpty else { return }
+        let idx = min(max(0, selectedPreset), presets.count - 1)
+        let preset = presets[idx]
         engine.mountPrecompiled(
             payload: preset.payload,
-            contextKey: preset.id,
-            enabledExtended: item.enabledExtendedPrimitives,
-            hostContext: preferences.hostContext(breakpointOverride: horizontalSizeClass == .regular ? .regular : .compact)
+            contextKey: (contextKeyPrefix ?? "") + preset.id,
+            enabledExtended: enabledExtended,
+            hostContext: preferences.hostContext(breakpointOverride: breakpoint),
+            preserveOnSameKey: preserveOnSameKey
         )
     }
 
     private func updateContext() {
-        engine.updateHostContextIfNeeded(
-            preferences.hostContext(breakpointOverride: horizontalSizeClass == .regular ? .regular : .compact)
-        )
-    }
-}
-
-private struct GalleryiOSComponentDetailView: View {
-    let component: GalleryComponentDoc
-    @Bindable var preferences: GalleryPreferences
-
-    @StateObject private var engine = GallerySceneEngine()
-    @State private var presetIndex = 0
-    @State private var lightboxItem: GalleryiOSLightboxItem?
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                Text(component.localizedSummary(isEnglish: preferences.isEnglish))
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-
-                if component.presets.count > 1 {
-                    Picker("Preset", selection: $presetIndex) {
-                        ForEach(Array(component.presets.enumerated()), id: \.element.id) { idx, preset in
-                            Text(preset.localizedLabel(isEnglish: preferences.isEnglish)).tag(idx)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                }
-
-                let config = IntelligentUIRenderConfig(
-                    theme: .standard,
-                    strings: preferences.strings,
-                    imageLoader: GalleryDemoImageLoader.shared,
-                    mediaUrlPolicy: DefaultMediaUrlPolicy(allowExternalMedia: true),
-                    enabledExtendedPrimitives: component.enabledExtendedPrimitives,
-                    onCallback: { [weak engine] cbId, args in
-                        Task { @MainActor in engine?.dispatchCallback(callbackId: cbId, args: args) }
-                    },
-                    onAction: { [weak engine] action in
-                        Task { @MainActor in
-                            engine?.recordAction(action)
-                            if action.type == "open_image_lightbox",
-                               let src = action.payload?["src"]?.stringValue,
-                               let url = URL(string: src) {
-                                lightboxItem = GalleryiOSLightboxItem(url: url, alt: action.payload?["alt"]?.stringValue ?? "")
-                            }
-                        }
-                    }
-                )
-                IntelligentUISurfaceView(store: engine.store, fallbackMarkdown: engine.fallbackMarkdown, config: config)
-            }
-            .padding(16)
-        }
-        .sheet(item: $lightboxItem) { item in
-            GalleryiOSLightboxSheet(item: item)
-                .preferredColorScheme(.dark)
-        }
-        .background(
-            (preferences.isDarkMode
-                ? Color(red: 0.1294, green: 0.1294, blue: 0.1294)
-                : Color.white).ignoresSafeArea()
-        )
-        .navigationTitle("\(component.jsxName) · \(component.localizedTitle(isEnglish: preferences.isEnglish))")
-        .navigationBarTitleDisplayMode(.inline)
-        .onAppear { sync() }
-        .onChange(of: presetIndex) { _, _ in sync() }
-        .onChange(of: preferences.isDarkMode) { _, _ in updateContext() }
-        .onChange(of: preferences.isEnglish) { _, _ in updateContext() }
-        .onDisappear { engine.teardown() }
-    }
-
-    private func sync() {
-        guard !component.presets.isEmpty else { return }
-        let idx = min(max(0, presetIndex), component.presets.count - 1)
-        let preset = component.presets[idx]
-        engine.mountPrecompiled(
-            payload: preset.payload,
-            contextKey: "ios-comp::\(component.tag)::\(preset.id)",
-            enabledExtended: component.enabledExtendedPrimitives,
-            hostContext: preferences.hostContext(breakpointOverride: .compact),
-            preserveOnSameKey: false
-        )
-    }
-
-    private func updateContext() {
-        engine.updateHostContextIfNeeded(preferences.hostContext(breakpointOverride: .compact))
+        engine.updateHostContextIfNeeded(preferences.hostContext(breakpointOverride: breakpoint))
     }
 }
 

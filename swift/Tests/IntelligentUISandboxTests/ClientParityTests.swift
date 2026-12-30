@@ -160,6 +160,58 @@ final class ClientParityTests: XCTestCase {
 
         await ctrl.unmount()
     }
+
+    func testAuditUnmountFullResetAndStaleWhileErrorDefinitionRetention() async {
+        let sandbox = JavaScriptCoreSandbox(queueLabel: "test.parity.audit.\(UUID().uuidString)")
+        let ctrl = ProgramSessionController(contextId: "audit-\(UUID().uuidString)", sandbox: sandbox)
+
+        // 1. Mount gen 5 with a definition, unmount, then mount gen 1 -> must NOT be dropped as stale & must resend definition
+        let defCode = #"return function Greet(p) { return __iui.jsx("text", null, "hi:" + p.name); };"#
+        let gen5 = UIProgramPayload(
+            programId: "prog-reset",
+            generation: 5,
+            code: #"__iui.render(() => __iui.jsx(__iui.components.Greet, { name: "A" }));"#,
+            definitions: ["Greet": defCode],
+            fallbackMarkdown: "fb"
+        )
+        let s5 = await ctrl.load(payload: gen5)
+        XCTAssertEqual(s5.exportMarkdown(), "hi:A")
+
+        await ctrl.unmount()
+
+        let gen1 = UIProgramPayload(
+            programId: "prog-reset",
+            generation: 1,
+            code: #"__iui.render(() => __iui.jsx(__iui.components.Greet, { name: "B" }));"#,
+            definitions: ["Greet": defCode],
+            fallbackMarkdown: "fb"
+        )
+        let s1 = await ctrl.load(payload: gen1)
+        XCTAssertEqual(s1.exportMarkdown(), "hi:B", "After unmount(), same programId at lower generation must mount fresh with resent definitions")
+
+        // 2. Failed streaming frame carrying a new definition retains that definition for the subsequent frame
+        let badGen2 = UIProgramPayload(
+            programId: "prog-reset",
+            generation: 2,
+            code: #"__iui.render(() => { throw new Error("transient-stream-err"); });"#,
+            definitions: ["BadgeBox": #"return function BadgeBox() { return __iui.jsx("text", null, "retained-def"); };"#],
+            fallbackMarkdown: "fb"
+        )
+        let sBad = await ctrl.load(payload: badGen2)
+        XCTAssertEqual(sBad.exportMarkdown(), "hi:B", "Stale-while-error preserves previous valid tree")
+
+        // Gen 3 uses BadgeBox without resending definitions (simulating server deduplication)
+        let goodGen3 = UIProgramPayload(
+            programId: "prog-reset",
+            generation: 3,
+            code: #"__iui.render(() => __iui.jsx(__iui.components.BadgeBox, null));"#,
+            fallbackMarkdown: "fb"
+        )
+        let sGood = await ctrl.load(payload: goodGen3)
+        XCTAssertEqual(sGood.exportMarkdown(), "retained-def", "Definitions from failed frame must be retained and forwarded")
+
+        await ctrl.unmount()
+    }
 }
 
 private final class OSAllocatedLockedFlag: @unchecked Sendable {

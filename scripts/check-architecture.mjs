@@ -335,14 +335,13 @@ function parseQuotedOrNumericLiterals(listText) {
 
 function parseProtocolPrimitivesTs(content) {
   const startMatch = /export\s+const\s+PRIMITIVES\b[^=]*=\s*\[/.exec(content);
-  if (!startMatch) return { propsByTag: {}, enumsByKey: {}, internalPropsByTag: {}, internalEnumsByKey: {} };
+  if (!startMatch) return { propsByTag: {}, enumsByKey: {}, internalPropsByTag: {} };
   const body = extractBalancedSection(content, startMatch.index + startMatch[0].length - 1, "[", "]");
-  if (!body) return { propsByTag: {}, enumsByKey: {}, internalPropsByTag: {}, internalEnumsByKey: {} };
+  if (!body) return { propsByTag: {}, enumsByKey: {}, internalPropsByTag: {} };
 
   const propsByTag = {};
   const enumsByKey = {};
   const internalPropsByTag = {};
-  const internalEnumsByKey = {};
   let i = 0;
   while (i < body.length) {
     const braceIdx = body.indexOf("{", i);
@@ -379,20 +378,8 @@ function parseProtocolPrimitivesTs(content) {
         }
       }
     }
-
-    const internalEnumStart = /\binternalEnumValues:\s*\{/.exec(objText);
-    if (internalEnumStart) {
-      const enumBody = extractBalancedSection(objText, internalEnumStart.index + internalEnumStart[0].length - 1, "{", "}");
-      if (enumBody) {
-        const entryRe = /([A-Za-z0-9_]+)\s*:\s*\[([^\]]*)\]/g;
-        let em;
-        while ((em = entryRe.exec(enumBody)) !== null) {
-          internalEnumsByKey[`${tag}.${em[1]}`] = parseQuotedOrNumericLiterals(em[2]);
-        }
-      }
-    }
   }
-  return { propsByTag, enumsByKey, internalPropsByTag, internalEnumsByKey };
+  return { propsByTag, enumsByKey, internalPropsByTag };
 }
 
 function parseSwiftStringListDict(content, propertyName) {
@@ -544,7 +531,6 @@ function main() {
   const expectedPropsByTag = {};
   const expectedEnumsByKey = {};
   const expectedInternalPropsByTag = {};
-  const expectedInternalEnumsByKey = {};
 
   for (const p of primitivesSpec.primitives) {
     if (!p.copySemantics) {
@@ -558,13 +544,6 @@ function main() {
     expectedPropsByTag[p.tag] = propEntries.map(([k]) => k);
     if (Array.isArray(p.internalProps) && p.internalProps.length > 0) {
       expectedInternalPropsByTag[p.tag] = p.internalProps.map(String);
-    }
-    if (p.internalEnumValues && typeof p.internalEnumValues === "object") {
-      for (const [propName, vals] of Object.entries(p.internalEnumValues)) {
-        if (Array.isArray(vals) && vals.length > 0) {
-          expectedInternalEnumsByKey[`${p.tag}.${propName}`] = vals.map(String);
-        }
-      }
     }
     for (const [propName, propDef] of propEntries) {
       if (propDef && propDef.type === "enum" && Array.isArray(propDef.values)) {
@@ -638,7 +617,7 @@ function main() {
     )
   );
 
-  // 4. 33-primitive SSOT sync (tags, prop names, AND enum values) across spec, TS protocol, Swift Core, and Swift Components
+  // 4. 32-primitive SSOT sync (tags, prop names, AND enum values) across spec, TS protocol, Swift Core, and Swift Components
   const specTags = primitivesSpec.primitives.map((p) => p.tag);
   const targetSets = {};
 
@@ -667,9 +646,9 @@ function main() {
       ...checkPropAndEnumSync(
         "packages/protocol/src/primitives.ts (internal)",
         expectedInternalPropsByTag,
-        expectedInternalEnumsByKey,
+        {},
         parsedProto.internalPropsByTag,
-        parsedProto.internalEnumsByKey
+        {}
       )
     );
   }
@@ -690,12 +669,11 @@ function main() {
     const swiftProps = parseSwiftStringListDict(registryContent, "allowedPropsByTag");
     const swiftEnums = parseSwiftStringListDict(registryContent, "enumValuesByProp");
     const swiftInternalProps = parseSwiftStringListDict(registryContent, "internalPropsByTag");
-    const swiftInternalEnums = parseSwiftStringListDict(registryContent, "internalEnumValuesByProp");
-    if (!swiftProps || !swiftEnums || !swiftInternalProps || !swiftInternalEnums) {
+    if (!swiftProps || !swiftEnums || !swiftInternalProps) {
       violations.push({
         ruleId: "SWIFT_PROP_ENUM_TABLE_MISSING",
         file: "swift/Sources/IntelligentUICore/PrimitiveRegistry.swift",
-        message: "PrimitiveRegistry.swift must declare allowedPropsByTag, enumValuesByProp, internalPropsByTag, and internalEnumValuesByProp for SSOT verification",
+        message: "PrimitiveRegistry.swift must declare allowedPropsByTag, enumValuesByProp, and internalPropsByTag for SSOT verification",
       });
     } else {
       violations.push(
@@ -709,9 +687,9 @@ function main() {
         ...checkPropAndEnumSync(
           "swift/Sources/IntelligentUICore/PrimitiveRegistry.swift (internal)",
           expectedInternalPropsByTag,
-          expectedInternalEnumsByKey,
+          {},
           swiftInternalProps,
-          swiftInternalEnums
+          {}
         )
       );
     }
@@ -756,6 +734,8 @@ function main() {
     ".swift",
     ".mjs",
     ".ts",
+    ".tsx",
+    ".jsx",
     ".md",
     ".json",
   ])

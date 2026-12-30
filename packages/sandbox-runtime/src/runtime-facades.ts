@@ -1,5 +1,11 @@
 import React from "react";
-import type { ActionEnvelope, ComponentResultEnvelope, HostContext } from "@intelligent-ui/protocol";
+import {
+  validateAndCloneActionChain,
+  type ActionEnvelope,
+  type ActionGestureCapability,
+  type ComponentResultEnvelope,
+  type HostContext,
+} from "@intelligent-ui/protocol";
 import {
   ComponentErrorBoundary,
   PublicErrorBoundary,
@@ -12,8 +18,6 @@ import {
   isFatalSandboxError,
   safeKey,
   sanitizeAndHydrateJsx,
-  validateAndCloneActionChain,
-  type InteractionCapability,
 } from "./runtime-guards.js";
 import { useNamedState, type ProgramStateStore } from "./state-store.js";
 
@@ -30,7 +34,6 @@ export interface InternalStepBudget {
 
 export interface CachedDefinitionEntry {
   readonly source: string;
-  readonly factory: CompiledDefinitionRunner;
   readonly impl: ComponentFn;
 }
 
@@ -44,7 +47,7 @@ export interface FacadeContext {
   readonly componentsView: Record<string, ComponentFn>;
   readonly pendingActions: ActionEnvelope[];
   readonly nodeErrors: NodeErrorRecord[];
-  interactionCapability: InteractionCapability | null;
+  interactionCapability: ActionGestureCapability | null;
   fatalError: unknown;
   capturedRender: (() => React.ReactNode) | null;
   capturedHookSignature: string;
@@ -196,7 +199,11 @@ export function buildRuntimeFacades(ctx: FacadeContext): void {
 
   const makeUseAction = (allowOpenUrl: boolean) => () =>
     (action: ActionEnvelope): { ok: boolean; code?: string; message?: string } => {
-      const check = validateAndCloneActionChain(action, ctx.interactionCapability, allowOpenUrl);
+      const check = validateAndCloneActionChain(action, {
+        allowOpenUrl,
+        requireGestureCheck: true,
+        interactionCapability: ctx.interactionCapability,
+      });
       if (!check.ok) {
         const err = Object.assign(new Error(check.message), { code: check.code });
         if (!ctx.fatalError) ctx.fatalError = err;

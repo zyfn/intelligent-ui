@@ -45,7 +45,6 @@ export function createChatRoutes({ sessions, chat, health, models }: RouteDepend
       const session = sessions.get(match[1]);
       if (!session) return sendJson(response, 404, { error: "未找到对话。" });
       if (request.method === "GET" && !match[2]) {
-        await session.settled;
         return sendJson(response, 200, sessionSnapshot(session));
       }
       if (request.method === "POST" && match[2]) {
@@ -66,7 +65,6 @@ export function createChatRoutes({ sessions, chat, health, models }: RouteDepend
           return sendJson(response, 200, sessionSnapshot(session));
         }
         if (typeof body.title !== "string" || !body.title.trim()) return sendJson(response, 400, { error: "请输入对话名称。" });
-        await session.settled;
         session.title = body.title.trim().slice(0, 100);
         await sessions.save(session);
         return sendJson(response, 200, sessionSnapshot(session));

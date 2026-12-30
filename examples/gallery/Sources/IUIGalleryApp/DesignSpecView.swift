@@ -339,21 +339,6 @@ public struct DesignSpecView: View {
                             Spacer()
                         }
                     }
-                    ForEach(PrimitiveRegistry.internalEnumValuesByProp.keys.sorted(), id: \.self) { key in
-                        let vals = (PrimitiveRegistry.internalEnumValuesByProp[key] ?? []).joined(separator: ", ")
-                        HStack {
-                            Text(key)
-                                .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                                .frame(width: 132, alignment: .leading)
-                            Text("internalEnumValues: [\(vals)]")
-                                .font(.system(size: 11.5, design: .monospaced))
-                                .foregroundStyle(.secondary)
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 2)
-                                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-                            Spacer()
-                        }
-                    }
                 }
             }
 

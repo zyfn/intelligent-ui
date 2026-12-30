@@ -7,7 +7,7 @@ import type { VNodeCreateElement } from "./chart-table.js";
  * Legacy short aliases preserved for 100% compatibility with earlier semantic icon names
  * that differ from canonical Lucide names.
  */
-export const LEGACY_ICON_ALIASES: Readonly<Record<string, string>> = {
+const LEGACY_ICON_ALIASES: Readonly<Record<string, string>> = {
   close: "x",
   "cloud-bolt": "cloud-lightning",
   location: "navigation",
@@ -77,7 +77,7 @@ function getLucideIndex(): LucideIndex {
 export const WEB_ICON_NAMES: readonly string[] = getLucideIndex().names;
 
 /** Resolve any Lucide kebab-case name (or official/legacy alias) to its `IconNode` tuple array. */
-export function resolveLucideIconNode(rawName: string): IconNode | undefined {
+function resolveLucideIconNode(rawName: string): IconNode | undefined {
   const trimmed = rawName.trim().toLowerCase().replace(/_/g, "-");
   if (!trimmed || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(trimmed)) return undefined;
   const mapped = LEGACY_ICON_ALIASES[trimmed] ?? trimmed;
@@ -89,7 +89,7 @@ function str(val: PropValue | undefined, fallback = ""): string {
   return typeof val === "string" ? val : typeof val === "number" ? String(val) : fallback;
 }
 
-export function renderIconSvg<TNode>(
+function renderIconSvg<TNode>(
   name: string,
   sizePx: number,
   color: string,

@@ -87,7 +87,7 @@ struct MapPrimitiveView: View {
             let matching = allRoutes.filter { $0.group == grp }
             return matching.isEmpty && allRoutes.allSatisfy({ $0.group == nil }) ? [] : matching
         } ?? allRoutes
-        let routeRequest = MapRouteRequest(routes: visibleRoutes, displayCRS: crs)
+        let routeRequest = MapRouteRequest(routes: visibleRoutes)
         let cornerRadius = max(CGFloat(config.tokens.radiusCard), 20)
         let cardShape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         let minMapHeight: CGFloat = groups.count > 1 ? 360 : 320
@@ -605,6 +605,7 @@ struct MapPrimitiveView: View {
     func parseMarkers(crs: String) -> [MarkerPlace] {
         guard let arr = element.props["markers"]?.arrayValue else { return [] }
         var out: [MarkerPlace] = []
+        var seenIds = Set<String>()
         for (idx, item) in arr.enumerated() {
             guard let obj = item.objectValue,
                   let lat = obj["lat"]?.numberValue ?? obj["latitude"]?.numberValue,
@@ -612,7 +613,9 @@ struct MapPrimitiveView: View {
                   lat.isFinite, lng.isFinite, (-90...90).contains(lat), (-180...180).contains(lng) else {
                 continue
             }
-            let id = obj["id"]?.displayString ?? "pin-\(idx)"
+            let rawId = obj["id"]?.displayString.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let baseId = rawId.isEmpty ? "pin-\(idx)" : rawId
+            let id = seenIds.insert(baseId).inserted ? baseId : "\(baseId)#\(idx)"
             let trim: (PropValue?) -> String? = { val in
                 guard let s = val?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty else { return nil }
                 return s

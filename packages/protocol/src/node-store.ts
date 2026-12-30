@@ -49,13 +49,12 @@ export class VirtualNodeStore {
   getMessageSegments(): readonly MessageSegment[] {
     if (this.roots.length === 0) return [];
     let topLevel: readonly number[] = this.roots;
-    if (topLevel.length === 1 && this.hasMessageBreakInTransparentRoot(topLevel[0]!, 0)) {
+    if (topLevel.length === 1 && this.hasDirectTransparentMessageBreak(topLevel[0]!, 0)) {
       let depth = 0;
       while (topLevel.length === 1 && depth < 4) {
         const el = this.nodes.get(topLevel[0]!);
         if (!el || el.kind !== "element") break;
-        const isTransparent = el.type === "col" || (el.type === "card" && el.props.variant === "clear");
-        if (!isTransparent || !this.hasMessageBreakInTransparentRoot(el.id, 0)) break;
+        if (!this.isTransparentContainer(el) || !this.hasDirectTransparentMessageBreak(el.id, 0)) break;
         topLevel = el.children;
         depth += 1;
       }
@@ -85,15 +84,30 @@ export class VirtualNodeStore {
     return segments;
   }
 
-  private hasMessageBreakInTransparentRoot(id: number, depth: number): boolean {
+  private isTransparentContainer(node: VirtualElementNode): boolean {
+    if (node.type === "card") return node.props.variant === "clear";
+    if (node.type !== "col") return false;
+    return (
+      (node.props.surface === undefined || node.props.surface === "clear") &&
+      (node.props.border === undefined || node.props.border === "none") &&
+      (node.props.padding === undefined || node.props.padding === "none") &&
+      (node.props.radius === undefined || node.props.radius === "none")
+    );
+  }
+
+  private hasDirectTransparentMessageBreak(id: number, depth: number): boolean {
     if (depth > 4) return false;
     const node = this.nodes.get(id);
-    if (!node || node.kind !== "element") return false;
-    if (node.type === "message-break") return true;
-    if (node.type !== "col" && !(node.type === "card" && node.props.variant === "clear")) {
-      return false;
+    if (!node || node.kind !== "element" || !this.isTransparentContainer(node)) return false;
+    if (
+      node.children.some((cid) => {
+        const child = this.nodes.get(cid);
+        return child?.kind === "element" && child.type === "message-break";
+      })
+    ) {
+      return true;
     }
-    return node.children.some((cid) => this.hasMessageBreakInTransparentRoot(cid, depth + 1));
+    return node.children.length === 1 && this.hasDirectTransparentMessageBreak(node.children[0]!, depth + 1);
   }
 
   private isEmptySegmentNode(id: number, depth: number, segmented = true): boolean {

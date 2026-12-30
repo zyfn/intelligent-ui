@@ -1,5 +1,6 @@
 import { generate } from "astring";
 import {
+  FORBIDDEN_OBJECT_KEYS,
   resolvePrimitiveTag,
   STATE_LIMITS,
   type ComponentResultEnvelope,
@@ -9,6 +10,7 @@ import { runIsolatedDryRun } from "./dry-run.js";
 import {
   collectHostComponentLocalJsxTags,
   CompilerError,
+  parseJsxModule,
   parseRestrictedMdx,
   validateAst,
   type AstNode,
@@ -365,8 +367,6 @@ function unwrapExportNamedDeclaration(stmt: AstNode): AstNode {
   return stmt.type === "ExportNamedDeclaration" ? (stmt.declaration as AstNode) : stmt;
 }
 
-const SAFE_STATIC_MEMBER_FORBIDDEN = new Set(["__proto__", "constructor", "prototype"]);
-
 /** Rewrites computed `obj[expr]` and `{ [expr]: x } = obj` to wrap dynamic keys with `__iui.safeKey(expr)`. */
 function guardDynamicMemberAccess(ast: AstNode): AstNode {
   const isSafeStaticKey = (prop: AstNode | undefined): boolean =>
@@ -374,7 +374,7 @@ function guardDynamicMemberAccess(ast: AstNode): AstNode {
       prop &&
         prop.type === "Literal" &&
         (typeof prop.value === "number" ||
-          (typeof prop.value === "string" && !SAFE_STATIC_MEMBER_FORBIDDEN.has(prop.value)))
+          (typeof prop.value === "string" && !FORBIDDEN_OBJECT_KEYS.has(prop.value)))
     );
 
   const wrapSafeKey = (expr: AstNode): AstNode => ({
@@ -438,7 +438,7 @@ function compileComponentDefinition(
   allComponentNames: ReadonlySet<string>,
   maxSteps: number
 ): string {
-  const compAst = parseRestrictedMdx(`const __def = ${decl.source};`);
+  const compAst = parseJsxModule(`const __def = ${decl.source};`);
   const varDecl = (compAst.body as AstNode[])?.[0];
   const initExpr = ((varDecl?.declarations as AstNode[])?.[0]?.init as AstNode | undefined);
   if (!initExpr) {

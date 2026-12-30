@@ -102,7 +102,7 @@ public final class IntelligentUISessionRuntime: ObservableObject {
             return
         }
 
-        if !sameProgram && inFlightProgramId != payload.programId {
+        if (mountedProgramId != nil && !sameProgram) || (inFlightProgramId != nil && inFlightProgramId != payload.programId) {
             teardown()
         }
         if fallbackMarkdown != payload.fallbackMarkdown { fallbackMarkdown = payload.fallbackMarkdown }
@@ -153,7 +153,9 @@ public final class IntelligentUISessionRuntime: ObservableObject {
                 self.inFlightGeneration = nil
             }
             self.mountedProgramId = payload.programId
-            self.appliedGeneration = max(self.appliedGeneration, payload.generation)
+            if nextStore.surfaceState.lastError == nil && nextStore.generation >= payload.generation {
+                self.appliedGeneration = max(self.appliedGeneration, payload.generation)
+            }
             self.store = nextStore
             await self.drainSideEffects(from: activeController)
         }

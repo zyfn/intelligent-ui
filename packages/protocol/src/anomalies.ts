@@ -25,7 +25,7 @@ const IGNORED_PROP_KEYS: ReadonlySet<string> = new Set([
   "url",
 ]);
 
-export interface DetectRenderAnomaliesOptions {
+interface DetectRenderAnomaliesOptions {
   readonly extraTagNames?: readonly string[];
 }
 
