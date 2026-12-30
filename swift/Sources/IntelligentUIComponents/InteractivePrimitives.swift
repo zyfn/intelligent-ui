@@ -15,6 +15,8 @@ struct ButtonPrimitiveView: View {
         let colorName = element.props["color"]?.stringValue ?? "primary"
         let pill = element.props["pill"]?.boolValue ?? false
         let block = forceBlock || element.props["block"]?.boolValue == true
+        let cardPill = cardDepth > 0 && pill && !block && element.props["action"] != nil
+            && element.parentId.flatMap { store.element(for: $0) }?.type == "row"
         let label = element.props["label"]?.stringValue ?? store.collectPlainText(nodeId: element.id)
         let trimmedLabel = label.trimmingCharacters(in: .whitespacesAndNewlines)
         let iconStartName = element.props["iconStart"]?.stringValue.flatMap { name in
@@ -134,7 +136,8 @@ struct ButtonPrimitiveView: View {
                 .fixedSize(horizontal: !block, vertical: false)
                 .padding(.horizontal, pill ? 16 : 14)
                 .padding(.vertical, pill ? 8.5 : 7.5)
-                .frame(minWidth: block ? nil : 44, maxWidth: block ? .infinity : nil, minHeight: 44)
+                .frame(minWidth: block ? nil : (cardPill ? 38 : 44), maxWidth: block ? .infinity : nil,
+                       minHeight: cardPill ? 36 : 44)
                 .foregroundStyle(variant == "solid" ? solidForeground : nonSolidForeground)
                 .background(buttonBackground(variant: variant, colorName: colorName, solidFill: solidFill), in: shape)
                 .overlay {

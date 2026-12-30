@@ -479,7 +479,6 @@ struct MapTeardropMarkerView: View {
     let selected: Bool
     var showLabel: Bool = true
     let labelHeight: CGFloat
-    let accent: Color
 
     @Environment(\.colorScheme) private var colorScheme
 
@@ -498,9 +497,8 @@ struct MapTeardropMarkerView: View {
 
     var body: some View {
         let width = Self.pinWidth(selected: selected)
-        let paper: Color = colorScheme == .dark ? .black : .white
-        let fill = selected ? accent : paper
-        let ink = selected ? paper : accent
+        let fill = selected ? Color.white : Color.black
+        let ink = selected ? Color.black : Color.white
         let labelInk = colorScheme == .dark ? Color.white : Color.black
         let labelHalo = colorScheme == .dark ? Color.black : Color.white
         let pin = MapTeardropPinShape()

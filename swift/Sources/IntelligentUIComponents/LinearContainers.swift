@@ -33,6 +33,7 @@ struct RowPrimitiveView: View {
     let config: IntelligentUIRenderConfig
 
     @Environment(\.iuiInsideRow) private var insideRow
+    @Environment(\.iuiCardDepth) private var cardDepth
     @State private var viewport: CGFloat = 0
     @State private var advance = false
     @Environment(\.layoutDirection) private var direction
@@ -121,6 +122,8 @@ struct RowPrimitiveView: View {
                 }
             } else if justify == "between", element.children.count == 2, childElements.count == 2,
                       childElements[1].type == "button", childElements[1].props["block"]?.boolValue != true,
+                      // Card actions share the original horizontal row with their value.
+                      !(cardDepth > 0 && childElements[1].props["pill"]?.boolValue == true && childElements[1].props["action"] != nil),
                       ["text", "col", "title"].contains(childElements[0].type) {
                 // Natural-size the value and action as a pair. When they cannot
                 // both fit, retain the value and give the action its own line.

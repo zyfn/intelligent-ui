@@ -1409,9 +1409,13 @@ test("Overnight connections retain both terminals, while forecasts label units a
   });
   const {store,ops}=renderPayloadToStore(payload);
   const displayed=JSON.stringify(ops);
-  for (const word of ["上海浦东国际机场 T2","成都天府国际机场 T2","次日到达","10 月 17 日","直达","2 日预报","最高 / 最低","60%","湿度 78%","风速 15 km/h"]) {
+  for (const word of ["上海浦东国际机场 T2","成都天府国际机场 T2","+1天","10 月 17 日","直达","2 日预报","最高 / 最低","60%","湿度 78%","风速 15 km/h"]) {
     assert.ok(displayed.includes(word),word);
   }
+  const offset = store.findElementsByType("text").filter(node=>store.collectPlainText(node.id)==="+1天");
+  assert.equal(offset.length,1);
+  assert.equal(offset[0].props.variant,"micro");
+  assert.equal(offset[0].props.color,"warning");
   assert.ok(!displayed.includes("120%"));
   assert.equal(store.findElementsByType("chart").length,0);
 });

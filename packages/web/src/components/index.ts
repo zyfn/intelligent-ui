@@ -77,6 +77,17 @@ export function renderStoreToVNode<TNode>(
     return n.kind === "element" ? n.type : "text";
   };
 
+  const isCardPill = (button: VirtualElementNode): boolean => {
+    if (!bool(button.props.pill) || bool(button.props.block) || !button.props.action) return false;
+    let parent = store.getNode(button.parentId ?? -1);
+    if (parent?.kind !== "element" || parent.type !== "row") return false;
+    while (parent?.kind === "element") {
+      if (parent.type === "card") return true;
+      parent = store.getNode(parent.parentId ?? -1);
+    }
+    return false;
+  };
+
   const renderVStack = (
     childIds: readonly number[],
     align: string,
@@ -103,7 +114,8 @@ export function renderStoreToVNode<TNode>(
   const renderHStack = (el: VirtualElementNode): TNode => {
     const scrollable = bool(el.props.scrollable);
     const last = store.getNode(el.children[1] ?? -1);
-    const actionPair = el.children.length === 2 && el.props.justify === "between" && last?.kind === "element" && last.type === "button";
+    const actionPair = el.children.length === 2 && el.props.justify === "between" && last?.kind === "element" && last.type === "button"
+      && !isCardPill(last);
     const wrap = !scrollable && (str(el.props.wrap) === "wrap" || actionPair);
     const explicitGap = resolveScalePx(el.props.gap, tokens);
     const box = containerStyle(el, tokens, nodeType);
@@ -471,6 +483,7 @@ export function renderStoreToVNode<TNode>(
         const iconEnd = str(el.props.iconEnd);
         const tint = colorName === "danger" ? resolveSemanticColor("danger", tokens) : colorName === "secondary" ? tokens.textSecondary : tokens.accentColor;
         const isBlockGhost = variant === "ghost" && bool(el.props.block);
+        const cardPill = insideRow && isCardPill(el);
         const cb = isCallbackHandle(el.props.onClick) ? el.props.onClick.$cb : undefined;
         const declAction = parseDeclarativeAction(el.props.action);
         const iconColor = isBlockGhost ? tokens.textTertiary : variant === "solid" ? tokens.onAccentColor : tint;
@@ -493,8 +506,8 @@ export function renderStoreToVNode<TNode>(
             },
             style: {
               display: "inline-flex",
-              minHeight: "44px",
-              minWidth: "44px",
+              minHeight: cardPill ? undefined : "44px",
+              minWidth: cardPill ? undefined : "44px",
               boxSizing: "border-box",
               alignItems: "center",
               justifyContent: isBlockGhost ? "space-between" : "center",

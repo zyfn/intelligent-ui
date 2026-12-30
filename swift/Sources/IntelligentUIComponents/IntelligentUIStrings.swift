@@ -153,7 +153,7 @@ public struct IntelligentUIStrings: Sendable, Equatable {
 
     var mapSketch: String {
         Bundle.main.localizedString(forKey: "IntelligentUI.map.schematic",
-            value: usesChineseHints ? "虚线为示意" : "Schematic route", table: nil)
+            value: usesChineseHints ? "连线为示意" : "Schematic route", table: nil)
     }
 
     var mapUnverified: String {

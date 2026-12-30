@@ -390,7 +390,7 @@ export function renderMapElement<TNode>(
           if (validPoint(la, ln)) pts.push([la, ln]);
         }
       }
-      const mode = str(r.mode, "line");
+      const mode = str(r.mode, "walking");
       const raw = str(r.color).trim();
       const color = /^#(?:[a-f0-9]{3,4}|[a-f0-9]{6}|[a-f0-9]{8})$/i.test(raw)
         ? raw
@@ -484,7 +484,7 @@ export function renderMapElement<TNode>(
       strokeWidth: 2.6,
       strokeLinecap: "round",
       strokeLinejoin: "round",
-      strokeDasharray: "5 5",
+      strokeDasharray: r.mode === "walking" || !markers.length ? "5 5" : undefined,
       opacity: 0.9,
     });
   });
@@ -515,38 +515,25 @@ export function renderMapElement<TNode>(
     const active = standalone ? indices.some((i) => i % 2 === 0) : indices[0] === 0;
     const terminal = [...new Set(indices.map((i) => (i % 2 ? "B" : "A")))].sort().join("·");
     const number = standalone ? terminal : order.length > 3 ? order[0] + " +" + (order.length - 1) : order.join(" · ");
-    const width = Math.max(27, number.length * 6 + 12);
+    const name = marks[indices[0]!]!.title;
     const fill = active ? tokens.accentColor : tokens.cardSurface;
     return h(
       "g",
       {
         key: "pin-" + indices[0],
-        ...(standalone ? { "data-endpoint": terminal } : { "data-stops": order.join(",") }),
+        ...(standalone ? { "data-endpoint": terminal } : { "data-stops": order.join(","), "data-marker-id": markers[indices[0]!]!.id }),
         "aria-label": title,
       },
       h("title", {}, title),
-      h("rect", {
-        x: x - width / 2,
-        y: y - 13,
-        width,
-        height: 26,
-        rx: 13,
-        fill,
-        stroke: tokens.accentColor,
-        strokeWidth: 1.5,
-      }),
-      h(
-        "text",
-        {
-          x,
-          y: y + 4,
-          textAnchor: "middle",
-          fill: active ? tokens.onAccentColor : tokens.textPrimary,
-          fontSize: 12,
-          fontWeight: 600,
-        },
-        number,
-      ),
+      h("circle", { cx: x.toFixed(1), cy: y.toFixed(1), r: Math.max(11, number.length * 3), fill, stroke: tokens.accentColor, strokeWidth: 2 }),
+      h("text", {
+        x: x.toFixed(1), y: (y + 3.5).toFixed(1), textAnchor: "middle",
+        fill: active ? tokens.onAccentColor : tokens.textPrimary, fontSize: 10, fontWeight: 700,
+      }, number),
+      standalone ? null : h("text", {
+        x: x.toFixed(1), y: (y + 23).toFixed(1), textAnchor: "middle",
+        fill: tokens.textPrimary, fontSize: 9.5, fontWeight: 600,
+      }, name.length > 16 ? name.slice(0, 15) + "…" : name),
     );
   });
 
@@ -555,7 +542,7 @@ export function renderMapElement<TNode>(
     {
       viewBox: `0 0 ${W} ${H}`,
       role: "img",
-      "aria-label": markers.length > 0 ? `Schematic map showing ${markers.map((m) => m.title).join(", ")}` : "Schematic map",
+      "aria-label": markers.length > 0 ? `Schematic map showing ${markers.map((m) => m.title).join(", ")}` : "Schematic only",
       style: { width: "100%", height: "200px", display: "block", background: tokens.cardSoftSurface },
     },
     ...gridLines,
@@ -570,9 +557,9 @@ export function renderMapElement<TNode>(
           {
             style: {
               display: "flex",
-              flexDirection: "column",
-              overflowY: "auto",
-              maxHeight: "320px",
+              flexDirection: "row",
+              overflowX: "auto",
+              gap: `${tokens.spacing.sm}px`,
               padding: `${tokens.spacing.sm}px ${tokens.spacing.md}px`,
               borderTop: `0.5px solid ${tokens.cardBorder}`,
               background: tokens.cardSurface,
@@ -580,10 +567,10 @@ export function renderMapElement<TNode>(
           },
           ...markers.map((m, idx) =>
             h(
-              markerClickCb === undefined ? "div" : "button",
+              "button",
               {
                 key: `poi-${m.id}-${idx}`,
-                type: markerClickCb === undefined ? undefined : "button",
+                type: "button",
                 "data-iui": "map-poi",
                 "data-marker-id": m.id,
                 ...(emitInteractiveAttributes && markerClickCb !== undefined
@@ -596,13 +583,11 @@ export function renderMapElement<TNode>(
                   flex: "0 0 auto",
                   display: "inline-flex",
                   alignItems: "center",
-                  gap: "10px",
-                  minHeight: "44px",
-                  fontFamily: "inherit",
-                  padding: "7px 0",
-                  border: "none",
-                  borderTop: idx ? "0.5px solid " + tokens.separatorColor : "none",
-                  background: tokens.cardSurface,
+                  gap: "6px",
+                  padding: "6px 10px",
+                  borderRadius: `${tokens.radiusMedium}px`,
+                  border: `0.5px solid ${tokens.cardBorder}`,
+                  background: tokens.cardSoftSurface,
                   color: tokens.textPrimary,
                   cursor: markerClickCb !== undefined ? "pointer" : "default",
                   textAlign: "left",
@@ -612,8 +597,8 @@ export function renderMapElement<TNode>(
                 "span",
                 {
                   style: {
-                    width: "24px",
-                    height: "24px",
+                    width: "18px",
+                    height: "18px",
                     borderRadius: "999px",
                     background: tokens.accentColor,
                     color: tokens.onAccentColor,
@@ -625,25 +610,18 @@ export function renderMapElement<TNode>(
                     flexShrink: 0,
                   },
                 },
-                String(idx + 1),
+                String(idx + 1)
               ),
               h(
                 "span",
-                { style: { display: "flex", flexDirection: "column", gap: "3px", lineHeight: 1.4 } },
-                h("span", { style: { fontSize: `${tokens.bodySize - 1}px`, fontWeight: 600 } }, m.title),
+                { style: { display: "flex", flexDirection: "column", lineHeight: 1.25 } },
+                h("span", { style: { fontSize: `${tokens.microSize + 1}px`, fontWeight: 600 } }, m.title),
                 m.subtitle
                   ? h("span", { style: { fontSize: `${tokens.microSize}px`, color: tokens.textSecondary } }, m.subtitle)
-                  : null,
-              ),
-              m.group
-                ? h(
-                    "span",
-                    { style: { fontSize: tokens.microSize + "px", marginInlineStart: "auto", color: tokens.textSecondary } },
-                    m.group,
-                  )
-                : null,
-            ),
-          ),
+                  : null
+              )
+            )
+          )
         )
       : null;
 
@@ -665,16 +643,6 @@ export function renderMapElement<TNode>(
       },
     },
     mapSvg,
-    routes.length
-      ? h(
-          "div",
-          {
-            "data-iui": "map-legend",
-            style: { padding: "6px 12px", fontSize: tokens.captionSize + "px", color: tokens.textSecondary },
-          },
-          standalone ? "A · Start   B · End   —   Schematic only" : "Dashed lines indicate order only",
-        )
-      : null,
-    poiStrip,
+    poiStrip
   );
 }
