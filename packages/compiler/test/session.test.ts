@@ -728,4 +728,72 @@ test("Handoff: interactive branch pruning, dynamic Fail-Open, configurable onlyW
   assert.equal(codesById.missingId, "MISSING_COMPONENT_RESULT");
   assert.equal(codesById.stillLoading, "PENDING_COMPONENT_RESULT");
   assert.equal(codesById.badOne, "INVALID_COMPONENT_RESULT");
+  assert.equal(diagUi.lastFellBackToMarkdown, false);
+});
+
+test("UISession skips text throttle on componentResults updates and exposes lastFellBackToMarkdown", async () => {
+  const ItemCard = defineComponent({
+    props: { id: { type: "string", required: true } },
+    source: `(props) => {
+      const env = useComponentResult(props.id);
+      if (env.status === "pending") return <Text>Loading...</Text>;
+      if (env.status !== "resolved") return <Text>Unavailable</Text>;
+      return <Text>{String(env.state.title)}</Text>;
+    }`,
+  });
+
+  // 1. Data update via setComponentResults bypasses throttleMs while plain text remains throttled
+  let now = 1000;
+  const ui = createUISession({
+    programId: "data-no-throttle",
+    throttleMs: 150,
+    now: () => now,
+    components: { ItemCard },
+    componentResults: { item1: { status: "pending" } },
+  });
+  const f1 = ui.push('<Col><ItemCard id="item1" /></Col>');
+  assert.ok(f1);
+  assert.deepEqual(f1.componentResults?.item1, { status: "pending" });
+
+  // Plain text delta at +10ms is still throttled
+  now = 1010;
+  assert.equal(ui.push("\n\nExtra text"), null);
+
+  // Host injects fresh componentResults at +20ms -> push("") bypasses throttleMs immediately
+  now = 1020;
+  ui.setComponentResults({ item1: { status: "resolved", state: { title: "Kyoto Ryokan" } } });
+  const f2 = ui.push("");
+  assert.ok(f2, "Data update must bypass text throttleMs");
+  assert.equal(f2.generation, 2);
+  assert.deepEqual(f2.componentResults?.item1, { status: "resolved", state: { title: "Kyoto Ryokan" } });
+
+  // Subsequent plain text delta at +30ms (only 10ms after f2) is throttled again
+  now = 1030;
+  assert.equal(ui.push(" more"), null);
+
+  const okFinal = ui.finish();
+  assert.ok(okFinal);
+  assert.equal(ui.lastFellBackToMarkdown, false);
+
+  // 2. finish() sets lastFellBackToMarkdown=true on fallbackOnError, false when fallbackOnError=false
+  const badFallback = createUISession({ programId: "fb-true", throttleMs: 0, fallbackOnError: true });
+  badFallback.push("<UnknownWidget />");
+  const fbPayload = badFallback.finish("Safe fallback text");
+  assert.ok(fbPayload);
+  assert.equal(badFallback.lastFellBackToMarkdown, true);
+  badFallback.reset();
+  assert.equal(badFallback.lastFellBackToMarkdown, false);
+
+  const badNoFallback = createUISession({ programId: "fb-false", throttleMs: 0, fallbackOnError: false });
+  badNoFallback.push("<UnknownWidget />");
+  assert.equal(badNoFallback.finish("Safe fallback text"), null);
+  assert.equal(badNoFallback.lastFellBackToMarkdown, false);
+
+  // 3. finishWithRepair() mirrors outcome.fellBackToMarkdown
+  const repairSession = createUISession({ programId: "fb-repair", throttleMs: 0 });
+  repairSession.push("<UnknownWidget />");
+  const repairOut = await repairSession.finishWithRepair();
+  assert.ok(repairOut);
+  assert.equal(repairOut.fellBackToMarkdown, true);
+  assert.equal(repairSession.lastFellBackToMarkdown, true);
 });

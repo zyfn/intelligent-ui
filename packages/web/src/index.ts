@@ -23,6 +23,7 @@ export {
   type BrowserGestureEventLike,
   type IframeSandboxHostOptions,
   type WebInteractionToken,
+  type WebProgramSessionControllerOptions,
   type WebSandboxHostContract,
   type WebSandboxStepResult,
 } from "./sandbox/index.js";

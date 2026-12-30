@@ -10,11 +10,11 @@ import {
   WebProgramSessionController,
 } from "@intelligent-ui/web";
 import type { ActionEnvelope, HostContext, UIProgramPayload } from "@intelligent-ui/protocol";
-import runtime from "../../../../../../packages/sandbox-runtime/dist/sandbox-runtime.js?raw";
+import { SANDBOX_RUNTIME_SOURCE } from "@intelligent-ui/sandbox-runtime/source";
 import { MessageActions } from "./MessageActions";
 import { useFrame } from "./program-stream";
 
-const sandbox = IframeSandboxHost.fromBundleSource(runtime);
+const sandbox = IframeSandboxHost.fromBundleSource(SANDBOX_RUNTIME_SOURCE);
 if (typeof document !== "undefined") {
   void sandbox.prewarm().catch(() => {});
 }

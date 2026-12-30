@@ -19,7 +19,10 @@ export {
   type BrowserGestureEventLike,
   type WebInteractionToken,
 } from "./interaction.js";
-export { WebProgramSessionController } from "./session-controller.js";
+export {
+  WebProgramSessionController,
+  type WebProgramSessionControllerOptions,
+} from "./session-controller.js";
 export { VisibilityAwareWatchdog } from "./watchdog.js";
 
 export interface WebSandboxStepResult {

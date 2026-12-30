@@ -39,6 +39,7 @@ public final class IntelligentUISessionRuntime: ObservableObject {
     private var lastHostContext: HostContext?
     private var lastComponentResults: [String: ComponentResultEnvelope]?
     private var deliveredActionCount: Int = 0
+    private var lastObservedProgramState: [String: PropValue]?
     private var lastReportedProgramState: [String: PropValue]?
     // A StateObject outlives reconstruction of the containing SwiftUI value.
     // Keep only an identity here, never the loader or its credentials.
@@ -78,7 +79,8 @@ public final class IntelligentUISessionRuntime: ObservableObject {
     public func apply(
         payload: UIProgramPayload,
         hostContext: HostContext,
-        componentResultsOverride: [String: ComponentResultEnvelope]? = nil
+        componentResultsOverride: [String: ComponentResultEnvelope]? = nil,
+        initialProgramState: [String: PropValue]? = nil
     ) {
         let sameProgram = mountedProgramId == payload.programId
         if sameProgram && payload.generation < appliedGeneration { return }
@@ -111,7 +113,7 @@ public final class IntelligentUISessionRuntime: ObservableObject {
         if let existing = controller {
             activeController = existing
         } else {
-            let initial = pendingInitialProgramState
+            let initial = initialProgramState ?? pendingInitialProgramState
             pendingInitialProgramState = nil
             let created = ProgramSessionController(
                 contextId: "iui::\(payload.programId)::\(UUID().uuidString)",
@@ -191,6 +193,9 @@ public final class IntelligentUISessionRuntime: ObservableObject {
             pendingInitialProgramState = programState
             return
         }
+        if activeOperationCount == 0, lastObservedProgramState == programState {
+            return
+        }
         enqueueOperation(expectedController: activeController) { [weak self] in
             let nextStore = await activeController.updateProgramState(programState)
             guard let self, self.controller === activeController else { return }
@@ -253,6 +258,8 @@ public final class IntelligentUISessionRuntime: ObservableObject {
         mountedProgramId = nil
         appliedGeneration = -1
         deliveredActionCount = 0
+        pendingInitialProgramState = nil
+        lastObservedProgramState = nil
         lastReportedProgramState = nil
         lastComponentResults = nil
         lastHostContext = nil
@@ -275,15 +282,14 @@ public final class IntelligentUISessionRuntime: ObservableObject {
                 onAction?(action)
             }
         }
-        if let onProgramStateChange {
-            // Every successful patch already carries a validated flat state snapshot.
-            // Avoid a second full RPC just to notify the observer.
-            let state = await activeController.programState ?? [:]
-            guard self.controller === activeController else { return }
-            if state != lastReportedProgramState {
-                lastReportedProgramState = state
-                onProgramStateChange(state)
-            }
+        // Every successful patch already carries a validated flat state snapshot.
+        // Avoid a second full RPC just to observe/notify state changes.
+        let state = await activeController.programState ?? [:]
+        guard self.controller === activeController else { return }
+        lastObservedProgramState = state
+        if let onProgramStateChange, state != lastReportedProgramState {
+            lastReportedProgramState = state
+            onProgramStateChange(state)
         }
     }
 }
@@ -317,6 +323,8 @@ public struct IntelligentUIView: View {
     public let baseURL: URL?
     public let enabledExtendedPrimitives: Set<PrimitiveTag>
     public let componentResults: [String: ComponentResultEnvelope]?
+    public let programState: [String: PropValue]?
+    private let initialProgramState: [String: PropValue]?
     public let onAction: @MainActor (ActionEnvelope) -> Void
 
     private var onImagePreviewHandler: (@Sendable (URL, String) -> Void)?
@@ -340,6 +348,7 @@ public struct IntelligentUIView: View {
         baseURL: URL? = nil,
         enabledExtendedPrimitives: Set<PrimitiveTag> = PrimitiveRegistry.defaultEnabledExtendedTags,
         componentResults: [String: ComponentResultEnvelope]? = nil,
+        programState: [String: PropValue]? = nil,
         initialProgramState: [String: PropValue]? = nil,
         sandbox: JavaScriptCoreSandbox = .shared,
         onAction: @escaping @MainActor (ActionEnvelope) -> Void = { _ in }
@@ -352,12 +361,14 @@ public struct IntelligentUIView: View {
         self.baseURL = baseURL
         self.enabledExtendedPrimitives = enabledExtendedPrimitives
         self.componentResults = componentResults
+        self.programState = programState
+        self.initialProgramState = initialProgramState
         self.onAction = onAction
         _runtime = StateObject(
             wrappedValue: IntelligentUISessionRuntime(
                 sandbox: sandbox,
                 enabledExtended: enabledExtendedPrimitives,
-                initialProgramState: initialProgramState
+                initialProgramState: programState ?? initialProgramState
             )
         )
     }
@@ -439,6 +450,11 @@ public struct IntelligentUIView: View {
                 runtime.updateComponentResults(next)
             }
         }
+        .onChange(of: programState) { _, next in
+            if let next {
+                runtime.updateProgramState(next)
+            }
+        }
         .onChange(of: currentHostContext) { _, next in
             runtime.updateHostContext(next)
         }
@@ -450,7 +466,8 @@ public struct IntelligentUIView: View {
         runtime.apply(
             payload: payload,
             hostContext: currentHostContext,
-            componentResultsOverride: componentResults
+            componentResultsOverride: componentResults,
+            initialProgramState: programState ?? initialProgramState
         )
     }
 }

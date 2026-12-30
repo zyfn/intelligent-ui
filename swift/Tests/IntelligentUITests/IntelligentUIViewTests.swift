@@ -220,3 +220,68 @@ func messageBreakSharedStateAndSegments() async throws {
 
     runtime.teardown()
 }
+
+@MainActor
+@Test("IntelligentUIView and IntelligentUISessionRuntime sync live programState and apply fresh initialProgramState across programId reuse")
+func intelligentUIViewProgramStateSyncAndReuse() async throws {
+    let sandbox = JavaScriptCoreSandbox(queueLabel: "test.programState.reuse")
+    let runtime = IntelligentUISessionRuntime(
+        sandbox: sandbox,
+        initialProgramState: ["count": .number(5)]
+    )
+
+    let counterCode = """
+    __iui.render(function Program() {
+      const [count, setCount] = __iui.useState(1, { key: "count" });
+      return __iui.jsx("col", null,
+        __iui.jsx("text", null, "Count=" + count),
+        __iui.jsx("button", { label: "+", onClick: () => setCount(c => c + 1) })
+      );
+    }, "useState:count");
+    """
+
+    let p1 = UIProgramPayload(programId: "prog-reuse-1", generation: 1, code: counterCode, fallbackMarkdown: "Count")
+    let p2 = UIProgramPayload(programId: "prog-reuse-2", generation: 1, code: counterCode, fallbackMarkdown: "Count")
+    let p3 = UIProgramPayload(programId: "prog-reuse-3", generation: 1, code: counterCode, fallbackMarkdown: "Count")
+    let ctx = HostContext(theme: .light, breakpoint: .compact, locale: "en-US")
+
+    // 1. First mount consumes initialProgramState (count=5)
+    runtime.apply(payload: p1, hostContext: ctx)
+    for _ in 0..<40 where !runtime.store.exportMarkdown().contains("Count=5") {
+        try await Task.sleep(nanoseconds: 10_000_000)
+    }
+    #expect(runtime.store.exportMarkdown().contains("Count=5"))
+
+    // 2. Live G10 programState update mutates state without remounting, and empty dict resets to default (1)
+    runtime.updateProgramState(["count": .number(42)])
+    for _ in 0..<40 where !runtime.store.exportMarkdown().contains("Count=42") {
+        try await Task.sleep(nanoseconds: 10_000_000)
+    }
+    #expect(runtime.store.exportMarkdown().contains("Count=42"))
+
+    runtime.updateProgramState([:])
+    for _ in 0..<40 where !runtime.store.exportMarkdown().contains("Count=1") {
+        try await Task.sleep(nanoseconds: 10_000_000)
+    }
+    #expect(runtime.store.exportMarkdown().contains("Count=1"))
+
+    // 3. Switching programId on the reused runtime applies the fresh initialProgramState instead of losing it
+    runtime.apply(payload: p2, hostContext: ctx, initialProgramState: ["count": .number(9)])
+    for _ in 0..<40 where !runtime.store.exportMarkdown().contains("Count=9") {
+        try await Task.sleep(nanoseconds: 10_000_000)
+    }
+    #expect(runtime.store.exportMarkdown().contains("Count=9"))
+
+    // 4. Switching again with nil initialProgramState starts clean at default (1) without leaking p2's state
+    runtime.apply(payload: p3, hostContext: ctx, initialProgramState: nil)
+    for _ in 0..<40 where !runtime.store.exportMarkdown().contains("Count=1") {
+        try await Task.sleep(nanoseconds: 10_000_000)
+    }
+    #expect(runtime.store.exportMarkdown().contains("Count=1"))
+
+    // 5. IntelligentUIView exposes symmetric programState initializer parameter
+    let view = IntelligentUIView(payload: p2, programState: ["count": .number(9)]) { _ in }
+    #expect(view.programState == ["count": .number(9)])
+
+    runtime.teardown()
+}

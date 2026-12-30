@@ -1,5 +1,6 @@
 import { CallbackHandles } from "./callbacks.js";
 import {
+  EXTENDED_PRIMITIVE_TAGS,
   mergeComponentResultEnvelopes,
   mergeDefinitionsMap,
   mergeUIProgramPayload,
@@ -50,6 +51,14 @@ type PendingOp =
       readonly resolvers: Array<() => void>;
     };
 
+export interface WebProgramSessionControllerOptions {
+  /**
+   * Optional subset of extended primitives (`chart`, `map`, `svg`, `math`) enabled by the host.
+   * Defaults to all 4 extended primitives (`EXTENDED_PRIMITIVE_TAGS`).
+   */
+  readonly enabledExtendedPrimitives?: ReadonlySet<string>;
+}
+
 /**
  * Web session controller running every compiled `UIProgramPayload` through a single unified
  * sandbox path with automatic incremental Tree Diff (`PatchOp[]`), Stale-While-Error retention,
@@ -60,6 +69,7 @@ export class WebProgramSessionController {
   readonly store = new VirtualNodeStore();
   private readonly sandbox: WebSandboxHostContract;
   private readonly contextId: string;
+  private readonly enabledExtendedPrimitives: ReadonlySet<string>;
   private mounted = false;
   private permanentlyFailed = false;
   private failedProgramId: string | null = null;
@@ -74,9 +84,15 @@ export class WebProgramSessionController {
   private readonly queue: PendingOp[] = [];
   private draining = false;
 
-  constructor(contextId: string, sandbox: WebSandboxHostContract = new EmbeddedWebSandboxHost()) {
+  constructor(
+    contextId: string,
+    sandbox: WebSandboxHostContract = new EmbeddedWebSandboxHost(),
+    options?: WebProgramSessionControllerOptions
+  ) {
     this.contextId = contextId;
     this.sandbox = sandbox;
+    this.enabledExtendedPrimitives =
+      options?.enabledExtendedPrimitives ?? new Set(EXTENDED_PRIMITIVE_TAGS);
   }
 
   get isMounted(): boolean {
@@ -238,13 +254,20 @@ export class WebProgramSessionController {
     if (this.mounted && payload.generation < this.store.generation) return { ops: [] };
 
     if (payload.requiredPrimitives?.length) {
-      const unsupported = payload.requiredPrimitives.filter((tag) => !PRIMITIVE_BY_TAG.has(tag));
-      if (unsupported.length > 0) {
+      const missing = payload.requiredPrimitives.filter((tag) => {
+        const spec = PRIMITIVE_BY_TAG.get(tag);
+        if (!spec) return true;
+        return spec.tier === "extended" && !this.enabledExtendedPrimitives.has(tag);
+      });
+      if (missing.length > 0) {
+        const hasUnknown = missing.some((tag) => !PRIMITIVE_BY_TAG.has(tag));
         return {
           ops: [],
           error: {
-            code: "UNSUPPORTED_PRIMITIVE",
-            message: `Unsupported required primitive(s): ${unsupported.join(", ")}`,
+            code: hasUnknown ? "UNSUPPORTED_PRIMITIVE" : "MISSING_CAPABILITY",
+            message: hasUnknown
+              ? `Unsupported required primitive(s): ${missing.join(", ")}`
+              : `Missing required primitive capability: ${missing.join(", ")}`,
           },
         };
       }

@@ -217,6 +217,8 @@ export interface UISession {
   readonly componentResults: Record<string, ComponentResultEnvelope> | undefined;
   readonly lastPayload: UIProgramPayload | null;
   readonly lastError: Error | null;
+  /** `true` when the latest `finish()` / `finishWithRepair()` fell back to a safe Markdown payload due to a compile/render error. */
+  readonly lastFellBackToMarkdown: boolean;
   /** Structured diagnostics from the most recent `finish()` / `finishWithRepair()` call (e.g. `MISSING_COMPONENT_RESULT`). */
   readonly lastDiagnostics: readonly CompilerDiagnostic[];
   /**
@@ -280,6 +282,7 @@ export function createUISession(options: UISessionOptions): UISession {
   let lastCompileAt: number | null = null;
   let lastPayload: UIProgramPayload | null = null;
   let lastError: Error | null = null;
+  let lastFellBackToMarkdown = false;
   let lastDiagnostics: readonly CompilerDiagnostic[] = [];
   let currentComponentResults: Record<string, ComponentResultEnvelope> | undefined = options.componentResults
     ? { ...options.componentResults }
@@ -363,6 +366,9 @@ export function createUISession(options: UISessionOptions): UISession {
     get lastError() {
       return lastError;
     },
+    get lastFellBackToMarkdown() {
+      return lastFellBackToMarkdown;
+    },
     get lastDiagnostics() {
       return lastDiagnostics;
     },
@@ -378,7 +384,8 @@ export function createUISession(options: UISessionOptions): UISession {
         buffer += delta;
       }
       const now = clock();
-      if (lastCompileAt !== null && throttleMs > 0 && now - lastCompileAt < throttleMs) {
+      const hasPendingDataUpdate = componentResultsVersion !== previewVersion;
+      if (!hasPendingDataUpdate && lastCompileAt !== null && throttleMs > 0 && now - lastCompileAt < throttleMs) {
         return null;
       }
       const prepared = prepareSource();
@@ -483,7 +490,10 @@ export function createUISession(options: UISessionOptions): UISession {
 
     finish(fallbackMarkdown?: string): UIProgramPayload | null {
       const prepared = prepareSource();
-      if (!prepared) return null;
+      if (!prepared) {
+        lastFellBackToMarkdown = false;
+        return null;
+      }
 
       const nextGen = generation + 1;
       const fallback = fallbackMarkdown ?? previewFallback(prepared);
@@ -515,6 +525,7 @@ export function createUISession(options: UISessionOptions): UISession {
         lastCompileAt = clock();
         lastPayload = finalPayload;
         lastError = null;
+        lastFellBackToMarkdown = false;
         lastDiagnostics = compiled.diagnostics ?? [];
         lastSentResultKeys = finalPayload.componentResults
           ? Object.entries(finalPayload.componentResults)
@@ -527,10 +538,14 @@ export function createUISession(options: UISessionOptions): UISession {
       } catch (err) {
         lastError = err instanceof Error ? err : new Error(String(err));
         lastDiagnostics = [];
-        if (!fallbackOnError) return null;
+        if (!fallbackOnError) {
+          lastFellBackToMarkdown = false;
+          return null;
+        }
         const safe = buildMarkdownFallbackPayload(options.programId, nextGen, fallback);
         generation = nextGen;
         lastPayload = safe;
+        lastFellBackToMarkdown = true;
         return safe;
       }
     },
@@ -540,7 +555,10 @@ export function createUISession(options: UISessionOptions): UISession {
       fallbackMarkdown?: string
     ): Promise<CompileWithRepairOutput | null> {
       const prepared = prepareSource();
-      if (!prepared) return null;
+      if (!prepared) {
+        lastFellBackToMarkdown = false;
+        return null;
+      }
 
       const nextGen = generation + 1;
       const fallback = fallbackMarkdown ?? previewFallback(prepared);
@@ -580,6 +598,7 @@ export function createUISession(options: UISessionOptions): UISession {
       lastCompileAt = clock();
       lastPayload = finalOutcome.payload;
       lastError = null;
+      lastFellBackToMarkdown = finalOutcome.fellBackToMarkdown;
       lastDiagnostics = finalOutcome.diagnostics ?? [];
       lastSentResultKeys = finalOutcome.payload.componentResults
         ? Object.entries(finalOutcome.payload.componentResults)
@@ -599,6 +618,7 @@ export function createUISession(options: UISessionOptions): UISession {
       lastCompileAt = null;
       lastPayload = null;
       lastError = null;
+      lastFellBackToMarkdown = false;
       lastDiagnostics = [];
       sentDefinitions.clear();
       synthesizedPendingIds.clear();

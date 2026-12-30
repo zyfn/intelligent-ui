@@ -454,4 +454,44 @@ test("Audit regressions Web: controller unmount/barrier/retention/requiredPrimit
   assert.ok(mdJson.includes("$50"), "Currency $50 must remain intact");
   assert.ok(mdJson.includes('"role":"math"') && mdJson.includes('"aria-label":"x+1"'), "Inline math $x+1$ after currency must render as math");
   assert.ok(mdJson.includes('"aria-label":"x=2"'), "Inline math $x=2$ after $5 + must render as math");
+
+  // 4. WebProgramSessionController enabledExtendedPrimitives parity with Swift ProgramSessionController
+  const restrictedEvents: string[] = [];
+  const restrictedHost: WebSandboxHostContract = {
+    async mount(_ctxId, code) {
+      restrictedEvents.push(`mount:${code}`);
+      return { ops: [patchOp.createElement(1, "text"), patchOp.moveNode(1, 0, 0)] };
+    },
+    async updateGeneration() { return { ops: [] }; },
+    async updateComponentResults() { return { ops: [] }; },
+    async updateHostContext() { return { ops: [] }; },
+    async dispatchCallback() { return { ops: [] }; },
+    async exportProgramState() { return {}; },
+    async unmount() { restrictedEvents.push("unmount"); },
+  };
+  const noMapCtrl = new WebProgramSessionController("no-map-ctrl", restrictedHost, {
+    enabledExtendedPrimitives: new Set(["chart", "svg", "math"]),
+  });
+  const missingMap = await noMapCtrl.load({
+    version: 1,
+    programId: "needs-map",
+    generation: 1,
+    code: "MAP_CODE",
+    requiredPrimitives: ["map"],
+    fallbackMarkdown: "map fb",
+  });
+  assert.equal(missingMap.error?.code, "MISSING_CAPABILITY");
+  assert.match(missingMap.error?.message ?? "", /\bmap\b/);
+  assert.equal(restrictedEvents.length, 0);
+
+  const okChart = await noMapCtrl.load({
+    version: 1,
+    programId: "needs-chart",
+    generation: 1,
+    code: "CHART_CODE",
+    requiredPrimitives: ["card", "chart"],
+    fallbackMarkdown: "chart fb",
+  });
+  assert.equal(okChart.error, undefined);
+  assert.deepEqual(restrictedEvents, ["mount:CHART_CODE"]);
 });

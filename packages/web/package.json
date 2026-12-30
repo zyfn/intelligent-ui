@@ -1,7 +1,7 @@
 {
   "name": "@intelligent-ui/web",
   "version": "0.1.0",
-  "description": "Framework-agnostic Web VNode/HTML5 renderer and session controller for intelligent-ui's 35 semantic primitives.",
+  "description": "Framework-agnostic Web VNode/HTML5 renderer and session controller for intelligent-ui's 32 semantic primitives.",
   "license": "MIT",
   "type": "module",
   "files": [

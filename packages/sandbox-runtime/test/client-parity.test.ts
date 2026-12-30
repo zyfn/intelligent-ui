@@ -489,7 +489,7 @@ test("Audit regressions: getter TOCTOU, <Svg><text> context, Promise/Iterator ha
   assert.ok(retryBoom.error, "Rolled-back componentResults must not silently cache failed payload");
 });
 
-test("Handoff regressions: missing componentResult deterministically returns unavailable & useComponentResults supports multi-ID lookup", () => {
+test("Handoff regressions: missing componentResult deterministically returns unavailable & useComponentResults supports multi-ID lookup", async () => {
   const host = createSandboxHost();
 
   // 1. Empty componentResults deterministically returns unavailable (never infinite pending!)
@@ -560,4 +560,9 @@ test("Handoff regressions: missing componentResult deterministically returns una
   const multiStore = new VirtualNodeStore();
   multiStore.apply(multiRes.ops, 0);
   assert.equal(multiStore.exportMarkdown(), "a=Alpha|b=failed|manual=failed");
+
+  // 4. @intelligent-ui/sandbox-runtime/source exports exact UTF-8 source of dist/sandbox-runtime.js
+  const { SANDBOX_RUNTIME_SOURCE } = await import("@intelligent-ui/sandbox-runtime/source");
+  assert.equal(typeof SANDBOX_RUNTIME_SOURCE, "string");
+  assert.equal(SANDBOX_RUNTIME_SOURCE, readFileSync(DIST_BUNDLE, "utf8"));
 });
