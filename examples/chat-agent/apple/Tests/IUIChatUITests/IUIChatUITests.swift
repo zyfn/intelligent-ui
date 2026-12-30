@@ -159,12 +159,16 @@ final class IUIChatUITests: XCTestCase {
     func testChartDetail() throws {
         let app = try launch("Build an interactive weekend trip budget estimator with sliders, breakdown table, and chart",
                              theme: "light")
+        let chart = app.descendants(matching: .any)["iui.chart"]
+        XCTAssertTrue(chart.waitForExistence(timeout: 30), app.debugDescription)
+        if !chart.isHittable { app.swipeUp() }
+        XCTAssertTrue(chart.isHittable, app.debugDescription)
         let values = app.buttons["查看图表数据"]
-        XCTAssertTrue(values.waitForExistence(timeout: 30), app.debugDescription)
-        if !values.isHittable { app.swipeUp() }
-        XCTAssertTrue(values.isHittable, app.debugDescription)
-        XCTAssertGreaterThanOrEqual(values.frame.height, 44 - values.frame.maxY.ulp * 2)
+        XCTAssertFalse(values.exists)
         keep("BudgetChart")
+        chart.press(forDuration: 1.0)
+        XCTAssertTrue(values.waitForExistence(timeout: 4), app.debugDescription)
+        XCTAssertTrue(values.isHittable, app.debugDescription)
         values.tap()
         expectText("数据明细", in: app)
         let close = app.buttons["关闭图表"]
@@ -174,7 +178,8 @@ final class IUIChatUITests: XCTestCase {
         }
         keep("BudgetValues")
         close.tap()
-        XCTAssertTrue(values.waitForExistence(timeout: 4))
+        XCTAssertTrue(chart.waitForExistence(timeout: 4))
+        XCTAssertFalse(values.exists)
         XCTAssertFalse(close.exists)
     }
 

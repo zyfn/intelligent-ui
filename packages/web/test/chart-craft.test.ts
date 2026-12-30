@@ -110,7 +110,9 @@ test("The expandable table preserves repeated categories, raw precision, negativ
   ]);
   const details = html.slice(html.indexOf("<details"));
   assert.match(details, /data-iui="chart-values"/);
-  assert.match(details, /<summary[^>]*>View data \(4\)<\/summary>/);
+  assert.match(details, /<summary[^>]*aria-label="View data \(4\)"[^>]*><div/);
+  assert.doesNotMatch(details, />View data \(4\)</);
+  assert.match(details, /<\/summary>.*<table/s);
   assert.equal((details.match(/scope="row"/g) ?? []).length, 4);
   for (const ink of ["¥0", "−¥73.50", "¥1.000025", "—", "&lt;label&gt;", "A dash means no value."]) {
     assert.ok(details.includes(ink), ink);

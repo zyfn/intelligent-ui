@@ -33,11 +33,14 @@ struct ChartPrimitiveView: View {
                 chartCore(fullscreen: false)
             }
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("iui.chart")
+        .accessibilityAction(named: Text(config.strings.chartValues)) { isExpanded = true }
         .contextMenu {
             Button {
                 isExpanded = true
             } label: {
-                Label(config.strings.chartExpand, systemImage: "arrow.up.left.and.arrow.down.right")
+                Label(config.strings.chartValues, systemImage: "tablecells")
             }
         }
         .sheet(isPresented: $isExpanded) {
@@ -143,7 +146,7 @@ struct ChartPrimitiveView: View {
                 .foregroundStyle(.secondary)
         } else if isPieOnly {
             VStack(alignment: .leading, spacing: 10) {
-                if !fullscreen { chartDataHeader { if seriesList.count > 1 { legendRow(seriesList: seriesList) } } }
+                if !fullscreen && seriesList.count > 1 { legendRow(seriesList: seriesList) }
                 pieDonutView(
                     points: points,
                     paletteColors: paletteColors,
@@ -311,30 +314,7 @@ struct ChartPrimitiveView: View {
                 legendRow(seriesList: seriesList)
             }
         }
-        if fullscreen {
-            labels
-        } else {
-            chartDataHeader { labels }
-        }
-    }
-
-    private func chartDataHeader<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        HStack(alignment: .center, spacing: 6) {
-            content().frame(maxWidth: .infinity, alignment: .leading)
-            Button { isExpanded = true } label: {
-                Image(systemName: "tablecells")
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(config.tokens.semanticForegroundColor(for: "secondary"))
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(config.strings.chartValues)
-        }
-        // Let the target occupy the existing top and trailing card inset.
-        .padding(.top, cardDepth == 0 ? -9 : 0)
-        .padding(.trailing, cardDepth == 0 ? -8 : 0)
-        .padding(.bottom, cardDepth == 0 ? -6 : 0)
+        labels
     }
 
     @ViewBuilder

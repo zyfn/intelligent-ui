@@ -90,7 +90,7 @@ export function renderTableElement<TNode>(
       whiteSpace: atomic ? "nowrap" : "pre-line",
       overflowWrap: atomic ? "normal" : "anywhere",
       maxWidth: pinned ? "6.5em" : "17em",
-      minWidth: atomic ? "max-content" : Array.from(label).length >= 5 ? (pinned ? "4em" : "5em") : "2em",
+      minWidth: atomic ? "max-content" : pinned ? "4.5em" : Array.from(label).length >= 5 ? "6em" : "3em",
       background: header ? tokens.tableHeaderSurface : tokens.cardSurface,
     };
     if (pinned || (header && vertical)) {
@@ -168,9 +168,10 @@ function scalar(value: PropValue | undefined): number | undefined {
 function chartValues<TNode>(
   rows: Record<string, PropValue>[], series: ChartSeriesDef[], xAxis: string,
   prefix: string, suffix: string, id: number, h: VNodeCreateElement<TNode>, tokens: WebThemeTokens,
-  labels: WebRenderConfig["chartLabels"],
-): TNode | null {
-  if (!rows.length || !series.length) return null;
+  labels: WebRenderConfig["chartLabels"], plot: TNode,
+): TNode {
+  if (!rows.length || !series.length) return plot;
+  const show = (labels?.view ?? "View data") + " (" + rows.length + ")";
   let missing = false;
   const category = {
     position: "sticky", insetInlineStart: 0, background: tokens.cardSurface, textAlign: "start",
@@ -194,8 +195,10 @@ function chartValues<TNode>(
   );
   return h("details", { key: "values", "data-iui": "chart-values", "data-chart-id": String(id),
     style: { minWidth: 0, fontSize: tokens.captionSize + "px" } },
-    h("summary", { style: { cursor: "pointer", minHeight: "44px", lineHeight: "44px", fontWeight: 500 } },
-      (labels?.view ?? "View data") + " (" + rows.length + ")"),
+    h("summary", {
+      title: show, "aria-label": show,
+      style: { display: "block", listStyle: "none", cursor: "pointer", minHeight: "44px" },
+    }, plot),
     h("div", { style: { maxHeight: "20em", overflow: "auto", overscrollBehavior: "contain" },
       tabIndex: 0, role: "region", "aria-label": labels?.data ?? "Chart data" },
       h("table", { style: { borderSpacing: "10px 0", width: "100%", textAlign: "end",
@@ -811,8 +814,8 @@ export function renderChartElement<TNode>(
         gap: "8px",
       },
     },
-    legend,
-    ...contentNodes,
-    chartValues(data, series, xAxis, prefix, suffix, el.id, h, tokens, labels),
+    chartValues(data, series, xAxis, prefix, suffix, el.id, h, tokens, labels,
+      h("div", { style: { display: "flex", flexDirection: "column", gap: "8px", minWidth: 0 } },
+        legend, ...contentNodes)),
   );
 }
