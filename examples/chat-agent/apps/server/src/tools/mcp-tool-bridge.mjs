@@ -20,39 +20,36 @@ export function resolveIdAllocator(options) {
 }
 
 /**
- * Constructs a standard MCP `CallToolResult` envelope.
+ * Constructs a standard MCP `CallToolResult` envelope:
+ * - `content`: text blocks read by the model.
+ * - `structuredContent`: structured JSON consumed by the host and UI components.
  */
-export function createCallToolResult({ structuredContent, componentResults, text, isError } = {}) {
+export function createCallToolResult({ content, structuredContent, isError } = {}) {
+  const text =
+    typeof content === "string"
+      ? content
+      : content !== undefined
+        ? JSON.stringify(content)
+        : "";
   const hasStructured =
     structuredContent !== undefined &&
     structuredContent !== null &&
     typeof structuredContent === "object" &&
-    !Array.isArray(structuredContent);
-  const serializedText =
-    typeof text === "string"
-      ? text
-      : hasStructured
-        ? JSON.stringify(structuredContent)
-        : "";
-  const hasComponentResults =
-    componentResults &&
-    typeof componentResults === "object" &&
-    !Array.isArray(componentResults) &&
-    Object.keys(componentResults).length > 0;
+    !Array.isArray(structuredContent) &&
+    Object.keys(structuredContent).length > 0;
 
   return {
-    content: [{ type: "text", text: serializedText }],
+    content: [{ type: "text", text }],
     ...(hasStructured ? { structuredContent } : {}),
-    ...(hasComponentResults ? { _meta: { componentResults } } : {}),
     ...(isError ? { isError: true } : {}),
   };
 }
 
 /**
- * Extracts host/UI-private `componentResults` envelopes from an MCP `CallToolResult._meta`.
+ * Extracts UI `componentResults` envelopes from an MCP `CallToolResult.structuredContent`.
  */
 export function extractComponentResults(callToolResult) {
-  const raw = callToolResult?._meta?.componentResults;
+  const raw = callToolResult?.structuredContent?.componentResults;
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
   return raw;
 }

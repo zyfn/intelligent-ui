@@ -47,13 +47,13 @@ function normalizeFlyaiTransportSegments(item, mode) {
 
 /**
  * Projects a normalized FlyAI result into a standard MCP `CallToolResult`:
- * - `structuredContent`: compact model-safe facts + short resource IDs (zero image/booking URLs).
- * - `_meta.componentResults`: verified UI envelopes hydrated out-of-band into `<ProductCard>` / `<TransportCard>`.
+ * - `content`: compact model-safe facts + short resource IDs (zero image/booking URLs).
+ * - `structuredContent.componentResults`: verified UI envelopes hydrated into `<ProductCard>` / `<TransportCard>`.
  */
 export function projectFlyaiCallToolResult(commandOrToolName, rawResult, options = {}) {
   if (!rawResult || typeof rawResult !== "object" || rawResult.ok === false) {
     return createCallToolResult({
-      structuredContent: rawResult && typeof rawResult === "object" ? rawResult : { ok: false },
+      content: rawResult && typeof rawResult === "object" ? rawResult : { ok: false },
       isError: true,
     });
   }
@@ -64,7 +64,7 @@ export function projectFlyaiCallToolResult(commandOrToolName, rawResult, options
       ? rawResult.items
       : null;
   if (!rawItems) {
-    return createCallToolResult({ structuredContent: rawResult });
+    return createCallToolResult({ content: rawResult });
   }
 
   const allocateIds = resolveIdAllocator(options);
@@ -103,8 +103,8 @@ export function projectFlyaiCallToolResult(commandOrToolName, rawResult, options
       return compact;
     });
     return createCallToolResult({
-      structuredContent: { ok: true, count: items.length, totalReturned: rawResult.totalReturned, truncated: rawResult.truncated, items },
-      componentResults,
+      content: { ok: true, count: items.length, totalReturned: rawResult.totalReturned, truncated: rawResult.truncated, items },
+      structuredContent: { componentResults },
     });
   }
 
@@ -143,8 +143,8 @@ export function projectFlyaiCallToolResult(commandOrToolName, rawResult, options
       return compact;
     });
     return createCallToolResult({
-      structuredContent: { ok: true, count: items.length, totalReturned: rawResult.totalReturned, truncated: rawResult.truncated, items },
-      componentResults,
+      content: { ok: true, count: items.length, totalReturned: rawResult.totalReturned, truncated: rawResult.truncated, items },
+      structuredContent: { componentResults },
     });
   }
 
@@ -184,10 +184,10 @@ export function projectFlyaiCallToolResult(commandOrToolName, rawResult, options
       return compact;
     });
     return createCallToolResult({
-      structuredContent: { ok: true, count: items.length, totalReturned: rawResult.totalReturned, truncated: rawResult.truncated, items },
-      componentResults,
+      content: { ok: true, count: items.length, totalReturned: rawResult.totalReturned, truncated: rawResult.truncated, items },
+      structuredContent: { componentResults },
     });
   }
 
-  return createCallToolResult({ structuredContent: rawResult });
+  return createCallToolResult({ content: rawResult });
 }

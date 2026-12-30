@@ -190,7 +190,7 @@ export async function runSearchPlaces(args, signal) {
 export function projectWeatherCallToolResult(rawResult, options = {}) {
   if (!rawResult || typeof rawResult !== "object" || rawResult.ok === false) {
     return createCallToolResult({
-      structuredContent: rawResult && typeof rawResult === "object" ? rawResult : { ok: false },
+      content: rawResult && typeof rawResult === "object" ? rawResult : { ok: false },
       isError: true,
     });
   }
@@ -225,7 +225,7 @@ export function projectWeatherCallToolResult(rawResult, options = {}) {
     ...(daily.length > 0 ? { daily } : {}),
   };
 
-  const structuredContent = {
+  const summary = {
     ok: true,
     id,
     city: fullRecord.city,
@@ -252,9 +252,11 @@ export function projectWeatherCallToolResult(rawResult, options = {}) {
   };
 
   return createCallToolResult({
-    structuredContent,
-    componentResults: {
-      [id]: { status: "resolved", state: structuredContent, meta: fullRecord },
+    content: summary,
+    structuredContent: {
+      componentResults: {
+        [id]: { status: "resolved", state: summary, meta: fullRecord },
+      },
     },
   });
 }
@@ -263,7 +265,7 @@ export function projectWeatherCallToolResult(rawResult, options = {}) {
 export function projectImagesCallToolResult(rawResult, options = {}) {
   if (!rawResult || typeof rawResult !== "object" || rawResult.ok === false || !Array.isArray(rawResult.images)) {
     return createCallToolResult({
-      structuredContent: rawResult && typeof rawResult === "object" ? rawResult : { ok: false },
+      content: rawResult && typeof rawResult === "object" ? rawResult : { ok: false },
       isError: rawResult?.ok === false,
     });
   }
@@ -293,7 +295,7 @@ export function projectImagesCallToolResult(rawResult, options = {}) {
     return compact;
   });
   return createCallToolResult({
-    structuredContent: { ok: true, query: rawResult.query, images: compactImages },
-    componentResults,
+    content: { ok: true, query: rawResult.query, images: compactImages },
+    structuredContent: { componentResults },
   });
 }

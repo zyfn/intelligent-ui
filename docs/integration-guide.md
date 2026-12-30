@@ -75,7 +75,7 @@ const ui = createUISession({
   throttleMs: 150, // default ~150ms streaming ticks
 });
 
-// Your MCP tool bridge extracts `_meta.componentResults` out-of-band (never exposed to LLM context)
+// Your MCP tool bridge extracts `structuredContent.componentResults` for UI hydration (model reads `content` only)
 ui.setComponentResults({
   p1: {
     status: "resolved",

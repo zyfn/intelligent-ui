@@ -13,8 +13,9 @@ export type ComponentResultEnvelope =
 
 /**
  * Standard Model Context Protocol (MCP) `CallToolResult` envelope:
- * - `content` / `structuredContent`: model-readable output (safe for LLM context).
- * - `_meta`: host/UI-private metadata (e.g. `componentResults`), strictly stripped from LLM context.
+ * - `content`: model-readable text blocks (compact facts and short IDs).
+ * - `structuredContent`: structured JSON consumed by host / UI components (e.g. `componentResults`).
+ * - `_meta`: protocol/technical metadata only.
  */
 export interface ToolTextContent {
   readonly type: "text";
@@ -23,11 +24,11 @@ export interface ToolTextContent {
 
 export interface CallToolResult {
   readonly content: readonly ToolTextContent[];
-  readonly structuredContent?: Record<string, unknown>;
-  readonly _meta?: {
+  readonly structuredContent?: {
     readonly componentResults?: Record<string, ComponentResultEnvelope>;
     readonly [key: string]: unknown;
   };
+  readonly _meta?: Record<string, unknown>;
   readonly isError?: boolean;
 }
 

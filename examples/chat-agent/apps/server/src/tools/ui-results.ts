@@ -3,9 +3,10 @@ import type { FlyaiCommand } from "./flyai/client";
 import type { ToolResultAdapter } from "./define-tool";
 import { projectFlyaiCallToolResult } from "./flyai/component-results.mjs";
 import { projectWeatherCallToolResult } from "./local/client.mjs";
+import { extractComponentResults } from "./mcp-tool-bridge.mjs";
 
 // Each result set gets its own namespace, including after process restart.
-// Only modelResult enters Pi's text blocks. Private UI data stays in details.
+// Model-facing summary stays in MCP `content`; UI envelopes stay in `structuredContent` -> Pi `details`.
 export function withEntities(kind: FlyaiCommand | "weather", adapt: ToolResultAdapter): ToolResultAdapter {
   return (raw, args) => {
     const { modelResult, details } = adapt(raw, args);
@@ -14,6 +15,13 @@ export function withEntities(kind: FlyaiCommand | "weather", adapt: ToolResultAd
       Array.from({ length: count }, (_, i) => prefix + (i + 1) + "_" + batch);
     const result = kind === "weather" ? projectWeatherCallToolResult(modelResult, { allocateIds })
       : projectFlyaiCallToolResult(kind, modelResult, { allocateIds });
-    return { modelResult: result.structuredContent, details: { ...details, ...result._meta } };
+    const text = result.content[0]?.text ?? "";
+    let parsed: unknown = text;
+    try { parsed = JSON.parse(text); } catch { /* keep text */ }
+    const componentResults = extractComponentResults(result);
+    return {
+      modelResult: parsed,
+      details: Object.keys(componentResults).length > 0 ? { ...details, componentResults } : details,
+    };
   };
 }
