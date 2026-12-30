@@ -2,7 +2,7 @@ import SwiftUI
 
 struct ChatView: View {
     @StateObject private var model = ChatViewModel()
-    @AppStorage("chat.useBubbles") private var assistantUsesBubbles = false
+    @AppStorage("chat.useBubbles") private var assistantUsesBubbles = true
     @State private var isSidebarPresented = false
     @State private var followsLatest = true
     @State private var draftRequest: ChatDraftRequest?
@@ -20,7 +20,7 @@ struct ChatView: View {
             VStack(spacing: 0) {
                 ScrollViewReader { proxy in
                     ScrollView {
-                        VStack(alignment: .leading, spacing: 24) {
+                        VStack(alignment: .leading, spacing: 26) {
                             if model.active?.messages.isEmpty != false { emptyState }
                             ForEach(model.active?.messages ?? []) { message in
                                 ChatMessageView(message: message,
@@ -29,8 +29,9 @@ struct ChatView: View {
                                     .id(message.id)
                             }
                             Color.clear.frame(height: 1).id("bottom")
-                        }.padding(.horizontal, 18).padding(.vertical, 24)
+                        }.padding(.horizontal, 14).padding(.vertical, 16)
                     }
+                    .background(Color(.systemBackground))
                     .scrollDismissesKeyboard(.interactively)
                     .simultaneousGesture(DragGesture(minimumDistance: 8).onChanged { _ in
                         followsLatest = false

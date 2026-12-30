@@ -22,9 +22,8 @@ export function SessionSync() {
       if (revision.current === version && current.current.selected === selected && !current.current.running) {
         const existing = current.current.messages;
         const equal = (a: Message | undefined, b: Message) => a?.role === b.role && a.content === b.content;
-        if (messages.some(m => "uiProgram" in m && m.uiProgram) || existing.length !== messages.length || messages.some((message, index) => !equal(existing[index], message))) {
-          setMessages(messages.map((message, index) => equal(existing[index], message) ? { ...message, id: existing[index]!.id } : message));
-        }
+        // Even text-only turns need the server's creation time after optimistic delivery.
+        setMessages(messages.map((message, index) => equal(existing[index], message) ? { ...message, id: existing[index]!.id } : message));
         publishFrame(selected, undefined);
         loadThreads();
       }

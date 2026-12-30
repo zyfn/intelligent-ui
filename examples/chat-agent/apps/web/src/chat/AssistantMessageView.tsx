@@ -23,17 +23,25 @@ function Program({ payload, onAction }: { payload: UIProgramPayload; onAction: (
     }).catch(() => { if (active) setFailed(true); });
     return () => { active = false; };
   }, [controller, payload]);
-  if (failed) return <TextContentWrapper textMarkdown={payload.fallbackMarkdown} />;
+  if (failed) return <div className="chat-bubble"><TextContentWrapper textMarkdown={payload.fallbackMarkdown} /></div>;
   if (!controller.isMounted) return null;
-  return renderStoreToVNode<ReactNode>(controller.store, createElement, {
-    onAction,
-    async onCallback(id, args) {
-      const result = await controller.dispatchCallback(id, args);
-      if (result.error) { setFailed(true); return; }
-      redraw();
-      result.emittedActions?.forEach(onAction);
-    },
-  });
+  return <>{controller.store.getMessageSegments().map(({ index, nodeIds }) => {
+    const compact = nodeIds.every(id => {
+      const node = controller.store.getNode(id);
+      return node?.kind === "text" || (node?.kind === "element" && ["text", "title", "markdown"].includes(node.type));
+    });
+    return <div key={index} className={compact ? "chat-bubble" : "chat-bubble rich"} data-segment={index}>
+      {renderStoreToVNode<ReactNode>(controller.store, createElement, {
+        nodeIds, onAction,
+        async onCallback(id, args) {
+          const result = await controller.dispatchCallback(id, args);
+          if (result.error) { setFailed(true); return; }
+          redraw();
+          result.emittedActions?.forEach(onAction);
+        },
+      })}
+    </div>;
+  })}</>;
 }
 
 export function AssistantMessageView({ message, isStreaming }: {
@@ -59,7 +67,7 @@ export function AssistantMessageView({ message, isStreaming }: {
   const preview = isStreaming ? source.split(/<[A-Z]|(?:export )?const |\x60\x60\x60mdx/)[0] : source;
   return <div className="openui-agent-thread-message-assistant"><div className="openui-agent-thread-message-assistant__content lab-message">
     {program ? <Program key={program.programId} payload={program} onAction={onAction} />
-      : <TextContentWrapper textMarkdown={preview} />}
+      : preview && <div className="chat-bubble"><TextContentWrapper textMarkdown={preview} /></div>}
     {!isStreaming && source && <MessageActions content={program?.fallbackMarkdown || source} source={program ? source : ""} />}
     {image && <dialog aria-label="图片预览" ref={d => { if (d && !d.open) d.showModal(); }}
       onClose={() => setImage("")} onClick={() => setImage("")}>

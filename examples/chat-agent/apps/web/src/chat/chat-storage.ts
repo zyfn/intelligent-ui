@@ -12,7 +12,7 @@ export const chatStorage: ChatStorage = {
     async listThreads() { return { threads: (await chatApi.listSessions()).map(toThread) }; },
     async createThread() { return toThread(await chatApi.createSession()); },
     async getMessages(id: string): Promise<Message[]> {
-      return (await chatApi.getSession(id)).messages.map(({ id, role, content, uiProgram }) => ({ id, role, content, uiProgram }));
+      return (await chatApi.getSession(id)).messages.map(({ id, role, content, uiProgram, createdAt }) => ({ id, role, content, uiProgram, createdAt }));
     },
     async updateThread(thread: Thread) { return toThread(await chatApi.renameSession(thread.id, thread.title)); },
     async deleteThread(id: string) { await chatApi.deleteSession(id); },

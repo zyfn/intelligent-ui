@@ -5,7 +5,8 @@ import { join } from "node:path";
 import test from "node:test";
 import type { Agent, AgentEvent } from "@earendil-works/pi-agent-core";
 import type { ChatStreamEvent } from "@open-ui-pi/chat-contract";
-import { WebProgramSessionController } from "@intelligent-ui/web";
+import { renderStoreToHtml, WebProgramSessionController } from "@intelligent-ui/web";
+import { isCallbackHandle } from "@intelligent-ui/protocol";
 import { ChatService } from "../src/chat/chat-service";
 import { SessionStore } from "../src/sessions/session-store";
 import { createFlyaiTools } from "../src/tools/flyai/tools";
@@ -18,6 +19,49 @@ test("the installed SDK prompt matches the readable contract and the Pi system p
   assert.equal(readFileSync(join(config.paths.openuiContract, "prompt.txt"), "utf8").trim(), SYSTEM_PROMPT);
   assert.ok(assistantSystemPrompt.includes(SYSTEM_PROMPT));
   assert.ok(SYSTEM_PROMPT.includes("<ProductCard>") && !SYSTEM_PROMPT.includes("<PriceDisplay>"));
+});
+
+test("Pi stores one reply while MessageBreak bubbles share callbacks and omit empty segments", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "pi-bubbles-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const store = new SessionStore(dir);
+  const session = await store.create();
+  const chat = new ChatService(store, () => {
+    let emit: (event: AgentEvent) => void;
+    return {
+      state: { messages: [] },
+      subscribe(fn: typeof emit) { emit = fn; return () => {}; },
+      async prompt() {
+        for (const delta of [
+          'export const count = signal(4);\n<MessageBreak />\n',
+          '<Slider min={2} max={10} value={count.value} onChange={v => count.set(v)} />\n',
+          '<MessageBr', 'eak />\n<MessageBreak />\n',
+          '<Text>{"Total " + count.value * 85}</Text>\n<MessageBreak />',
+        ]) {
+          emit({ type: "message_update", assistantMessageEvent: { type: "text_delta", delta } } as AgentEvent);
+        }
+      },
+    } as unknown as Agent;
+  }, () => true);
+  await chat.run(session, "Split the bill", () => {}, new AbortController().signal);
+  const reopened = new SessionStore(dir);
+  await reopened.load();
+  const messages = reopened.get(session.id)!.messages;
+  assert.deepEqual(messages.map(m => m.role), ["user", "assistant"]);
+  const controller = new WebProgramSessionController(session.id);
+  t.after(() => controller.unmount());
+  assert.ifError((await controller.load(messages[1].uiProgram!)).error);
+  const bubbles = () => controller.store.getMessageSegments().map(({ nodeIds }) =>
+    renderStoreToHtml(controller.store, { nodeIds }));
+  const initial = bubbles();
+  assert.equal(initial.length, 2);
+  assert.match(initial[0], /type="range"/);
+  assert.doesNotMatch(initial[0], /Total|MessageBreak/);
+  assert.match(initial[1], /Total 340/);
+  const change = controller.store.findElementsByType("slider")[0].props.onChange;
+  assert.ok(isCallbackHandle(change));
+  assert.ifError((await controller.dispatchCallback(change.$cb, [8])).error);
+  assert.match(bubbles()[1], /Total 680/);
 });
 
 test("Pi tool data hydrates the rendered result, survives reload and never crosses into the chat transcript", async t => {
