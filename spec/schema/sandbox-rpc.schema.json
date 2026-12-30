@@ -16,7 +16,7 @@
           "additionalProperties": { "type": "string" }
         },
         "componentResults": { "type": "object" },
-        "widgetState": { "type": "object" },
+        "programState": { "type": "object" },
         "hostContext": { "$ref": "#/$defs/HostContext" }
       }
     },
@@ -92,7 +92,7 @@
       "type": "object",
       "required": ["method", "contextId"],
       "properties": {
-        "method": { "const": "exportWidgetState" },
+        "method": { "const": "exportProgramState" },
         "contextId": { "type": "string", "minLength": 1 }
       }
     },
@@ -127,7 +127,7 @@
       "required": ["ops"],
       "properties": {
         "ops": { "type": "array", "items": { "$ref": "./patch-ops.schema.json" } },
-        "widgetState": { "type": "object" },
+        "programState": { "type": "object" },
         "accessedComponentResultIds": {
           "type": "array",
           "items": { "type": "string", "minLength": 1 }

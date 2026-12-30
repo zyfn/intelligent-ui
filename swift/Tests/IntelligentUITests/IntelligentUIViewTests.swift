@@ -12,7 +12,7 @@ func intelligentUIViewFacadeEndToEnd() async throws {
     var receivedActions: [ActionEnvelope] = []
     var reportedStates: [[String: PropValue]] = []
     runtime.onAction = { receivedActions.append($0) }
-    runtime.onWidgetStateChange = { reportedStates.append($0) }
+    runtime.onProgramStateChange = { reportedStates.append($0) }
 
     let gen1 = UIProgramPayload(
         programId: "facade-stream-1",

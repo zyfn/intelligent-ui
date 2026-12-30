@@ -69,7 +69,7 @@ test("Freeze source and fail closed on prompt drift, changed submissions and unk
 test("Failure and missing answer stay in denominator, unfulfilled but renderable draft still emitted", t => {
   const {pack,out,read,draft} = workspace(t);
   execFileSync(process.execPath,[join(here,"cli.mjs"),"prepare","--brief","G09","--out",pack]);
-  draft("G09-01","<NotAWidget />");
+  draft("G09-01","<NotAComponent />");
   draft("G09-02","普通文本，缺少所有图像。");
   const args = [join(here,"cli.mjs"),"run",pack,"--out",out];
   const res = spawnSync(process.execPath,args);

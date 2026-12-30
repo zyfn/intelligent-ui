@@ -160,7 +160,7 @@ export interface RenderAnomaly {
 
 export interface SandboxStepResult {
   readonly ops: readonly PatchOp[];
-  readonly widgetState?: Record<string, unknown>;
+  readonly programState?: Record<string, unknown>;
   /** Exact resource IDs read via `useComponentResult(id)` during this render pass. */
   readonly accessedComponentResultIds?: readonly string[];
   readonly emittedActions?: readonly ActionEnvelope[];

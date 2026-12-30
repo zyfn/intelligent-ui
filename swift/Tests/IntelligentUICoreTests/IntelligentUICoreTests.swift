@@ -45,7 +45,7 @@ func registryCountsAndCapabilities() {
     #expect(PrimitiveRegistry.coreTags.contains(.messageBreak))
 
     #expect(PrimitiveRegistry.missingCapabilities(requiredPrimitives: ["chart", "map", "timeline"]).isEmpty)
-    #expect(PrimitiveRegistry.missingCapabilities(requiredPrimitives: ["custom-future-widget"]) == ["custom-future-widget"])
+    #expect(PrimitiveRegistry.missingCapabilities(requiredPrimitives: ["custom-future-primitive"]) == ["custom-future-primitive"])
 }
 
 @Test("Fixture 01 static ops apply identically in Swift VirtualNodeStore and export exact Markdown")
@@ -89,22 +89,22 @@ func staleWhileErrorBehavior() {
     #expect(store.surfaceState.shouldFallbackToMarkdown(hasValidTree: store.hasValidTree) == false)
 
     // Fatal STEP_LIMIT_EXCEEDED -> must fallback immediately
-    store.recordError(SandboxError(code: WidgetStateLimits.stepLimitErrorCode, message: "loop"), fatal: false)
+    store.recordError(SandboxError(code: ProgramStateLimits.stepLimitErrorCode, message: "loop"), fatal: false)
     #expect(store.surfaceState.shouldFallbackToMarkdown(hasValidTree: store.hasValidTree) == true)
 }
 
-@Test("WidgetStateValidator enforces 8KB, depth 8, keys 128, finite numbers, and lone surrogate rejection")
-func widgetStateValidatorQuotas() throws {
+@Test("ProgramStateValidator enforces 8KB, depth 8, keys 128, finite numbers, and lone surrogate rejection")
+func programStateValidatorQuotas() throws {
     let valid: [String: PropValue] = [
         "mdx-signals": .object(["budget": .number(800), "tax": .bool(true)])
     ]
-    let bytes = try WidgetStateValidator.validate(valid)
-    #expect(bytes > 0 && bytes <= WidgetStateLimits.maxBytes)
+    let bytes = try ProgramStateValidator.validate(valid)
+    #expect(bytes > 0 && bytes <= ProgramStateLimits.maxBytes)
 
     // > 8192 bytes
     let huge: [String: PropValue] = ["big": .string(String(repeating: "x", count: 9000))]
     #expect(throws: StateValidationError.self) {
-        _ = try WidgetStateValidator.validate(huge)
+        _ = try ProgramStateValidator.validate(huge)
     }
 
     // Depth > 8
@@ -113,7 +113,7 @@ func widgetStateValidatorQuotas() throws {
         deep = .object(["n": deep])
     }
     #expect(throws: StateValidationError.maxDepthExceeded(limit: 8)) {
-        _ = try WidgetStateValidator.validate(["root": deep])
+        _ = try ProgramStateValidator.validate(["root": deep])
     }
 
     // Keys > 128
@@ -122,22 +122,22 @@ func widgetStateValidatorQuotas() throws {
         many["k\(i)"] = .number(Double(i))
     }
     #expect(throws: StateValidationError.maxKeysExceeded(limit: 128)) {
-        _ = try WidgetStateValidator.validate(many)
+        _ = try ProgramStateValidator.validate(many)
     }
 
     // Non-finite numbers
     #expect(throws: StateValidationError.nonFiniteNumber) {
-        _ = try WidgetStateValidator.validate(["n": .number(.nan)])
+        _ = try ProgramStateValidator.validate(["n": .number(.nan)])
     }
     #expect(throws: StateValidationError.nonFiniteNumber) {
-        _ = try WidgetStateValidator.validate(["n": .number(.infinity)])
+        _ = try ProgramStateValidator.validate(["n": .number(.infinity)])
     }
 
     // Lone UTF-16 surrogate escape in raw JSON
-    #expect(WidgetStateValidator.containsLoneSurrogateEscape(in: #"{"s":"bad\uD800"}"#) == true)
-    #expect(WidgetStateValidator.containsLoneSurrogateEscape(in: #"{"s":"ok\uD83D\uDE00"}"#) == false)
+    #expect(ProgramStateValidator.containsLoneSurrogateEscape(in: #"{"s":"bad\uD800"}"#) == true)
+    #expect(ProgramStateValidator.containsLoneSurrogateEscape(in: #"{"s":"ok\uD83D\uDE00"}"#) == false)
     #expect(throws: StateValidationError.loneSurrogateDetected) {
-        _ = try WidgetStateValidator.validateRawJSON(#"{"s":"bad\uD800"}"#)
+        _ = try ProgramStateValidator.validateRawJSON(#"{"s":"bad\uD800"}"#)
     }
 }
 
@@ -364,10 +364,10 @@ func coreHardeningRegressions() throws {
     }
 
     // P1-10: Escaped literal \\uD800 (even backslashes) must pass, actual lone surrogate \uD800 (odd) must fail
-    #expect(!WidgetStateValidator.containsLoneSurrogateEscape(in: #"{"lit":"\\uD800"}"#))
-    #expect(WidgetStateValidator.containsLoneSurrogateEscape(in: #"{"bad":"\uD800"}"#))
-    #expect(WidgetStateValidator.containsLoneSurrogateEscape(in: #"{"bad":"\\\uD800"}"#))
-    _ = try WidgetStateValidator.validate(["lit": .string(#"\uD800"#), "url": .string("https://example.com/a/b/c")])
+    #expect(!ProgramStateValidator.containsLoneSurrogateEscape(in: #"{"lit":"\\uD800"}"#))
+    #expect(ProgramStateValidator.containsLoneSurrogateEscape(in: #"{"bad":"\uD800"}"#))
+    #expect(ProgramStateValidator.containsLoneSurrogateEscape(in: #"{"bad":"\\\uD800"}"#))
+    _ = try ProgramStateValidator.validate(["lit": .string(#"\uD800"#), "url": .string("https://example.com/a/b/c")])
 
     // P1-7: VirtualNodeStore cycle guard & duplicate ID overwrite cleanup
     var store = VirtualNodeStore()

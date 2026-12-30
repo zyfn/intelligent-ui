@@ -73,12 +73,12 @@ func fixture02InteractiveSliderInJSC() async throws {
     #expect(markdown.contains("- [x] Include taxes"))
     #expect(markdown.contains("Central Studio"))
 
-    // Persist widgetState & restore into a brand-new controller
-    let saved = try #require(await controller.widgetState)
+    // Persist programState & restore into a brand-new controller
+    let saved = try #require(await controller.programState)
     let restoredController = ProgramSessionController(
         contextId: "\(payload.programId)-restored",
         sandbox: sandbox,
-        initialWidgetState: saved
+        initialProgramState: saved
     )
     let restoredStore = await restoredController.load(payload: payload)
     let restoredTexts = restoredStore.findElements(ofType: "text").map { restoredStore.collectPlainText(nodeId: $0.id) }
@@ -163,7 +163,7 @@ func fixture05InfiniteLoopAbortInJSC() async throws {
     let elapsed = Date().timeIntervalSince(started)
 
     #expect(elapsed < 1.0)
-    #expect(store.surfaceState.lastError?.code == WidgetStateLimits.stepLimitErrorCode)
+    #expect(store.surfaceState.lastError?.code == ProgramStateLimits.stepLimitErrorCode)
     #expect(await controller.shouldRenderFallbackMarkdown == true)
     #expect(await controller.fallbackMarkdown == payload.fallbackMarkdown)
 }
@@ -248,8 +248,8 @@ func updateHostContextPreservesSignals() async throws {
     #expect(store.exportMarkdown().contains("Theme=dark|BP=regular|Locale=fr-FR|Count=2"))
 }
 
-@Test("ProgramSessionController.exportWidgetState returns live updated signals and surfaces anomalies without blanking valid trees")
-func exportWidgetStateAndAnomaliesInJSC() async throws {
+@Test("ProgramSessionController.exportProgramState returns live updated signals and surfaces anomalies without blanking valid trees")
+func exportProgramStateAndAnomaliesInJSC() async throws {
     let code = """
     const passport = __iui.signal(false, "passport");
     const adapter = __iui.signal(false, "adapter");
@@ -271,30 +271,30 @@ func exportWidgetStateAndAnomaliesInJSC() async throws {
     let controller = ProgramSessionController(contextId: "loopback-1", sandbox: sandbox)
 
     var store = await controller.load(payload: payload)
-    let initialSnapshot = await controller.exportWidgetState()
-    let initialSignals = try #require(initialSnapshot[WidgetStateLimits.signalStorageKey]?.objectValue)
+    let initialSnapshot = await controller.exportProgramState()
+    let initialSignals = try #require(initialSnapshot[ProgramStateLimits.signalStorageKey]?.objectValue)
     #expect(initialSignals["passport"] == .bool(false))
     #expect(initialSignals["adapter"] == .bool(false))
     #expect(await controller.lastAnomalies.isEmpty)
 
-    // Toggle first checkbox -> exportWidgetState() reflects live updated signal immediately!
+    // Toggle first checkbox -> exportProgramState() reflects live updated signal immediately!
     let checkboxes = store.findElements(ofType: "checkbox")
     let passportCb = try #require(checkboxes.first?.props["onChange"]?.callbackId)
     store = await controller.dispatchCallback(callbackId: passportCb, args: [.bool(true)])
 
-    let updatedSnapshot = await controller.exportWidgetState()
-    let updatedSignals = try #require(updatedSnapshot[WidgetStateLimits.signalStorageKey]?.objectValue)
+    let updatedSnapshot = await controller.exportProgramState()
+    let updatedSignals = try #require(updatedSnapshot[ProgramStateLimits.signalStorageKey]?.objectValue)
     #expect(updatedSignals["passport"] == .bool(true))
     #expect(updatedSignals["adapter"] == .bool(false))
 
-    // Round-trip restore into a fresh controller preserves the exported widgetState cleanly
+    // Round-trip restore into a fresh controller preserves the exported programState cleanly
     let restoredController = ProgramSessionController(
         contextId: "loopback-restored",
         sandbox: sandbox,
-        initialWidgetState: updatedSnapshot
+        initialProgramState: updatedSnapshot
     )
     _ = await restoredController.load(payload: payload)
-    let restoredSignals = try #require(await restoredController.exportWidgetState()[WidgetStateLimits.signalStorageKey]?.objectValue)
+    let restoredSignals = try #require(await restoredController.exportProgramState()[ProgramStateLimits.signalStorageKey]?.objectValue)
     #expect(restoredSignals["passport"] == .bool(true))
     #expect(restoredSignals["adapter"] == .bool(false))
 

@@ -13,7 +13,7 @@ import { createSandboxHost, type SandboxHost } from "@intelligent-ui/sandbox-run
 
 export interface WebSandboxStepResult {
   readonly ops: readonly PatchOp[];
-  readonly widgetState?: Record<string, unknown>;
+  readonly programState?: Record<string, unknown>;
   readonly accessedComponentResultIds?: readonly string[];
   readonly emittedActions?: readonly ActionEnvelope[];
   readonly anomalies?: readonly RenderAnomaly[];
@@ -30,7 +30,7 @@ export interface WebSandboxHostContract {
     code: string,
     definitions?: Record<string, string>,
     componentResults?: Record<string, ComponentResultEnvelope>,
-    widgetState?: Record<string, unknown>
+    programState?: Record<string, unknown>
   ): Promise<WebSandboxStepResult>;
   updateGeneration(
     contextId: string,
@@ -53,7 +53,7 @@ export interface WebSandboxHostContract {
     args: readonly PropValue[],
     isUserInteraction?: boolean
   ): Promise<WebSandboxStepResult>;
-  exportWidgetState(contextId: string): Promise<Record<string, unknown>>;
+  exportProgramState(contextId: string): Promise<Record<string, unknown>>;
   unmount(contextId: string): Promise<void>;
 }
 
@@ -161,7 +161,7 @@ export class IsolatedNodeVmSandboxHost implements WebSandboxHostContract {
       const parsed = JSON.parse(rawOut) as WebSandboxStepResult;
       return {
         ops: parsed.ops ?? [],
-        widgetState: parsed.widgetState,
+        programState: parsed.programState,
         accessedComponentResultIds: parsed.accessedComponentResultIds,
         emittedActions: parsed.emittedActions,
         anomalies: parsed.anomalies,
@@ -188,10 +188,10 @@ export class IsolatedNodeVmSandboxHost implements WebSandboxHostContract {
     code: string,
     definitions?: Record<string, string>,
     componentResults?: Record<string, ComponentResultEnvelope>,
-    widgetState?: Record<string, unknown>
+    programState?: Record<string, unknown>
   ): Promise<WebSandboxStepResult> {
     return this.sendRpc(
-      { method: "mount", contextId, code: "__precompiled__", definitions, componentResults, widgetState },
+      { method: "mount", contextId, code: "__precompiled__", definitions, componentResults, programState },
       code,
       definitions
     );
@@ -234,9 +234,9 @@ export class IsolatedNodeVmSandboxHost implements WebSandboxHostContract {
     return this.sendRpc({ method: "dispatchCallback", contextId, callbackId, args, isUserInteraction });
   }
 
-  async exportWidgetState(contextId: string): Promise<Record<string, unknown>> {
+  async exportProgramState(contextId: string): Promise<Record<string, unknown>> {
     try {
-      const reqJson = JSON.stringify({ method: "exportWidgetState", contextId });
+      const reqJson = JSON.stringify({ method: "exportProgramState", contextId });
       const rawOut = this.handle.vm.runInContext(
         `__IUI_SANDBOX__.handleMessage(${JSON.stringify(reqJson)})`,
         this.vmCtx,
@@ -337,9 +337,9 @@ export class WebWorkerSandboxHost implements WebSandboxHostContract {
     code: string,
     definitions?: Record<string, string>,
     componentResults?: Record<string, ComponentResultEnvelope>,
-    widgetState?: Record<string, unknown>
+    programState?: Record<string, unknown>
   ): Promise<WebSandboxStepResult> {
-    return this.sendRpc({ method: "mount", contextId, code, definitions, componentResults, widgetState });
+    return this.sendRpc({ method: "mount", contextId, code, definitions, componentResults, programState });
   }
 
   async updateGeneration(
@@ -375,9 +375,9 @@ export class WebWorkerSandboxHost implements WebSandboxHostContract {
     return this.sendRpc({ method: "dispatchCallback", contextId, callbackId, args, isUserInteraction });
   }
 
-  async exportWidgetState(contextId: string): Promise<Record<string, unknown>> {
+  async exportProgramState(contextId: string): Promise<Record<string, unknown>> {
     const res = await this.sendRpc<{ state?: Record<string, unknown> }>({
-      method: "exportWidgetState",
+      method: "exportProgramState",
       contextId,
     });
     return res?.state && typeof res.state === "object" ? res.state : {};
@@ -419,13 +419,13 @@ export class EmbeddedWebSandboxHost implements WebSandboxHostContract {
     code: string,
     definitions?: Record<string, string>,
     componentResults?: Record<string, ComponentResultEnvelope>,
-    widgetState?: Record<string, unknown>
+    programState?: Record<string, unknown>
   ): Promise<WebSandboxStepResult> {
-    if (this.isolatedVm) return this.isolatedVm.mount(contextId, code, definitions, componentResults, widgetState);
-    const res = this.fallbackHost!.mount(contextId, code, definitions, componentResults, widgetState);
+    if (this.isolatedVm) return this.isolatedVm.mount(contextId, code, definitions, componentResults, programState);
+    const res = this.fallbackHost!.mount(contextId, code, definitions, componentResults, programState);
     return {
       ops: res.ops,
-      widgetState: res.widgetState,
+      programState: res.programState,
       accessedComponentResultIds: res.accessedComponentResultIds,
       emittedActions: res.emittedActions,
       anomalies: res.anomalies,
@@ -444,7 +444,7 @@ export class EmbeddedWebSandboxHost implements WebSandboxHostContract {
     const res = this.fallbackHost!.updateGeneration(contextId, generation, code, definitions, undefined, componentResults);
     return {
       ops: res.ops,
-      widgetState: res.widgetState,
+      programState: res.programState,
       accessedComponentResultIds: res.accessedComponentResultIds,
       emittedActions: res.emittedActions,
       anomalies: res.anomalies,
@@ -460,7 +460,7 @@ export class EmbeddedWebSandboxHost implements WebSandboxHostContract {
     const res = this.fallbackHost!.updateComponentResults(contextId, componentResults);
     return {
       ops: res.ops,
-      widgetState: res.widgetState,
+      programState: res.programState,
       accessedComponentResultIds: res.accessedComponentResultIds,
       emittedActions: res.emittedActions,
       anomalies: res.anomalies,
@@ -476,7 +476,7 @@ export class EmbeddedWebSandboxHost implements WebSandboxHostContract {
     const res = this.fallbackHost!.updateHostContext(contextId, hostContext);
     return {
       ops: res.ops,
-      widgetState: res.widgetState,
+      programState: res.programState,
       accessedComponentResultIds: res.accessedComponentResultIds,
       emittedActions: res.emittedActions,
       anomalies: res.anomalies,
@@ -494,7 +494,7 @@ export class EmbeddedWebSandboxHost implements WebSandboxHostContract {
     const res = this.fallbackHost!.dispatchCallback(contextId, callbackId, args, isUserInteraction);
     return {
       ops: res.ops,
-      widgetState: res.widgetState,
+      programState: res.programState,
       accessedComponentResultIds: res.accessedComponentResultIds,
       emittedActions: res.emittedActions,
       anomalies: res.anomalies,
@@ -502,9 +502,9 @@ export class EmbeddedWebSandboxHost implements WebSandboxHostContract {
     };
   }
 
-  async exportWidgetState(contextId: string): Promise<Record<string, unknown>> {
-    if (this.isolatedVm) return this.isolatedVm.exportWidgetState(contextId);
-    return this.fallbackHost!.exportWidgetState(contextId);
+  async exportProgramState(contextId: string): Promise<Record<string, unknown>> {
+    if (this.isolatedVm) return this.isolatedVm.exportProgramState(contextId);
+    return this.fallbackHost!.exportProgramState(contextId);
   }
 
   async unmount(contextId: string): Promise<void> {
@@ -526,7 +526,7 @@ export class WebProgramSessionController {
   private lastPayload: UIProgramPayload | null = null;
   private lastDefinitions: Record<string, string> | undefined;
   private lastComponentResults: Record<string, ComponentResultEnvelope> | undefined;
-  private widgetState: Record<string, unknown> | undefined;
+  private programState: Record<string, unknown> | undefined;
 
   constructor(contextId: string, sandbox: WebSandboxHostContract = new EmbeddedWebSandboxHost()) {
     this.contextId = contextId;
@@ -551,7 +551,7 @@ export class WebProgramSessionController {
 
   private publish(result: WebSandboxStepResult, generation = this.store.generation): WebSandboxStepResult {
     if (result.error) return result;
-    if (result.widgetState) this.widgetState = result.widgetState;
+    if (result.programState) this.programState = result.programState;
     const ops = this.callbacks.apply(this.store, result.ops, generation);
     return ops === result.ops ? result : { ...result, ops };
   }
@@ -561,7 +561,7 @@ export class WebProgramSessionController {
     this.mounted = false;
     this.callbacks.active.clear();
     const mounted = await this.sandbox.mount(
-      this.contextId, payload.code, this.lastDefinitions, this.lastComponentResults, this.widgetState
+      this.contextId, payload.code, this.lastDefinitions, this.lastComponentResults, this.programState
     );
     if (mounted.error) return mounted;
     this.mounted = true;
@@ -575,22 +575,22 @@ export class WebProgramSessionController {
     return recovery ? { ...result, emittedActions: [] } : result;
   }
 
-  load(payload: UIProgramPayload, widgetState?: Record<string, unknown>): Promise<WebSandboxStepResult> {
-    return this.enqueue(() => this.loadOrdered(payload, widgetState));
+  load(payload: UIProgramPayload, programState?: Record<string, unknown>): Promise<WebSandboxStepResult> {
+    return this.enqueue(() => this.loadOrdered(payload, programState));
   }
 
-  private async loadOrdered(payload: UIProgramPayload, widgetState?: Record<string, unknown>): Promise<WebSandboxStepResult> {
+  private async loadOrdered(payload: UIProgramPayload, programState?: Record<string, unknown>): Promise<WebSandboxStepResult> {
     if (this.lastPayload && payload.programId !== this.lastPayload.programId) {
       if (this.mounted) await this.sandbox.unmount(this.contextId);
       this.mounted = false;
       this.lastDefinitions = undefined;
       this.lastComponentResults = undefined;
-      this.widgetState = undefined;
+      this.programState = undefined;
       this.callbacks.active.clear();
       this.store.reset();
     }
     if (this.mounted && payload.generation < this.store.generation) return { ops: [] };
-    if (widgetState) this.widgetState = widgetState;
+    if (programState) this.programState = programState;
     this.lastPayload = payload;
     if (payload.definitions !== undefined) {
       this.lastDefinitions = { ...(this.lastDefinitions ?? {}), ...payload.definitions };
@@ -630,10 +630,10 @@ export class WebProgramSessionController {
       if (!this.mounted || !target) return stale;
       const result = await this.sandbox.dispatchCallback(this.contextId, target.wire, args, true);
       if (result.error?.code !== "CONTEXT_NOT_FOUND") return this.publish(result);
-      const previous = this.callbacks.localIdentity(this.store, this.widgetState);
+      const previous = this.callbacks.localIdentity(this.store, this.programState);
       const restored = await this.mountCached(true);
       if (restored.error) return restored;
-      if (!previous || previous !== this.callbacks.localIdentity(this.store, this.widgetState)) {
+      if (!previous || previous !== this.callbacks.localIdentity(this.store, this.programState)) {
         return { ...restored, error: stale.error };
       }
       // Only a verified local state transition can be resumed. The restored
@@ -655,12 +655,12 @@ export class WebProgramSessionController {
     });
   }
 
-  exportWidgetState(): Promise<Record<string, unknown>> {
+  exportProgramState(): Promise<Record<string, unknown>> {
     return this.enqueue(async () => {
-      if (!this.mounted) return this.widgetState ?? {};
-      const live = await this.sandbox.exportWidgetState(this.contextId);
-      if (live && Object.keys(live).length > 0) this.widgetState = live;
-      return this.widgetState ?? {};
+      if (!this.mounted) return this.programState ?? {};
+      const live = await this.sandbox.exportProgramState(this.contextId);
+      if (live && Object.keys(live).length > 0) this.programState = live;
+      return this.programState ?? {};
     });
   }
 

@@ -767,7 +767,7 @@ const showLimits = signal(false);
     <Card variant="soft">
       <Text weight="semibold">Single Hardened Runtime</Text>
       <Text variant="caption" color="secondary">
-        All interactive widgets share one frozen ES2020 realm bundle verified byte-for-byte with SHA-256 across TypeScript and Swift.
+        All interactive programs share one frozen ES2020 realm bundle verified byte-for-byte with SHA-256 across TypeScript and Swift.
       </Text>
     </Card>
   ) : activeTab.value === "security" ? (
@@ -1289,7 +1289,7 @@ function buildDesignSpec() {
         doUseCard: true,
         titleEn: "Bounded Interactive Mini-Apps",
         titleZh: "封闭交互微应用",
-        ruleEn: "Use strictly ONE outer <Card variant=\"default\"> to frame a multi-control interactive widget (such as a capacity or pricing calculator) on the flat thread surface.",
+        ruleEn: "Use strictly ONE outer <Card variant=\"default\"> to frame a multi-control interactive program (such as a capacity or pricing calculator) on the flat thread surface.",
         ruleZh: "多控件联动估算器等自包含微应用在平铺流中仅使用一层 <Card variant=\"default\"> 明确边界，避免双重嵌套。",
       },
       {

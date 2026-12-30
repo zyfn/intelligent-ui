@@ -4,14 +4,14 @@
  * 1. Extracts genuine top-level JS/ESM declarations (`export const x = signal(...)`, `const data = [...]`,
  *    helper functions, and explicit security-sensitive statements) without misidentifying math equations
  *    like `p(h) = p_0 \exp(...)` as JS calls.
- * 2. Replaces embedded JSX elements (`<Card />`, `<HostWidget />`, `<Badge>`, etc.),
+ * 2. Replaces embedded JSX elements (`<Card />`, `<HostComponent />`, `<Badge>`, etc.),
  *    LaTeX math (`$$...$$`, `\[...\]`, `\(...\)`, unambiguous `$...$`), and reactive `{expr}` / `{{expr}}`
  *    interpolations with private-use Unicode sentinels (`\uE000DIL<id>\uE001`).
  * 3. Parses the sentinel-protected Markdown prose with standard `mdast-util-from-markdown` + GFM
  *    (`micromark-extension-gfm` + `mdast-util-gfm`) into a real `mdast` tree (`heading`, `paragraph`,
  *    `blockquote`, `thematicBreak`, `code`, `list`, `table`).
  * 4. Fuses sentinels back into their exact positions, automatically splitting paragraphs around
- *    block-level JSX components so adjacent `<Card />` / `<HostWidget />` tags are never
+ *    block-level JSX components so adjacent `<Card />` / `<HostComponent />` tags are never
  *    swallowed as plain text, and compiling GFM pipe tables into `<Table>` with clean rich cells.
  */
 import { fromMarkdown } from "mdast-util-from-markdown";
@@ -219,7 +219,7 @@ function tokenizeMarkdownWithSentinels(
       }
     }
 
-    // 5. Embedded JSX element (`<Card ... />`, `<HostWidget ... />`, `<Badge>...</Badge>`, `<br/>`)
+    // 5. Embedded JSX element (`<Card ... />`, `<HostComponent ... />`, `<Badge>...</Badge>`, `<br/>`)
     if (ch === "<") {
       const htmlScan = scanMalformedHtmlInMarkdown(src, i);
       if (htmlScan) {

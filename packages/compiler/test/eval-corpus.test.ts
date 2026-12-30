@@ -519,7 +519,7 @@ for (const tc of VALID_CASES) {
       assert.ok(isCallbackHandle(callback), tag + "." + prop);
       const step = host.dispatchCallback(programId, callback.$cb, value === undefined ? [] : [value], true);
       applyStep(store, generation, step, copy, actions);
-      assert.deepEqual(step.widgetState, { "mdx-signals": signals });
+      assert.deepEqual(step.programState, { "mdx-signals": signals });
       if (value !== undefined) {
         const boundProp = tag === "checkbox" ? "checked" : "value";
         assert.equal(store.findElementsByType(tag)[0]?.props[boundProp], value);

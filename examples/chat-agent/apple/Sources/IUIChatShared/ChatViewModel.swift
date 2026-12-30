@@ -149,10 +149,10 @@ public final class ChatMessageRuntime: ObservableObject {
         controller != nil
     }
 
-    public func exportWidgetState() async -> [String: PropValue] {
+    public func exportProgramState() async -> [String: PropValue] {
         guard let activeController = controller else { return [:] }
-        let raw = await activeController.exportWidgetState()
-        if let signals = raw[WidgetStateLimits.signalStorageKey]?.objectValue {
+        let raw = await activeController.exportProgramState()
+        if let signals = raw[ProgramStateLimits.signalStorageKey]?.objectValue {
             return signals
         }
         return raw

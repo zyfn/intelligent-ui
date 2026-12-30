@@ -132,7 +132,7 @@ test("@intelligent-ui/web renders all 33 primitives safely through unified sandb
   const cbId = (btn.props.onClick as { $cb: number }).$cb;
   await ctrl2.dispatchCallback(cbId, []);
   assert.match(renderStoreToHtml(ctrl2.store), /Val 2/);
-  const snapshot = await ctrl2.exportWidgetState();
+  const snapshot = await ctrl2.exportProgramState();
   assert.deepEqual(snapshot, { "mdx-signals": { n: 2 } });
   await ctrl2.unmount();
 

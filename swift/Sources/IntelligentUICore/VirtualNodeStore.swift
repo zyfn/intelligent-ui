@@ -196,7 +196,7 @@ public struct VirtualNodeStore: Sendable, Equatable {
 
     public mutating func recordError(_ error: SandboxError, fatal: Bool = false) {
         surfaceState.lastError = error
-        if fatal || error.code == WidgetStateLimits.stepLimitErrorCode {
+        if fatal || error.code == ProgramStateLimits.stepLimitErrorCode {
             surfaceState.isFatal = true
         }
     }

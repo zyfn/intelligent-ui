@@ -125,7 +125,7 @@ struct MessageCardView: View {
 - Pre-warmed singleton `JavaScriptCoreSandbox` execution (~0.5–1 ms per frame)
 - Monotonic `payload.generation` updates via `updateGeneration` (**100% true incremental Tree Diff**, zero flicker, preserved local `signal()` state)
 - Automatic Light/Dark, Dynamic Type, `horizontalSizeClass`, and `Locale` syncing via `updateHostContext`
-- Interactive callback routing (`onCallback`), optional live widget state updates (`onWidgetStateChange`), async tool hydration (`componentResults`), and deterministic sandbox unmount on disappear
+- Interactive callback routing (`onCallback`), optional live program state updates (`onProgramStateChange`), async tool hydration (`componentResults`), and deterministic sandbox unmount on disappear
 
 ### Low-Level 3-Layer Control (Optional)
 

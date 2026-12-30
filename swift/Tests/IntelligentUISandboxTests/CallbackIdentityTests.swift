@@ -40,8 +40,8 @@ private func handle(_ label: String, in store: VirtualNodeStore) throws -> Int {
 }
 
 private func saved(_ key: String, in session: ProgramSessionController) async -> PropValue? {
-    let snapshot = await session.widgetState
-    return snapshot?[WidgetStateLimits.signalStorageKey]?.objectValue?[key]
+    let snapshot = await session.programState
+    return snapshot?[ProgramStateLimits.signalStorageKey]?.objectValue?[key]
 }
 
 @Test("An evicted and reordered A button cannot select B or consume gestures queued before remount")

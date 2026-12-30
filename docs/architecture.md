@@ -39,7 +39,7 @@ Every client target enforces identical compile-time import boundaries (verified 
 
 | Layer | SwiftPM Target | Web Module | Responsibility & Boundary |
 | --- | --- | --- | --- |
-| **Core** | `IntelligentUICore` | `packages/web/src/core` | Pure data layer: flat `UIProgramPayload`, 33-primitive SSOT metadata, 6-op `VirtualNodeStore`, `WidgetStateValidator`, `ThemeTokens`, `AutoSpacingResolver`, `ActionValidator`, `MediaUrlPolicy`, and live Markdown `copySemantics`. **Zero UI framework or JS engine imports.** |
+| **Core** | `IntelligentUICore` | `packages/web/src/core` | Pure data layer: flat `UIProgramPayload`, 33-primitive SSOT metadata, 6-op `VirtualNodeStore`, `ProgramStateValidator`, `ThemeTokens`, `AutoSpacingResolver`, `ActionValidator`, `MediaUrlPolicy`, and live Markdown `copySemantics`. **Zero UI framework or JS engine imports.** |
 | **Sandbox** | `IntelligentUISandbox` | `packages/web/src/sandbox` | Singleton isolated JS runtime (`sandbox-runtime.js`), `ProgramSessionController`, watchdog timeout recycling, and `updateHostContext`. **Depends only on Core; zero UI imports.** |
 | **Components** | `IntelligentUIComponents` | `packages/web/src/components` | Platform-native views for all 33 primitives, `OptimisticControlState`, `IntelligentUITheme`, `IntelligentUIStrings`, and `IntelligentUISurfaceView`. **Depends only on Core; zero JS engine imports.** |
 | **Facade (Apple)** | `IntelligentUI` | — | Thin SwiftUI umbrella re-exporting Core + Sandbox + Components and exposing 1-line `IntelligentUIView(payload:onAction:)`. |
@@ -63,7 +63,7 @@ The complete contract lives in `spec/schema/primitives.schema.json` and is mecha
 Restricted MDX is the **compile-time authoring format**, whereas `markdown` is a **runtime virtual-tree target primitive**. Keeping `markdown` in the 33-primitive set solves three concrete architectural problems cleanly:
 
 1. **Zero-redundancy inline & prose consolidation**: Rather than shipping 10+ separate primitives for inline and prose formatting (`bold`, `italic`, `underline`, `strikethrough`, `code`, `blockquote`, `list`, `list-item`, `link`, `text-only-markdown`), the MDX preprocessor fuses CommonMark/GFM prose—including headings, bullet/ordered lists, standard `>` blockquotes, links, clickable `[1] [2]` citation badges, inline code, and fenced code blocks—into native `markdown` virtual nodes.
-2. **Dynamic runtime strings inside interactive programs**: A reactive widget or Tier-2 host component can render dynamic Markdown strings coming from `componentResults` or computed signals (`<Markdown>{summary.value}</Markdown>`) without re-invoking the server MDX compiler.
+2. **Dynamic runtime strings inside interactive programs**: A reactive program or Tier-2 host component can render dynamic Markdown strings coming from `componentResults` or computed signals (`<Markdown>{summary.value}</Markdown>`) without re-invoking the server MDX compiler.
 3. **Nested rich copy inside structured containers**: Cards and tab panels can host rich formatted copy while preserving native text selection, links, citations, and live `exportMarkdown()` copy semantics.
 
 ---
@@ -105,7 +105,7 @@ All updates between the sandbox reconciler and the native UI layer flow through 
 
 ### Single Straight Execution Path (Zero Mode Branching)
 
-- Every compiled `UIProgramPayload` is flat (`{ version: 1, programId, generation, code, definitions?, componentResults?, requiredPrimitives?, fallbackMarkdown }`)—zero `body.mode` branching between stateless cards and interactive widgets.
+- Every compiled `UIProgramPayload` is flat (`{ version: 1, programId, generation, code, definitions?, componentResults?, requiredPrimitives?, fallbackMarkdown }`)—zero `body.mode` branching between stateless cards and interactive programs.
 - Every frame executes in the client's pre-warmed singleton sandbox (~0.5–1 ms per render in Apple `JavaScriptCore`). Because every streaming frame calls `updateGeneration` against the live virtual tree, the reconciler **always** emits minimal incremental Tree Diff `PatchOp[]`—eliminating `store.reset()`, full-tree re-mounts, and UI flicker.
 
 ### Streaming & Stale-While-Error Resilience
@@ -124,7 +124,7 @@ All safety bounds are codified in `spec/schema/state-limits.json`, `spec/schema/
 1. **Byte-Exact Shared Runtime**: `packages/sandbox-runtime/dist/sandbox-runtime.js` is bundled once as pure ES2020 and verified byte-for-byte via SHA-256 against `swift/Sources/IntelligentUISandbox/Resources/sandbox-runtime.js`.
 2. **Realm Hardening**: Before any untrusted code runs, the runtime blocks all **4** dynamic function constructors (`Function`, `AsyncFunction`, `GeneratorFunction`, `AsyncGeneratorFunction`), blocks `eval`, and freezes all **33** built-in constructors and prototypes.
 3. **Deterministic Step Budget + Watchdog Recycling**: Because Apple `JavaScriptCore` exposes no public API to safely terminate synchronous infinite loops on a thread, the compiler instruments every loop and function entry with `if (++__budget.steps > 50000) __budget.abort();` (`STEP_LIMIT_EXCEEDED`). As defense in depth, `JavaScriptCoreSandbox` enforces a watchdog timer and recycles its worker VM cleanly on timeout.
-4. **Bounded State Persistence**: Widget state snapshots are strictly bounded to **<= 8,192 UTF-8 bytes**, **depth <= 8**, **<= 128 keys**, plain objects/arrays only (no accessors/getters, no `NaN`/`Infinity`, no lone UTF-16 surrogates), with 32-context LRU eviction.
+4. **Bounded State Persistence**: Program state snapshots are strictly bounded to **<= 8,192 UTF-8 bytes**, **depth <= 8**, **<= 128 keys**, plain objects/arrays only (no accessors/getters, no `NaN`/`Infinity`, no lone UTF-16 surrogates), with 32-context LRU eviction.
 5. **Action & Media Hygiene**:
    - `ActionValidator` rejects cyclic or overly deep (`> 8`) `fallbackAction` chains and enforces user-gesture gating (`isUserInteraction`) on sensitive actions (`open_url`, `request_permission`, `share`, `voice_input`, `payment`).
    - `MediaUrlPolicy` blocks untrusted external media egress (`http`/`https` pixel exfiltration) unless explicitly permitted by the host.
@@ -161,7 +161,7 @@ All vertical, horizontal, card inset, and typography line spacing is governed de
 - **Flat response canvas by default**: Conversational prose, headings, Markdown, standalone tables, charts, maps, SVG diagrams, LaTeX math, and standalone form controls render directly in `<Col>` / `<Row>` with **zero outer `<Card>`**.
 - **Use `<Card>` strictly for**:
   1. **Discrete entity objects**: product cards, transit tickets, weather/timeline cards, promo items, and peer items inside `<Carousel>` or `<Grid>`.
-  2. **Bounded interactive mini-apps**: strictly **one** outer `<Card variant="default">` around a self-contained multi-control widget (such as a pricing or capacity calculator).
+  2. **Bounded interactive mini-apps**: strictly **one** outer `<Card variant="default">` around a self-contained multi-control program (such as a pricing or capacity calculator).
   3. **Recessed `Card variant="soft"`**: quiet secondary groupings such as KPI metric tiles, switched tab panel bodies, or subtle callouts.
 
 ### Adaptive Theming, Localization & Optimistic Controls

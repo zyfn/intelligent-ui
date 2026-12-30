@@ -221,7 +221,7 @@ test("Golden conformance fixtures 06–16 compile, validate, execute, and export
       for (const piece of sc.updatedMarkdownContains as string[]) {
         assert.ok(ctxMd.includes(piece), `Fixture ${dir} expected post-context "${piece}", got:\n${ctxMd}`);
       }
-      assert.deepEqual(res.widgetState, { "mdx-signals": { count: 2 } });
+      assert.deepEqual(res.programState, { "mdx-signals": { count: 2 } });
     }
   }
 });

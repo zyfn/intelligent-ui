@@ -61,11 +61,11 @@ function snapshotSet<T>(set: Set<T>): T[] {
 }
 
 export function createSignalContext(
-  initialWidgetState?: Record<string, unknown>,
+  initialProgramState?: Record<string, unknown>,
   initialHostContext: HostContext = { theme: "light", breakpoint: "compact" }
 ): SignalContext {
   const signalDict: Record<string, unknown> = {};
-  const rawSavedSignals = initialWidgetState?.[RUNTIME_STATE_LIMITS.signalStorageKey];
+  const rawSavedSignals = initialProgramState?.[RUNTIME_STATE_LIMITS.signalStorageKey];
   if (
     rawSavedSignals &&
     typeof rawSavedSignals === "object" &&

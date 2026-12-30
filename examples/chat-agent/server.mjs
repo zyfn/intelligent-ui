@@ -726,13 +726,13 @@ export function createAgentServer(options = {}) {
         const step = await previewCallbacks.render(userId, uiProgram, controller, body, controllers);
         const emittedActions = step.emittedActions ?? [];
         const html = renderInteractivePlaygroundHtml(controller.store, body?.theme === "dark", body?.hostContext?.locale ?? body?.locale ?? request.headers["accept-language"]);
-        const widgetState = await controller.exportWidgetState();
+        const programState = await controller.exportProgramState();
         return sendJson(response, 200, {
           html,
           fallbackMarkdown: uiProgram.fallbackMarkdown ?? "",
           ...(step.error ? { error: step.error } : {}),
           emittedActions,
-          widgetState,
+          programState,
         });
       } catch (error) {
         return sendJson(response, 400, { error: error instanceof Error ? error.message : String(error) });

@@ -30,7 +30,7 @@ const bridge = Object.freeze({
   getContextCount: host.getContextCount,
   getContextIds: host.getContextIds,
   inspectState: host.inspectState,
-  exportWidgetState: host.exportWidgetState,
+  exportProgramState: host.exportProgramState,
   registerPrecompiled: (
     runner: CompiledProgramRunner,
     definitions?: Record<string, CompiledDefinitionRunner>
@@ -46,7 +46,7 @@ const bridge = Object.freeze({
         code?: string;
         definitions?: Record<string, string>;
         componentResults?: Record<string, unknown>;
-        widgetState?: Record<string, unknown>;
+        programState?: Record<string, unknown>;
         hostContext?: { theme?: "light" | "dark"; breakpoint?: "compact" | "regular" | "expanded"; locale?: string };
         generation?: number;
         callbackId?: number;
@@ -67,7 +67,7 @@ const bridge = Object.freeze({
             req.code ?? "",
             req.definitions,
             req.componentResults as never,
-            req.widgetState,
+            req.programState,
             req.hostContext
               ? {
                   theme: req.hostContext.theme ?? "light",
@@ -116,8 +116,8 @@ const bridge = Object.freeze({
         case "inspectState":
           result = { state: host.inspectState(req.contextId ?? "") };
           break;
-        case "exportWidgetState":
-          result = { state: host.exportWidgetState(req.contextId ?? "") };
+        case "exportProgramState":
+          result = { state: host.exportProgramState(req.contextId ?? "") };
           break;
         case "hardenReport":
           result = hardenReport;

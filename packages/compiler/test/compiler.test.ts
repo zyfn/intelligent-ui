@@ -125,8 +125,8 @@ test("Fixture 02 (slider filter): minimal incremental diff + state persistence +
     const texts = store.findElementsByType("text").map((n) => store.collectPlainText(n.id));
     assert.ok(texts.includes(step.expectedSummaryText), `Expected "${step.expectedSummaryText}" in ${JSON.stringify(texts)}`);
     assert.equal(store.findElementsByType("row").length, step.expectedRowCount);
-    assert.deepEqual(res.widgetState, step.expectedState);
-    lastState = res.widgetState;
+    assert.deepEqual(res.programState, step.expectedState);
+    lastState = res.programState;
 
     if (step.expectedMarkdownContains) {
       const md = store.exportMarkdown();
@@ -136,12 +136,12 @@ test("Fixture 02 (slider filter): minimal incremental diff + state persistence +
     }
   }
 
-  // Restore into a brand-new context from widgetState
+  // Restore into a brand-new context from programState
   const restored = call({
     method: "mount",
     contextId: `${scenario.programId}-restored`,
     code: payload.code,
-    widgetState: lastState,
+    programState: lastState,
   });
   const restoredStore = new VirtualNodeStore();
   restoredStore.apply(restored.ops, 1);

@@ -41,7 +41,7 @@ export class PlaygroundCallbacks {
     if (typeof callback !== "number") {
       const result = await controller.load(program);
       if (cold && !result.error) {
-        const binding = initialProjection(user, program, controller.store, result.widgetState);
+        const binding = initialProjection(user, program, controller.store, result.programState);
         if (binding) this.#initial.set(controller, binding);
       }
       return result;
@@ -51,7 +51,7 @@ export class PlaygroundCallbacks {
     if (cold) {
       const first = await controller.load(program);
       if (first.error) return first;
-      const fresh = initialProjection(user, program, controller.store, first.widgetState);
+      const fresh = initialProjection(user, program, controller.store, first.programState);
       if (fresh) for (const candidate of live.values()) {
         const source = this.#initial.get(candidate);
         if (!source || source.signature !== fresh.signature || source.programId === fresh.programId) continue;

@@ -147,7 +147,7 @@ public struct RenderAnomaly: Sendable, Codable, Equatable {
 
 public struct SandboxStepResult: Sendable, Codable, Equatable {
     public let ops: [PatchOp]
-    public let widgetState: [String: PropValue]?
+    public let programState: [String: PropValue]?
     public let accessedComponentResultIds: [String]?
     public let emittedActions: [ActionEnvelope]?
     public let error: SandboxError?
@@ -156,7 +156,7 @@ public struct SandboxStepResult: Sendable, Codable, Equatable {
 
     public init(
         ops: [PatchOp],
-        widgetState: [String: PropValue]? = nil,
+        programState: [String: PropValue]? = nil,
         accessedComponentResultIds: [String]? = nil,
         emittedActions: [ActionEnvelope]? = nil,
         error: SandboxError? = nil,
@@ -164,7 +164,7 @@ public struct SandboxStepResult: Sendable, Codable, Equatable {
         anomalies: [RenderAnomaly]? = nil
     ) {
         self.ops = ops
-        self.widgetState = widgetState
+        self.programState = programState
         self.accessedComponentResultIds = accessedComponentResultIds
         self.emittedActions = emittedActions
         self.error = error

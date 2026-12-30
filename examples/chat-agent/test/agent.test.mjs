@@ -767,8 +767,8 @@ test("full-stack REST/SSE sessions, tool events, disk reload persistence, abort 
   })).json();
   assert.ok(updatedRender.html.includes("4 guests"));
   assert.ok(stripTags(updatedRender.html).includes("$1990"));
-  assert.ok(updatedRender.widgetState && typeof updatedRender.widgetState === "object");
-  assert.equal(updatedRender.widgetState["mdx-signals"]?.travelers, 4);
+  assert.ok(updatedRender.programState && typeof updatedRender.programState === "object");
+  assert.equal(updatedRender.programState["mdx-signals"]?.travelers, 4);
 
   // 8. Client interactive state context validation & persistence on POST /api/sessions/:id/messages
   const ctxSessionRes = await (await fetch(`${base}/api/sessions`, {
@@ -1535,7 +1535,7 @@ test("Personal examples recalculate real local edits and preserve results across
       assert.equal(store.findElementsByType("checkbox").length,4);
       assert.equal(store.findElementsByType("button")[0].props.disabled,true);
     }
-    const state=host.exportWidgetState(sample.id);
+    const state=host.exportProgramState(sample.id);
     host.unmount(sample.id);
     const fresh=host.mount(sample.id,payload.code,undefined,undefined,state);
     const cold=new VirtualNodeStore();

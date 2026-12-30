@@ -285,7 +285,7 @@ public struct DesignSpecView: View {
                     (
                         preferences.isEnglish ? "Discrete entity objects" : "独立实体对象",
                         preferences.isEnglish
-                            ? "Use <Card> for scannable domain entities (products, tickets, weather widgets) and peer items inside <Carousel> or <Grid>."
+                            ? "Use <Card> for scannable domain entities (products, tickets, weather cards) and peer items inside <Carousel> or <Grid>."
                             : "仅对可独立扫描的实体对象（商品卡、行程票、天气单元）以及 <Carousel>/<Grid> 中的并列卡片使用 <Card>。"
                     ),
                     (

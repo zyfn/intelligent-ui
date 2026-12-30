@@ -2,7 +2,7 @@ import Foundation
 import IntelligentUICore
 
 /// UI-framework-free controller orchestrating `UIProgramPayload`, `JavaScriptCoreSandbox`,
-/// `VirtualNodeStore`, Stale-While-Error fallback, live `HostContext` updates, persisted `widgetState`,
+/// `VirtualNodeStore`, Stale-While-Error fallback, live `HostContext` updates, persisted `programState`,
 /// FIFO non-reentrant mutation serialization, and transparent auto-remount on LRU eviction or VM recycle.
 public actor ProgramSessionController {
     public let contextId: String
@@ -11,7 +11,7 @@ public actor ProgramSessionController {
 
     public private(set) var store = VirtualNodeStore()
     public private(set) var fallbackMarkdown: String = ""
-    public private(set) var widgetState: [String: PropValue]?
+    public private(set) var programState: [String: PropValue]?
     public private(set) var emittedActions: [ActionEnvelope] = []
     public private(set) var lastAnomalies: [RenderAnomaly] = []
     private var isMounted = false
@@ -30,12 +30,12 @@ public actor ProgramSessionController {
         contextId: String,
         sandbox: JavaScriptCoreSandbox = .shared,
         enabledExtended: Set<PrimitiveTag> = PrimitiveRegistry.defaultEnabledExtendedTags,
-        initialWidgetState: [String: PropValue]? = nil
+        initialProgramState: [String: PropValue]? = nil
     ) {
         self.contextId = contextId
         self.sandbox = sandbox
         self.enabledExtended = enabledExtended
-        self.widgetState = initialWidgetState
+        self.programState = initialProgramState
     }
 
     public var shouldRenderFallbackMarkdown: Bool {
@@ -61,7 +61,7 @@ public actor ProgramSessionController {
         }
     }
 
-    /// Re-mounts the last known payload onto a fresh `VirtualNodeStore` using `widgetState`
+    /// Re-mounts the last known payload onto a fresh `VirtualNodeStore` using `programState`
     /// after an LRU context eviction or watchdog VM recycle (`CONTEXT_NOT_FOUND`).
     private func remountFromCachedPayload() async -> Bool {
         guard let cached = lastPayload else { return false }
@@ -72,7 +72,7 @@ public actor ProgramSessionController {
             code: cached.code,
             definitions: mergedDefs,
             componentResults: mergedAsync,
-            widgetState: widgetState,
+            programState: programState,
             hostContext: lastHostContext
         )
         guard remounted.error == nil else {
@@ -96,7 +96,7 @@ public actor ProgramSessionController {
             isMounted = false
             callbacks = CallbackHandles()
             store = VirtualNodeStore()
-            widgetState = nil
+            programState = nil
             lastDefinitions.removeAll()
             lastComponentResults.removeAll()
             emittedActions.removeAll()
@@ -157,7 +157,7 @@ public actor ProgramSessionController {
         let recovering = store.hasValidTree
         let result = await sandbox.mount(
             contextId: contextId, code: payload.code, definitions: mergedDefs,
-            componentResults: mergedAsync, widgetState: widgetState, hostContext: hostContext
+            componentResults: mergedAsync, programState: programState, hostContext: hostContext
         )
         if result.error == nil {
             callbacks = CallbackHandles()
@@ -227,12 +227,12 @@ public actor ProgramSessionController {
         var allowActions = true
         if result.error?.code == "CONTEXT_NOT_FOUND" {
             let previous = store
-            let saved = widgetState
+            let saved = programState
             let single = callbacks.active.count == 1
             if await remountFromCachedPayload() {
                 // Old queued gestures no longer resolve, even if the new wire
                 // callback has the same ID. Never replay a host action.
-                guard single, let saved, !saved.isEmpty, saved == widgetState,
+                guard single, let saved, !saved.isEmpty, saved == programState,
                       let restored = callbacks.restoredLocalTarget(target, handle: callbackId,
                                                                   previous: previous, restored: store) else {
                     showControlRefresh()
@@ -259,18 +259,18 @@ public actor ProgramSessionController {
         store.recordError(SandboxError(code: "CONTROL_REFRESHED", message: "A fresh interaction is required after recovery"))
     }
 
-    /// Returns a clean, bounded copy of persisted `mdx-signals` widget state for host persistence.
-    public func exportWidgetState() async -> [String: PropValue] {
+    /// Returns a clean, bounded copy of persisted `mdx-signals` program state for host persistence.
+    public func exportProgramState() async -> [String: PropValue] {
         await acquireLock()
         defer { releaseLock() }
 
         if isMounted,
-           let liveState = await sandbox.exportWidgetState(contextId: contextId),
+           let liveState = await sandbox.exportProgramState(contextId: contextId),
            !liveState.isEmpty {
-            self.widgetState = liveState
+            self.programState = liveState
             return liveState
         }
-        return widgetState ?? [:]
+        return programState ?? [:]
     }
 
     public func unmount() async {
@@ -286,7 +286,7 @@ public actor ProgramSessionController {
 
     private func applySandboxResult(_ result: SandboxStepResult, generation: Int, allowActions: Bool = true) {
         if let err = result.error {
-            let fatal = err.code == WidgetStateLimits.stepLimitErrorCode
+            let fatal = err.code == ProgramStateLimits.stepLimitErrorCode
                 || err.code == "SANDBOX_TIMEOUT"
                 || err.code == "SANDBOX_CIRCUIT_OPEN"
                 || err.code == "RUNTIME_BUNDLE_MISSING"
@@ -297,8 +297,8 @@ public actor ProgramSessionController {
         let anomalies = result.anomalies ?? []
         self.lastAnomalies = anomalies
         store.recordAnomalies(anomalies)
-        if let state = result.widgetState {
-            self.widgetState = state
+        if let state = result.programState {
+            self.programState = state
         }
         if allowActions, let actions = result.emittedActions {
             self.emittedActions.append(contentsOf: actions)

@@ -12,7 +12,7 @@ func boundedCallbackLifetime() async throws {
       """
     let current = UIProgramPayload(programId: "active", generation: 2, code: code, fallbackMarkdown: "Current")
     var last = [String: PropValue]()
-    rt.onWidgetStateChange = { last = $0 }
+    rt.onProgramStateChange = { last = $0 }
     rt.apply(payload: current, hostContext: .init())
     for _ in 0..<100 where !rt.store.hasValidTree { try await Task.sleep(for: .milliseconds(5)) }
     let button = try #require(rt.store.element(for: 1))

@@ -125,11 +125,11 @@ public final class JavaScriptCoreSandbox: @unchecked Sendable {
 
     public init(
         queueLabel: String = "dev.intelligentui.sandbox.jsc",
-        watchdogTimeoutSeconds: Double = WidgetStateLimits.watchdogTimeoutSeconds
+        watchdogTimeoutSeconds: Double = ProgramStateLimits.watchdogTimeoutSeconds
     ) {
         self.queueLabel = queueLabel
         self.watchdogTimeoutSeconds = watchdogTimeoutSeconds.isFinite
-            ? max(0, watchdogTimeoutSeconds) : WidgetStateLimits.watchdogTimeoutSeconds
+            ? max(0, watchdogTimeoutSeconds) : ProgramStateLimits.watchdogTimeoutSeconds
         self.activeWorker = JSCWorker(id: 0, queueLabel: queueLabel)
     }
 
@@ -255,7 +255,7 @@ public final class JavaScriptCoreSandbox: @unchecked Sendable {
 
         // Most numeric patches have no escapes at all. Scan existing bytes
         // first instead of traversing UTF-16 for every high-frequency event.
-        if respData.contains(0x5C), WidgetStateValidator.containsLoneSurrogateEscape(in: rawStr) {
+        if respData.contains(0x5C), ProgramStateValidator.containsLoneSurrogateEscape(in: rawStr) {
             return SandboxStepResult(
                 ops: [],
                 error: SandboxError(
@@ -268,9 +268,9 @@ public final class JavaScriptCoreSandbox: @unchecked Sendable {
         do {
             let decoded = try self.decoder.decode(SandboxStepResult.self, from: respData)
 
-            // Defense-in-depth Swift-side validation of persisted widget state quota & actions
-            if let state = decoded.widgetState {
-                _ = try WidgetStateValidator.validate(state)
+            // Defense-in-depth Swift-side validation of persisted program state quota & actions
+            if let state = decoded.programState {
+                _ = try ProgramStateValidator.validate(state)
             }
             if let actions = decoded.emittedActions {
                 for action in actions {
@@ -293,7 +293,7 @@ public final class JavaScriptCoreSandbox: @unchecked Sendable {
         code: String,
         definitions: [String: String]? = nil,
         componentResults: [String: ComponentResultEnvelope]? = nil,
-        widgetState: [String: PropValue]? = nil,
+        programState: [String: PropValue]? = nil,
         hostContext: HostContext = HostContext()
     ) async -> SandboxStepResult {
         struct MountReq: Encodable {
@@ -302,7 +302,7 @@ public final class JavaScriptCoreSandbox: @unchecked Sendable {
             let code: String
             let definitions: [String: String]?
             let componentResults: [String: ComponentResultEnvelope]?
-            let widgetState: [String: PropValue]?
+            let programState: [String: PropValue]?
             let hostContext: HostContext
         }
         return await sendRPC(
@@ -311,7 +311,7 @@ public final class JavaScriptCoreSandbox: @unchecked Sendable {
                 code: code,
                 definitions: definitions,
                 componentResults: componentResults,
-                widgetState: widgetState,
+                programState: programState,
                 hostContext: hostContext
             ),
             isUserInteraction: false
@@ -410,10 +410,10 @@ public final class JavaScriptCoreSandbox: @unchecked Sendable {
         _ = await sendRPC(UnmountReq(contextId: contextId))
     }
 
-    /// Exports a bounded copy of persisted `mdx-signals` widget state for the given mounted context (watchdog-guarded).
-    public func exportWidgetState(contextId: String) async -> [String: PropValue]? {
+    /// Exports a bounded copy of persisted `mdx-signals` program state for the given mounted context (watchdog-guarded).
+    public func exportProgramState(contextId: String) async -> [String: PropValue]? {
         struct SnapshotReq: Encodable {
-            let method = "exportWidgetState"
+            let method = "exportProgramState"
             let contextId: String
         }
         struct SnapshotResp: Decodable {
@@ -422,11 +422,11 @@ public final class JavaScriptCoreSandbox: @unchecked Sendable {
         guard let reqData = try? encoder.encode(SnapshotReq(contextId: contextId)),
               let reqJson = String(data: reqData, encoding: .utf8),
               case let .success(raw) = await sendRawRPC(reqJson),
-              !WidgetStateValidator.containsLoneSurrogateEscape(in: raw),
+              !ProgramStateValidator.containsLoneSurrogateEscape(in: raw),
               let data = raw.data(using: .utf8),
               let decoded = try? decoder.decode(SnapshotResp.self, from: data),
               let state = decoded.state,
-              (try? WidgetStateValidator.validate(state)) != nil else {
+              (try? ProgramStateValidator.validate(state)) != nil else {
             return nil
         }
         return state

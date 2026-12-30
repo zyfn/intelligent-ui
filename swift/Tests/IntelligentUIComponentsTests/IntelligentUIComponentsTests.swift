@@ -63,7 +63,7 @@ func surfaceViewInstantiatesAll33Primitives() {
     store.recordError(SandboxError(code: "TRANSIENT", message: "retry"), fatal: false)
     #expect(store.surfaceState.shouldFallbackToMarkdown(hasValidTree: store.hasValidTree) == false)
 
-    store.recordError(SandboxError(code: WidgetStateLimits.stepLimitErrorCode, message: "abort"), fatal: true)
+    store.recordError(SandboxError(code: ProgramStateLimits.stepLimitErrorCode, message: "abort"), fatal: true)
     #expect(store.surfaceState.shouldFallbackToMarkdown(hasValidTree: store.hasValidTree) == true)
     let fallbackView = IntelligentUISurfaceView(store: store, fallbackMarkdown: "Fallback content")
     _ = fallbackView.body

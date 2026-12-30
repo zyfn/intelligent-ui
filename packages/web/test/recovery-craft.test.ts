@@ -35,7 +35,7 @@ async function load(id: string, code: string) {
   const get = (label: string) =>
     (ctrl.store.findElementsByType("button").find((el) => el.props.label === label)!.props.onClick as { $cb: number })
       .$cb;
-  const state = async () => (await ctrl.exportWidgetState())["mdx-signals"] as Record<string, unknown>;
+  const state = async () => (await ctrl.exportProgramState())["mdx-signals"] as Record<string, unknown>;
   return { ctrl, host, get, state, payload };
 }
 

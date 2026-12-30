@@ -128,7 +128,7 @@ test("mdx-signals preserves named state across streaming signal insertion and ga
     method: "mount",
     contextId: "ctx-signals",
     code: gen1Code,
-    widgetState: { "mdx-signals": { budget: 900 } },
+    programState: { "mdx-signals": { budget: 900 } },
   });
   assert.equal(mounted.error, undefined);
   // Effect ran ONCE after hydration (with hydrated value 900, NOT initial 500!)
@@ -151,7 +151,7 @@ test("mdx-signals preserves named state across streaming signal insertion and ga
   assert.equal(updated.error, undefined);
   const setTextOp = updated.ops.find((op: unknown[]) => op[0] === 6);
   assert.equal(setTextOp[2], "rating:900");
-  assert.deepEqual(updated.widgetState, { "mdx-signals": { budget: 900, sortBy: "rating" } });
+  assert.deepEqual(updated.programState, { "mdx-signals": { budget: 900, sortBy: "rating" } });
 });
 
 test("sandbox enforces gesture gate on sensitive actions, cyclic fallbackAction rejection, and node error isolation", () => {
@@ -208,21 +208,21 @@ test("sandbox enforces gesture gate on sensitive actions, cyclic fallbackAction 
   });
   assert.equal(cycleDispatch.error?.code, "ACTION_CYCLE");
 
-  // Node-level composite error isolation: BrokenWidget fails without killing sibling Text
+  // Node-level composite error isolation: BrokenComponent fails without killing sibling Text
   const isolated = call({
     method: "mount",
     contextId: "ctx-isolation",
     code: `
-      const BrokenWidget = () => { throw new Error("boom"); };
+      const BrokenComponent = () => { throw new Error("boom"); };
       __iui.render(() => __iui.jsx("col", null,
-        __iui.jsx(BrokenWidget, null),
+        __iui.jsx(BrokenComponent, null),
         __iui.jsx("text", null, "Sibling survives")
       ));
     `,
   });
   assert.equal(isolated.error, undefined);
   assert.equal(isolated.nodeErrors?.length, 1);
-  assert.equal(isolated.nodeErrors?.[0]?.component, "BrokenWidget");
+  assert.equal(isolated.nodeErrors?.[0]?.component, "BrokenComponent");
   assert.ok(isolated.ops.some((op: unknown[]) => op[0] === 2 && op[2] === "Sibling survives"));
 });
 
@@ -264,7 +264,7 @@ test("updateHostContext updates theme, breakpoint, and locale reactively without
   });
   assert.equal(darkRes.error, undefined);
   assert.equal(darkRes.ops.find((op: unknown[]) => op[0] === 6)[2], "7:dark:compact:en-US");
-  assert.deepEqual(darkRes.widgetState, { "mdx-signals": { count: 7 } });
+  assert.deepEqual(darkRes.programState, { "mdx-signals": { count: 7 } });
 
   const wideRes = call({
     method: "updateHostContext",
@@ -275,7 +275,7 @@ test("updateHostContext updates theme, breakpoint, and locale reactively without
   assert.equal(wideRes.ops.find((op: unknown[]) => op[0] === 6)[2], "7:dark:expanded:fr-FR");
 });
 
-test("exportWidgetState returns live persisted signal state and runtime reports render anomalies without blanking tree", () => {
+test("exportProgramState returns live persisted signal state and runtime reports render anomalies without blanking tree", () => {
   const { call } = bootIsolatedSandbox();
   const code = `
     const { signal } = __iui;
@@ -294,7 +294,7 @@ test("exportWidgetState returns live persisted signal state and runtime reports 
   const mounted = call({ method: "mount", contextId: "ctx-snap", code });
   assert.equal(mounted.error, undefined);
   assert.equal(mounted.anomalies, undefined);
-  assert.deepEqual(call({ method: "exportWidgetState", contextId: "ctx-snap" }), {
+  assert.deepEqual(call({ method: "exportProgramState", contextId: "ctx-snap" }), {
     state: { "mdx-signals": { packed: false, denom: 2 } },
   });
 
@@ -305,7 +305,7 @@ test("exportWidgetState returns live persisted signal state and runtime reports 
   assert.ok(Array.isArray(updated.anomalies) && updated.anomalies.length === 1);
   assert.equal(updated.anomalies[0].pattern, "NaN");
   assert.ok(updated.ops.length > 0, "Stale-While-Error: ops still emitted cleanly alongside anomaly metadata");
-  assert.deepEqual(call({ method: "exportWidgetState", contextId: "ctx-snap" }), {
+  assert.deepEqual(call({ method: "exportProgramState", contextId: "ctx-snap" }), {
     state: { "mdx-signals": { packed: true, denom: 0 } },
   });
 });
@@ -313,7 +313,7 @@ test("exportWidgetState returns live persisted signal state and runtime reports 
 test("P0-2 & P1-1/P1-3/P1-4/P1-6/P1-7/P1-10: hardened intrinsics, action TOCTOU, keyed reorder, computed in batch, atomic state commit, RPC cap & $cb guard", () => {
   const { realm, call } = bootIsolatedSandbox();
 
-  // P0-2: Hidden iterator, TypedArray, and Intl prototypes must be frozen (no cross-widget hijacking)
+  // P0-2: Hidden iterator, TypedArray, and Intl prototypes must be frozen (no cross-program hijacking)
   const intrinsicProbes = [
     `Object.isFrozen(Object.getPrototypeOf([][Symbol.iterator]()))`,
     `Object.isFrozen(Object.getPrototypeOf(new Set()[Symbol.iterator]()))`,

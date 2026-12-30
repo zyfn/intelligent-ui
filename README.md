@@ -24,7 +24,7 @@ Compile streaming Restricted MDX into native **SwiftUI** & **Web** UI—with **o
 
 - **Server-Side Data Separation (MCP `CallToolResult` + `componentResults` + `useComponentResult(id)`)** — Tools return standard MCP `CallToolResult` (`content` / `structuredContent` for the model, `_meta.componentResults` for trusted UI media, checkout links, and forecasts). The host feeds `_meta.componentResults` out-of-band into `UISession.setComponentResults(...)` (and a session store such as Redis or SQL `tool_artifacts` for stateless multi-turn continuity). Models pass only a short `id` (`<ProductCard id="h1" />`, `<TransportCard id="t1" />`, `<WeatherCard id="w1" />`) hydrated via three-state `useComponentResult(id)` (`pending` skeleton → `resolved` → `failed`), while AST guards block model-authored `open_url` links and raw map marker URLs—eliminating URL hallucination, lazily streaming only referenced IDs, and pruning unreferenced IDs by exact runtime `accessedComponentResultIds`.
 - **Zero-Release Host Components (`defineComponent`)** — Ship 33 pure native primitives (`28 Core + 5 Extended`, zero WebViews) once on iOS/macOS/Web, and author or update reusable `.jsx` domain components (`ProductCard`, `TransportCard`, `WeatherCard`, `FollowUp`, calculators) purely on the server, shipped as deduplicated `UIProgramPayload.definitions` with zero mobile releases.
-- **Unified Incremental Sandbox** — Single straight pipeline (no `static`/`interactive` split) executing in a hardened singleton `JavaScriptCore` / isolated `node:vm` / Web Worker runtime with 100% incremental 6-op Tree Diff, 60 fps local `signal()` interactivity, `widgetState` persistence, frozen built-ins/intrinsics, and a 50k step budget.
+- **Unified Incremental Sandbox** — Single straight pipeline (no `static`/`interactive` split) executing in a hardened singleton `JavaScriptCore` / isolated `node:vm` / Web Worker runtime with 100% incremental 6-op Tree Diff, 60 fps local `signal()` interactivity, `programState` persistence, frozen built-ins/intrinsics, and a 50k step budget.
 
 ---
 
@@ -37,13 +37,13 @@ Captured from `examples/chat-agent` (`IUIChat.app`) on iPhone Simulator with a l
     <td align="center" width="25%"><img src="docs/assets/live-hotels.png" width="210" alt="Live hotel search cards and MapKit pins" /></td>
     <td align="center" width="25%"><img src="docs/assets/live-mortgage.png" width="210" alt="Interactive JSC triple-slider mortgage calculator" /></td>
     <td align="center" width="25%"><img src="docs/assets/live-cameras.png" width="210" alt="Real media photos with segmented Tabs and table" /></td>
-    <td align="center" width="25%"><img src="docs/assets/live-coffee-dark.png" width="210" alt="Interactive multi-control widget with sliders and timeline" /></td>
+    <td align="center" width="25%"><img src="docs/assets/live-coffee-dark.png" width="210" alt="interactive multi-control program with sliders and timeline" /></td>
   </tr>
   <tr>
     <td valign="top"><strong>Live Search &amp; Map</strong><br />Verified hotel photography, pricing cards, and native MapKit pins.</td>
     <td valign="top"><strong>Local JSC Reactivity</strong><br />Triple-slider calculator running <code>signal()</code> / <code>computed()</code> locally at 60 fps.</td>
     <td valign="top"><strong>Real Media &amp; Tabs</strong><br />Remote photography with native segmented <code>&lt;Tabs&gt;</code> and comparison tables.</td>
-    <td valign="top"><strong>Multi-Control Widget</strong><br /><code>RadioGroup</code>, dual <code>Slider</code>s, and native <code>Timeline</code> in one payload.</td>
+    <td valign="top"><strong>Multi-Control Program</strong><br /><code>RadioGroup</code>, dual <code>Slider</code>s, and native <code>Timeline</code> in one payload.</td>
   </tr>
 </table>
 

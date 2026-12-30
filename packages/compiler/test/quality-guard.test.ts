@@ -206,7 +206,7 @@ test("compileWithRepair executes 1 bounded repair round and falls back cleanly o
 
   let failCalls = 0;
   const fellBack = await compileWithRepair(
-    `<Card><UnknownWidget /></Card>`,
+    `<Card><UnknownComponent /></Card>`,
     {
       programId: "q-repair-fallback",
       fallbackMarkdown: "Safe markdown summary",
@@ -519,7 +519,7 @@ test("P0-1/P0-3/P1-5/P1-11: constructor escapes, ReDoS/default-param recursion, 
     store.apply(step.ops, i + 1);
     assert.ok(store.exportMarkdown().includes(`Count=${i}`), `Expected Count=${i}, got ${store.exportMarkdown()}`);
   }
-  const snap = stateHost.exportWidgetState("p1-5-usestate") as Record<string, Record<string, unknown>>;
+  const snap = stateHost.exportProgramState("p1-5-usestate") as Record<string, Record<string, unknown>>;
   assert.deepEqual(Object.keys(snap["mdx-signals"] ?? {}), ["count"]);
 
   // P1-11: Spread on <Svg> child & disallowed SVG child attr & spread on prop-less component throw CompilerError (not TypeError)

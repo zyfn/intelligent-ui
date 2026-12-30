@@ -25,7 +25,7 @@ public final class IntelligentUISessionRuntime: ObservableObject {
 
     private let sandbox: JavaScriptCoreSandbox
     private let enabledExtended: Set<PrimitiveTag>
-    private let initialWidgetState: [String: PropValue]?
+    private let initialProgramState: [String: PropValue]?
     private let cleanupBox = SessionCleanupBox()
     private var controller: ProgramSessionController? {
         get { cleanupBox.controller }
@@ -63,16 +63,16 @@ public final class IntelligentUISessionRuntime: ObservableObject {
     var pendingEffectCount: Int { sideEffectTasks.count }
 
     public var onAction: (@MainActor (ActionEnvelope) -> Void)?
-    public var onWidgetStateChange: (@MainActor ([String: PropValue]) -> Void)?
+    public var onProgramStateChange: (@MainActor ([String: PropValue]) -> Void)?
 
     public init(
         sandbox: JavaScriptCoreSandbox = .shared,
         enabledExtended: Set<PrimitiveTag> = PrimitiveRegistry.defaultEnabledExtendedTags,
-        initialWidgetState: [String: PropValue]? = nil
+        initialProgramState: [String: PropValue]? = nil
     ) {
         self.sandbox = sandbox
         self.enabledExtended = enabledExtended
-        self.initialWidgetState = initialWidgetState
+        self.initialProgramState = initialProgramState
     }
 
     public func apply(
@@ -113,7 +113,7 @@ public final class IntelligentUISessionRuntime: ObservableObject {
                 contextId: "iui::\(payload.programId)::\(UUID().uuidString)",
                 sandbox: sandbox,
                 enabledExtended: enabledExtended,
-                initialWidgetState: initialWidgetState
+                initialProgramState: initialProgramState
             )
             controller = created
             deliveredActionCount = 0
@@ -205,10 +205,10 @@ public final class IntelligentUISessionRuntime: ObservableObject {
         }
     }
 
-    public func exportWidgetState() async -> [String: PropValue] {
+    public func exportProgramState() async -> [String: PropValue] {
         guard let activeController = controller else { return [:] }
-        let raw = await activeController.exportWidgetState()
-        if let signals = raw[WidgetStateLimits.signalStorageKey]?.objectValue {
+        let raw = await activeController.exportProgramState()
+        if let signals = raw[ProgramStateLimits.signalStorageKey]?.objectValue {
             return signals
         }
         return raw
@@ -246,15 +246,15 @@ public final class IntelligentUISessionRuntime: ObservableObject {
                 onAction?(action)
             }
         }
-        if let onWidgetStateChange {
+        if let onProgramStateChange {
             // Every successful patch already carries a validated state snapshot.
             // Avoid a second full RPC just to notify the observer.
-            let raw = await activeController.widgetState ?? [:]
+            let raw = await activeController.programState ?? [:]
             guard self.controller === activeController else { return }
-            let signals = raw[WidgetStateLimits.signalStorageKey]?.objectValue ?? raw
+            let signals = raw[ProgramStateLimits.signalStorageKey]?.objectValue ?? raw
             if signals != lastReportedSignals {
                 lastReportedSignals = signals
-                onWidgetStateChange(signals)
+                onProgramStateChange(signals)
             }
         }
     }
@@ -293,7 +293,7 @@ public struct IntelligentUIView: View {
 
     private var onImagePreviewHandler: (@Sendable (URL, String) -> Void)?
     private var iconResolverHandler: (@Sendable (String) -> Image?)?
-    private var onWidgetStateChangeHandler: (@MainActor ([String: PropValue]) -> Void)?
+    private var onProgramStateChangeHandler: (@MainActor ([String: PropValue]) -> Void)?
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.locale) private var locale
@@ -312,7 +312,7 @@ public struct IntelligentUIView: View {
         baseURL: URL? = nil,
         enabledExtendedPrimitives: Set<PrimitiveTag> = PrimitiveRegistry.defaultEnabledExtendedTags,
         componentResults: [String: ComponentResultEnvelope]? = nil,
-        initialWidgetState: [String: PropValue]? = nil,
+        initialProgramState: [String: PropValue]? = nil,
         sandbox: JavaScriptCoreSandbox = .shared,
         onAction: @escaping @MainActor (ActionEnvelope) -> Void = { _ in }
     ) {
@@ -329,15 +329,15 @@ public struct IntelligentUIView: View {
             wrappedValue: IntelligentUISessionRuntime(
                 sandbox: sandbox,
                 enabledExtended: enabledExtendedPrimitives,
-                initialWidgetState: initialWidgetState
+                initialProgramState: initialProgramState
             )
         )
     }
 
-    /// Observes live persisted `mdx-signals` widget state whenever interactive controls update.
-    public func onWidgetStateChange(_ handler: @escaping @MainActor ([String: PropValue]) -> Void) -> IntelligentUIView {
+    /// Observes live persisted `mdx-signals` program state whenever interactive controls update.
+    public func onProgramStateChange(_ handler: @escaping @MainActor ([String: PropValue]) -> Void) -> IntelligentUIView {
         var copy = self
-        copy.onWidgetStateChangeHandler = handler
+        copy.onProgramStateChangeHandler = handler
         return copy
     }
 
@@ -414,7 +414,7 @@ public struct IntelligentUIView: View {
 
     private func syncRuntime() {
         runtime.onAction = onAction
-        runtime.onWidgetStateChange = onWidgetStateChangeHandler
+        runtime.onProgramStateChange = onProgramStateChangeHandler
         runtime.apply(
             payload: payload,
             hostContext: currentHostContext,

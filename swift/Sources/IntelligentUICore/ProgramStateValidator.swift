@@ -1,6 +1,6 @@
 import Foundation
 
-public enum WidgetStateLimits {
+public enum ProgramStateLimits {
     public static let maxBytes: Int = 8192
     public static let maxDepth: Int = 8
     public static let maxKeys: Int = 128
@@ -21,13 +21,13 @@ public enum StateValidationError: Error, Sendable, Equatable {
     case invalidJSON
 }
 
-public enum WidgetStateValidator {
+public enum ProgramStateValidator {
     public static func validate(_ state: [String: PropValue]) throws -> Int {
         var totalKeys = 0
 
         func walk(_ value: PropValue, depth: Int) throws {
-            if depth > WidgetStateLimits.maxDepth {
-                throw StateValidationError.maxDepthExceeded(limit: WidgetStateLimits.maxDepth)
+            if depth > ProgramStateLimits.maxDepth {
+                throw StateValidationError.maxDepthExceeded(limit: ProgramStateLimits.maxDepth)
             }
             switch value {
             case .null, .bool, .string:
@@ -45,8 +45,8 @@ public enum WidgetStateValidator {
             case let .object(dict):
                 for (_, v) in dict {
                     totalKeys += 1
-                    if totalKeys > WidgetStateLimits.maxKeys {
-                        throw StateValidationError.maxKeysExceeded(limit: WidgetStateLimits.maxKeys)
+                    if totalKeys > ProgramStateLimits.maxKeys {
+                        throw StateValidationError.maxKeysExceeded(limit: ProgramStateLimits.maxKeys)
                     }
                     try walk(v, depth: depth + 1)
                 }
@@ -63,8 +63,8 @@ public enum WidgetStateValidator {
         } catch {
             throw StateValidationError.invalidJSON
         }
-        if data.count > WidgetStateLimits.maxBytes {
-            throw StateValidationError.maxBytesExceeded(actual: data.count, limit: WidgetStateLimits.maxBytes)
+        if data.count > ProgramStateLimits.maxBytes {
+            throw StateValidationError.maxBytesExceeded(actual: data.count, limit: ProgramStateLimits.maxBytes)
         }
         return data.count
     }
@@ -124,8 +124,8 @@ public enum WidgetStateValidator {
         guard let data = rawJSON.data(using: .utf8) else {
             throw StateValidationError.invalidJSON
         }
-        if data.count > WidgetStateLimits.maxBytes {
-            throw StateValidationError.maxBytesExceeded(actual: data.count, limit: WidgetStateLimits.maxBytes)
+        if data.count > ProgramStateLimits.maxBytes {
+            throw StateValidationError.maxBytesExceeded(actual: data.count, limit: ProgramStateLimits.maxBytes)
         }
         let decoded: [String: PropValue]
         do {

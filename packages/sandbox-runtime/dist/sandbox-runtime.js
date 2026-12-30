@@ -1320,9 +1320,9 @@
     });
     return out;
   }
-  function createSignalContext(initialWidgetState, initialHostContext = { theme: "light", breakpoint: "compact" }) {
+  function createSignalContext(initialProgramState, initialHostContext = { theme: "light", breakpoint: "compact" }) {
     const signalDict = {};
-    const rawSavedSignals = initialWidgetState?.[RUNTIME_STATE_LIMITS.signalStorageKey];
+    const rawSavedSignals = initialProgramState?.[RUNTIME_STATE_LIMITS.signalStorageKey];
     if (rawSavedSignals && typeof rawSavedSignals === "object" && !Array.isArray(rawSavedSignals) && Object.getPrototypeOf(rawSavedSignals) === Object.prototype) {
       for (const [k, v] of Object.entries(rawSavedSignals)) {
         if (!FORBIDDEN_SIGNAL_NAMES.has(k)) {
@@ -1914,7 +1914,7 @@ ${ctx.code}`
             ops: [],
             error: {
               code: stateResult.code ?? "STATE_VALIDATION_FAILED",
-              message: stateResult.message ?? "Widget state violated hard quota"
+              message: stateResult.message ?? "Program state violated hard quota"
             }
           };
         }
@@ -1924,7 +1924,7 @@ ${ctx.code}`
         const accessedIds = [...ctx.accessedComponentResultIds];
         return {
           ops,
-          widgetState: stateResult.snapshot,
+          programState: stateResult.snapshot,
           ...accessedIds.length > 0 ? { accessedComponentResultIds: accessedIds } : {},
           emittedActions: ctx.pendingActions.length > 0 ? [...ctx.pendingActions] : void 0,
           nodeErrors: nodeErrors.length > 0 ? nodeErrors : void 0,
@@ -1949,7 +1949,7 @@ ${ctx.code}`
         stagedPrecompiledRunner = runner;
         stagedPrecompiledDefinitions = precompiledDefinitions ?? null;
       },
-      mount(contextId, code, definitions, componentResults = {}, widgetState, hostContext = { theme: "light", breakpoint: "compact" }) {
+      mount(contextId, code, definitions, componentResults = {}, programState, hostContext = { theme: "light", breakpoint: "compact" }) {
         const existing = contexts.get(contextId);
         if (existing) {
           existing.reconciler.clear();
@@ -1970,7 +1970,7 @@ ${ctx.code}`
           componentResults: { ...componentResults },
           accessedComponentResultIds: /* @__PURE__ */ new Set(),
           hostContext: resolvedHostContext,
-          signals: createSignalContext(widgetState, resolvedHostContext),
+          signals: createSignalContext(programState, resolvedHostContext),
           reconciler: new Reconciler(),
           renderFn: null,
           budget: makeBudget(),
@@ -2105,7 +2105,7 @@ ${ctx.code}`
         const res = ctx.signals.exportSnapshot();
         return res.ok ? res.snapshot ?? null : null;
       },
-      exportWidgetState(contextId) {
+      exportProgramState(contextId) {
         const ctx = contexts.get(contextId);
         if (!ctx) return {};
         const res = ctx.signals.exportSnapshot();
@@ -2134,7 +2134,7 @@ ${ctx.code}`
     getContextCount: host.getContextCount,
     getContextIds: host.getContextIds,
     inspectState: host.inspectState,
-    exportWidgetState: host.exportWidgetState,
+    exportProgramState: host.exportProgramState,
     registerPrecompiled: (runner, definitions) => {
       host.registerPrecompiledRunner?.(runner, definitions);
     },
@@ -2156,7 +2156,7 @@ ${ctx.code}`
               req.code ?? "",
               req.definitions,
               req.componentResults,
-              req.widgetState,
+              req.programState,
               req.hostContext ? {
                 theme: req.hostContext.theme ?? "light",
                 breakpoint: req.hostContext.breakpoint ?? "compact",
@@ -2201,8 +2201,8 @@ ${ctx.code}`
           case "inspectState":
             result = { state: host.inspectState(req.contextId ?? "") };
             break;
-          case "exportWidgetState":
-            result = { state: host.exportWidgetState(req.contextId ?? "") };
+          case "exportProgramState":
+            result = { state: host.exportProgramState(req.contextId ?? "") };
             break;
           case "hardenReport":
             result = hardenReport;

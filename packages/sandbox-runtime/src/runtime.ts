@@ -252,7 +252,7 @@ export interface SandboxHost {
     code: string,
     definitions?: Record<string, string>,
     componentResults?: Record<string, ComponentResultEnvelope>,
-    widgetState?: Record<string, unknown>,
+    programState?: Record<string, unknown>,
     hostContext?: HostContext
   ): SandboxStepResult;
   updateGeneration(
@@ -275,7 +275,7 @@ export interface SandboxHost {
   getContextCount(): number;
   getContextIds(): string[];
   inspectState(contextId: string): Record<string, unknown> | null;
-  exportWidgetState(contextId: string): Record<string, unknown>;
+  exportProgramState(contextId: string): Record<string, unknown>;
   /** Stages a precompiled runner (used in V8 vm contexts with codeGeneration.strings=false). */
   registerPrecompiledRunner?(
     runner: CompiledProgramRunner,
@@ -487,7 +487,7 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
         ctx.signals.endRenderPass();
       }
 
-      // Validate widget state BEFORE mutating Reconciler.mountedRoots so a state quota
+      // Validate program state BEFORE mutating Reconciler.mountedRoots so a state quota
       // rejection never leaves JS Reconciler out of sync with client VirtualNodeStore.
       const stateResult = ctx.signals.exportSnapshot();
       if (!stateResult.ok) {
@@ -495,7 +495,7 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
           ops: [],
           error: {
             code: stateResult.code ?? "STATE_VALIDATION_FAILED",
-            message: stateResult.message ?? "Widget state violated hard quota",
+            message: stateResult.message ?? "Program state violated hard quota",
           },
         };
       }
@@ -507,7 +507,7 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
 
       return {
         ops,
-        widgetState: stateResult.snapshot,
+        programState: stateResult.snapshot,
         ...(accessedIds.length > 0 ? { accessedComponentResultIds: accessedIds } : {}),
         emittedActions: ctx.pendingActions.length > 0 ? [...ctx.pendingActions] : undefined,
         nodeErrors: nodeErrors.length > 0 ? nodeErrors : undefined,
@@ -540,7 +540,7 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
       code,
       definitions,
       componentResults = {},
-      widgetState,
+      programState,
       hostContext = { theme: "light", breakpoint: "compact" }
     ) {
       const existing = contexts.get(contextId);
@@ -565,7 +565,7 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
         componentResults: { ...componentResults },
         accessedComponentResultIds: new Set(),
         hostContext: resolvedHostContext,
-        signals: createSignalContext(widgetState, resolvedHostContext),
+        signals: createSignalContext(programState, resolvedHostContext),
         reconciler: new Reconciler(),
         renderFn: null,
         budget: makeBudget(),
@@ -714,7 +714,7 @@ export function createSandboxHost(options: { maxContexts?: number; maxSteps?: nu
       return res.ok ? (res.snapshot ?? null) : null;
     },
 
-    exportWidgetState(contextId) {
+    exportProgramState(contextId) {
       const ctx = contexts.get(contextId);
       if (!ctx) return {};
       const res = ctx.signals.exportSnapshot();

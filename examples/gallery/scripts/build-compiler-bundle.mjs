@@ -200,7 +200,7 @@ async function main() {
 
   // 5. Pinpoint (line, column) AST error test
   const errRes = JSON.parse(
-    api.compile('<Card>\n  <UnknownWidget foo="bar" />\n</Card>', { programId: "smoke-err" })
+    api.compile('<Card>\n  <UnknownComponent foo="bar" />\n</Card>', { programId: "smoke-err" })
   );
   if (errRes.ok || errRes.error?.code !== "UNKNOWN_PRIMITIVE" || errRes.error?.line !== 2) {
     throw new Error(`Smoke pinpoint error check failed: ${JSON.stringify(errRes)}`);
