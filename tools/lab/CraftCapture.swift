@@ -69,7 +69,7 @@ extension IUIGallerySnapshotTests {
     func testCraftLab() async throws {
         let env = ProcessInfo.processInfo.environment
         guard let dir = env["IUI_CRAFT_DIR"] ?? env["TEST_RUNNER_IUI_CRAFT_DIR"] else {
-            throw XCTSkip("Run via examples/gallery/Tests/Craft/run.mjs")
+            throw XCTSkip("Run via tools/lab/run.mjs")
         }
         let root = URL(fileURLWithPath: dir, isDirectory: true)
         let input = try JSONDecoder().decode(CraftInput.self, from: Data(contentsOf: root.appendingPathComponent("input.json")))

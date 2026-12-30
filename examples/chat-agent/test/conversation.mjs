@@ -9,7 +9,7 @@ import { pathToFileURL } from "node:url";
 import { setTimeout as wait } from "node:timers/promises";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { fixtures, photographic } from "./fixtures.mjs";
+import { fixtures, photographic } from "../../shared/testing/scenarios.mjs";
 
 const args = parseArgs({ options: { root: { type: "string" }, out: { type: "string" } } }).values;
 if (!args.out || existsSync(args.out)) throw Error("Use --out <new directory>");

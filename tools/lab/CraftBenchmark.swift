@@ -74,7 +74,7 @@ private struct Transcript: View {
     let context: HostContext
     var body: some View {
         ScrollView {
-            ChatTranscriptStack(alignment: .leading, spacing: 28) {
+            VStack(alignment: .leading, spacing: 28) {
                 ForEach(model.activeSession?.messages ?? []) { message in
                     ChatMessageSurfaceView(message: message, assistantUsesBubbles: true,
                                            viewModel: model, hostContext: context)
@@ -144,6 +144,9 @@ extension IUIGallerySnapshotTests {
             XCTAssertEqual(ChatStreamPreview.prefix("Already here\n\n" + partial), "Already here")
         }
         XCTAssertEqual(ChatStreamPreview.prefix("Price $100 or $105"), "Price $100 or $105")
+        for text in ["let me compare flights", "Flights from $299 — [View](https://example.com/?q=tokyo)", "Deposit: $100 = 20%"] {
+            XCTAssertEqual(ChatStreamPreview.prefix(text), text)
+        }
         XCTAssertEqual(ChatStreamPreview.prefix("Text < 10"), "Text < 10")
         XCTAssertEqual(ChatStreamPreview.prefix("Cost $100.50"), "Cost $100.50")
         XCTAssertEqual(ChatStreamPreview.prefix("Value $x^2$"), "Value $x^2$")
@@ -164,11 +167,11 @@ extension IUIGallerySnapshotTests {
             ])
         }
         start("Ready\n\n<Card><Title")
-        model.applyStreamEvent(.error("offline"), activeAssistantId: &id, hostContext: HostContext())
+        model.replay(.error("offline"), activeAssistantId: &id, hostContext: HostContext())
         XCTAssertEqual(model.activeSession?.messages.first?.content, "Ready")
         XCTAssertFalse(model.activeSession?.messages.first?.isStreaming ?? true)
         start("export const count = sig")
-        model.applyStreamEvent(.error("offline"), activeAssistantId: &id, hostContext: HostContext())
+        model.replay(.error("offline"), activeAssistantId: &id, hostContext: HostContext())
         XCTAssertTrue(model.activeSession?.messages.isEmpty == true)
         model.newChat()
     }
@@ -185,11 +188,11 @@ extension IUIGallerySnapshotTests {
         defer { observation.cancel(); model.newChat() }
         let part = " follow-up"
         for _ in 0..<400 {
-            model.applyStreamEvent(.textDelta(part), activeAssistantId: &id, hostContext: HostContext())
+            model.replay(.textDelta(part), activeAssistantId: &id, hostContext: HostContext())
         }
         print("paired-events raw=400 sessionWrites=\(changes)")
         XCTAssertEqual(changes, 0, "Program source is buffered while the visible surface is driven by UI programs")
-        model.applyStreamEvent(.done(sessionId: "chat", messageId: id, content: nil, uiProgram: payload,
+        model.replay(.done(sessionId: "chat", messageId: id, content: nil, uiProgram: payload,
                                      toolEvents: nil, mode: nil), activeAssistantId: &id, hostContext: HostContext())
         XCTAssertEqual(model.activeSession?.messages.first?.content, "ready" + String(repeating: part, count: 400))
         XCTAssertFalse(model.activeSession?.messages.first?.isStreaming ?? true)
@@ -217,7 +220,7 @@ extension IUIGallerySnapshotTests {
         XCTAssertFalse(runtime.isMounted)
         vm.activeSession = ChatSession(id: "new", title: "B", createdAt: "", updatedAt: "", messages: [row])
         var oldID = "expired"
-        vm.applyStreamEvent(.textDelta("wrong thread"), activeAssistantId: &oldID, hostContext: context)
+        vm.replay(.textDelta("wrong thread"), activeAssistantId: &oldID, hostContext: context)
         XCTAssertEqual(vm.activeSession?.messages.first?.content, "")
         let fresh = vm.runtime(for: row, hostContext: context)
         XCTAssertFalse(fresh === runtime)
@@ -315,7 +318,7 @@ extension IUIGallerySnapshotTests {
             let y = max(0,scroll.contentSize.height-scroll.bounds.height)*fraction
             distance += abs(y-scroll.contentOffset.y)
             scroll.setContentOffset(CGPoint(x:0,y:y), animated:false)
-            model.applyStreamEvent(.uiProgram(messageId:activeId,uiProgram:frame.payload),
+            model.replay(.uiProgram(messageId:activeId,uiProgram:frame.payload),
                                    activeAssistantId:&activeId,hostContext:context)
             let isTab = i % 6 == 5
             if let cb = control(isTab ? "tabs":"slider", in:controlRuntime.store)?.props["onChange"]?.callbackId {

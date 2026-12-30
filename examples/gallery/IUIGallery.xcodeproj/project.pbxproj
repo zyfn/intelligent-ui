@@ -38,13 +38,6 @@
 		B10000080000000000000007 /* IntelligentUICore in Frameworks */ = {isa = PBXBuildFile; productRef = B10000070000000000000007 /* IntelligentUICore */; };
 		B10000080000000000000008 /* IntelligentUISandbox in Frameworks */ = {isa = PBXBuildFile; productRef = B10000070000000000000008 /* IntelligentUISandbox */; };
 		B10000080000000000000009 /* IntelligentUIComponents in Frameworks */ = {isa = PBXBuildFile; productRef = B10000070000000000000009 /* IntelligentUIComponents */; };
-		B10000050000000000000040 /* CraftCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000040000000000000040 /* CraftCapture.swift */; };
-		B10000050000000000000041 /* CraftBenchmark.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000040000000000000041 /* CraftBenchmark.swift */; };
-		B10000050000000000000042 /* ChatModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000040000000000000042 /* ChatModels.swift */; };
-		B10000050000000000000043 /* ChatImageLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000040000000000000043 /* ChatImageLoader.swift */; };
-		B10000050000000000000044 /* ChatAPIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000040000000000000044 /* ChatAPIClient.swift */; };
-		B10000050000000000000045 /* ChatMessageSurfaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000040000000000000045 /* ChatMessageSurfaceView.swift */; };
-		B10000050000000000000046 /* ChatViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000040000000000000046 /* ChatViewModel.swift */; };
 		B10000050000000000000024 /* Photography in Resources */ = {isa = PBXBuildFile; fileRef = B10000040000000000000012 /* Photography */; };
 		B10000050000000000000025 /* Photography in Resources */ = {isa = PBXBuildFile; fileRef = B10000040000000000000012 /* Photography */; };
 /* End PBXBuildFile section */
@@ -78,14 +71,7 @@
 		B10000040000000000000010 /* gallery-catalog.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "gallery-catalog.json"; sourceTree = "<group>"; };
 		B10000040000000000000011 /* compiler-bundle.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = "compiler-bundle.js"; sourceTree = "<group>"; };
 		B10000040000000000000020 /* IUIGallerySnapshotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IUIGallerySnapshotTests.swift; sourceTree = "<group>"; };
-		B10000040000000000000040 /* CraftCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Tests/Craft/CraftCapture.swift"; sourceTree = SOURCE_ROOT; };
-		B10000040000000000000041 /* CraftBenchmark.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Tests/Craft/CraftBenchmark.swift"; sourceTree = SOURCE_ROOT; };
-		B10000040000000000000042 /* ChatModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../chat-agent/apple/Sources/IUIChatShared/ChatModels.swift"; sourceTree = SOURCE_ROOT; };
-		B10000040000000000000043 /* ChatImageLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../chat-agent/apple/Sources/IUIChatShared/ChatImageLoader.swift"; sourceTree = SOURCE_ROOT; };
-		B10000040000000000000044 /* ChatAPIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../chat-agent/apple/Sources/IUIChatShared/ChatAPIClient.swift"; sourceTree = SOURCE_ROOT; };
-		B10000040000000000000045 /* ChatMessageSurfaceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../chat-agent/apple/Sources/IUIChatShared/ChatMessageSurfaceView.swift"; sourceTree = SOURCE_ROOT; };
-		B10000040000000000000046 /* ChatViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../chat-agent/apple/Sources/IUIChatShared/ChatViewModel.swift"; sourceTree = SOURCE_ROOT; };
-		B10000040000000000000012 /* Photography */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Photography; sourceTree = "<group>"; };
+		B10000040000000000000012 /* Photography */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Photography; path = "../shared/Media/Photography"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -197,13 +183,6 @@
 			isa = PBXGroup;
 			children = (
 				B10000040000000000000020 /* IUIGallerySnapshotTests.swift */,
-				B10000040000000000000040 /* CraftCapture.swift */,
-				B10000040000000000000041 /* CraftBenchmark.swift */,
-				B10000040000000000000042 /* ChatModels.swift */,
-				B10000040000000000000043 /* ChatImageLoader.swift */,
-				B10000040000000000000044 /* ChatAPIClient.swift */,
-				B10000040000000000000045 /* ChatMessageSurfaceView.swift */,
-				B10000040000000000000046 /* ChatViewModel.swift */,
 			);
 			path = IUIGallerySnapshotTests;
 			sourceTree = "<group>";
@@ -400,13 +379,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				B10000050000000000000030 /* IUIGallerySnapshotTests.swift in Sources */,
-				B10000050000000000000040 /* CraftCapture.swift in Sources */,
-				B10000050000000000000041 /* CraftBenchmark.swift in Sources */,
-				B10000050000000000000042 /* ChatModels.swift in Sources */,
-				B10000050000000000000043 /* ChatImageLoader.swift in Sources */,
-				B10000050000000000000044 /* ChatAPIClient.swift in Sources */,
-				B10000050000000000000045 /* ChatMessageSurfaceView.swift in Sources */,
-				B10000050000000000000046 /* ChatViewModel.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -575,7 +547,6 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) IUI_CRAFT_LAB";
 				CODE_SIGN_IDENTITY = "-";
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "";
@@ -602,7 +573,6 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) IUI_CRAFT_LAB";
 				CODE_SIGN_IDENTITY = "-";
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "";

@@ -22,9 +22,8 @@ public final class ChatImageLoader: IntelligentUIImageLoader, @unchecked Sendabl
 
     public func loadImageData(from url: URL) async throws -> Data {
         if let demoSlug = Self.demoArtworkSlug(for: url) {
-            if ["lakeside", "courtyard", "brass-lamp", "day-lamp", "espresso", "headset", "cape", "noodle"].contains(demoSlug) {
-                guard let file = Bundle.main.url(forResource: demoSlug, withExtension: "jpg", subdirectory: "Photography")
-                else { throw URLError(.fileDoesNotExist) }
+            if demoSlug.range(of: "^[a-z0-9-]+$", options: .regularExpression) != nil,
+               let file = Bundle.main.url(forResource: demoSlug, withExtension: "jpg", subdirectory: "Photography") {
                 return try Data(contentsOf: file, options: .mappedIfSafe)
             }
             return cachedArtworkPNG(for: demoSlug)

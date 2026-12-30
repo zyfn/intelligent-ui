@@ -3,9 +3,9 @@ import { createHash } from "node:crypto";
 import { compileMdx, createUISession } from "@intelligent-ui/compiler";
 import { VirtualNodeStore, parseUIProgramPayload } from "@intelligent-ui/protocol";
 import { createSandboxHost } from "@intelligent-ui/sandbox-runtime";
-import { STANDARD_COMPONENTS as components } from "../../scripts/gallery-components.mjs";
-import { personalExamples } from "../../../shared/personal-examples.mjs";
-import { fixtures, probes, photographic, diagnostics } from "./fixtures.mjs";
+import { STANDARD_COMPONENTS as components } from "../../examples/gallery/scripts/gallery-components.mjs";
+import { personalExamples } from "../../examples/shared/personal-examples.mjs";
+import { fixtures, probes, photographic, diagnostics } from "../../examples/shared/testing/scenarios.mjs";
 
 const context = {theme:"light",breakpoint:"compact",locale:"zh-CN"};
 const round = x => Math.round(x*1000)/1000;

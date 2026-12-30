@@ -1450,7 +1450,7 @@ test("Cold conversation replay via loopback SSE and SQLite restores all ten pres
   const dir=await mkdtemp(join(tmpdir(),"iui-cold-conversations-"));
   t.after(()=>rm(dir,{recursive:true,force:true}));
   const root=fileURLToPath(new URL("../../../",import.meta.url));
-  const {stdout}=await promisify(execFile)(process.execPath,["examples/gallery/Tests/Craft/conversation.mjs","--out",join(dir,"run")],{cwd:root,timeout:45000});
+  const {stdout}=await promisify(execFile)(process.execPath,["examples/chat-agent/test/conversation.mjs","--out",join(dir,"run")],{cwd:root,timeout:45000});
   assert.match(stdout,/Cold replay 10\/10/);
 });
 

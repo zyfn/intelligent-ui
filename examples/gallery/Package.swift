@@ -12,12 +12,14 @@ let package = Package(
         .executable(name: "IUIGallery", targets: ["IUIGallery"])
     ],
     dependencies: [
-        .package(name: "intelligent-ui", path: "../..")
+        .package(name: "intelligent-ui", path: "../.."),
+        .package(path: "../shared/Media")
     ],
     targets: [
         .target(
             name: "GalleryShared",
             dependencies: [
+                .product(name: "ExampleMedia", package: "Media"),
                 .product(name: "IntelligentUICore", package: "intelligent-ui"),
                 .product(name: "IntelligentUISandbox", package: "intelligent-ui"),
                 .product(name: "IntelligentUIComponents", package: "intelligent-ui")
@@ -35,8 +37,7 @@ let package = Package(
             sources: ["Sources/GalleryShared"],
             resources: [
                 .copy("Resources/gallery-catalog.json"),
-                .copy("Resources/compiler-bundle.js"),
-                .copy("Resources/Photography")
+                .copy("Resources/compiler-bundle.js")
             ]
         ),
         .executableTarget(

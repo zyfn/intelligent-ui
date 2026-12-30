@@ -5,7 +5,7 @@ import {compileMdx} from "@intelligent-ui/compiler";
 import {createSandboxHost} from "@intelligent-ui/sandbox-runtime";
 import {VirtualNodeStore} from "@intelligent-ui/protocol";
 import {renderStoreToHtml, DARK_WEB_THEME_TOKENS, DEFAULT_WEB_THEME_TOKENS} from "@intelligent-ui/web";
-import {fixtures} from "./fixtures.mjs";
+import {fixtures} from "../../examples/shared/testing/scenarios.mjs";
 
 const dir=resolve(process.argv[2]);
 mkdirSync(dir,{recursive:true});

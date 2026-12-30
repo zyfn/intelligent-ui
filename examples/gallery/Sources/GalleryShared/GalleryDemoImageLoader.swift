@@ -4,6 +4,9 @@ import ImageIO
 import IntelligentUIComponents
 import SwiftUI
 import UniformTypeIdentifiers
+#if SWIFT_PACKAGE
+import ExampleMedia
+#endif
 
 #if canImport(UIKit)
 import UIKit
@@ -60,11 +63,13 @@ public final class GalleryDemoImageLoader: IntelligentUIImageLoader, @unchecked 
             return cached as Data
         }
         let data: Data
-        if ["brass-lamp", "lakeside", "courtyard", "day-lamp", "espresso", "headset", "cape", "noodle"].contains(slug) {
-            let bundle = GalleryResourceBundle.bundle
-            guard let file = bundle.url(forResource: slug, withExtension: "jpg", subdirectory: "Photography") else {
-                throw URLError(.fileDoesNotExist)
-            }
+        #if SWIFT_PACKAGE
+        let photos = ExampleMedia.bundle
+        #else
+        let photos = GalleryResourceBundle.bundle
+        #endif
+        if slug.range(of: "^[a-z0-9-]+$", options: .regularExpression) != nil,
+           let file = photos.url(forResource: slug, withExtension: "jpg", subdirectory: "Photography") {
             data = try Data(contentsOf: file, options: .mappedIfSafe)
         } else {
             data = renderArtworkPNG(for: slug)

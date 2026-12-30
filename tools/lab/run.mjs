@@ -1,14 +1,15 @@
+import { prepareLab } from "./native.mjs";
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { buildInput, stream } from "./trace.mjs";
-import { loadPack } from "../../../../evals/runner/pack.mjs";
-import { replayDraft } from "../../../../evals/runner/replay.mjs";
-import { art, offlineMedia } from "../../../../evals/runner/briefs.mjs";
+import { loadPack } from "../../evals/runner/pack.mjs";
+import { replayDraft } from "../../evals/runner/replay.mjs";
+import { art, offlineMedia } from "../../evals/runner/briefs.mjs";
 
-const root = fileURLToPath(new URL("../../../../", import.meta.url));
+const root = fileURLToPath(new URL("../../", import.meta.url));
 const { values } = parseArgs({
   options: {
     focus: { type: "string" },
@@ -129,7 +130,7 @@ if (!values.node) {
       configuration,
       ...(values.release ? ["ENABLE_TESTABILITY=YES"] : []),
       "-project",
-      "examples/gallery/IUIGallery.xcodeproj",
+      prepareLab(root, configuration),
       "-scheme",
       "IUIGalleryiOS",
       "-destination",
@@ -138,7 +139,8 @@ if (!values.node) {
       join(root, values.release ? ".derived-iui-craft-release" : ".derived-iui-craft"),
       "-parallel-testing-enabled",
       "NO",
-      "-only-testing:IUIGallerySnapshotTests/IUIGallerySnapshotTests/testCraftLab",
+      ...["testRawStreamPreview", "testInterruptedPresentation", "testProgramTextCoalescing", "testTranscriptOwnership", "testCraftLab"]
+        .map(name => "-only-testing:IUIGallerySnapshotTests/IUIGallerySnapshotTests/" + name),
     ],
     { cwd: root, stdio: "inherit", env: { ...process.env, TEST_RUNNER_IUI_CRAFT_DIR: dir } },
   );

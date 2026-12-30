@@ -1,12 +1,14 @@
-# Gallery craft lab
+# Rendering and interaction lab
 
-Use this in addition to the ordinary Gallery snapshot test. This workload checks reproducible input, layout and interaction behavior. Keep open-ended evaluation in [evals](../../../../evals/README.md).
+Use this in addition to the ordinary Gallery snapshot test. This workload checks reproducible input, layout and interaction behavior. Keep open-ended evaluation in [evals](../../evals/README.md).
 
 ```sh
 export GALLERY_SIMULATOR_UDID="<available iPhone simulator>"
-npm run gallery:lab -- --out examples/gallery/.output/run-a
-npm run gallery:lab -- --out examples/gallery/.output/run-b --workload examples/gallery/.output/run-a
+npm run lab -- --out examples/gallery/.output/run-a
+npm run lab -- --out examples/gallery/.output/run-b --workload examples/gallery/.output/run-a
 ```
+
+The native command stages a test-only host in `examples/.derived-lab-<configuration>`. It compiles an instrumented copy of the message row and replays events through a same-file extension on the copied view model. Gallery and IUIChat contain no lab hooks. The four chat regressions run alongside the native workload. Use one run per build configuration at a time.
 
 Each run needs a fresh directory. Use `--node` for the compiler and sandbox only, or `--perf` to skip the expensive iOS stills. Choose `--release` to run optimized simulator tests with `ENABLE_TESTABILITY=YES` (required by the hosted test bundle). The build products are isolated from Debug. `trace.json` records the configuration. The optional workload directory pins the native feed and six benchmark payloads to the earlier run. Normal screenshots and the streaming film are recompiled each time. To inspect a subset of iOS scenes, use `--focus ledger,columns,red-eye`. The trace keeps the complete original corpus. Capture runs with this option are marked with `focus`. Compare at least three launches on the same simulator and build configuration, with no concurrent build or benchmark. Use the median of per-run statistics and report the range.
 
@@ -17,13 +19,13 @@ Each run needs a fresh directory. Use `--node` for the compiler and sandbox only
 
 The `*-end` stills scroll the native wide table to its trailing edge and verify the actual offset. The `*-large` stills set SwiftUI Dynamic Type to XXXL. These extra probes cover cross-midnight connections, signed values, absent observations, wrapped row labels and math accents. They do not change the baseline stream count.
 
-For a local Web renderer specimen run `npm run typecheck && node examples/gallery/Tests/Craft/web.mjs examples/gallery/.output/web`. It emits static light and dark samples from live compiler/runtime outputs. The Web unit tests separately inspect geometry, semantic labels and markup.
+For a local Web renderer specimen run `npm run typecheck && node tools/lab/web.mjs examples/gallery/.output/web`. It emits static light and dark samples from live compiler/runtime outputs. The Web unit tests separately inspect geometry, semantic labels and markup.
 
 ## Message history
 
-Run `node examples/gallery/Tests/Craft/conversation.mjs --out examples/gallery/.output/roundtrip` after building the workspace. Pass `--root <built checkout>` to run the same upstream workload against another revision. Both HTTP servers bind only to loopback. The upstream sends one scalar per SSE event. The real agent serves a session and persists its result, then a newly created server opens the same SQLite database. Each persisted program must mount in a fresh sandbox, without carrying an unrelated entity. Two turns are intentionally cancelled. The JSON report describes the final cold presentation and stream volume. Partial visual states are measured by the Swift filmstrip separately.
+Run `node examples/chat-agent/test/conversation.mjs --out examples/gallery/.output/roundtrip` after building the workspace. Pass `--root <built checkout>` to run the same upstream workload against another revision. Both HTTP servers bind only to loopback. The upstream sends one scalar per SSE event. The real agent serves a session and persists its result, then a newly created server opens the same SQLite database. Each persisted program must mount in a fresh sandbox, without carrying an unrelated entity. Two turns are intentionally cancelled. The JSON report describes the final cold presentation and stream volume. Partial visual states are measured by the Swift filmstrip separately.
 
-The six [personal replies](../../../shared/personal-examples.mjs) additionally exercise a packing list, two-room comparison, a meal decision, a meeting overrun, a paired light study and a cash-flow explanation. The example metadata supplies 15 actual callback arguments and expected readings. The iOS test checks the JSC results, takes screenshots and remounts each interactive program with the exported widget state. These scenarios do not change the pinned historical benchmark. At normal size the seven-day forecast must fit without scrolling. In enlarged type its final visible group is exercised with the same overflow assertion as a wide table.
+The six [personal replies](../../examples/shared/personal-examples.mjs) additionally exercise a packing list, two-room comparison, a meal decision, a meeting overrun, a paired light study and a cash-flow explanation. The example metadata supplies 15 actual callback arguments and expected readings. The iOS test checks the JSC results, takes screenshots and remounts each interactive program with the exported widget state. These scenarios do not change the pinned historical benchmark. At normal size the seven-day forecast must fit without scrolling. In enlarged type its final visible group is exercised with the same overflow assertion as a wide table.
 
 ## Retained tree microbenchmark
 
@@ -31,7 +33,7 @@ On the host run `IUI_MEASURE_STORE=1 swift test -c release --filter patchSnapsho
 
 ## Replaying generated work
 
-After evaluating a pack, run `npm run gallery:lab -- --pack <directory-with-submission.json> --out <fresh-directory>`. This reads the sealed submissions with the evaluation runner's own contract, byte locks and public primitive checks. It uses the per-brief local media. One-scalar measurements go to `trace.json → drafts.checks`, separate from the fourteen standard streams. The default native focus becomes the submitted IDs. Each draft gets the four light-mode keyframes, with no second design score. A missing early frame, for example a leading image whose source has yet to close, means the renderer is still waiting. It is distinct from an emitted empty subtree. Use `--focus G14-01,G20-03` to narrow native capture while retaining all trace samples.
+After evaluating a pack, run `npm run lab -- --pack <directory-with-submission.json> --out <fresh-directory>`. This reads the sealed submissions with the evaluation runner's own contract, byte locks and public primitive checks. It uses the per-brief local media. One-scalar measurements go to `trace.json → drafts.checks`, separate from the fourteen standard streams. The default native focus becomes the submitted IDs. Each draft gets the four light-mode keyframes, with no second design score. A missing early frame, for example a leading image whose source has yet to close, means the renderer is still waiting. It is distinct from an emitted empty subtree. Use `--focus G14-01,G20-03` to narrow native capture while retaining all trace samples.
 
 The workload hashes serve different purposes. `fingerprint` includes the original static fixtures and stream probes. `streamFingerprint` covers just the fourteen ordered streamed sources with their associated data. `drafts.checks[].draftHash` identifies an unedited submitted answer. No saved MDX is imported as a module.
 

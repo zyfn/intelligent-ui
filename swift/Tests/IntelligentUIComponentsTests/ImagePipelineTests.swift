@@ -27,7 +27,7 @@ func imageScopesAndCoalescing() async throws {
     let url = try #require(URL(string: "https://example.org/room.jpg"))
     let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         .deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("examples/gallery/Resources/Photography/lakeside.jpg")
+        .appendingPathComponent("examples/shared/Media/Photography/lakeside.jpg")
     let bytes = try Data(contentsOf: file)
     let cache = IUIImageCache()
     let source = PictureSource(bytes)

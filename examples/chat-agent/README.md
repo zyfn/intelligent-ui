@@ -15,7 +15,7 @@ A standalone, zero-extra-dependency full-stack AI Personal Assistant built on `i
 
 ## Local personal examples
 
-In Demo mode, choose **中文示例** in the Web or Apple starter view. Six [self-contained answers](../shared/personal-examples.mjs) cover a packing list, two-room comparison, dinner budget, delayed meeting, a day/night reading exercise and a cash-flow explanation. The room totals, checklist, calendar and illustration respond to local input and have no transaction or calendar side effects. The [eight original study images](../gallery/Tests/Craft/photography.md) are bundled in both Apple targets and served by the local Playground. Prices and inventories in the demo are fictional.
+In Demo mode, choose **中文示例** in the Web or Apple starter view. Six [self-contained answers](../shared/personal-examples.mjs) cover a packing list, two-room comparison, dinner budget, delayed meeting, a day/night reading exercise and a cash-flow explanation. The room totals, checklist, calendar and illustration respond to local input and have no transaction or calendar side effects. The [eight original study images](../shared/photography.md) are bundled in both Apple targets and served by the local Playground. Prices and inventories in the demo are fictional.
 
 ## Mapping to Production Infrastructure (Redis / PostgreSQL / MySQL)
 
