@@ -305,11 +305,17 @@ struct MarkdownPrimitiveView: View {
 /// resource stays available to the host's image preview action.
 struct MediaFrame: Layout {
     static let limit: CGFloat = 260
+    static let maxLimit: CGFloat = 380
     let ratio: CGFloat
+
+    static func heightLimit(for width: CGFloat) -> CGFloat {
+        guard width.isFinite, width > 0 else { return limit }
+        return min(maxLimit, max(limit, width * 0.5625))
+    }
 
     static func height(width: CGFloat, ratio: CGFloat) -> CGFloat {
         guard ratio.isFinite, ratio > 0, width.isFinite else { return 160 }
-        return min(limit, max(0, width) / ratio)
+        return min(heightLimit(for: width), max(0, width) / ratio)
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -402,34 +408,33 @@ private struct CachedRemoteImageView: View {
 
     @ViewBuilder
     private func loadedImageView(image: IUIPlatformImage, shape: RoundedRectangle) -> some View {
-        let backing = useContain ? surfaceColor : Color.clear
+        let naturalRatio: CGFloat = {
+            let s = image.size
+            guard s.width.isFinite, s.height.isFinite, s.width > 0, s.height > 0 else { return 16.0 / 9.0 }
+            return s.width / s.height
+        }()
+        let resolvedRatio = validRatio ?? naturalRatio
+        let effectiveContain = useContain || resolvedRatio > 3.0 || resolvedRatio < 0.33
+        let backing = effectiveContain ? surfaceColor : Color.clear
         if let constrainedSize {
             backing
                 .frame(width: constrainedSize.width, height: constrainedSize.height)
-                .overlay { fittedOverlayImage(image, shape: shape) }
-                .clipped()
-                .clipShape(shape)
-                .contentShape(shape)
-        } else if let validRatio {
-            MediaFrame(ratio: validRatio) { backing }
-                .overlay { fittedOverlayImage(image, shape: shape) }
+                .overlay { fittedOverlayImage(image, shape: shape, contain: effectiveContain) }
                 .clipped()
                 .clipShape(shape)
                 .contentShape(shape)
         } else {
-            IUIImageCache.swiftUIImage(image)
-                .resizable()
-                .scaledToFit()
+            MediaFrame(ratio: resolvedRatio) { backing }
+                .overlay { fittedOverlayImage(image, shape: shape, contain: effectiveContain) }
+                .clipped()
                 .clipShape(shape)
                 .contentShape(shape)
-                .frame(height: 160)
-                .frame(maxWidth: .infinity)
         }
     }
 
     @ViewBuilder
-    private func fittedOverlayImage(_ image: IUIPlatformImage, shape: RoundedRectangle) -> some View {
-        if useContain {
+    private func fittedOverlayImage(_ image: IUIPlatformImage, shape: RoundedRectangle, contain: Bool) -> some View {
+        if contain {
             IUIImageCache.swiftUIImage(image)
                 .resizable()
                 .scaledToFit()
@@ -555,7 +560,7 @@ struct ImagePrimitiveView: View {
         }
     }
 
-    static func resolvedSize(
+    nonisolated static func resolvedSize(
         sizeToken: String?,
         aspectRatio: CGFloat?,
         isAccessibilitySize: Bool
@@ -572,7 +577,7 @@ struct ImagePrimitiveView: View {
             return CGSize(width: w, height: h)
         case "md":
             let w: CGFloat = 180
-            let h = aspectRatio.map { max(64, min(320, w / $0)) } ?? 135
+            let h = aspectRatio.map { max(64, min(MediaFrame.limit, w / $0)) } ?? 135
             return CGSize(width: w, height: h)
         case "lg":
             let w: CGFloat = 260

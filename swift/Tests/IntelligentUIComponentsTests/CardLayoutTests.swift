@@ -17,13 +17,15 @@ func actionReflow() {
     #expect(stack.1.minY == stack.0.maxY + 8)
 }
 
-@Test("Inline images fill column width and cap height at 260pt")
+@Test("Inline images fill column width and cap height responsively from 260pt to 380pt")
 func mediaBudget() {
     #expect(MediaFrame.height(width: 320, ratio: 16.0 / 9) == 180)
     #expect(MediaFrame.height(width: 358, ratio: 1) == 260)
     #expect(MediaFrame.height(width: 320, ratio: 0.1) == 260)
-    #expect(MediaFrame.height(width: 1024, ratio: 1) == 260)
+    #expect(MediaFrame.height(width: 680, ratio: 16.0 / 9) == 380)
+    #expect(MediaFrame.height(width: 1024, ratio: 1) == 380)
     #expect(MediaFrame.height(width: 320, ratio: .nan) == 160)
+    #expect(ImagePrimitiveView.resolvedSize(sizeToken: "md", aspectRatio: 0.5, isAccessibilitySize: false)?.height == 260)
 }
 
 @Test("Buttons default to capsule, honor pill=false, and reserve a 44pt touch target")

@@ -91,7 +91,8 @@ export function renderStoreToVNode<TNode>(
     return n.kind === "element" ? n.type : "text";
   };
 
-  const imageLimit = "260px";
+  const imageLimit = "clamp(260px, 42vw, 380px)";
+  const sizedImageLimit = "260px";
 
   const isGhostLinkRow = (id: number): boolean => {
     const n = store.getNode(id);
@@ -672,7 +673,7 @@ export function renderStoreToVNode<TNode>(
             width: sizeWidth,
             flexShrink: sizeToken !== "full" ? 0 : undefined,
             alignSelf: sizeToken !== "full" && insideRow ? "flex-start" : undefined,
-            maxHeight: imageLimit, maxWidth: "100%",
+            maxHeight: sizeToken === "full" ? imageLimit : sizedImageLimit, maxWidth: "100%",
             aspectRatio: ratio && ratio > 0 ? String(ratio) : undefined,
             objectFit,
             background: objectFit === "contain" ? tokens.cardSoftSurface : undefined,
