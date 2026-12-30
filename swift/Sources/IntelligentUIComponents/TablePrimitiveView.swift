@@ -15,7 +15,7 @@ struct TablePrimitiveView: View {
     @Environment(\.iuiCardDepth) private var cardDepth
     @Environment(\.layoutDirection) private var direction
     @Namespace private var viewport
-    @StateObject private var navigation = TableNavigation()
+    @StateObject private var edge = TableScrollEdge()
     @State private var isExpanded = false
     @State private var measuredContainerWidth: CGFloat = 0
 
@@ -64,9 +64,6 @@ struct TablePrimitiveView: View {
 
         VStack(alignment: .leading, spacing: 0) {
             if plan.needsHorizontalScroll {
-                let sizes = columns.map { plan.scrollWidths[$0.id] ?? 0 }
-                let pin = Self.shouldPinFirstColumn(columnCount: columns.count, width: sizes.first ?? 0,
-                    inset: plan.horizontalPadding + plan.colSpacing / 2, container: effectiveWidth)
                 ScrollView(.horizontal, showsIndicators: true) {
                     scrollableTableContent(
                         columns: columns,
@@ -78,24 +75,19 @@ struct TablePrimitiveView: View {
                         colSpacing: plan.colSpacing,
                         hPad: plan.horizontalPadding
                     )
-                    .onGeometryChange(for: TableWindow.self) { [viewport] geometry in
+                    .onGeometryChange(for: Bool.self) { [viewport] geometry in
                         let frame = geometry.frame(in: .named(viewport))
                         let width = geometry.bounds(of: .named(viewport))?.width ?? effectiveWidth
-                        return TableWindow.visible(widths: sizes, gap: plan.colSpacing, inset: plan.horizontalPadding,
-                            viewport: width, offset: rtl ? frame.maxX - width : -frame.minX, pinned: pin)
-                    } action: { navigation.page = $0 }
+                        return TableScrollEdge.hasMore(frame: frame, viewport: width, rtl: rtl)
+                    } action: { edge.hasMore = $0 }
                 }
                 .coordinateSpace(name: viewport)
                 .overlay(alignment: .trailing) {
-                    TableEdgeFade(navigation: navigation, surface: config.tokens.cardSurface.swiftUIColor)
+                    TableEdgeFade(edge: edge, surface: config.tokens.cardSurface.swiftUIColor)
                 }
                 .fixedSize(horizontal: false, vertical: true)
-                Rectangle()
-                    .fill(config.tokens.tableGridColor.swiftUIColor)
-                    .frame(height: 0.5)
-                TableNavigator(navigation: navigation, count: columns.count, config: config) {
-                    isExpanded = true
-                }
+                .accessibilityHint(config.strings.tableScrollHint(columns: columns.count))
+                .accessibilityAction(named: Text(config.strings.tableExpand)) { isExpanded = true }
             } else {
                 proportionalTableContent(
                     columns: columns,

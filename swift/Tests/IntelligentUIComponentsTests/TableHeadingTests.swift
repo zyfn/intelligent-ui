@@ -45,15 +45,24 @@ func fullWidthColumnEdges() {
     #expect(TablePrimitiveView.alignedEdges(preferred: wide, floors: wide, span: 200, spacing: 8)[0] == 260)
 }
 
-@Test("The navigation label follows actual leading, middle and trailing column groups")
-func pageNavigation() {
-    func page(_ offset: CGFloat) -> TableWindow {
-        TableWindow.visible(widths: [42, 94, 94, 48, 70, 62], gap: 8, inset: 9,
-                            viewport: 280, offset: offset, pinned: true)
+@Test("Wide tables fade only when columns remain beyond the trailing edge in either direction")
+func tableOverflowEdges() {
+    let widths: [CGFloat] = [42, 94, 94, 48, 70, 62]
+    let width = widths.reduce(0, +) + CGFloat(widths.count - 1) * 8 + 18
+    let viewport: CGFloat = 280
+    for rtl in [false, true] {
+        func hasMore(_ offset: CGFloat) -> Bool {
+            let origin = rtl ? viewport - width + offset : -offset
+            return TableScrollEdge.hasMore(frame: CGRect(x: origin, y: 0, width: width, height: 100),
+                                           viewport: viewport, rtl: rtl)
+        }
+        #expect(hasMore(0))
+        #expect(hasMore(92))
+        #expect(hasMore(186))
+        #expect(!hasMore(187.5))
+        #expect(!hasMore(188))
+        #expect(!hasMore(200))
+        #expect(!TableScrollEdge.hasMore(frame: CGRect(x: 0, y: 0, width: viewport, height: 100),
+                                         viewport: viewport, rtl: rtl))
     }
-    #expect(page(0).label == "1–3")
-    #expect(!page(0).preceding && page(0).following)
-    #expect(page(92).preceding && page(92).following)
-    #expect(page(188).label == "1, 4–6")
-    #expect(!page(188).following)
 }
