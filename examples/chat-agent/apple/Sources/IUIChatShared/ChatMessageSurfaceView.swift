@@ -507,7 +507,7 @@ enum ChatStreamPreview {
                     at = raw.index(after: close)
                     continue
                 }
-                if raw[next].isNumber, tail.prefix(240).range(of: #"^\d[\d,.]*(?:$|\s+(?!\s*[\\^_])|[，。；：!?)\]:])"#,
+                if raw[next].isNumber, tail.prefix(240).range(of: #"^\d[\d,.]*(?:[-–—]\d[\d,.]*)?(?:\/\p{L}+)?(?:$|\s+(?!\s*[\\^_])|[，。；：!?)\]:])"#,
                                                             options: .regularExpression) != nil { break }
                 if raw[next].isLetter || raw[next] == "\\" ||
                     tail.prefix(240).contains(where: { "\\^_=".contains($0) }) { return at }

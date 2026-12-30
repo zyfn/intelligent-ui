@@ -23,7 +23,7 @@ export function mathBoundary(text: string, at: number): number {
   const tail = text.slice(at+1);
   // A complete price followed by prose, Markdown, or a percentage is
   // independent of operators that occur later (including URL queries).
-  if (/^\d[\d,.]*(?:$|\s+(?!\s*[\\^_])|[，。；：!?)\]:])/.test(tail)) return at;
+  if (/^\d[\d,.]*(?:[-–—]\d[\d,.]*)?(?:\/\p{L}+)?(?:$|\s+(?!\s*[\\^_])|[，。；：!?)\]:])/u.test(tail)) return at;
   return (isLikelyInlineLatex(tail) || /^[\\({_^]/.test(tail) || /[\\^_=]$/.test(tail)) ? -1 : at;
 }
 
@@ -70,12 +70,20 @@ export function waitingForContent(text: string): boolean {
 // Never use a partial program as a text fallback. Keep any preceding narrative
 // until a later successful compile supplies a complete, accessible summary.
 export function previewFallback(text: string): string {
-  const start = text.search(/(?:^|\n)\s*(?:(?:export\b|(?:const|let|var|function)\b(?!\s+[\p{L}_$][\p{L}\p{N}_$]*\s+\p{L}))|[|]|\x60{3}|~{3})|<\/?[A-Za-z]|[{}]|\$\$|\\[[(]/u);
-  const visible = start < 0 ? text : text.slice(0,start);
-  // A terminal failure can occur after a partial inline formula or link.
-  // Never turn that source suffix into the user's visible error message.
-  const math = visible.search(/(?:^|[^\\])\$(?=\\|[A-Za-z][^$\n]*(?:[=^_]|\\))/);
-  const safe = math < 0 ? visible : visible.slice(0,visible.indexOf("$",math));
+  const stop = /(?:^|\n)\s*(?:(?:export\b|(?:const|let|var|function)\b(?!\s+[\p{L}_$][\p{L}\p{N}_$]*\s+\p{L}))|[|]|\x60{3}|~{3})|<\/?[A-Za-z]|[{}]|\$\$|\\[[(]/uy;
+  let i = 0;
+  while (i < text.length) {
+    if (text[i] === "$" && text[i + 1] !== "$") {
+      const end = mathBoundary(text, i);
+      if (end < 0) break;
+      if (end > i) { i = end; continue; }
+    }
+    if (text[i] === "\\" && text[i + 1] === "$") { i += 2; continue; }
+    stop.lastIndex = i;
+    if (stop.test(text)) break;
+    i++;
+  }
+  const safe = text.slice(0, i);
   return stableInlineTail(safe.replace(/(?:^|\s)<\/?$/, "")).trim();
 }
 

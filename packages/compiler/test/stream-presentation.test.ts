@@ -230,6 +230,7 @@ test("Adaptive grids wait for complete peers and can still stream long groups on
 test("Currency before query strings and English prose survive previews and strict final compilation", () => {
   for (const source of ["Flights from $299 — [View](https://example.com/?q=tokyo)", "Deposit: $100 = 20%",
                         "Price $100 - [Order](https://example.com/?x=1)", "Cost $123.45 per_unit",
+                        "$299/night — [Book](https://example.com/?q=tokyo)", "$100-200 (tax = 10%)",
                         "Deposit $100 + fees = 20%", "let me compare flights"]) {
     const {snapshots} = streamAll(source);
     assert.ok(snapshots.length > 1);
@@ -239,4 +240,12 @@ test("Currency before query strings and English prose survive previews and stric
   }
   assert.equal(closeStreamingMdx("Result $3^2").closed.trim(), "Result");
   assert.equal(closeStreamingMdx('<Quote terms={{amount:12').closed, "");
+});
+
+test("Plain fallback retains closed inline math, including braces, and stops before an unfinished suffix", () => {
+  for (const source of ["The value $x^2$ is positive", "Result $\\frac{1}{2}$ is positive"]) {
+    const session = createUISession({programId:"formula-fallback", throttleMs:0, autoGenerateFallbackMarkdown:false});
+    session.push(source);
+    assert.equal(session.finish()?.fallbackMarkdown,source);
+  }
 });
