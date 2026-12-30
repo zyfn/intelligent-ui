@@ -55,7 +55,8 @@ struct ChartValuesTable: View {
             return .object(fields)
         }
         let table = VirtualElementNode(id: 1, type: "table", props: [
-            "columns": .array(columns), "rows": .array(rows), "stickyHeader": .bool(true),
+            // The sheet already owns vertical scrolling. Allow only horizontal overflow here.
+            "columns": .array(columns), "rows": .array(rows),
         ])
         return Page(range: range, element: table, hasMissing: missing)
     }

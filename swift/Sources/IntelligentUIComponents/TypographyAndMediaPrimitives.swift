@@ -678,11 +678,6 @@ struct LoadingPrimitiveView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-        } else if Self.resolvedLineCount(element.props["lines"]?.numberValue) == 6 {
-            LoadingSurface(
-                mediaRatio: Self.resolvedAspectRatio(element.props["aspectRatio"]?.numberValue),
-                label: label ?? config.strings.buttonLoading, tokens: config.tokens
-            )
         } else {
             let lineCount = Self.resolvedLineCount(element.props["lines"]?.numberValue)
             let mediaRatio = Self.resolvedAspectRatio(element.props["aspectRatio"]?.numberValue)

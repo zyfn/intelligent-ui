@@ -205,10 +205,8 @@ indirect enum MathNode: Equatable, Sendable {
                 return MathNode.text(kind.applying(to: value)).inlineSwiftUIText(
                     baseSize: baseSize, color: color, baseline: baseline)
             }
-            if case let .script(base, sup, sub) = inner {
-                return MathNode.script(base: .accent(kind, base), sup: sup, sub: sub)
-                    .inlineSwiftUIText(baseSize: baseSize, color: color, baseline: baseline)
-            }
+            // A group accent includes its scripts. Moving the accent to
+            // the base changes the expression, so keep the group intact.
             let marker = kind.applying(to: "\u{25CC}")
             return MathNode.text(marker + "(").inlineSwiftUIText(baseSize: baseSize, color: color, baseline: baseline)
                 + inner.inlineSwiftUIText(baseSize: baseSize, color: color, baseline: baseline)

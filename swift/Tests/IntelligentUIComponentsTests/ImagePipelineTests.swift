@@ -17,6 +17,7 @@ private actor PictureSource: IntelligentUIImageLoader {
 }
 
 private struct ValuePictureSource: IntelligentUIImageLoader {
+    var imageCacheScope: UUID? = nil
     func loadImageData(from url: URL) async throws -> Data { throw URLError(.badURL) }
 }
 
@@ -60,6 +61,12 @@ func imageScopesAndCoalescing() async throws {
     #expect(config.imageLoaderScope != nil)
     #expect(config.imageLoaderScope == dark.imageLoaderScope)
     #expect(config.imageLoaderScope != otherValue.imageLoaderScope)
+    let scope = UUID()
+    let rebuilt = (0..<2).map { _ in
+        IntelligentUIRenderConfig(imageLoader: ValuePictureSource(imageCacheScope: scope)).imageLoaderScope
+    }
+    #expect(rebuilt == [scope, scope])
+    #expect(rebuilt[0] != IntelligentUIRenderConfig(imageLoader: ValuePictureSource(imageCacheScope: UUID())).imageLoaderScope)
 }
 
 @Test("A decoding error is not cached as a success and releases its flight")

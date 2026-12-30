@@ -15,7 +15,9 @@ struct TablePrimitiveView: View {
     @Environment(\.iuiCardDepth) private var cardDepth
     @Environment(\.layoutDirection) private var direction
     @Namespace private var viewport
-    @StateObject private var edge = TableScrollEdge()
+    @State private var edge = TableScrollEdge()
+    @Namespace private var sheetViewport
+    @State private var sheetWidth: CGFloat = 0
     @State private var isExpanded = false
     @State private var measuredContainerWidth: CGFloat = 0
 
@@ -183,11 +185,14 @@ struct TablePrimitiveView: View {
                     emptyLabel: emptyLabel,
                     fixedWidths: wideWidths,
                     colSpacing: 14,
-                    hPad: 16
+                    hPad: 16, fullscreen: true
                 )
                 .padding(.vertical, 8)
             }
-            .coordinateSpace(name: viewport)
+            .coordinateSpace(name: sheetViewport)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+                if width.isFinite, width > 0 { sheetWidth = width }
+            }
         }
         .background(config.tokens.cardSurface.swiftUIColor.ignoresSafeArea())
         #if os(iOS)
@@ -320,16 +325,23 @@ struct TablePrimitiveView: View {
         emptyLabel: String,
         fixedWidths: [String: CGFloat],
         colSpacing: CGFloat,
-        hPad: CGFloat
+        hPad: CGFloat,
+        fullscreen: Bool = false
     ) -> some View {
         let headerSize = CGFloat(config.tokens.captionSize - 0.5)
         let bodySize = CGFloat(config.tokens.captionSize)
 
-        let pin = Self.shouldPinFirstColumn(
+        let coordinateSpace = fullscreen ? sheetViewport : viewport
+        // A visual offset would move link ink away from the actual hit
+        // target. Scroll interactive headings in place with their cells.
+        let interactive = columns.first.map { heading in
+            heading.label.contains("](") || rows.contains { $0.values[heading.key]?.displayString.contains("](") == true }
+        } ?? false
+        let pin = !interactive && Self.shouldPinFirstColumn(
             columnCount: columns.count,
             width: columns.first.flatMap { fixedWidths[$0.id] } ?? 0,
             inset: hPad + colSpacing / 2,
-            container: measuredContainerWidth
+            container: fullscreen ? sheetWidth : measuredContainerWidth
         )
         let headerView = VStack(alignment: .leading, spacing: 0) {
             if !columns.isEmpty {
@@ -347,7 +359,7 @@ struct TablePrimitiveView: View {
                             .padding(.vertical, 8.5)
                             .frame(width: fixedWidths[col.id], alignment: col.align)
                             .frame(maxHeight: .infinity, alignment: Alignment(horizontal: col.align.horizontal, vertical: .top))
-                            .modifier(RowHeading(enabled: pin && index == 0, viewport: viewport,
+                            .modifier(RowHeading(enabled: pin && index == 0, viewport: coordinateSpace,
                                 inset: hPad, gap: colSpacing, surface: config.tokens.tableHeaderSurface.swiftUIColor,
                                 separator: config.tokens.tableGridColor.swiftUIColor))
                     }
@@ -389,7 +401,7 @@ struct TablePrimitiveView: View {
                                 .padding(.vertical, 8.5)
                                 .frame(width: fixedWidths[col.id], alignment: col.align)
                                 .frame(maxHeight: .infinity, alignment: Alignment(horizontal: col.align.horizontal, vertical: .top))
-                                .modifier(RowHeading(enabled: pin && index == 0, viewport: viewport,
+                                .modifier(RowHeading(enabled: pin && index == 0, viewport: coordinateSpace,
                                     inset: hPad, gap: colSpacing, surface: config.tokens.cardSurface.swiftUIColor,
                                     separator: config.tokens.tableGridColor.swiftUIColor))
                         }

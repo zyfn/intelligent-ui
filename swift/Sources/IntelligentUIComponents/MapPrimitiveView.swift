@@ -210,6 +210,20 @@ struct MapPrimitiveView: View {
                         .stroke(routeColor, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
                 }
             }
+            if places.isEmpty {
+                // Keep the route-only case useful without inventing a road
+                // geometry while directions are pending or unavailable.
+                ForEach(MapEndpoint.markers(for: routeRequest.routes, unitsPerPoint: 0)) { endpoint in
+                    Annotation(endpoint.label(config.strings), coordinate: endpoint.coordinate) {
+                        Text(endpoint.label(config.strings))
+                            .font(.caption.bold())
+                            .padding(6)
+                            .foregroundStyle(surfaceColor)
+                            .background(routeColor, in: Capsule())
+                    }
+                    .annotationTitles(.hidden)
+                }
+            }
             ForEach(places) { place in
                 let isSelected = place.index == safeIndex
                 let showLabel = isSelected || Self.shouldShowPinLabel(place, among: places)
@@ -254,7 +268,14 @@ struct MapPrimitiveView: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !places.isEmpty {
+            if places.isEmpty, let notice = routeResolver.notice(for: routeRequest, strings: config.strings) {
+                Text(notice)
+                    .font(.caption)
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .background(.regularMaterial, in: Capsule())
+                    .padding(.bottom, 12)
+                    .allowsHitTesting(false)
+            } else if !places.isEmpty {
                 MapBottomPlaceCarousel(
                     places: places,
                     selectedIndex: safeIndex,

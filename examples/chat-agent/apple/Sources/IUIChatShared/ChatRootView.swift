@@ -349,7 +349,7 @@ public struct ChatRootView: View {
                 // Wait for actual layout (plain text, images and the final async
                 // patch can all arrive after the last program generation).
                 .onPreferenceChange(TranscriptHeight.self) { _ in
-                    if followsLatest && !(viewModel.activeSession?.messages.isEmpty ?? true) {
+                    if followsLatest && viewModel.isStreaming {
                         proxy.scrollTo("chat-bottom", anchor: .bottom)
                     }
                 }

@@ -5,7 +5,14 @@ import SwiftUI
 
 /// Host-injectable image loader protocol allowing authenticated CDNs, custom headers, or external caches.
 public protocol IntelligentUIImageLoader: Sendable {
+    /// Value loaders recreated in body can return the stable identity of
+    /// their content scope. Rotate it on an account or credential change.
+    var imageCacheScope: UUID? { get }
     func loadImageData(from url: URL) async throws -> Data
+}
+
+public extension IntelligentUIImageLoader {
+    var imageCacheScope: UUID? { nil }
 }
 
 /// Default `URLSession`-backed image loader with in-memory data caching.
@@ -78,7 +85,7 @@ public struct IntelligentUIRenderConfig: Sendable {
         }
         self.strings = strings
         self.imageLoader = imageLoader
-        self.imageLoaderScope = type(of: imageLoader) is AnyClass ? nil : UUID()
+        self.imageLoaderScope = imageLoader.imageCacheScope ?? (type(of: imageLoader) is AnyClass ? nil : UUID())
         self.mediaUrlPolicy = mediaUrlPolicy
         self.baseURL = baseURL
         self.enabledExtendedPrimitives = enabledExtendedPrimitives

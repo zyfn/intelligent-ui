@@ -143,7 +143,7 @@ struct ChartPrimitiveView: View {
                 .foregroundStyle(.secondary)
         } else if isPieOnly {
             VStack(alignment: .leading, spacing: 10) {
-                if !fullscreen { chartDataHeader { legendRow(seriesList: seriesList) } }
+                if !fullscreen { chartDataHeader { if seriesList.count > 1 { legendRow(seriesList: seriesList) } } }
                 pieDonutView(
                     points: points,
                     paletteColors: paletteColors,
@@ -332,9 +332,9 @@ struct ChartPrimitiveView: View {
             .accessibilityLabel(config.strings.chartValues)
         }
         // Let the target occupy the existing top and trailing card inset.
-        .padding(.top, -9)
-        .padding(.trailing, -8)
-        .padding(.bottom, -6)
+        .padding(.top, cardDepth == 0 ? -9 : 0)
+        .padding(.trailing, cardDepth == 0 ? -8 : 0)
+        .padding(.bottom, cardDepth == 0 ? -6 : 0)
     }
 
     @ViewBuilder

@@ -137,13 +137,6 @@ struct CardPrimitiveView: View {
         let nextDepth = (surfaceMode == .clear) ? cardDepth : (cardDepth + 1)
         let mediaInset = CGFloat(config.tokens.spacing.unit * 2)
         let alignedFooters = insideCarousel || (insideGrid && hasValueFooter)
-        let pendingCover: Bool = {
-            guard element.children.count == 1,
-                  let loading = store.element(for: element.children[0]), loading.type == "loading",
-                  loading.props["variant"]?.stringValue != "spinner",
-                  LoadingPrimitiveView.resolvedLineCount(loading.props["lines"]?.numberValue) == 6 else { return false }
-            return LoadingPrimitiveView.resolvedAspectRatio(loading.props["aspectRatio"]?.numberValue) != nil
-        }()
         let hasLeadingCoverMedia: Bool = {
             guard surfaceMode != .clear,
                   let firstId = element.children.first,
@@ -244,9 +237,7 @@ struct CardPrimitiveView: View {
             .frame(maxWidth: .infinity, maxHeight: alignedFooters ? .infinity : nil, alignment: .topLeading)
         } else {
             Group {
-                if pendingCover {
-                    PrimitiveNodeView(store: store, nodeId: element.children[0], config: config)
-                } else if hasLeadingCoverMedia {
+                if hasLeadingCoverMedia {
                     let flush = store.element(for: element.children[0])?.props["radius"]?.stringValue == "none"
                     VStack(alignment: .leading, spacing: 0) {
                         PrimitiveNodeView(store: store, nodeId: element.children[0], config: config)
