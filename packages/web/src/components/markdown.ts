@@ -3,9 +3,10 @@ import { gfmFromMarkdown } from "mdast-util-gfm";
 import { gfm } from "micromark-extension-gfm";
 import { validateActionEnvelope, type ActionEnvelope, type VirtualElementNode } from "@intelligent-ui/protocol";
 import { resolvedBodyLineHeight, type WebThemeTokens } from "../core/index.js";
-import { renderTableElement, type VNodeCreateElement } from "./chart-table.js";
+import type { VNodeCreateElement } from "./chart-table.js";
 import { resolveUrl } from "./html-serializer.js";
 import type { WebRenderConfig } from "./index.js";
+import { renderMathElement } from "./math-map.js";
 
 type Document = ReturnType<typeof fromMarkdown>;
 type Node = Document | Document["children"][number];
@@ -45,11 +46,103 @@ export function measuredText<T>(text: string, key: string, h: VNodeCreateElement
   return spans;
 }
 
-function plain(node: Node): string {
-  if ("children" in node) return node.children.map(plain).join("");
-  if (node.type === "image") return node.alt ?? "";
-  if (node.type === "html") return "";
-  return "value" in node ? node.value : "";
+const CITATION_REF_RE = /^\d+(?:,\d+)*$/;
+const INLINE_MATH_RE = /\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g;
+const BARE_CITATION_RE = /\[(\d+(?:,\s*\d+)*)\](?!\()/g;
+
+function looksLikeLatex(expr: string): boolean {
+  const s = expr.trim();
+  if (!s || s.length > 240 || /^\d[\d,.\s]*$/.test(s)) return false;
+  return /\\[A-Za-z]+|[_^{}]|[=+\-*/<>±×÷≤≥≠≈]/.test(s);
+}
+
+function renderTextWithCitationsAndMath<T>(
+  raw: string,
+  path: string,
+  h: VNodeCreateElement<T>,
+  tokens: WebThemeTokens,
+  config: WebRenderConfig,
+  insideLink: boolean,
+): (T | string)[] {
+  const parts: (T | string)[] = [];
+  const pushPlain = (chunk: string, chunkKey: string) => {
+    if (!chunk) return;
+    if (insideLink || !chunk.includes("[")) {
+      parts.push(...measuredText(chunk, chunkKey, h));
+      return;
+    }
+    let last = 0;
+    BARE_CITATION_RE.lastIndex = 0;
+    let m: RegExpExecArray | null;
+    while ((m = BARE_CITATION_RE.exec(chunk)) !== null) {
+      if (m.index > last) parts.push(...measuredText(chunk.slice(last, m.index), `${chunkKey}-p${last}`, h));
+      const ref = m[1]!.replace(/\s+/g, "");
+      const action: ActionEnvelope = { type: "open_citation", payload: { ref } };
+      const canAct = Boolean(config.onAction || config.emitInteractiveAttributes);
+      parts.push(
+        h(
+          canAct ? "button" : "span",
+          {
+            key: `${chunkKey}-cit${m.index}`,
+            type: canAct ? "button" : undefined,
+            "data-iui": "citation",
+            "data-ref": ref,
+            ...(config.emitInteractiveAttributes ? { "data-iui-action": JSON.stringify(action) } : {}),
+            onClick: config.onAction
+              ? (ev?: { stopPropagation?: () => void }) => {
+                  ev?.stopPropagation?.();
+                  config.onAction?.(action);
+                }
+              : undefined,
+            style: {
+              display: "inline-flex",
+              alignItems: "center",
+              verticalAlign: "baseline",
+              fontSize: `${Math.max(10, tokens.microSize)}px`,
+              lineHeight: 1.2,
+              padding: "1px 5px",
+              marginInline: "2px",
+              borderRadius: "999px",
+              border: "none",
+              background: tokens.cardSoftSurface,
+              color: tokens.textSecondary,
+              cursor: canAct ? "pointer" : undefined,
+              whiteSpace: "nowrap",
+              fontVariantNumeric: "tabular-nums",
+            },
+          },
+          ref,
+        ),
+      );
+      last = m.index + m[0].length;
+    }
+    if (last < chunk.length) parts.push(...measuredText(chunk.slice(last), `${chunkKey}-t`, h));
+  };
+
+  if (!raw.includes("$")) {
+    pushPlain(raw, path);
+    return parts;
+  }
+  let cursor = 0;
+  INLINE_MATH_RE.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = INLINE_MATH_RE.exec(raw)) !== null) {
+    const isBlock = match[1] !== undefined;
+    const formula = (match[1] ?? match[2] ?? "").trim();
+    if (!isBlock && !looksLikeLatex(formula)) continue;
+    if (match.index > cursor) pushPlain(raw.slice(cursor, match.index), `${path}-m${cursor}`);
+    parts.push(
+      renderMathElement(
+        { kind: "element", id: -1, type: "math", props: { value: formula, block: isBlock }, children: [], parentId: null },
+        `${path}-math${match.index}`,
+        h,
+        tokens,
+      ),
+    );
+    cursor = match.index + match[0].length;
+  }
+  if (cursor < raw.length) pushPlain(raw.slice(cursor), `${path}-tail`);
+  return parts;
 }
 
 // The compiler already splits out top-level math and tables. These fragments
@@ -92,10 +185,10 @@ export function renderMarkdown<T>(
   const definitions = new Map(
     tree.children.flatMap((n) => (n.type === "definition" ? [[n.identifier, n.url] as const] : [])),
   );
-  function visit(n: Node, path: string, depth = 0): T | string | null {
+  function visit(n: Node, path: string, depth = 0, insideLink = false): T | string | null {
     if (depth > 48) return "…";
-    const children = () =>
-      "children" in n ? n.children.map((item, i) => visit(item, path + "-" + i, depth + 1)) : [];
+    const children = (childInsideLink = insideLink) =>
+      "children" in n ? n.children.map((item, i) => visit(item, path + "-" + i, depth + 1, childInsideLink)) : [];
     const props = (style: Record<string, unknown> = {}) => ({ key: path, style });
     switch (n.type) {
       case "root":
@@ -103,7 +196,7 @@ export function renderMarkdown<T>(
       case "paragraph":
         return h("p", props({ margin: 0, whiteSpace: "pre-line" }), ...children());
       case "text": {
-        const runs = measuredText(n.value, path, h);
+        const runs = renderTextWithCitationsAndMath(n.value, path, h, tokens, config, insideLink);
         return runs.length === 1 ? runs[0]! : h("span", props(), ...runs);
       }
       case "strong":
@@ -155,6 +248,7 @@ export function renderMarkdown<T>(
             : h("input", {
                 type: "checkbox",
                 checked: n.checked,
+                readOnly: true,
                 disabled: true,
                 style: { float: "inline-start", marginInlineStart: "-1.6em", marginTop: "0.47em" },
               }),
@@ -195,12 +289,24 @@ export function renderMarkdown<T>(
         return h("br", { key: path });
       case "link":
       case "linkReference": {
-        const raw = n.type === "link" ? n.url : definitions.get(n.identifier);
-        const url = resolveUrl(raw ?? "", config.baseUrl);
-        if (!url) return h("span", props(), ...children());
-        const action: ActionEnvelope = { type: "open_url", payload: { url } };
-        if (!validateActionEnvelope(action).ok) return h("span", props(), ...children());
-        const canOpen = config.onAction || config.emitInteractiveAttributes;
+        const raw = (n.type === "link" ? n.url : definitions.get(n.identifier)) ?? "";
+        const trimmedRaw = raw.trim();
+        let action: ActionEnvelope | null = null;
+        if (trimmedRaw.toLowerCase().startsWith("iui-citation://")) {
+          const ref = trimmedRaw.slice("iui-citation://".length).trim();
+          if (CITATION_REF_RE.test(ref)) {
+            action = { type: "open_citation", payload: { ref } };
+          }
+        } else {
+          const url = resolveUrl(trimmedRaw, config.baseUrl);
+          if (url) {
+            const candidate: ActionEnvelope = { type: "open_url", payload: { url } };
+            if (validateActionEnvelope(candidate).ok) action = candidate;
+          }
+        }
+        if (!action) return h("span", props(), ...children(true));
+        const resolvedAction = action;
+        const canOpen = Boolean(config.onAction || config.emitInteractiveAttributes);
         return h(
           canOpen ? "button" : "span",
           {
@@ -222,22 +328,90 @@ export function renderMarkdown<T>(
             }),
             type: canOpen ? "button" : undefined,
             role: canOpen ? "link" : undefined,
-            "data-iui-action": config.emitInteractiveAttributes ? JSON.stringify(action) : undefined,
-            onClick: config.onAction ? () => config.onAction?.(action) : undefined,
+            "data-iui-action": config.emitInteractiveAttributes ? JSON.stringify(resolvedAction) : undefined,
+            onClick: config.onAction
+              ? (ev?: { stopPropagation?: () => void }) => {
+                  ev?.stopPropagation?.();
+                  config.onAction?.(resolvedAction);
+                }
+              : undefined,
           },
-          ...children(),
+          ...children(true),
         );
       }
       case "table": {
         const [header, ...body] = n.children;
         if (!header) return null;
-        const columns = header.children.map((node, i) => ({
-          label: plain(node),
-          key: "c" + i,
-          align: n.align?.[i] ?? "start",
-        }));
-        const rows = body.map((row) => Object.fromEntries(row.children.map((node, i) => ["c" + i, plain(node)])));
-        return renderTableElement({ ...element, type: "table", props: { columns, rows } }, path, h, tokens);
+        const gridLine = "0.5px solid " + tokens.tableGridColor;
+        const alignFor = (idx: number) =>
+          n.align?.[idx] === "right" ? "right" : n.align?.[idx] === "center" ? "center" : "left";
+        const cellStyle = (isHeader: boolean, idx: number): Record<string, unknown> => ({
+          textAlign: alignFor(idx),
+          padding: "9px 10px",
+          verticalAlign: "top",
+          fontVariantNumeric: "tabular-nums",
+          color: isHeader ? tokens.textSecondary : tokens.textPrimary,
+          fontWeight: isHeader ? 600 : idx === 0 && header.children.length > 1 ? 500 : 400,
+          borderBottom: gridLine,
+          background: isHeader ? tokens.tableHeaderSurface : tokens.cardSurface,
+        });
+        return h(
+          "div",
+          {
+            key: path,
+            "data-iui": "table",
+            tabIndex: 0,
+            style: {
+              overflowX: "auto",
+              minWidth: 0,
+              width: "100%",
+              boxSizing: "border-box",
+              borderRadius: tokens.radiusTable + "px",
+              background: tokens.cardSurface,
+              border: gridLine,
+            },
+          },
+          h(
+            "table",
+            { style: { width: "100%", borderCollapse: "separate", borderSpacing: 0, fontSize: tokens.captionSize + "px" } },
+            h(
+              "thead",
+              null,
+              h(
+                "tr",
+                null,
+                ...header.children.map((cellNode, i) =>
+                  h(
+                    "th",
+                    { key: `th-${i}`, scope: "col", style: cellStyle(true, i) },
+                    ...cellNode.children.map((c, ci) => visit(c, `${path}-h${i}-${ci}`, depth + 2, insideLink)),
+                  ),
+                ),
+              ),
+            ),
+            h(
+              "tbody",
+              null,
+              ...body.map((rowNode, rIdx) =>
+                h(
+                  "tr",
+                  { key: `tr-${rIdx}` },
+                  ...header.children.map((_, cIdx) => {
+                    const cellNode = rowNode.children[cIdx];
+                    const isRowHead = cIdx === 0 && header.children.length > 1;
+                    return h(
+                      isRowHead ? "th" : "td",
+                      { key: `td-${cIdx}`, scope: isRowHead ? "row" : undefined, style: cellStyle(false, cIdx) },
+                      ...(cellNode
+                        ? cellNode.children.map((c, ci) => visit(c, `${path}-r${rIdx}c${cIdx}-${ci}`, depth + 2, insideLink))
+                        : []),
+                    );
+                  }),
+                ),
+              ),
+            ),
+          ),
+        );
       }
       case "image":
       case "imageReference":

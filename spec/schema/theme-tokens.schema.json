@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://intelligent-ui.dev/spec/v1/theme-tokens.schema.json",
   "title": "IntelligentUI ThemeTokens",
-  "description": "Platform-agnostic visual design token contract aligned with Liquid Sphere defaults and a 5-step linear spacing ruler, with adaptive Light and Dark presets.",
+  "description": "Platform-agnostic visual design token contract with a 5-step linear spacing scale and adaptive Light and Dark presets.",
   "type": "object",
   "required": [
     "spacing",

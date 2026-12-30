@@ -26,6 +26,7 @@ import {
   imageRadiusPx,
   justifyContentFor,
   lineClampStyle,
+  renderLoadingElement,
   resolveScalePx,
   stackItemStyle,
   stretchGapWrapper,
@@ -33,8 +34,11 @@ import {
 } from "./layout.js";
 import { renderFormControl } from "./form-controls.js";
 import { measuredText, renderMarkdown } from "./markdown.js";
+import { WebControlEventStore } from "./control-events.js";
+import { createNodeErrorBoundary, NodeFailureTracker, type WebNodeErrorRecord } from "./error-boundary.js";
 
-export { parseMathLatex, WEB_ICON_NAMES };
+export { createNodeErrorBoundary, NodeFailureTracker, parseMathLatex, WEB_ICON_NAMES, WebControlEventStore };
+export type { WebNodeErrorRecord };
 
 export type CreateElementFn<TNode = unknown> = (
   tag: string,
@@ -46,15 +50,16 @@ export interface WebRenderConfig {
   readonly tokens?: WebThemeTokens;
   readonly baseUrl?: string;
   readonly nodeIds?: readonly number[];
-  readonly onCallback?: (callbackId: number, args: readonly PropValue[]) => void;
+  readonly onCallback?: (callbackId: number, args: readonly PropValue[]) => void | Promise<unknown>;
   readonly onAction?: (action: ActionEnvelope) => void;
   readonly onImagePreview?: (url: string, alt: string) => void;
   readonly iconResolver?: (name: string) => unknown;
-  /** When true, emits `data-iui-cb`, `data-iui-args`, and `data-iui-action` attributes directly on interactive elements. */
+  readonly controlEventStore?: WebControlEventStore;
+  readonly nodeErrorBoundary?: unknown;
+  readonly failureTracker?: NodeFailureTracker;
+  readonly onNodeError?: (record: WebNodeErrorRecord) => void;
   readonly emitInteractiveAttributes?: boolean;
-  /** Custom HTML serializers need HTML field attributes even without event delegation. */
   readonly htmlFormAttributes?: boolean;
-  /** Supply localized labels without changing the chart data or its accessible table. */
   readonly chartLabels?: { view: string; data: string; category: string; missing: string };
 }
 
@@ -97,16 +102,23 @@ export function renderStoreToVNode<TNode>(
     return Boolean(n?.kind === "element" && n.type === "button" && str(n.props.variant) === "ghost" && bool(n.props.block));
   };
 
+  const isHiddenEmptyImage = (id: number): boolean => {
+    const n = store.getNode(id);
+    return Boolean(n?.kind === "element" && n.type === "image" && bool(n.props.hideOnFailure) && !resolveUrl(str(n.props.src), config.baseUrl));
+  };
+
   const renderVStack = (
     childIds: readonly number[],
     align: string,
     inGrid = false,
     extraStyle: Record<string, unknown> = {},
     justify?: string,
-    explicitGap?: number
+    explicitGap?: number,
+    insidePressable = false
   ): TNode => {
-    const items = childIds.map((id, idx) => {
-      const prevId = idx > 0 ? childIds[idx - 1]! : -1;
+    const visibleIds = childIds.filter((id) => !isHiddenEmptyImage(id));
+    const items = visibleIds.map((id, idx) => {
+      const prevId = idx > 0 ? visibleIds[idx - 1]! : -1;
       const prevType = idx > 0 ? nodeType(prevId) : "text";
       const currType = nodeType(id);
       const zeroGhostGap =
@@ -117,7 +129,7 @@ export function renderStoreToVNode<TNode>(
         idx === 0
           ? 0
           : (explicitGap ?? (zeroGhostGap ? 0 : resolveVerticalSpacing(prevType, currType, inGrid, tokens.spacing)));
-      const child = renderNode(id, false, inGrid);
+      const child = renderNode(id, false, inGrid, insidePressable);
       if (topGap <= 0) return child;
       const stretch = stretchGapWrapper(store.getNode(id));
       return h("div", { key: `v-${id}`, style: { marginTop: `${topGap}px`, alignSelf: stretch ? "stretch" : undefined } }, child);
@@ -127,7 +139,7 @@ export function renderStoreToVNode<TNode>(
     return h("div", { style: { display: "flex", flexDirection: "column", minWidth: 0, maxWidth: "100%", alignItems, justifyContent, ...extraStyle } }, ...items);
   };
 
-  const renderHStack = (el: VirtualElementNode): TNode => {
+  const renderHStack = (el: VirtualElementNode, insidePressable = false): TNode => {
     const scrollable = bool(el.props.scrollable);
     const last = store.getNode(el.children[1] ?? -1);
     const actionPair = el.children.length === 2 && el.props.justify === "between" && last?.kind === "element" && last.type === "button";
@@ -168,7 +180,7 @@ export function renderStoreToVNode<TNode>(
                 tokens.spacing
               ));
     const items = el.children.map((cid) => {
-      const rendered = renderNode(cid, true, false);
+      const rendered = renderNode(cid, true, false, insidePressable);
       if (compactPair) {
         const isAction = cid === last.id;
         return h("div", { key: `footer-${cid}`, style: {
@@ -222,11 +234,11 @@ export function renderStoreToVNode<TNode>(
       : { "data-iui-cb": String(cb) };
   };
 
-  const renderElement = (el: VirtualElementNode, insideRow: boolean, insideGrid: boolean): TNode => {
+  const renderElement = (el: VirtualElementNode, insideRow: boolean, insideGrid: boolean, insidePressable: boolean): TNode => {
     const key = `n-${el.id}`;
     switch (el.type) {
       case "row":
-        return renderHStack(el);
+        return renderHStack(el, insidePressable);
       case "col": {
         const box = containerStyle(el, tokens, nodeType);
         return renderVStack(
@@ -240,14 +252,15 @@ export function renderStoreToVNode<TNode>(
             ...box,
           },
           str(el.props.justify) || undefined,
-          resolveScalePx(el.props.gap, tokens)
+          resolveScalePx(el.props.gap, tokens),
+          insidePressable
         );
       }
       case "stack":
         return h(
           "div",
           { key, "data-iui": "stack", style: { position: "relative", width: bool(el.props.block) ? "100%" : undefined } },
-          ...el.children.map((cid) => renderNode(cid, false, insideGrid))
+          ...el.children.map((cid) => renderNode(cid, false, insideGrid, insidePressable))
         );
       case "stack-item": {
         const placement = str(el.props.placement, "top-start");
@@ -261,7 +274,7 @@ export function renderStoreToVNode<TNode>(
             "aria-hidden": decorative ? "true" : undefined,
             style: stackItemStyle(placement, decorative),
           },
-          ...el.children.map((cid) => renderNode(cid, false, insideGrid))
+          ...el.children.map((cid) => renderNode(cid, false, insideGrid, insidePressable))
         );
       }
       case "spacer":
@@ -325,14 +338,14 @@ export function renderStoreToVNode<TNode>(
             h(
               "div",
               { style: { padding: flush ? "0" : `${mediaInset}px ${mediaInset}px 0 ${mediaInset}px` } },
-              renderNode(el.children[0]!, false, false)
+              renderNode(el.children[0]!, false, false, insidePressable)
             ),
             restIds.length > 0
-              ? h("div", { style: { padding: `${bodyTop}px ${cardPad}px ${cardPad}px ${cardPad}px` } }, renderVStack(restIds, "start", false))
+              ? h("div", { style: { padding: `${bodyTop}px ${cardPad}px ${cardPad}px ${cardPad}px` } }, renderVStack(restIds, "start", false, {}, undefined, undefined, insidePressable))
               : null
           );
         }
-        return h("section", { key, "data-iui": "card", style: cardStyle }, renderVStack(el.children, "start", false));
+        return h("section", { key, "data-iui": "card", style: cardStyle }, renderVStack(el.children, "start", false, {}, undefined, undefined, insidePressable));
       }
       case "grid": {
         const colPreset = str(el.props.columns, "md");
@@ -364,7 +377,7 @@ export function renderStoreToVNode<TNode>(
               width: "100%",
             },
           },
-          ...el.children.map((cid) => renderNode(cid, false, true))
+          ...el.children.map((cid) => renderNode(cid, false, true, insidePressable))
         );
       }
       case "carousel": {
@@ -391,7 +404,7 @@ export function renderStoreToVNode<TNode>(
             h(
               "div",
               { key: `c-${cid}`, style: { flex: single ? "1 1 100%" : "0 0 min(276px, 85%)", scrollSnapAlign: snapAlign, display: "flex" } },
-              renderNode(cid, false, false)
+              renderNode(cid, false, false, insidePressable)
             )
           )
         );
@@ -479,7 +492,7 @@ export function renderStoreToVNode<TNode>(
           return c?.kind === "element" && (c.type === "text" || c.type === "math");
         });
         if (hasInlineElements) {
-          return h("span", { key, "data-iui": "text", style }, ...el.children.map((cid) => renderNode(cid, true, false)));
+          return h("span", { key, "data-iui": "text", style }, ...el.children.map((cid) => renderNode(cid, true, false, insidePressable)));
         }
         const text = store.collectPlainText(el.id);
         return h("span", { key, "data-iui": "text", style }, ...(isNum ? [text] : measuredText(text, key, h)));
@@ -548,15 +561,19 @@ export function renderStoreToVNode<TNode>(
               { inheritColor: true, defaultSizePx: iconOnlyEl ? 16 : 14 }
             );
           }
-          return renderNode(cid, true, false);
+          return renderNode(cid, true, false, true);
         };
-        const contentChildren: (TNode | string | null)[] = hasElementChildren
-          ? [busy ? "… " : null, rawLabel || null, ...el.children.map(renderButtonChild)]
-          : [busy ? "… " : null, label];
+        const contentChildren: (TNode | string | null)[] = iconOnlyEl && busy
+          ? ["…"]
+          : hasElementChildren
+            ? [busy ? "… " : null, rawLabel || null, ...el.children.map(renderButtonChild)]
+            : [busy ? "… " : null, label];
         const appearance = {
           display: "inline-flex",
           minHeight: inline ? "32px" : "44px",
           minWidth: inline ? "38px" : "44px",
+          width: bool(el.props.block) ? "100%" : iconOnlyEl ? (inline ? "38px" : "44px") : undefined,
+          height: iconOnlyEl ? (inline ? "38px" : "44px") : undefined,
           maxWidth: "100%", lineHeight: 1.35, whiteSpace: "normal", overflowWrap: "anywhere",
           boxSizing: "border-box",
           alignItems: "center",
@@ -567,13 +584,12 @@ export function renderStoreToVNode<TNode>(
           borderRadius: pill ? "999px" : `${tokens.radiusMedium}px`,
           border: variant === "outline" ? `1px solid ${colorName === "danger" ? tint : tokens.cardBorder}` : "none",
           background: variant === "solid" ? tint : variant === "soft" ? (colorName === "danger" ? tintSurface(tint, 12) : tokens.cardSoftSurface) : "transparent",
-          color: isBlockGhost ? tokens.textPrimary : foreground,
+          color: isBlockGhost ? (colorName === "danger" ? tint : tokens.textPrimary) : foreground,
           font: "inherit",
           fontFamily: tokens.bodyFontFamily,
           fontWeight: isBlockGhost ? 400 : inline || variant !== "solid" ? 500 : 600,
           fontSize: `${Math.max(14, tokens.captionSize)}px`,
           opacity: busy ? 0.82 : disabled ? 0.38 : 1,
-          width: bool(el.props.block) ? "100%" : undefined,
           cursor: disabled ? "default" : "pointer",
         };
         // Leave the full action area on the button, not on a non-clickable parent.
@@ -592,7 +608,8 @@ export function renderStoreToVNode<TNode>(
             "aria-label": label.trim() || firstIconName || undefined,
             ...interactiveAttrs(cb),
             disabled, "aria-busy": busy ? "true" : undefined,
-            onClick: () => {
+            onClick: (ev?: { stopPropagation?: () => void }) => {
+              ev?.stopPropagation?.();
               if (disabled) return;
               if (cb !== undefined) config.onCallback?.(cb, []);
             },
@@ -604,7 +621,7 @@ export function renderStoreToVNode<TNode>(
       case "pressable": {
         const disabled = bool(el.props.disabled);
         const cb = isCallbackHandle(el.props.onClick) ? el.props.onClick.$cb : undefined;
-        const interactive = !disabled && cb !== undefined;
+        const interactive = !insidePressable && !disabled && cb !== undefined;
         const fire = () => {
           if (!interactive || cb === undefined) return;
           config.onCallback?.(cb, []);
@@ -613,22 +630,23 @@ export function renderStoreToVNode<TNode>(
           "div",
           {
             key,
-            role: cb !== undefined ? "button" : undefined,
+            role: !insidePressable && cb !== undefined ? "button" : undefined,
             tabIndex: interactive ? 0 : undefined,
             "aria-disabled": disabled ? "true" : undefined,
             "aria-label": str(el.props.ariaLabel) || undefined,
             "data-iui": "pressable",
-            ...interactiveAttrs(cb),
-            onClick: fire,
-            onKeyDown: (ev: { key?: string; preventDefault?: () => void }) => {
+            ...(!insidePressable ? interactiveAttrs(cb) : {}),
+            onClick: interactive ? (ev?: { stopPropagation?: () => void }) => { ev?.stopPropagation?.(); fire(); } : undefined,
+            onKeyDown: interactive ? (ev: { key?: string; preventDefault?: () => void; stopPropagation?: () => void }) => {
               if (ev?.key === "Enter" || ev?.key === " ") {
                 ev.preventDefault?.();
+                ev.stopPropagation?.();
                 fire();
               }
-            },
+            } : undefined,
             style: { cursor: interactive ? "pointer" : "default", opacity: disabled ? 0.45 : undefined },
           },
-          ...el.children.map((cid) => renderNode(cid, false, insideGrid))
+          ...el.children.map((cid) => renderNode(cid, false, insideGrid, true))
         );
       }
       case "input":
@@ -644,7 +662,7 @@ export function renderStoreToVNode<TNode>(
         const safeUrl = resolveUrl(str(el.props.src), config.baseUrl);
         const fallbackText = str(el.props.fallback) || str(el.props.alt, "Image");
         const hideOnFailure = bool(el.props.hideOnFailure);
-        if (!safeUrl) return hideOnFailure ? h("span", { key }) : h("div", { key, "data-iui": "image-fallback" }, fallbackText);
+        if (!safeUrl) return hideOnFailure ? (null as unknown as TNode) : h("div", { key, "data-iui": "image-fallback" }, fallbackText);
         const alt = str(el.props.alt);
         const sizeToken = str(el.props.size, "full");
         const ratio = el.props.aspectRatio ? num(el.props.aspectRatio, 1.77) : undefined;
@@ -654,36 +672,38 @@ export function renderStoreToVNode<TNode>(
           : sizeToken === "md" ? "180px"
           : sizeToken === "lg" ? "260px"
           : "100%";
+        const sizeMaxHeight = sizeToken === "full" ? imageLimit : sizedImageLimit;
         const objectFit = ratio && (ratio < 0.33 || ratio > 3) ? "contain" : str(el.props.fit, "cover");
         const imgRadius = imageRadiusPx(str(el.props.radius), tokens);
+        const lightboxAction: ActionEnvelope = { type: "open_image_lightbox", payload: alt ? { src: safeUrl, alt } : { src: safeUrl } };
+        const canPreview = !insidePressable && validateActionEnvelope(lightboxAction).ok;
         return h("img", {
           key,
           "data-iui": "image",
           "data-size": sizeToken,
+          ...(emitAttrs && canPreview ? { "data-iui-action": JSON.stringify(lightboxAction) } : {}),
           src: safeUrl,
           alt,
-          onError: hideOnFailure
-            ? (ev: { currentTarget?: { style?: { display?: string } } }) => {
-                if (ev?.currentTarget?.style) ev.currentTarget.style.display = "none";
-              }
-            : undefined,
-          onClick: () => {
-            if (config.onImagePreview) {
-              config.onImagePreview(safeUrl, alt);
-            } else if (config.onAction) {
-              const payload: Record<string, PropValue> = { src: safeUrl };
-              if (alt) payload.alt = alt;
-              const action: ActionEnvelope = { type: "open_image_lightbox", payload };
-              if (validateActionEnvelope(action).ok) {
-                config.onAction(action);
-              }
+          onError: (ev: { currentTarget?: { style?: { display?: string; background?: string; objectFit?: string }; setAttribute?: (k: string, v: string) => void } }) => {
+            const img = ev?.currentTarget;
+            if (!img) return;
+            if (hideOnFailure) {
+              if (img.style) img.style.display = "none";
+            } else {
+              img.setAttribute?.("data-iui-image-error", "true");
+              if (img.style) { img.style.background = tokens.cardSoftSurface; img.style.objectFit = "contain"; }
             }
           },
+          onClick: !insidePressable ? (ev?: { stopPropagation?: () => void }) => {
+            ev?.stopPropagation?.();
+            if (config.onImagePreview) config.onImagePreview(safeUrl, alt);
+            else if (config.onAction && canPreview) config.onAction(lightboxAction);
+          } : undefined,
           style: {
             width: sizeWidth,
             flexShrink: sizeToken !== "full" ? 0 : undefined,
             alignSelf: sizeToken !== "full" && insideRow ? "flex-start" : undefined,
-            maxHeight: sizeToken === "full" ? imageLimit : sizedImageLimit, maxWidth: "100%",
+            maxHeight: sizeMaxHeight, maxWidth: "100%",
             aspectRatio: ratio && ratio > 0 ? String(ratio) : undefined,
             objectFit,
             background: objectFit === "contain" ? tokens.cardSoftSurface : undefined,
@@ -700,81 +720,14 @@ export function renderStoreToVNode<TNode>(
           tokens,
           config.iconResolver as ((name: string) => TNode | null | undefined) | undefined
         );
-      case "loading": {
-        const variant = str(el.props.variant, "skeleton");
-        const label = str(el.props.label);
-        if (variant === "spinner") {
-          return h(
-            "div",
-            {
-              key,
-              "data-iui": "loading",
-              "data-variant": "spinner",
-              role: "status",
-              style: { display: "inline-flex", alignItems: "center", gap: "8px", color: tokens.textSecondary, fontSize: `${tokens.captionSize}px` },
-            },
-            h("span", {
-              "aria-hidden": "true",
-              style: {
-                width: "14px",
-                height: "14px",
-                borderRadius: "999px",
-                border: `2px solid ${tokens.cardBorder}`,
-                borderTopColor: tokens.textSecondary,
-                display: "inline-block",
-              },
-            }),
-            label || "Loading..."
-          );
-        }
-        const rawLines = num(el.props.lines, 2);
-        const lineCount = Math.min(6, Math.max(1, Math.round(rawLines)));
-        const rawRatio = el.props.aspectRatio !== undefined ? num(el.props.aspectRatio, NaN) : NaN;
-        const mediaRatio = Number.isFinite(rawRatio) && rawRatio > 0 ? Math.min(3.5, Math.max(0.4, rawRatio)) : undefined;
-        const lineWidths = ["100%", "72%", "56%", "84%", "64%", "44%"];
-        return h(
-          "div",
-          {
-            key,
-            "data-iui": "loading",
-            "data-variant": "skeleton",
-            "data-lines": String(lineCount),
-            role: "status",
-            "aria-label": label || "Loading",
-            style: { width: "100%", display: "flex", flexDirection: "column", gap: "8px" },
-          },
-          mediaRatio !== undefined
-            ? h("div", {
-                "data-iui": "skeleton-media",
-                style: {
-                  width: "100%",
-                  aspectRatio: String(mediaRatio),
-                  maxHeight: imageLimit,
-                  borderRadius: `${tokens.radiusMedia}px`,
-                  background: tokens.cardSoftSurface,
-                },
-              })
-            : null,
-          ...Array.from({ length: lineCount }, (_, i) =>
-            h("div", {
-              key: `sk-${i}`,
-              style: {
-                width: lineWidths[i % lineWidths.length],
-                height: i === 0 ? "16px" : "13px",
-                borderRadius: `${tokens.radiusSmall}px`,
-                background: tokens.cardSoftSurface,
-              },
-            })
-          ),
-          label ? h("span", { style: { fontSize: `${tokens.microSize + 1}px`, color: tokens.textSecondary } }, label) : null
-        );
-      }
+      case "loading":
+        return renderLoadingElement(el, key, h, tokens, imageLimit);
       case "chart":
         return renderChartElement(el, key, h, tokens, config.chartLabels);
       case "map":
         return renderMapElement(el, key, h, tokens, config.onCallback, emitAttrs, config.onAction, config.baseUrl);
       case "svg":
-        return renderSvgElement(el, key, store, h);
+        return renderSvgElement(el, key, store, h, tokens);
       case "math":
         return renderMathElement(el, key, h, tokens);
       default:
@@ -782,11 +735,26 @@ export function renderStoreToVNode<TNode>(
     }
   };
 
-  const renderNode = (nodeId: number, insideRow: boolean, insideGrid: boolean): TNode => {
+  const isHtml = Object.is(h, htmlCreateElement);
+  const renderNode = (nodeId: number, insideRow: boolean, insideGrid: boolean, insidePressable = false): TNode => {
     const n = store.getNode(nodeId);
     if (!n) return h("span", null);
     if (n.kind === "text") return h("span", { key: `t-${n.id}` }, n.text);
-    return renderElement(n, insideRow, insideGrid);
+    try {
+      const rendered = renderElement(n, insideRow, insideGrid, insidePressable);
+      if (config.nodeErrorBoundary && !isHtml) {
+        return (h as unknown as (t: unknown, p: Record<string, unknown>, c: TNode) => TNode)(
+          config.nodeErrorBoundary,
+          { key: `eb-${n.id}`, nodeId: n.id, nodeType: n.type, resetKey: store.generation, failureTracker: config.failureTracker, onError: config.onNodeError },
+          rendered
+        );
+      }
+      return rendered;
+    } catch (error) {
+      config.failureTracker?.markFailed(n.id, n.type, error);
+      config.onNodeError?.({ nodeId: n.id, type: n.type, error });
+      return null as unknown as TNode;
+    }
   };
 
   if (config.nodeIds) {

@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
-const processes = ["@open-ui-pi/server", "@open-ui-pi/web"].map((workspace) =>
+const processes = ["@chat-agent/server", "@chat-agent/web"].map((workspace) =>
   spawn(npm, ["run", "dev", "--workspace", workspace], { stdio: "inherit" }),
 );
 let closing = false;

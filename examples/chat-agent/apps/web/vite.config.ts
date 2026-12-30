@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
-import { config } from "@open-ui-pi/config";
+import { config } from "@chat-agent/config";
 
 export default defineConfig({
   server: {

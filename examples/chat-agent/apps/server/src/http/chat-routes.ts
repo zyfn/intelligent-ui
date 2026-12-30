@@ -1,5 +1,5 @@
-import type { ChatModelCatalog } from "@open-ui-pi/chat-contract";
-import { config } from "@open-ui-pi/config";
+import type { ChatModelCatalog } from "@chat-agent/chat-contract";
+import { config } from "@chat-agent/config";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { ChatService } from "../chat/chat-service";
 import { sessionSnapshot, type RuntimeChatSession } from "../sessions/chat-session";

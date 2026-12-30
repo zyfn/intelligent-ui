@@ -57,7 +57,7 @@ export function loadConfig(env: Environment, modelDocument: unknown = JSON.parse
     model, models,
     paths: {
       sessions: resolve(workspaceRoot, required(env, "SESSIONS_DIRECTORY")),
-      openuiContract: resolve(workspaceRoot, required(env, "OPENUI_CONTRACT_DIRECTORY")),
+      uiContract: resolve(workspaceRoot, env.UI_CONTRACT_DIRECTORY?.trim() || "contracts/intelligent-ui"),
       skills: resolve(workspaceRoot, required(env, "SKILLS_DIRECTORY")),
     },
     tools: {
@@ -83,7 +83,10 @@ export type AppConfig = ReturnType<typeof loadConfig>;
 function environment(): Environment {
   const read = (path: string) => existsSync(path) ? parseEnv(readFileSync(path, "utf8")) : {};
   const local = read(resolve(workspaceRoot, ".env"));
-  const file = resolve(workspaceRoot, process.env.OPENUI_PI_ENV_FILE || local.OPENUI_PI_ENV_FILE || ".env.local");
+  const file = resolve(
+    workspaceRoot,
+    process.env.CHAT_AGENT_ENV_FILE || local.CHAT_AGENT_ENV_FILE || process.env.OPENUI_PI_ENV_FILE || local.OPENUI_PI_ENV_FILE || ".env.local"
+  );
   return { ...read(file), ...local, ...process.env };
 }
 export const config = loadConfig(environment());

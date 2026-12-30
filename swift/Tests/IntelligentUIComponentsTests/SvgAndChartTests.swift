@@ -117,3 +117,51 @@ func svgRgbaAndChartHorizontalStackedScatterCoverage() throws {
     let surface = IntelligentUISurfaceView(store: store, fallbackMarkdown: "Fallback")
     _ = surface.body
 }
+
+@Test("Swift renderer parity: SVG transforms & inheritance, Markdown math/task-list/HTML sanitization, Chart mixed horizontal guard")
+@MainActor
+func swiftRendererParityFixesCoverage() throws {
+    // 1. SVG transform parsing (translate + scale + rotate + matrix)
+    let t1 = try #require(SvgPathParser.parseTransform("translate(10, 20) scale(2)"))
+    let pt = CGPoint(x: 5, y: 5).applying(t1)
+    #expect(abs(pt.x - 20) < 0.01 && abs(pt.y - 30) < 0.01)
+    #expect(SvgPathParser.parseTransform("rotate(90 10 10)") != nil)
+    #expect(SvgPathParser.parseTransform("matrix(1 0 0 1 4 8)")?.tx == 4)
+
+    // 2. Chart mixed bar + line stays vertical even with layout="horizontal"
+    #expect(ChartPrimitiveView.resolvedLayoutMode(seriesTypes: ["bar", "line"], layout: "horizontal", stacked: false, hasPoints: true, allNumericX: false) == .vertical)
+    let defaultBarEl = VirtualElementNode(
+        id: 1,
+        type: "chart",
+        props: [
+            "xAxis": .string("m"),
+            "series": .array([.object(["dataKey": .string("v"), "color": .string("danger")])]),
+            "data": .array([.object(["m": .string("Jan"), "v": .number(10)])]),
+        ]
+    )
+    let chartView = ChartPrimitiveView(element: defaultBarEl, config: IntelligentUIRenderConfig())
+    let parsedSeries = chartView.parseSeries()
+    #expect(parsedSeries.first?.type == "bar")
+
+    // 3. Markdown standalone $math$ without **, dangerous tag stripping, unsafe link stripping, GFM task list
+    #expect(MarkdownBlockContentView.normalizeCjkBoldMarkdown("Area is $r^2$ today").contains("*r^2*"))
+    #expect(MarkdownBlockContentView.normalizeCjkBoldMarkdown("Inline `$r^2$` stays raw").contains("`$r^2$`"))
+    let sanitized = MarkdownBlockContentView.sanitizeMalformedHtmlInline("Hi <script>alert(1)</script><iframe src=\"x\"></iframe><form><input /></form>ok")
+    #expect(!sanitized.contains("alert(1)") && !sanitized.contains("iframe") && !sanitized.contains("input") && sanitized.contains("Hi ") && sanitized.contains("ok"))
+    let unsafeLink = MarkdownBlockContentView.styledInlineAttributed(
+        "[Click](javascript:alert(1)) and [Safe](https://example.com)",
+        font: .body,
+        baseSize: 16,
+        tokens: .light
+    )
+    let links = unsafeLink?.runs.compactMap(\.link) ?? []
+    #expect(links.count == 1 && links.first?.absoluteString == "https://example.com")
+
+    let blocks = MarkdownBlockContentView.parseBlocks("- [x] Done item\n- [ ] Open item")
+    if case let .taskList(items) = blocks.first {
+        #expect(items.count == 2 && items[0].checked == true && items[1].checked == false)
+    } else {
+        Issue.record("Expected GFM taskList block")
+    }
+    _ = MarkdownBlockContentView(raw: "- [x] Done\n- [ ] Open").body
+}

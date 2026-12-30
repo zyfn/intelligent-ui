@@ -1,5 +1,5 @@
 {
-  "name": "open-ui-pi",
+  "name": "chat-agent",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -10,16 +10,16 @@
     "packages/config"
   ],
   "scripts": {
-    "setup": "npm run configure:ios && npm run openui:export",
-    "openui:export": "node scripts/export-contract.mjs",
+    "setup": "npm run configure:ios && npm run contract:export",
+    "contract:export": "node scripts/export-contract.mjs",
     "dev": "node --import tsx scripts/dev.mjs",
-    "dev:server": "npm run dev --workspace @open-ui-pi/server",
-    "dev:web": "npm run dev --workspace @open-ui-pi/web",
+    "dev:server": "npm run dev --workspace @chat-agent/server",
+    "dev:web": "npm run dev --workspace @chat-agent/web",
     "start": "node --import tsx apps/server/src/main.ts",
     "check": "npm run check --workspaces --if-present && tsc --noEmit -p tests/tsconfig.json",
-    "build": "npm run check && npm run build --workspace @open-ui-pi/web",
-    "build:ios": "npm run configure:ios && xcodebuild -project apps/ios/OpenUIPi.xcodeproj -scheme OpenUIPi -configuration Debug -destination \"generic/platform=iOS Simulator\" -derivedDataPath .build/ios ARCHS=arm64 ONLY_ACTIVE_ARCH=YES build",
-    "test": "OPENUI_PI_ENV_FILE=.env.example node --import tsx --test tests/*.test.ts apps/server/test/*.test.ts",
+    "build": "npm run check && npm run build --workspace @chat-agent/web",
+    "build:ios": "npm run configure:ios && xcodebuild -project apps/ios/IUIChat.xcodeproj -scheme IUIChat -configuration Debug -destination \"generic/platform=iOS Simulator\" -derivedDataPath .build/ios ARCHS=arm64 ONLY_ACTIVE_ARCH=YES build",
+    "test": "CHAT_AGENT_ENV_FILE=.env.example node --import tsx --test tests/*.test.ts apps/server/test/*.test.ts",
     "configure:ios": "node --import tsx scripts/configure-ios.mjs"
   },
   "devDependencies": {
@@ -27,7 +27,7 @@
     "@openuidev/react-ui": "0.18.1",
     "tsx": "4.23.15",
     "typescript": "5.9.3",
-    "@open-ui-pi/config": "0.1.0"
+    "@chat-agent/config": "0.1.0"
   },
   "engines": {
     "node": ">=22.12"

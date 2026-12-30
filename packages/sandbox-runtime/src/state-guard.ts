@@ -7,7 +7,6 @@ export const RUNTIME_STATE_LIMITS = {
   maxBytes: 8192,
   maxDepth: 8,
   maxKeys: 128,
-  signalStorageKey: "mdx-signals",
 } as const;
 
 export function hasLoneSurrogate(text: string): boolean {
@@ -62,11 +61,12 @@ export function validateAndCloneState(value: unknown): GuardedStateResult {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return { ok: false, code: "STATE_ROOT_NOT_OBJECT", message: "State root must be a plain object" };
   }
-  if (Object.getPrototypeOf(value) !== Object.prototype) {
+  const rootProto = Object.getPrototypeOf(value);
+  if (rootProto !== Object.prototype && rootProto !== null) {
     return { ok: false, code: "STATE_NON_PLAIN_OBJECT", message: "State root must be a plain object" };
   }
 
-  let totalKeys = 0;
+  let totalEntries = 0;
   const seen = new Set<object>();
 
   const cloneChecked = (node: unknown, depth: number): { ok: true; value: unknown } | GuardedStateResult => {
@@ -100,13 +100,28 @@ export function validateAndCloneState(value: unknown): GuardedStateResult {
       if (Object.getPrototypeOf(node) !== Array.prototype) {
         return { ok: false, code: "STATE_NON_PLAIN_ARRAY", message: "Only plain arrays allowed in state" };
       }
+      if (Reflect.ownKeys(node).length !== node.length + 1) {
+        return {
+          ok: false,
+          code: "STATE_NON_PLAIN_ARRAY",
+          message: "Sparse or expando arrays are forbidden in state",
+        };
+      }
       const out: unknown[] = [];
       for (let i = 0; i < node.length; i++) {
-        const desc = Object.getOwnPropertyDescriptor(node, i);
-        if (desc && (desc.get !== undefined || desc.set !== undefined)) {
-          return { ok: false, code: "STATE_ACCESSOR_FORBIDDEN", message: "Accessor property forbidden in state" };
+        totalEntries += 1;
+        if (totalEntries > RUNTIME_STATE_LIMITS.maxKeys) {
+          return { ok: false, code: "STATE_MAX_KEYS", message: `State exceeds max entry count ${RUNTIME_STATE_LIMITS.maxKeys}` };
         }
-        const child = cloneChecked(node[i], depth + 1);
+        const desc = Object.getOwnPropertyDescriptor(node, i);
+        if (!desc || !desc.enumerable || !("value" in desc)) {
+          return {
+            ok: false,
+            code: desc && !("value" in desc) ? "STATE_ACCESSOR_FORBIDDEN" : "STATE_NON_PLAIN_ARRAY",
+            message: "Accessor or sparse array element forbidden in state",
+          };
+        }
+        const child = cloneChecked(desc.value, depth + 1);
         if (!child.ok) return child;
         out.push((child as { ok: true; value: unknown }).value);
       }
@@ -114,26 +129,33 @@ export function validateAndCloneState(value: unknown): GuardedStateResult {
       return { ok: true, value: out };
     }
 
-    if (Object.getPrototypeOf(node) !== Object.prototype) {
+    const proto = Object.getPrototypeOf(node);
+    if (proto !== Object.prototype && proto !== null) {
       return { ok: false, code: "STATE_NON_PLAIN_OBJECT", message: "Only plain objects allowed in state" };
     }
 
     const out: Record<string, unknown> = {};
-    const keys = Object.keys(node);
+    const keys = Reflect.ownKeys(node);
     for (const key of keys) {
+      if (typeof key !== "string") {
+        return { ok: false, code: "STATE_FORBIDDEN_KEY", message: "Symbol keys are forbidden in state" };
+      }
       if (FORBIDDEN_STATE_KEYS.has(key)) {
         return { ok: false, code: "STATE_FORBIDDEN_KEY", message: `Forbidden property key "${key}" in state` };
       }
       if (hasLoneSurrogate(key)) {
         return { ok: false, code: "STATE_LONE_SURROGATE", message: "Lone UTF-16 surrogate forbidden in key" };
       }
-      totalKeys += 1;
-      if (totalKeys > RUNTIME_STATE_LIMITS.maxKeys) {
-        return { ok: false, code: "STATE_MAX_KEYS", message: `State exceeds max key count ${RUNTIME_STATE_LIMITS.maxKeys}` };
+      totalEntries += 1;
+      if (totalEntries > RUNTIME_STATE_LIMITS.maxKeys) {
+        return { ok: false, code: "STATE_MAX_KEYS", message: `State exceeds max entry count ${RUNTIME_STATE_LIMITS.maxKeys}` };
       }
       const desc = Object.getOwnPropertyDescriptor(node, key);
-      if (!desc || desc.get !== undefined || desc.set !== undefined) {
+      if (!desc || !("value" in desc)) {
         return { ok: false, code: "STATE_ACCESSOR_FORBIDDEN", message: `Accessor "${key}" forbidden in state` };
+      }
+      if (!desc.enumerable) {
+        return { ok: false, code: "STATE_NON_PLAIN_OBJECT", message: `Non-enumerable property "${key}" forbidden in state` };
       }
       const child = cloneChecked(desc.value, depth + 1);
       if (!child.ok) return child;

@@ -5,7 +5,7 @@ import {
   type PropValue,
   type VirtualElementNode,
 } from "@intelligent-ui/protocol";
-import type { WebThemeTokens } from "../core/index.js";
+import { resolveSemanticColor, type WebThemeTokens } from "../core/index.js";
 import type { VNodeCreateElement } from "./chart-table.js";
 import { resolveUrl } from "./html-serializer.js";
 
@@ -378,20 +378,33 @@ export function renderMapElement<TNode>(
     .filter((m) => m && typeof m === "object")
     .map((m, idx) => ({
       id: str(m.id, `pin-${idx + 1}`),
-      lat: num(m.lat, NaN),
-      lng: num(m.lng, NaN),
+      lat: num(m.lat ?? m.latitude, NaN),
+      lng: num(m.lng ?? m.lon ?? m.longitude, NaN),
       title: str(m.title, str(m.id, `Pin ${idx + 1}`)),
       subtitle: str(m.subtitle),
       group: str(m.group),
       imageUrl: resolveUrl(str(m.imageUrl, str(m.image)), baseUrl) ?? "",
-      url: str(m.url).trim(),
+      url: resolveUrl(str(m.url), baseUrl) ?? "",
     }))
     .filter((m) => validPoint(m.lat, m.lng));
+
+  const SEMANTIC_ROUTE_COLORS = new Set(["primary", "danger", "warning", "success", "info", "discovery", "highlight", "secondary", "tertiary"]);
+  const resolveRouteColor = (raw: string): string => {
+    if (!raw) return tokens.textPrimary;
+    const lower = raw.toLowerCase();
+    if (SEMANTIC_ROUTE_COLORS.has(lower)) {
+      return lower === "primary" ? tokens.accentColor : resolveSemanticColor(lower, tokens);
+    }
+    if (/^(?:#(?:[a-f0-9]{3,4}|[a-f0-9]{6}|[a-f0-9]{8})|rgba?\(\s*[\d.%\s,/]+\))$/i.test(raw)) {
+      return raw;
+    }
+    return tokens.textPrimary;
+  };
 
   const rawRoutes = Array.isArray(el.props.routes) ? (el.props.routes as Record<string, PropValue>[]) : [];
   const routes: MapRouteSpec[] = rawRoutes
     .filter((r) => r && typeof r === "object")
-    .map((r, idx) => {
+    .map((r) => {
       const rawPts = Array.isArray(r.points)
         ? r.points
         : markers.filter((m) => !r.group || m.group === r.group).map((m) => [m.lat, m.lng]);
@@ -409,10 +422,7 @@ export function renderMapElement<TNode>(
         }
       }
       const mode = str(r.mode, "line");
-      const raw = str(r.color).trim();
-      const color = /^#(?:[a-f0-9]{3,4}|[a-f0-9]{6}|[a-f0-9]{8})$/i.test(raw)
-        ? raw
-        : tokens.textPrimary;
+      const color = resolveRouteColor(str(r.color).trim());
       return { mode, color, points: pts.length === rawPts.length ? pts : [] };
     })
     .filter((r) => r.points.length >= 2);
@@ -541,11 +551,29 @@ export function renderMapElement<TNode>(
     const number = standalone ? terminal : order.length > 3 ? order[0] + " +" + (order.length - 1) : order.join(" · ");
     const name = marks[indices[0]!]!.title;
     const fill = active ? tokens.accentColor : tokens.cardSurface;
+    const firstMarkerId = !standalone ? markers[indices[0]!]!.id : undefined;
+    const pinClickable = Boolean(firstMarkerId && markerClickCb !== undefined);
     return h(
       "g",
       {
         key: "pin-" + indices[0],
-        ...(standalone ? { "data-endpoint": terminal } : { "data-stops": order.join(","), "data-marker-id": markers[indices[0]!]!.id }),
+        ...(standalone
+          ? { "data-endpoint": terminal }
+          : {
+              "data-stops": order.join(","),
+              "data-marker-id": firstMarkerId,
+            }),
+        ...(pinClickable
+          ? {
+              role: "button",
+              tabIndex: 0,
+              style: { cursor: "pointer" },
+              onClick: (ev?: { stopPropagation?: () => void }) => {
+                ev?.stopPropagation?.();
+                onCallback?.(markerClickCb!, [firstMarkerId!]);
+              },
+            }
+          : {}),
         "aria-label": title,
       },
       h("title", {}, title),
@@ -603,10 +631,12 @@ export function renderMapElement<TNode>(
                 type: "button",
                 "data-iui": "map-poi",
                 "data-marker-id": m.id,
+                ...(m.group ? { "data-group": m.group } : {}),
                 ...(emitInteractiveAttributes && markerClickCb !== undefined
                   ? { "data-iui-cb": String(markerClickCb), "data-iui-args": JSON.stringify([m.id]) }
                   : {}),
-                onClick: () => {
+                onClick: (ev?: { stopPropagation?: () => void }) => {
+                  ev?.stopPropagation?.();
                   if (markerClickCb !== undefined) onCallback?.(markerClickCb, [m.id]);
                 },
                 style: {
@@ -674,7 +704,10 @@ export function renderMapElement<TNode>(
                     "data-iui": "map-poi-link",
                     "aria-label": `Open ${m.title}`,
                     ...(emitInteractiveAttributes ? { "data-iui-action": JSON.stringify(openAction) } : {}),
-                    onClick: () => onAction?.(openAction),
+                    onClick: (ev?: { stopPropagation?: () => void }) => {
+                      ev?.stopPropagation?.();
+                      onAction?.(openAction);
+                    },
                     style: {
                       display: "inline-flex",
                       alignItems: "center",
@@ -714,6 +747,46 @@ export function renderMapElement<TNode>(
         )
       : null;
 
+  const groupCounts = new Map<string, number>();
+  for (const m of markers) {
+    if (m.group) groupCounts.set(m.group, (groupCounts.get(m.group) ?? 0) + 1);
+  }
+  const groupStrip =
+    groupCounts.size > 1
+      ? h(
+          "div",
+          {
+            "data-iui": "map-groups",
+            style: {
+              display: "flex",
+              flexWrap: "wrap",
+              gap: "6px",
+              padding: `${tokens.spacing.xs}px ${tokens.spacing.md}px`,
+              borderTop: `0.5px solid ${tokens.cardBorder}`,
+              background: tokens.cardSurface,
+            },
+          },
+          ...[...groupCounts.entries()].map(([grp, count]) =>
+            h(
+              "span",
+              {
+                key: `grp-${grp}`,
+                "data-group": grp,
+                style: {
+                  fontSize: `${tokens.microSize}px`,
+                  fontWeight: 500,
+                  padding: "2px 8px",
+                  borderRadius: "999px",
+                  background: tokens.cardSoftSurface,
+                  color: tokens.textSecondary,
+                },
+              },
+              `${grp} (${count})`,
+            ),
+          ),
+        )
+      : null;
+
   return h(
     "div",
     {
@@ -732,6 +805,7 @@ export function renderMapElement<TNode>(
       },
     },
     mapSvg,
+    groupStrip,
     poiStrip
   );
 }

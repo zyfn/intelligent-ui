@@ -116,8 +116,8 @@ struct ChartPrimitiveView: View {
         let points = model.points
         let isPieOnly = !seriesList.isEmpty && seriesList.allSatisfy { $0.type == "pie" }
         let isScatterOnly = !seriesList.isEmpty && seriesList.allSatisfy { $0.type == "scatter" }
-        let hasBarSeries = seriesList.contains { $0.type == "bar" }
-        let isHorizontalBar = isHorizontal && hasBarSeries && !isPieOnly
+        let isBarOnly = !seriesList.isEmpty && seriesList.allSatisfy { $0.type == "bar" }
+        let isHorizontalBar = isHorizontal && isBarOnly
         let multiBar = seriesList.filter { $0.type == "bar" }.count > 1
         let orderedX = model.categories
         let categoryCount = orderedX.count
@@ -245,6 +245,9 @@ struct ChartPrimitiveView: View {
                     points: points,
                     dual: dual,
                     xAxisPlan: xAxisPlan,
+                    showValues: showValues,
+                    valuePrefix: valuePrefix,
+                    valueSuffix: valueSuffix,
                     fullscreen: fullscreen
                 )
                 .chartXSelection(value: $selectedX)
@@ -533,6 +536,8 @@ struct ChartPrimitiveView: View {
     ) -> some View {
         let categoryCount = orderedX.count
         let height: CGFloat = fullscreen ? 360 : (xAxisPlan.angled ? 244 : 212)
+        let stackedTotals = stacked ? Self.stackedCategoryTotals(points: points) : [:]
+        let lastStackedIds = stacked ? Self.lastStackedPointIds(points: points) : Set<String>()
 
         applyYScale(domain: tightYDomain) {
             Chart(points) { pt in
@@ -546,6 +551,15 @@ struct ChartPrimitiveView: View {
                         )
                         .foregroundStyle(pt.color.opacity(selectedX == nil || selectedX == pt.x ? 0.88 : 0.36))
                         .cornerRadius(3)
+                        .annotation(position: pt.y < 0 ? .bottom : .top, spacing: 4) {
+                            if showValues, lastStackedIds.contains(pt.id), let total = stackedTotals[pt.x],
+                               (selectedX == pt.x || pt.pointIndex % barLabelStride == 0) {
+                                valueAnnotationBadge(
+                                    dataLabel(total, prefix: valuePrefix, suffix: valueSuffix),
+                                    fontSize: categoryCount >= 10 ? 9.5 : 10.5
+                                )
+                            }
+                        }
                     } else {
                         BarMark(
                             x: .value(xAxis, pt.x),
@@ -700,7 +714,7 @@ struct ChartPrimitiveView: View {
     ) -> ChartLayoutMode {
         guard hasPoints, !seriesTypes.isEmpty else { return .empty }
         if seriesTypes.allSatisfy({ $0 == "pie" }) { return .pie }
-        if resolvedLayout(layout) == "horizontal", seriesTypes.contains("bar") {
+        if resolvedLayout(layout) == "horizontal", seriesTypes.allSatisfy({ $0 == "bar" }) {
             return .horizontalBar
         }
         if seriesTypes.allSatisfy({ $0 == "scatter" }) {

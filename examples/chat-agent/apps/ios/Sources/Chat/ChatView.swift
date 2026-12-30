@@ -25,7 +25,8 @@ struct ChatView: View {
                             ForEach(model.active?.messages ?? []) { message in
                                 ChatMessageView(message: message,
                                     streaming: model.isStreaming && message.id == model.active?.messages.last?.id && message.role == "assistant",
-                                    assistantUsesBubbles: assistantUsesBubbles, baseURL: model.baseURL, action: model.handle)
+                                    assistantUsesBubbles: assistantUsesBubbles, baseURL: model.baseURL,
+                                    action: { model.handle($0, sourceMessage: message) })
                                     .id(message.id)
                             }
                             Color.clear.frame(height: 1).id("bottom")

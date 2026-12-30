@@ -17,10 +17,8 @@
       "expectedSummaryText": "Budget: 800 (2 options)",
       "expectedRowCount": 2,
       "expectedState": {
-        "mdx-signals": {
-          "maxBudget": 800,
-          "includeTax": false
-        }
+        "maxBudget": 800,
+        "includeTax": false
       }
     },
     {
@@ -38,10 +36,8 @@
         "Central Studio"
       ],
       "expectedState": {
-        "mdx-signals": {
-          "maxBudget": 800,
-          "includeTax": true
-        }
+        "maxBudget": 800,
+        "includeTax": true
       }
     }
   ]

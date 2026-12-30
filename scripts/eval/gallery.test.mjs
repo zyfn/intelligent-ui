@@ -110,7 +110,7 @@ for (const { payload, id = payload.programId, primitives, targets = primitives }
     if (id === "17-host-context-reactive") {
       assert.match(html, />Light Mode</);
       const before = await controller.exportProgramState();
-      assert.equal(before["mdx-signals"].count, 4);
+      assert.equal(before.count, 4);
       const change = await controller.updateHostContext({ theme: "dark", breakpoint: "regular", locale: "fr-FR" });
       const dark = render(controller, change, DARK_WEB_THEME_TOKENS);
       assert.match(dark, />Dark Mode<[\s\S]+>regular<[\s\S]+>fr-FR<[\s\S]+>4</);

@@ -1,7 +1,8 @@
 (props) => {
   const rawId = props.id !== undefined && props.id !== null ? String(props.id).trim() : "";
   const resolved = useComponentResult(rawId);
-  const localeIsZh = Boolean(locale && locale.value && String(locale.value).toLowerCase().startsWith("zh"));
+  const { locale } = useHostContext();
+  const localeIsZh = Boolean(locale && String(locale).toLowerCase().startsWith("zh"));
   if (resolved.status === "pending") {
     return (
       <Card variant="default">
@@ -22,13 +23,13 @@
   if (!ref) return null;
 
   const cur = ref.current && typeof ref.current === "object" ? ref.current : {};
-  const city = ref.city !== undefined && ref.city !== null ? String(ref.city).trim() : "";
-  const rawDate = ref.date !== undefined ? ref.date : "";
-  const rawCondition = ref.condition !== undefined ? ref.condition : (cur.condition !== undefined ? cur.condition : "");
-  const rawTemp = ref.temp !== undefined ? ref.temp : (cur.tempC !== undefined ? (String(cur.tempC) + "°C") : undefined);
+  const city = ref.city != null ? String(ref.city).trim() : "";
+  const rawDate = ref.date != null ? ref.date : "";
+  const rawCondition = ref.condition != null ? ref.condition : (cur.condition != null ? cur.condition : "");
+  const rawTemp = ref.temp != null ? ref.temp : (cur.tempC != null ? (String(cur.tempC) + "°C") : undefined);
   const rawTempRange = ref.tempRange;
-  const rawHumidity = ref.humidity !== undefined ? ref.humidity : cur.humidity;
-  const rawWind = ref.wind !== undefined ? ref.wind : cur.windKmh;
+  const rawHumidity = ref.humidity != null ? ref.humidity : cur.humidity;
+  const rawWind = ref.wind != null ? ref.wind : cur.windKmh;
   const rawTip = ref.tip;
 
   const hourly = Array.isArray(ref.hourly) ? ref.hourly.filter(h => h && typeof h === "object") : [];
@@ -164,10 +165,10 @@
     <Row scrollable={true} align="stretch" gap="xs">
       {timeline.map((sample, idx) => {
         const title = showHourly ? shortHour(sample.time || sample.label) : shortDay(sample.day || sample.label);
-        const current = sample.temp !== undefined ? sample.temp : sample.tempC;
+        const current = sample.temp != null ? sample.temp : sample.tempC;
         const high = formatTempValue(showHourly ? current : sample.high, false);
         const low = showDaily ? formatTempValue(sample.low, false) : "";
-        const rain = formatRainProb(sample.rainProb !== undefined ? sample.rainProb : sample.precip);
+        const rain = formatRainProb(sample.rainProb != null ? sample.rainProb : sample.precip);
         return (
           <Col key={String(idx)} align="center" gap="xs">
             <Text variant="micro" weight="medium" maxLines={1}>{title}</Text>

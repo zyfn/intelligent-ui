@@ -8,7 +8,7 @@ import { assistantSystemPrompt, withTurnContext } from "../src/agent/system-prom
 import { getCurrentSystemPrompt } from "@earendil-works/pi-ai";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import { createAssistantAgentFactory } from "../src/agent/create-agent";
-import { loadConfig, workspaceRoot } from "@open-ui-pi/config";
+import { loadConfig, workspaceRoot } from "@chat-agent/config";
 import { readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 
@@ -78,7 +78,7 @@ test("Pi discovers the project skill and exposes standard read without preloadin
   assert.ok(agent.state.systemPrompt.includes(skill.filePath));
   assert.ok(!agent.state.systemPrompt.includes(readFileSync(skill.filePath, "utf8")));
   assert.ok(agent.state.messages.every(message => message.role === "system"));
-  for (const path of [skill.filePath, join(skill.baseDir, "references/openui-composition-guide.md"), join(skill.baseDir, "references/openui-lang.md")]) {
+  for (const path of [skill.filePath, join(skill.baseDir, "references/composition-guide.md"), join(skill.baseDir, "references/mdx-spec.md")]) {
     const result = await readSkillResource.execute("read-resource", { path });
     assert.ok(result.content.some(block => block.type === "text" && block.text.length > 100));
   }

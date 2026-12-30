@@ -16,19 +16,20 @@ private final class OnceContinuation<Value: Sendable>: @unchecked Sendable {
     private let lock = NSLock()
     private var completed = false
     private let continuation: CheckedContinuation<Value, Never>
-    private var timeoutWorkItem: DispatchWorkItem?
+    private var cancelTimeout: (@Sendable () -> Void)?
 
     init(_ continuation: CheckedContinuation<Value, Never>) {
         self.continuation = continuation
     }
 
-    func attachTimeout(_ workItem: DispatchWorkItem) {
+    func attachTimeoutCancel(_ cancel: @escaping @Sendable () -> Void) {
         lock.lock()
-        defer { lock.unlock() }
         if completed {
-            workItem.cancel()
+            lock.unlock()
+            cancel()
         } else {
-            timeoutWorkItem = workItem
+            cancelTimeout = cancel
+            lock.unlock()
         }
     }
 
@@ -41,13 +42,13 @@ private final class OnceContinuation<Value: Sendable>: @unchecked Sendable {
             return
         }
         completed = true
-        let timer = timeoutWorkItem
-        timeoutWorkItem = nil
+        let cancel = cancelTimeout
+        cancelTimeout = nil
         // If the watchdog wins, retire the lane before the execution
         // thread is allowed to dequeue another request.
         let value = result()
         lock.unlock()
-        timer?.cancel()
+        cancel?()
         continuation.resume(returning: value)
     }
 }
@@ -59,6 +60,7 @@ private final class JSCWorker: @unchecked Sendable {
     let queue: SandboxWorkQueue
     private var vm: JSVirtualMachine?
     private var context: JSContext?
+    private var bridge: JSValue?
     private var bootError: SandboxError?
 
     init(id: Int, queueLabel: String) {
@@ -66,9 +68,9 @@ private final class JSCWorker: @unchecked Sendable {
         self.queue = SandboxWorkQueue(label: "\(queueLabel).\(id)")
     }
 
-    func ensureBootedLocked() -> (JSContext?, SandboxError?) {
-        if let context { return (context, nil) }
-        if let bootError { return (nil, bootError) }
+    func ensureBootedLocked() -> (JSContext?, JSValue?, SandboxError?) {
+        if let context, let bridge { return (context, bridge, nil) }
+        if let bootError { return (nil, nil, bootError) }
 
         guard let url = Bundle.module.url(forResource: "sandbox-runtime", withExtension: "js"),
               let runtimeSource = try? String(contentsOf: url, encoding: .utf8) else {
@@ -77,14 +79,14 @@ private final class JSCWorker: @unchecked Sendable {
                 message: "Embedded sandbox-runtime.js resource could not be loaded"
             )
             bootError = err
-            return (nil, err)
+            return (nil, nil, err)
         }
 
         let newVM = JSVirtualMachine()
         guard let ctx = JSContext(virtualMachine: newVM) else {
             let err = SandboxError(code: "JSC_INIT_FAILED", message: "Failed to allocate JSContext")
             bootError = err
-            return (nil, err)
+            return (nil, nil, err)
         }
 
         var uncaught: String?
@@ -96,12 +98,22 @@ private final class JSCWorker: @unchecked Sendable {
         if let uncaught {
             let err = SandboxError(code: "RUNTIME_BOOT_ERROR", message: uncaught)
             bootError = err
-            return (nil, err)
+            return (nil, nil, err)
         }
+
+        guard let capturedBridge = ctx.objectForKeyedSubscript("__IUI_SANDBOX__"),
+              !capturedBridge.isUndefined, !capturedBridge.isNull else {
+            let err = SandboxError(code: "BRIDGE_MISSING", message: "__IUI_SANDBOX__ unavailable after boot")
+            bootError = err
+            return (nil, nil, err)
+        }
+        // Detach bridge from globalThis so untrusted code cannot see or invoke other contexts.
+        _ = ctx.evaluateScript("delete globalThis.__IUI_SANDBOX__;")
 
         self.vm = newVM
         self.context = ctx
-        return (ctx, nil)
+        self.bridge = capturedBridge
+        return (ctx, capturedBridge, nil)
     }
 }
 
@@ -116,6 +128,7 @@ public final class JavaScriptCoreSandbox: @unchecked Sendable {
 
     private let queueLabel: String
     private let watchdogTimeoutSeconds: Double
+    private let watchdog = SandboxWatchdog()
     private let workerLock = NSLock()
     private var nextWorkerId = 1
     private var activeWorker: JSCWorker
@@ -131,6 +144,19 @@ public final class JavaScriptCoreSandbox: @unchecked Sendable {
         self.watchdogTimeoutSeconds = watchdogTimeoutSeconds.isFinite
             ? max(0, watchdogTimeoutSeconds) : ProgramStateLimits.watchdogTimeoutSeconds
         self.activeWorker = JSCWorker(id: 0, queueLabel: queueLabel)
+    }
+
+    /// Pauses or resumes active watchdog deadlines when the host application enters or leaves the background.
+    public func setApplicationBackgrounded(_ isBackgrounded: Bool) {
+        watchdog.setBackgrounded(isBackgrounded)
+    }
+
+    /// Eagerly boots the active `JSVirtualMachine` and evaluates `sandbox-runtime.js` before the first render.
+    public func prewarm() async {
+        _ = await execute(bytes: 0, failure: { _ in false }) { worker in
+            let (ctx, bridge, _) = worker.ensureBootedLocked()
+            return ctx != nil && bridge != nil
+        }
     }
 
     private func currentWorker() -> JSCWorker {
@@ -185,21 +211,22 @@ public final class JavaScriptCoreSandbox: @unchecked Sendable {
         return await withCheckedContinuation { continuation in
             let gate = OnceContinuation(continuation)
             worker.queue.submit(bytes: bytes, waitLimit: max(1, seconds), run: { [weak self] in
-                // Start the execution watchdog only after the worker has
+                // Start the background-aware execution watchdog only after the worker has
                 // actually acquired the request. Waiting has its own limit.
-                let timeout = DispatchWorkItem { [weak self, weak gate, weak worker] in
-                    guard let gate, let worker else { return }
-                    gate.finish {
-                        let recycled = self?.recycleWorkerIfMatching(worker) ?? false
-                        worker.queue.retire(circuitOpen: !recycled)
-                        let error = recycled
-                            ? SandboxError(code: "SANDBOX_TIMEOUT", message: "Sandbox execution exceeded watchdog timeout (\(seconds)s)")
-                            : SandboxError(code: "SANDBOX_CIRCUIT_OPEN", message: "Sandbox recycle rate limit exceeded")
-                        return .failure(error)
+                if let watchdog = self?.watchdog {
+                    let timerId = watchdog.schedule(seconds: seconds) { [weak self, weak gate, weak worker] in
+                        guard let gate, let worker else { return }
+                        gate.finish {
+                            let recycled = self?.recycleWorkerIfMatching(worker) ?? false
+                            worker.queue.retire(circuitOpen: !recycled)
+                            let error = recycled
+                                ? SandboxError(code: "SANDBOX_TIMEOUT", message: "Sandbox execution exceeded watchdog timeout (\(seconds)s)")
+                                : SandboxError(code: "SANDBOX_CIRCUIT_OPEN", message: "Sandbox recycle rate limit exceeded")
+                            return .failure(error)
+                        }
                     }
+                    gate.attachTimeoutCancel { watchdog.cancel(timerId) }
                 }
-                gate.attachTimeout(timeout)
-                DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + seconds, execute: timeout)
                 let value = run(worker)
                 gate.finish { .success(value) }
             }, reject: { error in gate.finish { .failure(error) } })
@@ -208,18 +235,14 @@ public final class JavaScriptCoreSandbox: @unchecked Sendable {
 
     private func sendRawRPC(_ reqJson: String) async -> Result<String, SandboxError> {
         await execute(bytes: reqJson.utf8.count, failure: { .failure($0) }) { worker in
-            let (ctx, bootErr) = worker.ensureBootedLocked()
-            guard let ctx else {
+            let (ctx, bridge, bootErr) = worker.ensureBootedLocked()
+            guard let ctx, let bridge else {
                 return .failure(bootErr ?? SandboxError(code: "RUNTIME_BOOT_ERROR", message: "Sandbox failed to boot"))
             }
             var caught: String?
             ctx.exceptionHandler = { _, exception in caught = exception?.toString() ?? "JavaScript exception" }
             defer { ctx.exceptionHandler = nil }
-            guard let bridge = ctx.objectForKeyedSubscript("__IUI_SANDBOX__"),
-                  let handle = bridge.objectForKeyedSubscript("handleMessage"), !handle.isUndefined else {
-                return .failure(SandboxError(code: "BRIDGE_MISSING", message: "__IUI_SANDBOX__.handleMessage unavailable"))
-            }
-            let rawReturn = handle.call(withArguments: [reqJson])
+            let rawReturn = bridge.invokeMethod("handleMessage", withArguments: [reqJson])
             if let caught { return .failure(SandboxError(code: "JSC_EXCEPTION", message: caught)) }
             guard let raw = rawReturn?.toString() else {
                 return .failure(SandboxError(code: "RPC_EMPTY_RESPONSE", message: "Sandbox returned empty response"))
@@ -352,13 +375,13 @@ public final class JavaScriptCoreSandbox: @unchecked Sendable {
         contextId: String,
         componentResults: [String: ComponentResultEnvelope]
     ) async -> SandboxStepResult {
-        struct UpdateAsyncReq: Encodable {
+        struct UpdateComponentResultsReq: Encodable {
             let method = "updateComponentResults"
             let contextId: String
             let componentResults: [String: ComponentResultEnvelope]
         }
         return await sendRPC(
-            UpdateAsyncReq(contextId: contextId, componentResults: componentResults),
+            UpdateComponentResultsReq(contextId: contextId, componentResults: componentResults),
             isUserInteraction: false
         )
     }
@@ -374,6 +397,28 @@ public final class JavaScriptCoreSandbox: @unchecked Sendable {
         }
         return await sendRPC(
             UpdateHostContextReq(contextId: contextId, hostContext: hostContext),
+            isUserInteraction: false
+        )
+    }
+
+    public func updateProgramState(
+        contextId: String,
+        programState: [String: PropValue]
+    ) async -> SandboxStepResult {
+        do {
+            _ = try ProgramStateValidator.validate(programState)
+        } catch let stateErr as StateValidationError {
+            return SandboxStepResult(ops: [], error: SandboxError(code: "STATE_QUOTA_REJECTED", message: "\(stateErr)"))
+        } catch {
+            return SandboxStepResult(ops: [], error: SandboxError(code: "STATE_VALIDATION_FAILED", message: error.localizedDescription))
+        }
+        struct UpdateProgramStateReq: Encodable {
+            let method = "updateProgramState"
+            let contextId: String
+            let programState: [String: PropValue]
+        }
+        return await sendRPC(
+            UpdateProgramStateReq(contextId: contextId, programState: programState),
             isUserInteraction: false
         )
     }
@@ -410,7 +455,7 @@ public final class JavaScriptCoreSandbox: @unchecked Sendable {
         _ = await sendRPC(UnmountReq(contextId: contextId))
     }
 
-    /// Exports a bounded copy of persisted `mdx-signals` program state for the given mounted context (watchdog-guarded).
+    /// Exports a bounded copy of persisted flat `programState` for the given mounted context (watchdog-guarded).
     public func exportProgramState(contextId: String) async -> [String: PropValue]? {
         struct SnapshotReq: Encodable {
             let method = "exportProgramState"
@@ -453,7 +498,7 @@ public final class JavaScriptCoreSandbox: @unchecked Sendable {
     /// Evaluates a raw JS security probe inside the hardened realm (watchdog-guarded, for test verification).
     public func evaluateSecurityProbe(_ script: String) async -> (succeeded: Bool, errorMessage: String?) {
         await execute(bytes: script.utf8.count, failure: { (false, $0.message) }) { worker in
-            let (ctx, _) = worker.ensureBootedLocked()
+            let (ctx, _, _) = worker.ensureBootedLocked()
             guard let ctx else { return (false, "Sandbox failed to boot") }
             var caught: String?
             ctx.exceptionHandler = { _, exception in caught = exception?.toString() ?? "JS exception" }

@@ -1,5 +1,6 @@
 import {
   FORBIDDEN_PROPS,
+  isAllowedActionUrl,
   resolvePrimitiveTag,
   SVG_ALLOWED_TAGS,
 } from "@intelligent-ui/protocol";
@@ -14,6 +15,8 @@ import {
 } from "./ast-parser.js";
 import {
   enforceMapMarkersPolicy,
+  extractStaticPropertyKey,
+  extractStaticString,
   findDisallowedLlmAction,
   FORBIDDEN_IDENTIFIERS,
   FORBIDDEN_NODE_TYPES,
@@ -73,7 +76,6 @@ export interface CompilerDiagnostic {
 export interface AstGuardReport {
   readonly requiredPrimitives: readonly string[];
   readonly usedComponents: readonly string[];
-  readonly exportedSignalNames: readonly string[];
   readonly diagnostics?: readonly CompilerDiagnostic[];
 }
 
@@ -102,13 +104,73 @@ function collectStaticEnumLiteralNodes(valueNode: AstNode | null | undefined): A
   return [];
 }
 
+function collectLocalHostJsxBindings(program: AstNode): {
+  readonly contextNames: Set<string>;
+  readonly helperNames: Set<string>;
+} {
+  const contextNames = new Set<string>();
+  const helperNames = new Set<string>();
+  const walk = (node: AstNode | null | undefined): void => {
+    if (!node || typeof node !== "object") return;
+    if (
+      node.type === "FunctionDeclaration" &&
+      (node.id as AstNode | null)?.type === "Identifier" &&
+      /^[A-Z]/.test(String((node.id as AstNode).name))
+    ) {
+      helperNames.add(String((node.id as AstNode).name));
+    }
+    if (node.type === "VariableDeclarator") {
+      const id = node.id as AstNode | null;
+      const init = node.init as AstNode | null;
+      if (id?.type === "Identifier" && init) {
+        const name = String(id.name);
+        if (
+          init.type === "CallExpression" &&
+          (init.callee as AstNode | undefined)?.type === "Identifier" &&
+          (init.callee as AstNode).name === "createContext"
+        ) {
+          contextNames.add(name);
+        } else if (
+          /^[A-Z]/.test(name) &&
+          (init.type === "ArrowFunctionExpression" || init.type === "FunctionExpression")
+        ) {
+          helperNames.add(name);
+        }
+      }
+    }
+    for (const [key, val] of Object.entries(node)) {
+      if (key === "type" || key === "start" || key === "end" || key === "loc") continue;
+      if (Array.isArray(val)) {
+        for (const item of val) {
+          if (item && typeof item === "object" && "type" in item) walk(item as AstNode);
+        }
+      } else if (val && typeof val === "object" && "type" in val) {
+        walk(val as AstNode);
+      }
+    }
+  };
+  walk(program);
+  return { contextNames, helperNames };
+}
+
+export function collectHostComponentLocalJsxTags(program: AstNode): Set<string> {
+  const { contextNames, helperNames } = collectLocalHostJsxBindings(program);
+  return new Set(["ErrorBoundary", ...contextNames, ...helperNames]);
+}
+
+const ERROR_BOUNDARY_ALLOWED_PROPS = new Set(["key", "fallback", "resetKey"]);
+const CONTEXT_PROVIDER_ALLOWED_PROPS = new Set(["key", "value"]);
+const FRAGMENT_ALLOWED_PROPS = new Set(["key"]);
+
 export function validateAst(program: AstNode, options: GuardOptions = {}): AstGuardReport {
   const requiredExtended = new Set<string>();
   const usedComponents = new Set<string>();
-  const exportedSignalNames: string[] = [];
   const diagnostics: CompilerDiagnostic[] = [];
   const allowInternal = options.allowInternalProps === true;
   const colOffset = options.line1ColumnOffset ?? 0;
+  const hostLocalBindings = allowInternal
+    ? collectLocalHostJsxBindings(program)
+    : { contextNames: new Set<string>(), helperNames: new Set<string>() };
 
   const adjustedLocOf = (node?: AstNode | null): SourceLocation | undefined => {
     const rawLoc = locOf(node);
@@ -160,13 +222,8 @@ export function validateAst(program: AstNode, options: GuardOptions = {}): AstGu
         const declarations = (decl.declarations as AstNode[]) ?? [];
         for (const d of declarations) {
           const id = d.id as AstNode;
-          const init = d.init as AstNode | null;
-          if (!id || id.type !== "Identifier") {
-            throw makeError("FORBIDDEN_SYNTAX", "Exported bindings must use a simple identifier", d);
-          }
-          const callee = init?.type === "CallExpression" ? (init.callee as AstNode) : null;
-          if (callee && callee.type === "Identifier" && (callee.name === "signal" || callee.name === "computed")) {
-            exportedSignalNames.push(String(id.name));
+          if (!id || (id.type !== "Identifier" && id.type !== "ArrayPattern" && id.type !== "ObjectPattern")) {
+            throw makeError("FORBIDDEN_SYNTAX", "Exported bindings must use an identifier or destructuring pattern", d);
           }
         }
       }
@@ -182,23 +239,24 @@ export function validateAst(program: AstNode, options: GuardOptions = {}): AstGu
 
     if (node.type === "ObjectPattern") {
       for (const prop of (node.properties as AstNode[]) ?? []) {
-        if (prop?.type !== "Property") continue;
-        const propKey = prop.key as AstNode | undefined;
-        if (!prop.computed && propKey?.type === "Identifier" && FORBIDDEN_PROPERTIES.has(String(propKey.name))) {
+        const staticKey = extractStaticPropertyKey(prop);
+        if (staticKey && FORBIDDEN_PROPERTIES.has(staticKey)) {
           throw makeError(
             "FORBIDDEN_IDENTIFIER",
-            `Destructuring forbidden property "${String(propKey.name)}" is not allowed in sandboxed MDX`,
+            `Destructuring forbidden property "${staticKey}" is not allowed in sandboxed MDX`,
             prop
           );
         }
-        if (
-          propKey?.type === "Literal" &&
-          typeof propKey.value === "string" &&
-          FORBIDDEN_PROPERTIES.has(propKey.value)
-        ) {
+      }
+    }
+
+    if (node.type === "ObjectExpression") {
+      for (const prop of (node.properties as AstNode[]) ?? []) {
+        const staticKey = extractStaticPropertyKey(prop);
+        if (staticKey && FORBIDDEN_PROPERTIES.has(staticKey)) {
           throw makeError(
             "FORBIDDEN_IDENTIFIER",
-            `Destructuring forbidden property "${propKey.value}" is not allowed in sandboxed MDX`,
+            `Object literal property "${staticKey}" is forbidden in sandboxed MDX`,
             prop
           );
         }
@@ -224,13 +282,11 @@ export function validateAst(program: AstNode, options: GuardOptions = {}): AstGu
       if (node.computed === false && prop?.type === "Identifier" && FORBIDDEN_PROPERTIES.has(String(prop.name))) {
         throw makeError("FORBIDDEN_IDENTIFIER", `Property access ".${String(prop.name)}" is forbidden in sandboxed MDX`, node);
       }
-      if (
-        node.computed === true &&
-        prop?.type === "Literal" &&
-        typeof prop.value === "string" &&
-        FORBIDDEN_PROPERTIES.has(prop.value)
-      ) {
-        throw makeError("FORBIDDEN_IDENTIFIER", `Computed property access ["${prop.value}"] is forbidden in sandboxed MDX`, node);
+      if (node.computed === true) {
+        const staticProp = extractStaticString(prop);
+        if (staticProp && FORBIDDEN_PROPERTIES.has(staticProp)) {
+          throw makeError("FORBIDDEN_IDENTIFIER", `Computed property access ["${staticProp}"] is forbidden in sandboxed MDX`, node);
+        }
       }
     }
 
@@ -261,19 +317,60 @@ export function validateAst(program: AstNode, options: GuardOptions = {}): AstGu
     if (node.type === "JSXElement") {
       const opening = node.openingElement as AstNode;
       const nameNode = opening.name as AstNode;
-      if (nameNode.type !== "JSXIdentifier") {
-        throw makeError("FORBIDDEN_SYNTAX", "Namespaced or member JSX tags are not allowed", opening);
-      }
       const openingAttrs = (opening.attributes as AstNode[]) ?? [];
       for (const attr of openingAttrs) {
         if (attr.type === "JSXSpreadAttribute") {
           throw makeError("FORBIDDEN_SYNTAX", "JSX spread attributes ({...props}) are forbidden", attr);
         }
+        if ((attr.name as AstNode | undefined)?.type !== "JSXIdentifier") {
+          throw makeError("FORBIDDEN_SYNTAX", "Namespaced JSX attributes are not allowed", attr);
+        }
+      }
+
+      if (nameNode.type === "JSXMemberExpression") {
+        const obj = nameNode.object as AstNode | undefined;
+        const prop = nameNode.property as AstNode | undefined;
+        const isHostContextProvider =
+          allowInternal &&
+          !insideSvg &&
+          obj?.type === "JSXIdentifier" &&
+          prop?.type === "JSXIdentifier" &&
+          hostLocalBindings.contextNames.has(String(obj.name)) &&
+          String(prop.name) === "Provider";
+        if (!isHostContextProvider) {
+          throw makeError("FORBIDDEN_SYNTAX", "Namespaced or member JSX tags are not allowed", opening);
+        }
+        for (const attr of openingAttrs) {
+          const propName = String((attr.name as AstNode).name);
+          if (!CONTEXT_PROVIDER_ALLOWED_PROPS.has(propName)) {
+            throw makeError(
+              "UNKNOWN_PROP",
+              `Prop "${propName}" is not allowed on "<${String(obj.name)}.Provider>".`,
+              attr
+            );
+          }
+          if (attr.value) visit(attr.value as AstNode, false);
+        }
+        for (const child of (node.children as AstNode[]) ?? []) {
+          visit(child, false);
+        }
+        return;
+      }
+
+      if (nameNode.type !== "JSXIdentifier") {
+        throw makeError("FORBIDDEN_SYNTAX", "Namespaced or member JSX tags are not allowed", opening);
       }
       const rawTag = String(nameNode.name);
       let nextInsideSvg = false;
 
-      if (insideSvg && SVG_ALLOWED_TAGS.has(rawTag)) {
+      if (insideSvg) {
+        if (!SVG_ALLOWED_TAGS.has(rawTag)) {
+          throw makeError(
+            "UNKNOWN_PRIMITIVE",
+            `Element "<${rawTag}>" is not allowed inside <Svg>. Only safe SVG geometry tags are permitted.`,
+            opening
+          );
+        }
         // Allowed SVG geometry child inside <Svg>; keep insideSvg only for grouping `<g>`
         nextInsideSvg = rawTag === "g";
         for (const attr of openingAttrs) {
@@ -287,6 +384,29 @@ export function validateAst(program: AstNode, options: GuardOptions = {}): AstGu
             );
           }
         }
+      } else if (rawTag === "Fragment") {
+        for (const attr of openingAttrs) {
+          const propName = String((attr.name as AstNode).name);
+          if (!FRAGMENT_ALLOWED_PROPS.has(propName)) {
+            throw makeError("UNKNOWN_PROP", `Prop "${propName}" is not allowed on "<Fragment>".`, attr);
+          }
+        }
+      } else if (allowInternal && rawTag === "ErrorBoundary") {
+        for (const attr of openingAttrs) {
+          const propName = String((attr.name as AstNode).name);
+          if (!ERROR_BOUNDARY_ALLOWED_PROPS.has(propName)) {
+            throw makeError("UNKNOWN_PROP", `Prop "${propName}" is not allowed on "<ErrorBoundary>".`, attr);
+          }
+        }
+      } else if (allowInternal && hostLocalBindings.contextNames.has(rawTag)) {
+        for (const attr of openingAttrs) {
+          const propName = String((attr.name as AstNode).name);
+          if (!CONTEXT_PROVIDER_ALLOWED_PROPS.has(propName)) {
+            throw makeError("UNKNOWN_PROP", `Prop "${propName}" is not allowed on "<${rawTag}>".`, attr);
+          }
+        }
+      } else if (allowInternal && hostLocalBindings.helperNames.has(rawTag)) {
+        // Trusted local helper component declared inside a host-registered `defineComponent` body.
       } else if (options.registeredComponents?.has(rawTag)) {
         usedComponents.add(rawTag);
         const propSpecs = options.componentProps?.[rawTag];
@@ -450,6 +570,29 @@ export function validateAst(program: AstNode, options: GuardOptions = {}): AstGu
             );
           }
 
+          if (spec.tag === "image" && propName === "src" && attr.value) {
+            const attrVal = attr.value as AstNode;
+            const staticSrc =
+              attrVal.type === "JSXExpressionContainer"
+                ? extractStaticString(attrVal.expression as AstNode)
+                : extractStaticString(attrVal);
+            if (staticSrc !== null && staticSrc.trim().length > 0 && !isAllowedActionUrl(staticSrc)) {
+              if (options.stripDisallowedProps === true) {
+                pushWarning(
+                  "DROPPED_UNSAFE_URL",
+                  `Dropped unsafe URL scheme in <${rawTag} src=...>.`,
+                  attr
+                );
+                continue;
+              }
+              throw makeError(
+                "UNSAFE_URL",
+                `Unsafe URL scheme in <${rawTag} src=...>. Only http://, https://, or single-slash relative URLs are allowed.`,
+                attr
+              );
+            }
+          }
+
           keptAttrs.push(attr);
         }
         if (options.stripDisallowedProps === true && keptAttrs.length !== attrs.length) {
@@ -489,7 +632,6 @@ export function validateAst(program: AstNode, options: GuardOptions = {}): AstGu
   return {
     requiredPrimitives: [...requiredExtended].sort(),
     usedComponents: [...usedComponents].sort(),
-    exportedSignalNames,
     ...(diagnostics.length > 0 ? { diagnostics } : {}),
   };
 }

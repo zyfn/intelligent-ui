@@ -54,6 +54,9 @@ const EXTRA_FROZEN_GLOBAL_NAMES: readonly string[] = [
   "WeakRef",
   "FinalizationRegistry",
   "WebAssembly",
+  "URL",
+  "URLSearchParams",
+  "console",
 ];
 
 let capturedFunctionCtor: ProgramFactory | null = null;
@@ -150,6 +153,36 @@ export function hardenRealm(globalObj: Record<string, unknown> = globalThis as u
     }
   }
 
+  // Block implicit string-to-RegExp coercion on String.prototype.{match,matchAll,search}
+  // before String.prototype is frozen, preventing 0-step backtracking ReDoS.
+  const stringProto = (globalObj["String"] as { prototype?: Record<string, unknown> } | undefined)?.prototype;
+  const RegExpCtor = globalObj["RegExp"] as (new (...args: unknown[]) => RegExp) | undefined;
+  if (stringProto && RegExpCtor) {
+    for (const methodName of ["match", "matchAll", "search"] as const) {
+      const original = stringProto[methodName];
+      if (typeof original !== "function") continue;
+      const guarded = function guardedStringRegexMethod(this: unknown, pattern: unknown): unknown {
+        if (!(pattern instanceof RegExpCtor)) {
+          throw new TypeError(
+            `String.prototype.${methodName} requires a RegExp; implicit string-to-RegExp coercion is blocked inside intelligent-ui sandbox`
+          );
+        }
+        return (original as (this: unknown, arg: unknown) => unknown).call(this, pattern);
+      };
+      Object.freeze(guarded);
+      try {
+        Object.defineProperty(stringProto, methodName, {
+          value: guarded,
+          writable: false,
+          enumerable: false,
+          configurable: false,
+        });
+      } catch {
+        // Already non-configurable (idempotent re-run)
+      }
+    }
+  }
+
   let frozenCount = 0;
   const seenProtos = new Set<object>();
   for (const name of FROZEN_BUILTIN_NAMES) {
@@ -236,12 +269,4 @@ export function hardenRealm(globalObj: Record<string, unknown> = globalThis as u
     frozenBuiltins: frozenCount,
     frozenIntrinsicPrototypes: intrinsicProtoCount,
   };
-}
-
-export function isRealmHardened(): boolean {
-  return hardened;
-}
-
-export function getFrozenBuiltinCount(): number {
-  return FROZEN_BUILTIN_NAMES.length;
 }

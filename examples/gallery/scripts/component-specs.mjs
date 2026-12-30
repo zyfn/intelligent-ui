@@ -118,7 +118,7 @@ export const COMPONENT_SPECS = [
   <Title level={3}>Runtime Capabilities</Title>
   <Row wrap="wrap">
     <Badge color="secondary" pill={true}>Incremental diff</Badge>
-    <Badge color="secondary" pill={true}>Reactive signals</Badge>
+    <Badge color="secondary" pill={true}>Reactive state</Badge>
     <Badge color="secondary" pill={true}>Host components</Badge>
     <Badge color="secondary" pill={true}>Step budget</Badge>
     <Badge color="secondary" pill={true}>Adaptive theme</Badge>
@@ -432,20 +432,20 @@ export const COMPONENT_SPECS = [
         id: "multi-bubble",
         labelZh: "多段回复与共享状态",
         labelEn: "Multi-segment shared state",
-        mdx: `const pick = signal("A");
+        mdx: `const [pick, setPick] = useState("A");
 
 推荐以下两个精选方案。
 
 <MessageBreak />
 
 <Row>
-  <Button label="方案 A" variant={pick.value === "A" ? "solid" : "soft"} onClick={() => pick.set("A")} />
-  <Button label="方案 B" variant={pick.value === "B" ? "solid" : "soft"} onClick={() => pick.set("B")} />
+  <Button label="方案 A" variant={pick === "A" ? "solid" : "soft"} onClick={() => setPick("A")} />
+  <Button label="方案 B" variant={pick === "B" ? "solid" : "soft"} onClick={() => setPick("B")} />
 </Row>
 
 <MessageBreak />
 
-<Text variant="caption" color="secondary">{"当前已跨段同步选择：方案 " + pick.value}</Text>`,
+<Text variant="caption" color="secondary">{"当前已跨段同步选择：方案 " + pick}</Text>`,
       },
       {
         id: "snake-alias-empty-guard",
@@ -850,7 +850,7 @@ const { payload } = compileMdx(source, { programId: "demo-1", fallbackMarkdown: 
     titleEn: "Action button",
     signature: '<Button variant="solid|soft|outline|ghost" color="primary|secondary|danger" pill={true} block={false} loading={false} disabled={false} onClick={...} />',
     summaryZh: "通过 onClick 回调驱动本地信号或 useAction() 宿主动作，支持直接组合 <Icon /> 与文本作为子元素。",
-    summaryEn: "Drives local signals or `useAction()` host actions via `onClick`, and composes `<Icon />` and text directly as JSX children.",
+    summaryEn: "Drives React state or `useAction()` host actions via `onClick`, and composes `<Icon />` and text directly as JSX children.",
     presets: [
       {
         id: "variants",
@@ -879,17 +879,17 @@ const { payload } = compileMdx(source, { programId: "demo-1", fallbackMarkdown: 
         id: "interactive-counter",
         labelZh: "响应式计数器",
         labelEn: "Reactive click counter",
-        mdx: `const count = signal(1);
+        mdx: `const [count, setCount] = useState(1);
 
 <Row justify="between" align="center">
   <Col>
-    <Text variant="caption" color="secondary">Live Signal Counter</Text>
-    <Text variant="number-lg" color="default" tabularNums={true}>{count.value}</Text>
+    <Text variant="caption" color="secondary">Live State Counter</Text>
+    <Text variant="number-lg" color="default" tabularNums={true}>{count}</Text>
   </Col>
   <Row align="center">
-    <Button variant="outline" color="secondary" pill={true} label="−1" onClick={() => { count.value = Math.max(0, count.value - 1); }} />
-    <Button variant="solid" color="primary" pill={true} label="+1" onClick={() => { count.value = count.value + 1; }} />
-    <Button variant="ghost" color="secondary" pill={true} label="Reset" onClick={() => { count.value = 1; }} />
+    <Button variant="outline" color="secondary" pill={true} label="−1" onClick={() => setCount(c => Math.max(0, c - 1))} />
+    <Button variant="solid" color="primary" pill={true} label="+1" onClick={() => setCount(c => c + 1)} />
+    <Button variant="ghost" color="secondary" pill={true} label="Reset" onClick={() => setCount(1)} />
   </Row>
 </Row>`,
       },
@@ -909,31 +909,31 @@ const { payload } = compileMdx(source, { programId: "demo-1", fallbackMarkdown: 
         id: "selectable-options",
         labelZh: "可切换方案卡",
         labelEn: "Selectable entity cards",
-        mdx: `const selected = signal("balanced");
+        mdx: `const [selected, setSelected] = useState("balanced");
 
 <Col>
-  <Pressable ariaLabel="Select Incremental Tree Diff" onClick={() => { selected.value = "fast"; }}>
+  <Pressable ariaLabel="Select Incremental Tree Diff" onClick={() => setSelected("fast")}>
     <Card variant="default">
       <Row justify="between" align="center">
         <Col>
           <Text weight="semibold">Incremental Tree Diff</Text>
           <Text variant="caption" color="secondary">Minimal 6-op patches inside singleton sandbox</Text>
         </Col>
-        <Badge color="secondary" variant={selected.value === "fast" ? "solid" : "soft"} pill={true}>
-          {selected.value === "fast" ? "Selected" : "Select"}
+        <Badge color="secondary" variant={selected === "fast" ? "solid" : "soft"} pill={true}>
+          {selected === "fast" ? "Selected" : "Select"}
         </Badge>
       </Row>
     </Card>
   </Pressable>
-  <Pressable ariaLabel="Select Interactive Sandbox" onClick={() => { selected.value = "balanced"; }}>
+  <Pressable ariaLabel="Select Interactive Sandbox" onClick={() => setSelected("balanced")}>
     <Card variant="default">
       <Row justify="between" align="center">
         <Col>
           <Text weight="semibold">Interactive Sandbox</Text>
-          <Text variant="caption" color="secondary">Reactive signals & step-guarded ES2020</Text>
+          <Text variant="caption" color="secondary">React state & step-guarded ES2020</Text>
         </Col>
-        <Badge color="secondary" variant={selected.value === "balanced" ? "solid" : "soft"} pill={true}>
-          {selected.value === "balanced" ? "Selected" : "Select"}
+        <Badge color="secondary" variant={selected === "balanced" ? "solid" : "soft"} pill={true}>
+          {selected === "balanced" ? "Selected" : "Select"}
         </Badge>
       </Row>
     </Card>
@@ -976,21 +976,21 @@ const { payload } = compileMdx(source, { programId: "demo-1", fallbackMarkdown: 
         id: "controlled-validation",
         labelZh: "受控输入与校验",
         labelEn: "Live validation",
-        mdx: `const name = signal("IUIGallery");
-const email = signal("team@example.org");
-const emailValid = computed(() => email.value.includes("@") && email.value.includes("."));
+        mdx: `const [name, setName] = useState("IUIGallery");
+const [email, setEmail] = useState("team@example.org");
+const emailValid = email.includes("@") && email.includes(".");
 
 <Col>
   <Title level={3}>Workspace Settings</Title>
   <Text variant="caption" color="secondary">Project Name</Text>
-  <Input value={name.value} onChange={(v) => { name.value = v; }} placeholder="Project name" inputType="text" />
+  <Input value={name} onChange={setName} placeholder="Project name" inputType="text" />
   <Text variant="caption" color="secondary">Contact Email</Text>
-  <Input value={email.value} onChange={(v) => { email.value = v; }} placeholder="name@domain.org" inputType="email" invalid={!emailValid.value} />
+  <Input value={email} onChange={setEmail} placeholder="name@domain.org" inputType="email" invalid={!emailValid} />
   <Row justify="between" align="center">
-    <Text variant="caption" color={emailValid.value ? "secondary" : "danger"}>
-      {emailValid.value ? "Valid format · " + name.value : "Enter a valid email address"}
+    <Text variant="caption" color={emailValid ? "secondary" : "danger"}>
+      {emailValid ? "Valid format · " + name : "Enter a valid email address"}
     </Text>
-    <Badge color="secondary" pill={true}>{name.value.length} chars</Badge>
+    <Badge color="secondary" pill={true}>{name.length} chars</Badge>
   </Row>
 </Col>`,
       },
@@ -1019,16 +1019,16 @@ const emailValid = computed(() => email.value.includes("@") && email.value.inclu
         id: "auto-resize",
         labelZh: "自适应发布说明",
         labelEn: "Auto-resize notes",
-        mdx: `const notes = signal("Verify contrast, spacing rhythm, and native form focus across Light and Dark themes.");
+        mdx: `const [notes, setNotes] = useState("Verify contrast, spacing rhythm, and native form focus across Light and Dark themes.");
 
 <Col>
   <Row justify="between" align="center">
     <Title level={3}>Release Notes</Title>
-    <Badge color="secondary" pill={true}>{notes.value.length} chars</Badge>
+    <Badge color="secondary" pill={true}>{notes.length} chars</Badge>
   </Row>
   <Textarea
-    value={notes.value}
-    onChange={(v) => { notes.value = v; }}
+    value={notes}
+    onChange={setNotes}
     placeholder="Describe changes..."
     rows={3}
     maxRows={6}
@@ -1061,20 +1061,20 @@ const emailValid = computed(() => email.value.includes("@") && email.value.inclu
         id: "checklist",
         labelZh: "发版待办清单",
         labelEn: "Todo checklist (lineThrough)",
-        mdx: `const a = signal(true);
-const b = signal(true);
-const c = signal(false);
-const done = computed(() => (a.value ? 1 : 0) + (b.value ? 1 : 0) + (c.value ? 1 : 0));
+        mdx: `const [a, setA] = useState(true);
+const [b, setB] = useState(true);
+const [c, setC] = useState(false);
+const done = (a ? 1 : 0) + (b ? 1 : 0) + (c ? 1 : 0);
 
 <Col>
   <Row justify="between" align="center">
     <Title level={3}>Release Checklist</Title>
-    <Badge color="secondary" variant={done.value === 3 ? "solid" : "soft"} pill={true}>{done.value} / 3 done</Badge>
+    <Badge color="secondary" variant={done === 3 ? "solid" : "soft"} pill={true}>{done} / 3 done</Badge>
   </Row>
   <Col>
-    <Checkbox checked={a.value} onChange={(v) => { a.value = v; }} lineThrough={true} label="Architecture and primitive checks passed" />
-    <Checkbox checked={b.value} onChange={(v) => { b.value = v; }} lineThrough={true} label="Light & Dark visual snapshots verified" />
-    <Checkbox checked={c.value} onChange={(v) => { c.value = v; }} lineThrough={true} label="Update changelog and release notes" />
+    <Checkbox checked={a} onChange={setA} lineThrough={true} label="Architecture and primitive checks passed" />
+    <Checkbox checked={b} onChange={setB} lineThrough={true} label="Light & Dark visual snapshots verified" />
+    <Checkbox checked={c} onChange={setC} lineThrough={true} label="Update changelog and release notes" />
   </Col>
 </Col>`,
       },
@@ -1082,12 +1082,12 @@ const done = computed(() => (a.value ? 1 : 0) + (b.value ? 1 : 0) + (c.value ? 1
         id: "feature-options",
         labelZh: "配置选项勾选",
         labelEn: "Configuration options",
-        mdx: `const sso = signal(true);
-const audit = signal(false);
+        mdx: `const [sso, setSso] = useState(true);
+const [audit, setAudit] = useState(false);
 
 <Col>
-  <Checkbox checked={sso.value} onChange={(v) => { sso.value = v; }} label="SAML SSO & SCIM Directory (+$120/mo)" />
-  <Checkbox checked={audit.value} onChange={(v) => { audit.value = v; }} label="365-Day Audit Retention (+$85/mo)" />
+  <Checkbox checked={sso} onChange={setSso} label="SAML SSO & SCIM Directory (+$120/mo)" />
+  <Checkbox checked={audit} onChange={setAudit} label="365-Day Audit Retention (+$85/mo)" />
   <Checkbox defaultChecked={true} disabled={true} label="TLS 1.3 Encryption (Included)" />
 </Col>`,
       },
@@ -1107,17 +1107,17 @@ const audit = signal(false);
         id: "row-chips",
         labelZh: "横向单选行 (row)",
         labelEn: "Horizontal row",
-        mdx: `const mode = signal("staged");
+        mdx: `const [mode, setMode] = useState("staged");
 
 <Col>
   <Row justify="between" align="center">
     <Title level={3}>Rollout Cadence</Title>
-    <Badge color="secondary" pill={true}>{mode.value}</Badge>
+    <Badge color="secondary" pill={true}>{mode}</Badge>
   </Row>
   <RadioGroup
     direction="row"
-    value={mode.value}
-    onChange={(v) => { mode.value = v; }}
+    value={mode}
+    onChange={setMode}
     options={[
       { value: "canary", label: "Canary 5%" },
       { value: "staged", label: "Staged 25%" },
@@ -1130,14 +1130,14 @@ const audit = signal(false);
         id: "col-list",
         labelZh: "纵向列表单选 (col)",
         labelEn: "Vertical list",
-        mdx: `const delivery = signal("express");
+        mdx: `const [delivery, setDelivery] = useState("express");
 
 <Col>
   <Title level={3}>Delivery Speed</Title>
   <RadioGroup
     direction="col"
-    value={delivery.value}
-    onChange={(v) => { delivery.value = v; }}
+    value={delivery}
+    onChange={setDelivery}
     options={[
       { value: "standard", label: "Standard Courier (3–5 business days · Free)" },
       { value: "express", label: "Next-Day Express (Arrives tomorrow by 18:00)" },
@@ -1162,25 +1162,25 @@ const audit = signal(false);
         id: "panel-switch",
         labelZh: "分段切换面板",
         labelEn: "Live panel switcher",
-        mdx: `const tab = signal("overview");
+        mdx: `const [tab, setTab] = useState("overview");
 
 <Col>
   <SegmentedControl
     block={true}
-    value={tab.value}
-    onChange={(v) => { tab.value = v; }}
+    value={tab}
+    onChange={setTab}
     options={[
       { value: "overview", label: "Overview" },
       { value: "security", label: "Security" },
       { value: "tokens", label: "Tokens" }
     ]}
   />
-  {tab.value === "overview" ? (
+  {tab === "overview" ? (
     <Card variant="soft">
       <Text weight="semibold">Two-Tier Architecture</Text>
       <Text variant="caption" color="secondary">32 pure primitives plus server-compiled host components with incremental Tree Diff.</Text>
     </Card>
-  ) : tab.value === "security" ? (
+  ) : tab === "security" ? (
     <Card variant="soft">
       <Text weight="semibold">Hardened ES2020 Sandbox</Text>
       <Text variant="caption" color="secondary">Blocks 4 dynamic Function constructors, freezes 33 built-ins, and enforces a 50,000-step budget.</Text>
@@ -1197,12 +1197,12 @@ const audit = signal(false);
         id: "scrollable-segments",
         labelZh: "多选项横向滚动",
         labelEn: "Scrollable segments",
-        mdx: `const region = signal("tokyo");
+        mdx: `const [region, setRegion] = useState("tokyo");
 
 <Col>
   <SegmentedControl
-    value={region.value}
-    onChange={(v) => { region.value = v; }}
+    value={region}
+    onChange={setRegion}
     options={[
       { value: "tokyo", label: "Tokyo" },
       { value: "zurich", label: "Zurich" },
@@ -1212,7 +1212,7 @@ const audit = signal(false);
       { value: "sydney", label: "Sydney" }
     ]}
   />
-  <Text variant="caption" color="secondary">Selected region: {region.value}</Text>
+  <Text variant="caption" color="secondary">Selected region: {region}</Text>
 </Col>`,
       },
     ],
@@ -1231,13 +1231,13 @@ const audit = signal(false);
         id: "searchable",
         labelZh: "可搜索与可清空",
         labelEn: "Searchable & clearable",
-        mdx: `const region = signal("ap-northeast");
+        mdx: `const [region, setRegion] = useState("ap-northeast");
 
 <Col>
   <Title level={3}>Deployment Region</Title>
   <Select
-    value={region.value}
-    onChange={(v) => { region.value = v; }}
+    value={region}
+    onChange={setRegion}
     placeholder="Select a cluster region"
     searchable={true}
     clearable={true}
@@ -1248,23 +1248,23 @@ const audit = signal(false);
       { value: "us-west", label: "US West (Oregon)" }
     ]}
   />
-  <Text variant="caption" color="secondary">Selected value: {region.value || "None"}</Text>
+  <Text variant="caption" color="secondary">Selected value: {region || "None"}</Text>
 </Col>`,
       },
       {
         id: "standard-menu",
         labelZh: "标准下拉菜单",
         labelEn: "Standard menu",
-        mdx: `const currency = signal("JPY");
+        mdx: `const [currency, setCurrency] = useState("JPY");
 
 <Col>
   <Row justify="between" align="center">
     <Text weight="medium">Billing Currency</Text>
-    <Badge color="secondary">{currency.value}</Badge>
+    <Badge color="secondary">{currency}</Badge>
   </Row>
   <Select
-    value={currency.value}
-    onChange={(v) => { currency.value = v; }}
+    value={currency}
+    onChange={setCurrency}
     options={[
       { value: "USD", label: "USD · US Dollar ($)" },
       { value: "EUR", label: "EUR · Euro (€)" },
@@ -1289,20 +1289,20 @@ const audit = signal(false);
         id: "budget-marks",
         labelZh: "带刻度席位估算",
         labelEn: "Value-aligned marks",
-        mdx: `const seats = signal(18);
-const monthly = computed(() => seats.value * 24);
+        mdx: `const [seats, setSeats] = useState(18);
+const monthly = seats * 24;
 
 <Col>
   <Row justify="between" align="baseline">
     <Text weight="semibold">Active Seats</Text>
-    <Text variant="number-md" color="default" tabularNums={true}>{seats.value} seats · \${monthly.value}/mo</Text>
+    <Text variant="number-md" color="default" tabularNums={true}>{seats} seats · \${monthly}/mo</Text>
   </Row>
   <Slider
     min={5}
     max={50}
     step={1}
-    value={seats.value}
-    onChange={(v) => { seats.value = v; }}
+    value={seats}
+    onChange={setSeats}
     marks={[
       { value: 5, label: "5" },
       { value: 20, label: "20" },
@@ -1316,14 +1316,14 @@ const monthly = computed(() => seats.value * 24);
         id: "decimal-step",
         labelZh: "小数步进调节",
         labelEn: "Discrete step control",
-        mdx: `const speed = signal(1.0);
+        mdx: `const [speed, setSpeed] = useState(1.0);
 
 <Col>
   <Row justify="between" align="center">
     <Text weight="medium">Streaming Speed</Text>
-    <Badge color="secondary" pill={true}>{speed.value.toFixed(1)}×</Badge>
+    <Badge color="secondary" pill={true}>{speed.toFixed(1)}×</Badge>
   </Row>
-  <Slider min={0.5} max={2.0} step={0.25} value={speed.value} onChange={(v) => { speed.value = v; }} />
+  <Slider min={0.5} max={2.0} step={0.25} value={speed} onChange={setSpeed} />
 </Col>`,
       },
     ],
@@ -1342,16 +1342,16 @@ const monthly = computed(() => seats.value * 24);
         id: "bounded",
         labelZh: "带范围与清空",
         labelEn: "Bounded & clearable",
-        mdx: `const launch = signal("2026-11-15");
+        mdx: `const [launch, setLaunch] = useState("2026-11-15");
 
 <Col>
   <Row justify="between" align="center">
     <Title level={3}>Target Launch Date</Title>
-    <Badge color="secondary" pill={true}>{launch.value || "Unset"}</Badge>
+    <Badge color="secondary" pill={true}>{launch || "Unset"}</Badge>
   </Row>
   <DatePicker
-    value={launch.value}
-    onChange={(v) => { launch.value = v; }}
+    value={launch}
+    onChange={setLaunch}
     min="2026-01-01"
     max="2027-12-31"
     placeholder="Select launch date"
@@ -1363,14 +1363,14 @@ const monthly = computed(() => seats.value * 24);
         id: "trip-dates",
         labelZh: "起止日期组合",
         labelEn: "Start & end pair",
-        mdx: `const start = signal("2026-10-12");
-const end = signal("2026-10-18");
+        mdx: `const [start, setStart] = useState("2026-10-12");
+const [end, setEnd] = useState("2026-10-18");
 
 <Col>
   <Title level={3}>Schedule Window</Title>
-  <DatePicker value={start.value} onChange={(v) => { start.value = v; }} placeholder="Start date" />
-  <DatePicker value={end.value} onChange={(v) => { end.value = v; }} min={start.value} placeholder="End date" />
-  <Text variant="caption" color="secondary">Selected range: {start.value} → {end.value}</Text>
+  <DatePicker value={start} onChange={setStart} placeholder="Start date" />
+  <DatePicker value={end} onChange={setEnd} min={start} placeholder="End date" />
+  <Text variant="caption" color="secondary">Selected range: {start} → {end}</Text>
 </Col>`,
       },
     ],
@@ -1399,14 +1399,14 @@ const end = signal("2026-10-18");
         id: "toggle-ready",
         labelZh: "交互式状态切换",
         labelEn: "Interactive hydration toggle",
-        mdx: `const busy = signal(true);
+        mdx: `const [busy, setBusy] = useState(true);
 
 <Col>
   <Row justify="between" align="center">
     <Title level={3}>Async Data Preview</Title>
-    <Button variant="soft" color="primary" pill={true} label={busy.value ? "Resolve" : "Reload"} onClick={() => { busy.value = !busy.value; }} />
+    <Button variant="soft" color="primary" pill={true} label={busy ? "Resolve" : "Reload"} onClick={() => setBusy(v => !v)} />
   </Row>
-  {busy.value ? (
+  {busy ? (
     <Loading variant="skeleton" label="Fetching remote metrics..." />
   ) : (
     <Card variant="soft">

@@ -22,7 +22,7 @@ function validateCases(cases) {
     if (ids.has(c.id) || !idPattern.test(c.id) || !c.id.startsWith(c.family + "-") ||
         groups[c.group] !== c.suite ||
         ![c.title, c.target, c.check, c.mdx, c.variant].every(hasText) ||
-        !["macro", "public"].includes(c.tier) ||
+        !["component", "public"].includes(c.tier) ||
         !Array.isArray(c.expect?.tags) || !c.expect.tags.length || !c.expect.tags.every(t => known.has(t)) ||
         !Array.isArray(c.expect.text) || !c.expect.text.every(hasText) ||
         (c.interaction && (!["onChange","onClick"].includes(c.interaction.event) ||

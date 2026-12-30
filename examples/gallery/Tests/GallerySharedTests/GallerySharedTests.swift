@@ -97,7 +97,7 @@ func galleryLiveCompilerEndToEnd() async throws {
     // 3. LLM-strict rejects internal prop with pinpoint (line, column)
     let macroErrRes = await GalleryLiveCompiler.shared.compile(
         mdx: "<Row grow={true}><Text>No</Text></Row>",
-        programId: "test-macro-err",
+        programId: "test-component-err",
         generation: 3
     )
     switch macroErrRes {

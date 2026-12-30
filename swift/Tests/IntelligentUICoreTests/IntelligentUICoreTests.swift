@@ -97,7 +97,8 @@ func staleWhileErrorBehavior() {
 @Test("ProgramStateValidator enforces 8KB, depth 8, keys 128, finite numbers, and lone surrogate rejection")
 func programStateValidatorQuotas() throws {
     let valid: [String: PropValue] = [
-        "mdx-signals": .object(["budget": .number(800), "tax": .bool(true)])
+        "budget": .number(800),
+        "tax": .bool(true),
     ]
     let bytes = try ProgramStateValidator.validate(valid)
     #expect(bytes > 0 && bytes <= ProgramStateLimits.maxBytes)

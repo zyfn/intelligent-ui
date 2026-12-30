@@ -72,7 +72,7 @@
     }
   ],
   "runtimeRejections": {
-    "infiniteLoopMdx": "export const trigger = signal(0);\nconst compute = () => {\n  let n = 0;\n  for (let i = 0; i < 1000000; i++) {\n    n += i;\n  }\n  return n;\n};\n<Card><Text>{String(compute())}</Text></Card>",
+    "infiniteLoopMdx": "const [trigger] = useState(0);\nconst compute = () => {\n  let n = 0;\n  for (let i = 0; i < 1000000; i++) {\n    n += i;\n  }\n  return n + trigger;\n};\n<Card><Text>{String(compute())}</Text></Card>",
     "expectedStepErrorCode": "STEP_LIMIT_EXCEEDED"
   }
 }

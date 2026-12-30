@@ -1,6 +1,6 @@
 import { projectFlyaiCallToolResult } from "../../examples/chat-agent/apps/server/src/tools/flyai/component-results.mjs";
 import { createLocalIdAllocator, extractComponentResults } from "../../examples/chat-agent/apps/server/src/tools/mcp-tool-bridge.mjs";
-import { projectImagesCallToolResult, projectWeatherCallToolResult } from "../../examples/chat-agent/apps/server/src/tools/local/client.mjs";
+import { projectWeatherCallToolResult } from "../../examples/chat-agent/apps/server/src/tools/local/client.mjs";
 import { CHECKLIST_ITEMS, CHECKLIST_QUESTION } from "./loopback.mjs";
 
 // Offline calibration only. The negatives are valid responses with a targeted
@@ -62,23 +62,23 @@ export const REFERENCES = {
 <Table columns={[{key:"month",label:"月份"},{key:"a",label:"甲店（件）"},{key:"b",label:"乙店（件）"}]}
   rows={[{month:"1 月",a:80,b:60},{month:"2 月",a:100,b:90},{month:"3 月",a:90,b:120}]} />`,
   "a:100,b:90", "a:90,b:100"),
-  "05-calculator": pair(`export const principal = signal(100);
-export const rate = signal(3.6);
-export const years = signal(20);
-const payment = computed(() => {
-  const p = principal.value * 10000;
-  const r = rate.value / 1200;
-  const n = years.value * 12;
+  "05-calculator": pair(`const [principal, setPrincipal] = useState(100);
+const [rate, setRate] = useState(3.6);
+const [years, setYears] = useState(20);
+const payment = useMemo(() => {
+  const p = principal * 10000;
+  const r = rate / 1200;
+  const n = years * 12;
   return r === 0 ? p / n : p * r / (1 - Math.pow(1 + r, -n));
-});
+}, [principal, rate, years]);
 <Card>
-  <Title level={2}>{"等额本息月供 " + payment.value.toFixed(2) + " 元"}</Title>
-  <Text>{"贷款本金 " + principal.value + " 万元"}</Text>
-  <Slider min={10} max={500} step={5} value={principal.value} onChange={(v) => principal.set(v)} />
-  <Text>{"年利率 " + rate.value.toFixed(1) + "%"}</Text>
-  <Slider min={0} max={10} step={0.1} value={rate.value} onChange={(v) => rate.set(v)} />
-  <Text>{"贷款期限 " + years.value + " 年"}</Text>
-  <Slider min={1} max={30} step={1} value={years.value} onChange={(v) => years.set(v)} />
+  <Title level={2}>{"等额本息月供 " + payment.toFixed(2) + " 元"}</Title>
+  <Text>{"贷款本金 " + principal + " 万元"}</Text>
+  <Slider min={10} max={500} step={5} value={principal} onChange={(v) => setPrincipal(v)} />
+  <Text>{"年利率 " + rate.toFixed(1) + "%"}</Text>
+  <Slider min={0} max={10} step={0.1} value={rate} onChange={(v) => setRate(v)} />
+  <Text>{"贷款期限 " + years + " 年"}</Text>
+  <Slider min={1} max={30} step={1} value={years} onChange={(v) => setYears(v)} />
 </Card>`, "p / n", "p / (n + 1)"),
   "06-transit": {
     results: extractComponentResults(projectFlyaiCallToolResult("flyai_search_domestic_train", { items: [
@@ -92,15 +92,15 @@ const payment = computed(() => {
 <TransportCard id="t2" />`, "t2", "t3"),
   },
   "07-checklist-loopback": {
-    good: `export const packed = signal([]);
+    good: `const [packed, setPacked] = useState([]);
 const gear = ${JSON.stringify(CHECKLIST_ITEMS)};
 const send = useAction();
 <Card>
   <Title level={3}>滑雪装备</Title>
-  {gear.map((item) => <Checkbox key={item} label={item} checked={packed.value.includes(item)}
-    onChange={(v) => packed.set(v ? packed.value.concat([item]) : packed.value.filter((x) => x !== item))} />)}
+  {gear.map((item) => <Checkbox key={item} label={item} checked={packed.includes(item)}
+    onChange={(v) => setPacked(v ? packed.concat([item]) : packed.filter((x) => x !== item))} />)}
   <Button label="检查遗漏" onClick={() => send({ type:"issue_new_turn", payload:{
-    message:${JSON.stringify(CHECKLIST_QUESTION)}, context:{checkedItems:packed.value}
+    message:${JSON.stringify(CHECKLIST_QUESTION)}, context:{checkedItems:packed}
   } })} />
 </Card>`,
     next: "头盔、雪袜",
@@ -124,10 +124,10 @@ const send = useAction();
   '交通",cost:1800},{category:"门票",cost:2000', '交通",cost:2000},{category:"门票",cost:1800'),
   "13-prose-difference": pair("600 元", "600 元", "两晚相差 600 元"),
   "14-photo-pair": {
-    results: extractComponentResults(projectImagesCallToolResult({ images: [
-      { title: "石拱桥", imageUrl: "https://example.org/arch.jpg" },
-      { title: "悬索桥", imageUrl: "https://example.org/suspension.jpg" },
-    ] })),
+    results: {
+      img1: { status: "resolved", state: { id: "img1", title: "石拱桥", imageUrl: "https://example.org/arch.jpg" } },
+      img2: { status: "resolved", state: { id: "img2", title: "悬索桥", imageUrl: "https://example.org/suspension.jpg" } },
+    },
     ...pair(`<Image id="img1" />
 
 看桥面下方，拱形的石圈跨过河面，托住桥身。

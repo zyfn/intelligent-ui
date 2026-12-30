@@ -50,14 +50,9 @@ export const imageSearchResultAdapter: ToolResultAdapter = (rawResult, args) => 
         title: img.title,
         imageUrl: img.imageUrl,
         url: img.pageUrl,
-        originalUrl: img.originalUrl,
         ...(img.width != null ? { width: img.width } : {}),
         ...(img.height != null ? { height: img.height } : {}),
-        ...(img.descriptionHtml ? { descriptionHtml: img.descriptionHtml } : {}),
-        ...(img.artistHtml ? { artistHtml: img.artistHtml } : {}),
-        ...(img.creditHtml ? { creditHtml: img.creditHtml } : {}),
-        ...(img.license ? { license: img.license } : {}),
-        ...(img.licenseUrl ? { licenseUrl: img.licenseUrl } : {}),
+        ...(img.license ? { subtitle: img.license } : {}),
       },
     };
     return {

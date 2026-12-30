@@ -1,6 +1,6 @@
 import { Agent, type AgentMessage, type AgentTool, type AgentOptions } from "@earendil-works/pi-agent-core";
 import { builtinModels } from "@earendil-works/pi-ai/providers/all";
-import type { AppConfig } from "@open-ui-pi/config";
+import type { AppConfig } from "@chat-agent/config";
 
 export type AssistantAgentFactory = (context: { id: string; messages: AgentMessage[]; modelId?: string }) => Agent;
 

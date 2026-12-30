@@ -80,6 +80,8 @@ struct TextPrimitiveView: View {
                     inheritedColor: colorName,
                     inheritedVariant: variant,
                     inheritedWeight: weight,
+                    inheritedItalic: isItalic,
+                    inheritedStrikethrough: isLineThrough,
                     inheritedTabular: tabular
                 )
             } else {
@@ -114,6 +116,8 @@ struct TextPrimitiveView: View {
         inheritedColor: String?,
         inheritedVariant: String,
         inheritedWeight: Font.Weight,
+        inheritedItalic: Bool,
+        inheritedStrikethrough: Bool,
         inheritedTabular: Bool
     ) -> SwiftUI.Text {
         guard let node = store.node(for: nodeId) else { return SwiftUI.Text("") }
@@ -124,8 +128,8 @@ struct TextPrimitiveView: View {
                 variant: inheritedVariant,
                 weight: inheritedWeight,
                 color: config.tokens.semanticForegroundColor(for: inheritedColor),
-                italic: false,
-                strikethrough: false,
+                italic: inheritedItalic,
+                strikethrough: inheritedStrikethrough,
                 tabular: inheritedTabular
             )
         case let .element(el):
@@ -154,8 +158,8 @@ struct TextPrimitiveView: View {
             let w: Font.Weight = (el.props["weight"] != nil || el.props["strong"] != nil)
                 ? mapFontWeight(weight: el.props["weight"]?.stringValue, strong: el.props["strong"]?.boolValue ?? false)
                 : inheritedWeight
-            let it = el.props["italic"]?.boolValue ?? false
-            let st = el.props["lineThrough"]?.boolValue ?? false
+            let it = (el.props["italic"]?.boolValue ?? false) || inheritedItalic
+            let st = (el.props["lineThrough"]?.boolValue ?? false) || inheritedStrikethrough
             let tab = (el.props["tabularNums"]?.boolValue ?? false) || inheritedTabular || v.hasPrefix("number-")
             let hasNestedElement = el.children.contains { store.element(for: $0) != nil }
             if !hasNestedElement {
@@ -169,6 +173,8 @@ struct TextPrimitiveView: View {
                     inheritedColor: cName,
                     inheritedVariant: v,
                     inheritedWeight: w,
+                    inheritedItalic: it,
+                    inheritedStrikethrough: st,
                     inheritedTabular: tab
                 )
             }
@@ -524,7 +530,7 @@ struct ImagePrimitiveView: View {
             aspectRatio: validRatio,
             isAccessibilitySize: dynamicTypeSize.isAccessibilitySize
         )
-        let resolvedURL = Self.resolveURL(src, baseURL: config.baseURL)
+        let resolvedURL = Self.resolveMediaURL(src, baseURL: config.baseURL)
 
         if let url = resolvedURL, config.mediaUrlPolicy.isAllowed(url: url) {
             let request = IUIImageCache.shared.request(for: url, loader: config.imageLoader, scope: config.imageLoaderScope, size: constrainedSize)
@@ -588,7 +594,7 @@ struct ImagePrimitiveView: View {
         }
     }
 
-    private static func resolveURL(_ src: String, baseURL: URL?) -> URL? {
+    nonisolated static func resolveMediaURL(_ src: String, baseURL: URL?) -> URL? {
         let trimmed = src.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
         if trimmed.hasPrefix("//") {

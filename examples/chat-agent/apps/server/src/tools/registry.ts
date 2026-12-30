@@ -1,6 +1,6 @@
 /** Application composition: only tools returned here are available to the Agent. */
 import type { AgentTool } from "@earendil-works/pi-agent-core";
-import type { AppConfig } from "@open-ui-pi/config";
+import type { AppConfig } from "@chat-agent/config";
 import { createFlyaiClient } from "./flyai/client";
 import { createFlyaiTools } from "./flyai/tools";
 import { createLocationTools } from "./local/tools";
@@ -12,7 +12,7 @@ import { createResourceReadTool } from "./resources/read";
 
 export function createTools(settings: AppConfig, workspaceRoot: string): AgentTool[] {
   const tools = [
-    createResourceReadTool(workspaceRoot, settings.paths.skills, settings.paths.openuiContract),
+    createResourceReadTool(workspaceRoot, settings.paths.skills, settings.paths.uiContract),
     ...createLocationTools(),
     ...createWebTools(createWebClient(settings.tools.web)),
     createImageSearchTool(createWikimediaClient(settings.tools.images)),

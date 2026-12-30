@@ -1,13 +1,15 @@
 import type { AstNode } from "./ast-guard.js";
 
-const RENDER_ONLY_IDENTIFIERS: ReadonlySet<string> = new Set([
-  "useState",
-  "useComponentResult",
-  "useAction",
-  "theme",
-  "breakpoint",
-  "locale",
-]);
+const HOOK_NAME_RE = /^use[A-Z]/;
+
+function isFunctionNode(node: AstNode | null | undefined): boolean {
+  return Boolean(
+    node &&
+      (node.type === "FunctionDeclaration" ||
+        node.type === "FunctionExpression" ||
+        node.type === "ArrowFunctionExpression")
+  );
+}
 
 export function astContainsJsx(node: AstNode | null | undefined): boolean {
   if (!node || typeof node !== "object") return false;
@@ -67,52 +69,100 @@ function collectDeclaredNames(pattern: AstNode | null | undefined, out: Set<stri
   }
 }
 
-function expressionReadsReactiveOrRenderState(
-  expr: AstNode | null | undefined,
-  renderBindings: ReadonlySet<string>
-): boolean {
-  let reactive = false;
-  const walk = (node: AstNode | null | undefined): void => {
-    if (reactive || !node || typeof node !== "object") return;
-    if (node.type === "Identifier") {
-      const name = String(node.name);
-      if (RENDER_ONLY_IDENTIFIERS.has(name) || renderBindings.has(name)) {
-        reactive = true;
-      }
-      return;
+/**
+ * Returns true if `expr` directly invokes a React hook (`useState`, `useMemo`, `useHostContext`, etc.)
+ * OUTSIDE nested function bodies (hooks inside helper components belong to that helper component,
+ * not to top-level `Program()`).
+ */
+function expressionCallsDirectHook(expr: AstNode | null | undefined): boolean {
+  if (!expr || typeof expr !== "object") return false;
+  if (isFunctionNode(expr)) return false;
+  if (expr.type === "CallExpression") {
+    const callee = expr.callee as AstNode | undefined;
+    if (callee?.type === "Identifier" && HOOK_NAME_RE.test(String(callee.name))) {
+      return true;
     }
-    if (node.type === "MemberExpression") {
-      const prop = node.property as AstNode | undefined;
-      if (node.computed === false && prop?.type === "Identifier" && prop.name === "value") {
-        reactive = true;
-        return;
-      }
-      walk(node.object as AstNode);
-      if (node.computed) walk(prop);
-      return;
-    }
-    for (const [key, val] of Object.entries(node)) {
-      if (key === "type" || key === "start" || key === "end" || key === "loc") continue;
-      if (node.type === "Property" && key === "key" && node.computed === false) continue;
-      if (Array.isArray(val)) {
-        for (const item of val) {
-          if (item && typeof item === "object" && "type" in item) walk(item as AstNode);
+  }
+  for (const [key, val] of Object.entries(expr)) {
+    if (key === "type" || key === "start" || key === "end" || key === "loc") continue;
+    if (expr.type === "Property" && key === "key" && expr.computed === false) continue;
+    if (expr.type === "MemberExpression" && key === "property" && expr.computed === false) continue;
+    if (Array.isArray(val)) {
+      for (const item of val) {
+        if (item && typeof item === "object" && "type" in item && expressionCallsDirectHook(item as AstNode)) {
+          return true;
         }
-      } else if (val && typeof val === "object" && "type" in val) {
-        walk(val as AstNode);
       }
+    } else if (val && typeof val === "object" && "type" in val && expressionCallsDirectHook(val as AstNode)) {
+      return true;
     }
-  };
-  walk(expr);
-  return reactive;
+  }
+  return false;
 }
 
-function astReferencesAnyBinding(
+function isSafeStaticInit(node: AstNode | null | undefined): boolean {
+  if (!node || typeof node !== "object") return true;
+  switch (node.type) {
+    case "Literal":
+      return true;
+    case "TemplateLiteral":
+      return ((node.expressions as AstNode[]) ?? []).every((e) => isSafeStaticInit(e));
+    case "UnaryExpression":
+      return (
+        (node.operator === "-" || node.operator === "+" || node.operator === "!" || node.operator === "~") &&
+        isSafeStaticInit(node.argument as AstNode)
+      );
+    case "ArrayExpression":
+      return ((node.elements as Array<AstNode | null>) ?? []).every(
+        (el) => el === null || (el.type !== "SpreadElement" && isSafeStaticInit(el))
+      );
+    case "ObjectExpression":
+      return ((node.properties as AstNode[]) ?? []).every(
+        (p) =>
+          p.type === "Property" &&
+          !p.computed &&
+          isSafeStaticInit(p.value as AstNode)
+      );
+    default:
+      return false;
+  }
+}
+
+export function astReferencesAnyBinding(
   root: AstNode | null | undefined,
   bindings: ReadonlySet<string>
 ): boolean {
   if (bindings.size === 0 || !root) return false;
   let hit = false;
+  const walkPattern = (pattern: AstNode | null | undefined): void => {
+    if (hit || !pattern || typeof pattern !== "object") return;
+    switch (pattern.type) {
+      case "Identifier":
+        return;
+      case "AssignmentPattern":
+        walkPattern(pattern.left as AstNode);
+        walk(pattern.right as AstNode);
+        return;
+      case "RestElement":
+        walkPattern(pattern.argument as AstNode);
+        return;
+      case "ArrayPattern":
+        for (const el of (pattern.elements as Array<AstNode | null>) ?? []) {
+          walkPattern(el);
+        }
+        return;
+      case "ObjectPattern":
+        for (const prop of (pattern.properties as AstNode[]) ?? []) {
+          if (prop.type === "RestElement") {
+            walkPattern(prop.argument as AstNode);
+          } else {
+            if (prop.computed) walk(prop.key as AstNode);
+            walkPattern(prop.value as AstNode);
+          }
+        }
+        return;
+    }
+  };
   const walk = (node: AstNode | null | undefined): void => {
     if (hit || !node || typeof node !== "object") return;
     if (node.type === "Identifier") {
@@ -124,18 +174,21 @@ function astReferencesAnyBinding(
       if (node.computed) walk(node.property as AstNode);
       return;
     }
+    if (isFunctionNode(node)) {
+      for (const param of (node.params as AstNode[]) ?? []) {
+        walkPattern(param);
+      }
+      walk(node.body as AstNode);
+      return;
+    }
+    if (node.type === "VariableDeclarator") {
+      walkPattern(node.id as AstNode);
+      walk(node.init as AstNode);
+      return;
+    }
     for (const [key, val] of Object.entries(node)) {
       if (key === "type" || key === "start" || key === "end" || key === "loc") continue;
       if (node.type === "Property" && key === "key" && node.computed === false) continue;
-      if (
-        (node.type === "FunctionDeclaration" ||
-          node.type === "FunctionExpression" ||
-          node.type === "ArrowFunctionExpression") &&
-        (key === "id" || key === "params")
-      ) {
-        continue;
-      }
-      if (node.type === "VariableDeclarator" && key === "id") continue;
       if (Array.isArray(val)) {
         for (const item of val) {
           if (item && typeof item === "object" && "type" in item) walk(item as AstNode);
@@ -161,38 +214,30 @@ function collectStmtDeclaredNames(stmt: AstNode, out: Set<string>): void {
   }
 }
 
-function isModuleCandidateIgnoringDeps(stmt: AstNode): boolean {
-  if (stmt.type === "ExportNamedDeclaration") return true;
+/**
+ * Pure module-level hoisting candidate:
+ * - Pure `function Helper(...) { ... }` declarations (hoisted so helper component Fiber identities stay stable!)
+ * - Pure `const` constants & pure helper arrow/function expressions (no top-level hook calls, no JSX value)
+ * Everything else (top-level `useState`/`useMemo`/`useHostContext`, derived state, `let`/`var`, control flow)
+ * stays inside `function Program() { ... }` in exact authored lexical order.
+ */
+function isPureModuleHoistCandidate(stmt: AstNode): boolean {
   if (stmt.type === "FunctionDeclaration") return true;
-  if (stmt.type === "ExpressionStatement") {
-    const expr = stmt.expression as AstNode;
-    if (expr.type === "CallExpression") {
-      const callee = expr.callee as AstNode;
-      if (callee.type === "Identifier" && callee.name === "effect") return true;
-    }
-    return false;
-  }
   if (stmt.type !== "VariableDeclaration" || stmt.kind !== "const") return false;
   const declarations = (stmt.declarations as AstNode[]) ?? [];
   return declarations.every((d) => {
     const init = d.init as AstNode | null;
     if (!init) return false;
+    if (isFunctionNode(init)) return true;
     if (astContainsJsx(init)) return false;
-    if (init.type === "ArrowFunctionExpression" || init.type === "FunctionExpression") return true;
-    if (init.type === "CallExpression") {
-      const callee = init.callee as AstNode;
-      if (callee.type === "Identifier" && (callee.name === "signal" || callee.name === "computed")) {
-        return true;
-      }
-    }
-    return !expressionReadsReactiveOrRenderState(init, new Set());
+    if (expressionCallsDirectHook(init)) return false;
+    return isSafeStaticInit(init);
   });
 }
 
 /**
- * Computes the fixed-point set of statements that MUST stay inside `__iui.render(() => { ... })`
- * in exact authored lexical order so no hoisted function or `computed()` can ever reference a
- * render-local variable and throw `ReferenceError` at runtime.
+ * Computes the fixed-point set of statements that MUST execute inside `function Program() { ... }`
+ * in exact authored lexical order so no hoisted pure helper can reference a Program-scoped variable.
  */
 export function computeRenderScopedStatements(
   bodyStmts: readonly AstNode[],
@@ -205,7 +250,7 @@ export function computeRenderScopedStatements(
     if (i === consumedIdx) continue;
     const stmt = bodyStmts[i]!;
     if (isJsxStatement(stmt)) continue;
-    if (!isModuleCandidateIgnoringDeps(stmt)) {
+    if (!isPureModuleHoistCandidate(stmt)) {
       renderStmts.add(stmt);
       collectStmtDeclaredNames(stmt, renderBindings);
     }
@@ -285,4 +330,80 @@ export function findImplicitRootExpression(bodyStmts: AstNode[]): { expr: AstNod
     }
   }
   return null;
+}
+
+function isZeroArgFunction(node: AstNode | null | undefined): boolean {
+  return Boolean(
+    node &&
+      (node.type === "FunctionDeclaration" ||
+        node.type === "FunctionExpression" ||
+        node.type === "ArrowFunctionExpression") &&
+      ((node.params as AstNode[]) ?? []).length === 0
+  );
+}
+
+function extractFunctionBodyForProgram(fnNode: AstNode): { extraStmts: AstNode[]; rootExpr: AstNode } {
+  const fnBody = fnNode.body as AstNode;
+  if (fnBody.type !== "BlockStatement") {
+    return { extraStmts: [], rootExpr: fnBody };
+  }
+  const stmts = [...((fnBody.body as AstNode[]) ?? [])];
+  if (stmts.length > 0 && stmts[stmts.length - 1]!.type === "ReturnStatement") {
+    const lastRet = stmts.pop()!;
+    return {
+      extraStmts: stmts,
+      rootExpr: (lastRet.argument as AstNode | null) ?? { type: "Literal", value: null, raw: "null" },
+    };
+  }
+  return { extraStmts: stmts, rootExpr: { type: "Literal", value: null, raw: "null" } };
+}
+
+export function tryInlineDefaultExportFunction(
+  decl: AstNode,
+  rawStmt: AstNode,
+  rawBodyStmts: readonly AstNode[]
+): { extraStmts: AstNode[]; rootExpr: AstNode } | null {
+  if (!isZeroArgFunction(decl)) return null;
+  const fnName = (decl.id as AstNode | null)?.type === "Identifier" ? String((decl.id as AstNode).name) : null;
+  if (fnName) {
+    const refSet = new Set([fnName]);
+    if (astReferencesAnyBinding(decl.body as AstNode, refSet)) return null;
+    if (rawBodyStmts.some((s) => s !== rawStmt && astReferencesAnyBinding(s, refSet))) return null;
+  }
+  return extractFunctionBodyForProgram(decl);
+}
+
+export function tryInlineImplicitRootFunction(
+  implicitRoot: { expr: AstNode; consumeIdx: number },
+  bodyStmts: AstNode[]
+): { extraStmts: AstNode[]; rootExpr: AstNode } | null {
+  if (
+    implicitRoot.consumeIdx !== -1 ||
+    implicitRoot.expr.type !== "CallExpression" ||
+    (implicitRoot.expr.callee as AstNode | undefined)?.type !== "Identifier" ||
+    ((implicitRoot.expr.arguments as AstNode[]) ?? []).length !== 0
+  ) {
+    return null;
+  }
+  const targetName = String((implicitRoot.expr.callee as AstNode).name);
+  const declIdx = bodyStmts.findIndex(
+    (s) =>
+      (s.type === "FunctionDeclaration" && (s.id as AstNode | null)?.name === targetName) ||
+      (s.type === "VariableDeclaration" &&
+        ((s.declarations as AstNode[]) ?? []).length === 1 &&
+        ((s.declarations as AstNode[])[0]?.id as AstNode | null)?.name === targetName)
+  );
+  if (declIdx < 0) return null;
+  const declStmt = bodyStmts[declIdx]!;
+  const fnNode =
+    declStmt.type === "FunctionDeclaration"
+      ? declStmt
+      : ((declStmt.declarations as AstNode[])[0]?.init as AstNode | null);
+  const refSet = new Set([targetName]);
+  const referencedElsewhere = bodyStmts.some((s, idx) => idx !== declIdx && astReferencesAnyBinding(s, refSet));
+  if (!isZeroArgFunction(fnNode) || referencedElsewhere || astReferencesAnyBinding(fnNode!.body as AstNode, refSet)) {
+    return null;
+  }
+  bodyStmts.splice(declIdx, 1);
+  return extractFunctionBodyForProgram(fnNode!);
 }

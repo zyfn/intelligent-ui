@@ -4,7 +4,6 @@ public enum ProgramStateLimits {
     public static let maxBytes: Int = 8192
     public static let maxDepth: Int = 8
     public static let maxKeys: Int = 128
-    public static let signalStorageKey: String = "mdx-signals"
     public static let maxExecutionSteps: Int = 50000
     public static let stepLimitErrorCode: String = "STEP_LIMIT_EXCEEDED"
     public static let defaultLruContexts: Int = 32
@@ -40,6 +39,10 @@ public enum ProgramStateValidator {
                 throw StateValidationError.callbackNotPersistable
             case let .array(items):
                 for item in items {
+                    totalKeys += 1
+                    if totalKeys > ProgramStateLimits.maxKeys {
+                        throw StateValidationError.maxKeysExceeded(limit: ProgramStateLimits.maxKeys)
+                    }
                     try walk(item, depth: depth + 1)
                 }
             case let .object(dict):

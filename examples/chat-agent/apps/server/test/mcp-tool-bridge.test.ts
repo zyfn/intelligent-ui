@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { projectFlyaiCallToolResult } from "../src/tools/flyai/component-results.mjs";
-import { projectWeatherCallToolResult } from "../src/tools/local/client.mjs";
+import { formatOpenMeteoForecast, projectPlacesCallToolResult, projectWeatherCallToolResult } from "../src/tools/local/client.mjs";
 import { extractComponentResults } from "../src/tools/mcp-tool-bridge.mjs";
 import { createFlyaiTools } from "../src/tools/flyai/tools";
 import { createLocationTools } from "../src/tools/local/tools";
@@ -75,7 +75,7 @@ test("all 9 non-system tools emit standard MCP content and structuredContent env
     [flyaiTools.find(tool => tool.name === "flyai_search_flight")!, { origin: "北京", destination: "杭州" }, true],
     [flyaiTools.find(tool => tool.name === "flyai_search_domestic_train")!, { origin: "北京", destination: "杭州" }, true],
     [locationTools.find(tool => tool.name === "get_weather")!, { city: "Hangzhou" }, true],
-    [locationTools.find(tool => tool.name === "search_places")!, { query: "West Lake Hangzhou" }, false],
+    [locationTools.find(tool => tool.name === "search_places")!, { query: "West Lake Hangzhou" }, true],
     [webTools.find(tool => tool.name === "web_search")!, { query: "Hangzhou guide" }, false],
     [webTools.find(tool => tool.name === "web_fetch")!, { url: "https://example.test/guide" }, false],
     [imageTool, { query: "West Lake" }, true],
@@ -94,4 +94,78 @@ test("all 9 non-system tools emit standard MCP content and structuredContent env
     const componentResults = extractComponentResults(res);
     assert.equal(Object.keys(componentResults).length > 0, expectsComponentResults, tool.name);
   }
+});
+
+test("places projection, FlyAI price/dayOffset/fields, and Open-Meteo null/hourly guards work accurately", () => {
+  const placesRes = projectPlacesCallToolResult({
+    ok: true,
+    query: "West Lake",
+    places: [
+      { title: "West Lake", subtitle: "Hangzhou", lat: 30.243, lng: 120.148 },
+      { title: "Bad Coords", lat: Number.NaN, lng: 999 },
+    ],
+  });
+  const placesContent = JSON.parse(placesRes.content[0]!.text);
+  assert.equal(placesContent.places.length, 1);
+  assert.equal(placesContent.places[0].id, "pl1");
+  assert.equal(placesContent.places[0].crs, "wgs84");
+  const placeEnv = extractComponentResults(placesRes).pl1;
+  assert.equal(placeEnv.status, "resolved");
+  if (placeEnv.status === "resolved") assert.equal(placeEnv.state.crs, "wgs84");
+
+  const hotelRes = projectFlyaiCallToolResult("flyai_search_hotels", {
+    items: [{ name: "Lake Hotel", price: "¥129", brandName: "Boutique", decorationTime: "2024", interestsPoi: "Near lake" }],
+  });
+  const hotelEnv = extractComponentResults(hotelRes).h1;
+  assert.equal(hotelEnv.status, "resolved");
+  if (hotelEnv.status === "resolved") {
+    assert.deepEqual(hotelEnv.state.price, { amount: "¥129", unit: "/晚" });
+  }
+  const hotelContent = JSON.parse(hotelRes.content[0]!.text);
+  assert.equal(hotelContent.items[0].brandName, "Boutique");
+  assert.equal(hotelContent.items[0].decorationTime, "2024");
+  assert.equal(hotelContent.items[0].interestsPoi, "Near lake");
+
+  const flightRes = projectFlyaiCallToolResult("flyai_search_flight", {
+    items: [{
+      price: 1280,
+      journeys: [{
+        journeyType: "1",
+        transferDuration: 65,
+        segments: [{
+          marketingTransportNo: "MU5101",
+          depStationName: "SHA",
+          arrStationName: "PEK",
+          depDateTime: "2026-12-30 22:30",
+          arrDateTime: "2026-12-31 01:10",
+          quantity: "3",
+          stopInfos: [{ cityName: "Nanjing" }],
+        }],
+      }],
+    }],
+  });
+  const flightEnv = extractComponentResults(flightRes).f1;
+  assert.equal(flightEnv.status, "resolved");
+  if (flightEnv.status === "resolved") {
+    const seg = (flightEnv.state.segments as any[])[0];
+    assert.equal(seg.to.dayOffset, 1);
+    assert.equal(seg.tag, "stopover");
+    assert.equal(seg.quantity, "3");
+    assert.equal(seg.transferDuration, 65);
+  }
+
+  const meteo = formatOpenMeteoForecast(
+    { name: "Hangzhou", country: "China", latitude: 30.25, longitude: 120.15 },
+    {
+      current: { temperature_2m: 14, relative_humidity_2m: 55, wind_speed_10m: 8, weather_code: 0 },
+      hourly: { time: ["2026-12-30T10:00"], temperature_2m: [14], weather_code: [0], precipitation_probability: [null] },
+      daily: { time: ["2026-12-30"], weather_code: [0], temperature_2m_max: [17], temperature_2m_min: [9], precipitation_probability_max: [null] },
+    },
+  );
+  assert.equal(meteo.daily[0]!.rainProb, undefined);
+  assert.equal(meteo.hourly![0]!.rainProb, undefined);
+  const wRes = projectWeatherCallToolResult(meteo);
+  const wContent = JSON.parse(wRes.content[0]!.text);
+  assert.equal(Array.isArray(wContent.hourlySummary), true);
+  assert.equal(wContent.hourlySummary.length, 1);
 });

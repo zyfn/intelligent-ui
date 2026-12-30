@@ -401,7 +401,7 @@ export function renderChartElement<TNode>(
         ),
       ),
     );
-  } else if (layout === "horizontal" && bars.length) {
+  } else if (layout === "horizontal" && bars.length > 0 && bars.length === series.length) {
     const lanes = data.map((row, i) => {
       const group = str(row[xAxis], String(i + 1));
       let pos = 0,
@@ -444,11 +444,13 @@ export function renderChartElement<TNode>(
                 mark,
                 h("span", { style: axis }),
               ),
-              h(
-                "span",
-                { style: { fontVariantNumeric: "tabular-nums", minWidth: "4em", textAlign: "end" } },
-                fmt(raw),
-              ),
+              showValueLabels
+                ? h(
+                    "span",
+                    { style: { fontVariantNumeric: "tabular-nums", minWidth: "4em", textAlign: "end" } },
+                    fmt(raw),
+                  )
+                : null,
             ),
           );
       }
@@ -488,7 +490,7 @@ export function renderChartElement<TNode>(
       );
     });
     contentNodes.push(h("div", { key: "hbar", style: { display: "grid", gap: "12px" } }, ...lanes));
-  } else if (series.some((s) => s.type === "scatter")) {
+  } else if (series.length > 0 && series.every((s) => s.type === "scatter")) {
     const scatterSeries = series.filter((s) => s.type === "scatter");
     const xs = data.map((r, i) => scalar(r[xAxis]) ?? i);
     const ys = data.flatMap((r) => scatterSeries.flatMap((s) => scalar(r[s.dataKey]) ?? []));
@@ -676,11 +678,11 @@ export function renderChartElement<TNode>(
       );
     }
     const areaStacks = data.map(() => ({ positive: 0, negative: 0 }));
-    for (const s of series.filter((s) => s.type === "line" || s.type === "area")) {
+    for (const s of series.filter((s) => s.type === "line" || s.type === "area" || s.type === "scatter")) {
       let points: string[] = [], lower: string[] = [];
       let lastX = 0;
       function flush() {
-        if (points.length > 1) {
+        if (s.type !== "scatter" && points.length > 1) {
           const path = "M" + points.join(" L");
           if (s.type === "area")
             marks.push(

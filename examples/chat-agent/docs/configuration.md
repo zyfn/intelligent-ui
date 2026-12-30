@@ -1,8 +1,8 @@
 # 配置入口
 
-`@open-ui-pi/config` 是 Node 端唯一配置入口，供服务端、Vite 配置和构建脚本使用，不进入浏览器代码。业务模块读取校验后的字段，不自行访问环境变量或提供另一份运行默认值。
+`@chat-agent/config` 是 Node 端唯一配置入口，供服务端、Vite 配置和构建脚本使用，不进入浏览器代码。业务模块读取校验后的字段，不自行访问环境变量或提供另一份运行默认值。
 
-优先级从高到低：进程环境 → 本地启动设置 `.env` → `.env.local` 或指定的配置文件。可以用 `.env` 或进程变量 `OPENUI_PI_ENV_FILE` 指定另一个环境文件。已有 `.env.local` 保留；新环境从 `.env.example` 建立本地配置。`.env.example` 只作为模板，运行时不读取；必需项缺失或为空时启动失败。凭据可留空，调用模型或相应工具时再报告缺失。
+优先级从高到低：进程环境 → 本地启动设置 `.env` → `.env.local` 或指定的配置文件。可以用 `.env` 或进程变量 `CHAT_AGENT_ENV_FILE` 指定另一个环境文件。已有 `.env.local` 保留；新环境从 `.env.example` 建立本地配置。`.env.example` 只作为模板，运行时不读取；必需项缺失或为空时启动失败。凭据可留空，调用模型或相应工具时再报告缺失。
 
 | 范围 | 配置项 |
 | --- | --- |
@@ -12,7 +12,7 @@
 | FlyAI | `FLYAI_API_KEY`、`FLYAI_TIMEOUT_MS` |
 | 服务与 Web | `SERVER_HOST`、`SERVER_PORT`、`WEB_HOST`、`WEB_PORT`、`WEB_HOST_ALIASES`、`ALLOWED_ORIGINS` |
 | iOS 公开地址 | `PUBLIC_API_BASE_URL`，未指定时从服务监听地址生成 |
-| 文件资源 | `SESSIONS_DIRECTORY`、`OPENUI_CONTRACT_DIRECTORY`、`SKILLS_DIRECTORY`，相对工作区根目录解析 |
+| 文件资源 | `SESSIONS_DIRECTORY`、`UI_CONTRACT_DIRECTORY`、`SKILLS_DIRECTORY`，相对工作区根目录解析 |
 
 `config/models.json` 是模型策略的唯一入口：`defaultModel` 指向列表中某个稳定 `id`，每项定义 `provider`、实际 API 模型名 `model`、可选显示名称 `name` 和 `thinkingLevel`、`contextWindow`（总上下文窗口）、`maxTokens`（单次输出上限，含思考 token）。`envPrefix` 指定连接配置的环境变量前缀；未指定时由 provider 转为大写并将连字符替换为下划线。每个连接都明确配置地址，凭据通过 Pi 的 `getApiKey` 传入。
 

@@ -204,7 +204,7 @@ test("Fixture 03 (async hydration): pending -> resolved -> failed without JS rec
   }
 });
 
-test("Fixture 04 (streaming recovery): auto-closes partial MDX, preserves state across added signals, drops stale generation", () => {
+test("Fixture 04 (streaming recovery): auto-closes partial MDX, preserves state across added hooks, drops stale generation", () => {
   const scenario = JSON.parse(
     readFileSync(resolve(REPO_ROOT, "spec/fixtures/04-streaming-recovery/scenario.json"), "utf8")
   );
@@ -245,7 +245,7 @@ test("Fixture 04 (streaming recovery): auto-closes partial MDX, preserves state 
   });
   store.apply(interacted.ops, c1.generation);
 
-  // Chunk 2 inserts a NEW exported signal `sortBy` ABOVE `budget`
+  // Chunk 2 inserts a NEW keyed useState `sortBy` ABOVE `budget`
   const compiled2 = compileMdx(c2.mdx, {
     programId: scenario.programId,
     generation: c2.generation,
@@ -322,7 +322,7 @@ test("composite inlining and prompt generator work cleanly without product coupl
   assert.equal(store.exportMarkdown(), "[Saver] $99");
 
   const { payload: interactivePayload } = compileMdx(
-    `export const count = signal(1); <CounterChip value={count.value} onBump={() => count.set(count.value + 1)} />`,
+    `const [count, setCount] = useState(1); <CounterChip value={count} onBump={() => setCount(c => c + 1)} />`,
     {
       programId: "composite-interactive",
       fallbackMarkdown: "Count 1",
@@ -371,10 +371,10 @@ test("compiled cross-language fixtures stay 100% synced with live compiler outpu
   assert.deepEqual(live3, disk3);
 });
 
-test("real-LLM patterns: semicolon-less top-level declarations + computed() referencing const data", () => {
+test("real-LLM patterns: semicolon-less top-level declarations + derived state referencing const data", () => {
   const mdx = `
-export const budget = signal(1000)
-export const withTax = signal(false)
+const [budget, setBudget] = useState(1000)
+const [withTax, setWithTax] = useState(false)
 
 const stays = [
   { name: "West Lake", price: 650 },
@@ -382,15 +382,13 @@ const stays = [
   { name: "Villa", price: 1500 },
 ]
 
-const filtered = computed(() =>
-  stays.filter((s) => Math.round(s.price * (withTax.value ? 1.1 : 1)) <= budget.value)
-)
+const filtered = stays.filter((s) => Math.round(s.price * (withTax ? 1.1 : 1)) <= budget)
 
 <Card variant="clear">
   <Title level={2}>Budget Filter</Title>
-  <Slider min={600} max={1800} step={50} value={budget.value} onChange={(v) => budget.set(v)} />
-  <Checkbox checked={withTax.value} label="Include tax" onChange={(v) => withTax.set(v)} />
-  <Text>{"Count: " + filtered.value.length}</Text>
+  <Slider min={600} max={1800} step={50} value={budget} onChange={setBudget} />
+  <Checkbox checked={withTax} label="Include tax" onChange={setWithTax} />
+  <Text>{"Count: " + filtered.length}</Text>
 </Card>
 `;
 
@@ -415,11 +413,11 @@ const filtered = computed(() =>
 
   // Also verify semicolon-terminated preamble with conditional JSX block does NOT inject a stray semicolon inside JSX
   const mdxWithSemis = `
-export const flag = signal(true);
+const [flag] = useState(true);
 const items = ["A", "B"];
 <Col>
   <Title level={2}>Header</Title>
-  {flag.value ? <Text>Yes</Text> : <Text>No</Text>}
+  {flag ? <Text>Yes</Text> : <Text>No</Text>}
   <Text>Footer</Text>
 </Col>
 `;
@@ -432,11 +430,11 @@ const items = ["A", "B"];
 
   // Also verify implicit zero-arg component function root (no explicit `<App />`) compiles & mounts cleanly
   const mdxFnRoot = `
-export const count = signal(3)
+const [count] = useState(3)
 const App = () => (
   <Card variant="clear">
     <Title level={2}>Implicit Root</Title>
-    <Text>{"Items: " + count.value}</Text>
+    <Text>{"Items: " + count}</Text>
   </Card>
 )
 `;
@@ -460,9 +458,9 @@ export const order = ["A", "B"]
   assert.ok(adjStore.exportMarkdown().includes("Nights: 2, Stops: A-B"));
 
   const mdxExportDefault = `
-export const active = signal(true)
+const [active] = useState(true)
 export default function CardView() {
-  return <Card variant="clear"><Text>{active.value ? "ON" : "OFF"}</Text></Card>
+  return <Card variant="clear"><Text>{active ? "ON" : "OFF"}</Text></Card>
 }
 `;
   const compiledDef = compileMdx(mdxExportDefault, { programId: "def-root", fallbackMarkdown: "Default" });
@@ -474,10 +472,10 @@ export default function CardView() {
 
   // Also verify top-level `return (<Card>...</Card>)` compiles cleanly
   const mdxTopReturn = `
-export const budget = signal(900)
+const [budget] = useState(900)
 return (
   <Card variant="clear">
-    <Text>{"Top return: " + budget.value}</Text>
+    <Text>{"Top return: " + budget}</Text>
   </Card>
 )
 `;
@@ -490,9 +488,9 @@ return (
 
   // Also verify `const view = <Card>...</Card>` (variable-assigned JSX root) compiles & mounts reactively
   const mdxVarRoot = `
-export const budget = signal(1600);
+const [budget] = useState(1600);
 const stays = [{ name: "A", price: 650 }, { name: "B", price: 1800 }];
-const hits = stays.filter((s) => s.price <= budget.value);
+const hits = stays.filter((s) => s.price <= budget);
 const view = (
   <Card variant="clear">
     <Text>{"Hits: " + hits.length}</Text>
@@ -543,7 +541,7 @@ const view = (
 
 test("true MDX: interleaves Markdown headings, prose, lists, rules, pipe tables, and JSX/composites + progressive streaming", () => {
   const mdx = `
-export const selected = signal("train");
+const [selected] = useState("train");
 
 ## 上海到杭州出行建议
 
@@ -560,7 +558,7 @@ export const selected = signal("train");
 ---
 
 <Card variant="soft">
-  <Text>{"当前选择：" + selected.value}</Text>
+  <Text>{"当前选择：" + selected}</Text>
 </Card>
 `;
 
@@ -599,13 +597,13 @@ export const selected = signal("train");
 
   // Inline MDX `{expr}` and Mustache-style `{{expr}}` interpolation inside Markdown headings/prose evaluate reactively while keeping unknown `{literal}` safe
   const interpMdx = `
-export const budget = signal(1200);
+const [budget] = useState(1200);
 const stays = [{ name: "A", price: 800 }, { name: "B", price: 1500 }];
-const matched = computed(() => stays.filter((s) => s.price <= budget.value));
+const matched = stays.filter((s) => s.price <= budget);
 
-### 符合条件的住宿（{matched.value.length} 家）
+### 符合条件的住宿（{matched.length} 家）
 
-当前预算上限 **¥{{budget.value}}**，命中 **{{matched.value.length}}** 家（字面量 {unknownLiteral} 保留原样）。
+当前预算上限 **¥{{budget}}**，命中 **{{matched.length}}** 家（字面量 {unknownLiteral} 保留原样）。
 `;
   const interpCompiled = compileMdx(interpMdx, { programId: "true-mdx-interp", fallbackMarkdown: "符合条件的住宿" });
   const interpRes = call({ method: "mount", contextId: "true-mdx-interp", code: interpCompiled.payload.code });
@@ -672,17 +670,17 @@ def fx(amount, rate=0.047):
   assert.ok(md.includes("虹桥 > 杭州东"), `Expected bare > in JSX text preserved, got:\n${md}`);
   assert.ok(md.includes("def fx(amount"), `Expected fenced python block preserved, got:\n${md}`);
 
-  // 2. Lexical scope ordering: helper/computed referencing render-local reactive const
+  // 2. Lexical scope ordering: helper referencing render-local reactive const
   const lexicalCase = `
-export const seats = signal(2);
-export const unitPrice = signal(2100);
+const [seats] = useState(2);
+const [unitPrice] = useState(2100);
 const fmtSummary = () => "Subtotal $" + baseCost;
-const baseCost = unitPrice.value * seats.value;
-const totalSignal = computed(() => baseCost + 1000);
+const baseCost = unitPrice * seats;
+const totalCost = baseCost + 1000;
 
 <Card variant="soft">
   <Text>{fmtSummary()}</Text>
-  <Text>{"Total $" + totalSignal.value}</Text>
+  <Text>{"Total $" + totalCost}</Text>
 </Card>
 `;
   const lexCompiled = compileMdx(lexicalCase, {
@@ -696,8 +694,8 @@ const totalSignal = computed(() => baseCost + 1000);
 
   // 3. Server dry-run catches undeclared identifier (#050 `sugarFactors is not defined`) at compile time!
   const undeclaredCase = `
-export const sugar = signal("五分糖");
-<Card><Text>{String(sugarFactors[sugar.value])}</Text></Card>
+const [sugar] = useState("五分糖");
+<Card><Text>{String(sugarFactors[sugar])}</Text></Card>
 `;
   assert.throws(
     () =>
@@ -709,9 +707,9 @@ export const sugar = signal("五分糖");
     (err: unknown) => err instanceof CompilerError && err.code === "SANDBOX_RUNTIME_ERROR"
   );
 
-  // 4. Multi-line JSX `<Map ... />`, standard CommonMark `>` blockquotes, `Button` JSX `<Icon />` children, and strict explicit signals
+  // 4. Multi-line JSX `<Map ... />`, standard CommonMark `>` blockquotes, `Button` JSX `<Icon />` children, and strict explicit state
   const pureTwoTierMdx = `
-export const bankTab = signal("south");
+const [bankTab, setBankTab] = useState("south");
 
 ## Riverside Walk
 
@@ -739,8 +737,8 @@ export const bankTab = signal("south");
 >
 > **Bonus**: sunset views near the bridge.
 
-<SegmentedControl options={[{ value: "south", label: "South" }, { value: "north", label: "North" }]} value={bankTab.value} onChange={v => bankTab.set(v)} />
-{bankTab.value === "south" ? <Text>South bank route</Text> : <Text>North bank route</Text>}
+<SegmentedControl options={[{ value: "south", label: "South" }, { value: "north", label: "North" }]} value={bankTab} onChange={setBankTab} />
+{bankTab === "south" ? <Text>South bank route</Text> : <Text>North bank route</Text>}
 <FollowUpChip label="Next stop" />
 
 \`\`\`html
@@ -765,12 +763,12 @@ export const bankTab = signal("south");
   assert.ok(regCompiled.payload.fallbackMarkdown.includes("<literal-tag>keep literal inside fence</literal-tag>"));
   assert.ok(regCompiled.payload.definitions?.FollowUpChip?.includes('"arrow-right"'));
 
-  // Undeclared signals are NOT synthesized behind the scenes
+  // Undeclared state identifiers are NOT synthesized behind the scenes
   assert.throws(
     () =>
       compileMdx(
         '<SegmentedControl options={[{ value: "a", label: "A" }]} value={missingTab.value} onChange={(v) => missingTab.set(v)} />',
-        { programId: "undeclared-signal-rejected", fallbackMarkdown: "x", validateInitialRender: true }
+        { programId: "undeclared-state-rejected", fallbackMarkdown: "x", validateInitialRender: true }
       ),
     (err: unknown) => err instanceof CompilerError && err.code === "SANDBOX_RUNTIME_ERROR"
   );
@@ -837,5 +835,5 @@ $$
   assert.ok(!promptText.includes("- <Markdown>:"), "Prompt should not list <Markdown> as a JSX tag");
   assert.ok(!promptText.includes("- <Loading>:"), "Prompt should not list <Loading> for LLM output");
   assert.ok(!promptText.includes("8192 bytes"), "Prompt should not leak engine byte/step limits");
-  assert.ok(!promptText.includes("<ProductCard>"), "Generic SDK prompt must not hardcode domain macros");
+  assert.ok(!promptText.includes("<ProductCard>"), "Generic SDK prompt must not hardcode domain components");
 });

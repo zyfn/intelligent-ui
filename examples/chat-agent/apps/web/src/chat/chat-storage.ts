@@ -1,4 +1,4 @@
-import type { ChatSessionSummary } from "@open-ui-pi/chat-contract";
+import type { ChatSessionSummary } from "@chat-agent/chat-contract";
 import type { ChatStorage, Message, Thread } from "@openuidev/react-headless";
 import { chatApi } from "../api/chat-api";
 

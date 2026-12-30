@@ -31,7 +31,7 @@ test("domain-agnostic 3-section prompt schema renders cleanly with priority-orde
     },
   });
 
-  // 100% domain-agnostic: zero hardcoded travel macros when unregistered
+  // 100% domain-agnostic: zero hardcoded travel components when unregistered
   assert.ok(!prompt.includes("<ProductCard>"), "SDK prompt must not hardcode unregistered <ProductCard>");
   assert.ok(!prompt.includes("<TransportCard>"), "SDK prompt must not hardcode unregistered <TransportCard>");
   assert.ok(!prompt.includes("<WeatherCard>"), "SDK prompt must not hardcode unregistered <WeatherCard>");
@@ -100,7 +100,7 @@ test("domain-agnostic 3-section prompt schema renders cleanly with priority-orde
   assert.ok(!noExamplesPrompt.includes("### Host Components"), "No host components section when none registered");
   assert.ok(!noExamplesPrompt.includes("### Interactive Controls & State"), "includeInteractiveForms: false hides controls & state");
   assert.ok(!noExamplesPrompt.includes("- <Slider>"), "includeInteractiveForms: false hides form controls");
-  assert.ok(!noExamplesPrompt.includes("local `signal()` updates"), "includeInteractiveForms: false hides reactive signal docs");
+  assert.ok(!noExamplesPrompt.includes("local `useState()` updates"), "includeInteractiveForms: false hides reactive state docs");
   assert.ok(noExamplesPrompt.includes("useAction()"), "useAction() remains available for Button/Pressable onClick");
 
   // Interactive example auto-filters when includeInteractiveForms is false
@@ -122,25 +122,7 @@ test("domain-agnostic 3-section prompt schema renders cleanly with priority-orde
   assert.ok(customExamplesPrompt.includes("Concise custom summary."));
 });
 
-test("quality guard flags NON_SIGNAL_VALUE_ACCESS and scrubs RESIDUAL_TOOL_MARKUP", () => {
-  const nonSignalOut = compileMdx(
-    `const total = 120;\nconst opt = { value: "usd", label: "USD" };\n<Col><Text>{String(total.value)}</Text><Text>{opt.value}</Text></Col>`,
-    {
-      programId: "q-non-signal",
-      fallbackMarkdown: "fallback",
-      validateInitialRender: true,
-      failOnRenderAnomaly: false,
-    }
-  );
-  const nonSignalDiag = nonSignalOut.diagnostics?.find((d) => d.code === "NON_SIGNAL_VALUE_ACCESS");
-  assert.ok(nonSignalDiag, "Expected NON_SIGNAL_VALUE_ACCESS diagnostic on plain number literal");
-  assert.ok(nonSignalDiag.message.includes("total"));
-  assert.equal(
-    nonSignalOut.diagnostics?.filter((d) => d.code === "NON_SIGNAL_VALUE_ACCESS").length,
-    1,
-    "Should NOT flag object literals that explicitly declare a value property"
-  );
-
+test("quality guard scrubs RESIDUAL_TOOL_MARKUP", () => {
   const scrubbed = compileMdx(
     `<Card><Title level={2}>Clean Title</Title></Card>\n<｜DSML｜function_calls><｜DSML｜invoke name="get_weather" /></｜DSML｜function_calls>\n<tool_call>{"name":"foo"}</tool_call>`,
     {
@@ -169,7 +151,7 @@ test("render-time RENDER_ANOMALY fails compilation cleanly on static and interac
 
   assert.throws(
     () =>
-      compileMdx(`export const rate = signal(0);\n<Card><Text>{"¥" + (0 / rate.value)}</Text></Card>`, {
+      compileMdx(`const [rate] = useState(0);\n<Card><Text>{"¥" + (0 / rate)}</Text></Card>`, {
         programId: "q-interactive-nan",
         fallbackMarkdown: "fallback",
         validateInitialRender: true,
@@ -251,7 +233,7 @@ test("raw_jsx_leak catches malformed leaked JSX tags and triggers compileWithRep
   assert.throws(
     () =>
       compileMdx(brokenMacro, {
-        programId: "q-raw-jsx-leak-macro",
+        programId: "q-raw-jsx-leak-component",
         fallbackMarkdown: "Report",
         components: hostComponents,
         validateInitialRender: true,
@@ -452,7 +434,7 @@ test("singleTilde disabled: numeric ranges (-1~3℃, 800~1500元) never become s
   assert.ok(json.includes("~~原价 2000~~"), "Explicit double-tilde strikethrough must be preserved");
 });
 
-test("P0-1/P0-3/P1-5/P1-11: constructor escapes, ReDoS/default-param recursion, useState persistence, and Svg/macro spread safety", () => {
+test("P0-1/P0-3/P1-5/P1-11: constructor escapes, ReDoS/default-param recursion, useState persistence, and Svg/component spread safety", () => {
   // P0-1: Destructuring constructor & computed ["con"+"structor"] escapes must fail closed
   const destructureExploit = `const { constructor: F } = () => {};\nconst leak = F("return typeof process")();\n<Text>{leak}</Text>`;
   assert.throws(
@@ -522,8 +504,8 @@ test("P0-1/P0-3/P1-5/P1-11: constructor escapes, ReDoS/default-param recursion, 
     store.apply(step.ops, i + 1);
     assert.ok(store.exportMarkdown().includes(`Count=${i}`), `Expected Count=${i}, got ${store.exportMarkdown()}`);
   }
-  const snap = stateHost.exportProgramState("p1-5-usestate") as Record<string, Record<string, unknown>>;
-  assert.deepEqual(Object.keys(snap["mdx-signals"] ?? {}), ["count"]);
+  const snap = stateHost.exportProgramState("p1-5-usestate") as Record<string, unknown>;
+  assert.deepEqual(Object.keys(snap ?? {}), ["count"]);
 
   // P1-11: Spread on <Svg> child & disallowed SVG child attr & spread on prop-less component throw CompilerError (not TypeError)
   assert.throws(

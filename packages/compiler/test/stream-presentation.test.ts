@@ -35,17 +35,17 @@ function streamAll(source: string) {
 
 test("Single-scalar deltas retain the first node while formulas, declarations and tables are incomplete",()=>{
   const source=[
-    "export const count = signal(2);",
+    "const [count] = useState(2);",
     "## 现在出发",
     "两位。先付 $100，退款 $25。",
     "$$\n\\frac{1}{2} + x\n$$",
     "| Item | Price |\n| --- | ---: |\n| a | 74.50 |\n| b | 1280.00 |",
     "<MessageBreak />",
-    "<Text>{count.value} 位</Text>",
+    "<Text>{count} 位</Text>",
   ].join("\n\n");
   const {snapshots,tree}=streamAll(source);
   for (const {value,id,offset,payload} of snapshots) {
-    assert.doesNotMatch(value,/export|signal|const |\$\$|\\frac|\||<Text|count\.value/);
+    assert.doesNotMatch(value,/export|useState|const |\$\$|\\frac|\||<Text/);
     if (payload === snapshots.at(-1)!.payload) {
       // The final fallback is a complete, copyable Markdown document.
       assert.equal(payload.fallbackMarkdown,tree.exportMarkdown());
@@ -94,7 +94,7 @@ test("Repeated incomplete tails wait, data-only updates and completed boundaries
 
 test("An interactive first block retains both node and callback identity across a new segment",()=>{
   const ui=createUISession({programId:"row",throttleMs:0});
-  const a=ui.push('export const n = signal(1);\n\n<Slider value={n.value} min={1} max={9} onChange={x=>n.set(x)} />');
+  const a=ui.push('const [n, setN] = useState(1);\n\n<Slider value={n} min={1} max={9} onChange={setN} />');
   assert.ok(a);
   const host=createSandboxHost(), tree=new VirtualNodeStore();
   tree.apply(host.mount("row",a.code).ops,a.generation);
@@ -147,9 +147,9 @@ test("Complete tables without a trailing pipe, literal code, inline math and mon
 });
 
 test("A generated heading waits for a complete first value instead of mounting an empty title", () => {
-  const preamble = "export const people = signal(3);\n\n";
-  const heading = "# {people.value}";
-  const source = preamble + heading + " people\n\n<Text>{people.value * 60} total</Text>";
+  const preamble = "const [people] = useState(3);\n\n";
+  const heading = "# {people}";
+  const source = preamble + heading + " people\n\n<Text>{people * 60} total</Text>";
   const { snapshots } = streamAll(source);
   assert.equal(snapshots[0]?.offset, (preamble + heading).length);
   assert.ok(snapshots.every(frame => frame.value.startsWith("3")));
@@ -161,7 +161,7 @@ test("A generated heading waits for a complete first value instead of mounting a
     }
   }
   assert.equal(closeStreamingMdx("### Calculate $100").closed, "### Calculate $100");
-  assert.equal(closeStreamingMdx("## Total {people.value}").closed, "## Total {people.value}");
+  assert.equal(closeStreamingMdx("## Total {people}").closed, "## Total {people}");
 });
 
 test("Interactive tags never expose a guessed value, action or enabled state before the opening tag closes", () => {
@@ -180,8 +180,8 @@ test("Interactive tags never expose a guessed value, action or enabled state bef
     }
     assert.equal(closeStreamingMdx(source).closed, source);
   }
-  const mdx = "export const n = signal(3);\n\n# {n.value} guests\n\n" +
-    '<Slider min={1} max={6} value={n.value} onChange={v=>n.set(v)} />';
+  const mdx = "const [n, setN] = useState(3);\n\n# {n} guests\n\n" +
+    '<Slider min={1} max={6} value={n} onChange={setN} />';
   const { snapshots, tree } = streamAll(mdx);
   const first = snapshots.find(s => s.payload.code.includes('"slider"'));
   assert.equal(first?.offset, mdx.length);

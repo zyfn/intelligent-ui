@@ -57,7 +57,7 @@ export const hostComponents: ComponentRegistry = {
 
 ### Step 2: Inject the Prompt Schema
 
-Generate a compact, deterministic system prompt straight from the 32-primitive SSOT and your registered host components (automatically hiding `internalProps` and `internal: true` helper components while documenting flat-first `<Card>` and color discipline):
+Generate a compact, deterministic system prompt straight from the 32-primitive SSOT and your registered host components (automatically hiding `internalProps` and `internal: true` helper components while documenting `<Card>` and color discipline):
 
 ```ts
 const systemPrompt = generateSystemPromptSchema({
@@ -126,7 +126,7 @@ struct MessageCardView: View {
 
 `IntelligentUIView` handles the entire lifecycle out of the box:
 - Pre-warmed singleton `JavaScriptCoreSandbox` execution (~0.5–1 ms per frame)
-- Monotonic `payload.generation` updates via `updateGeneration` (**100% true incremental Tree Diff**, zero flicker, preserved local `signal()` state)
+- Monotonic `payload.generation` updates via `updateGeneration` (**100% true incremental Tree Diff**, zero flicker, preserved local React `useState()` state)
 - Automatic Light/Dark, Dynamic Type, `horizontalSizeClass`, and `Locale` syncing via `updateHostContext`
 - Interactive callback routing (`onCallback`), optional live program state updates (`onProgramStateChange`), async tool hydration (`componentResults`), and deterministic sandbox unmount on disappear
 

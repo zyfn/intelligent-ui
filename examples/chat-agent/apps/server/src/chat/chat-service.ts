@@ -1,15 +1,15 @@
 import { createUISession } from "@intelligent-ui/compiler";
 import type { ComponentResultEnvelope } from "@intelligent-ui/protocol";
-import { AGENT_COMPONENTS } from "../openui/components.mjs";
-import { formatClientContext, sanitizeClientContext } from "../openui/prompt.mjs";
+import { AGENT_COMPONENTS } from "../ui/components.mjs";
+import { formatClientContext, sanitizeClientContext } from "../ui/prompt.mjs";
 import { randomUUID } from "node:crypto";
-import type { ChatMessage, ChatStreamEvent } from "@open-ui-pi/chat-contract";
-import { config } from "@open-ui-pi/config";
+import type { ChatMessage, ChatStreamEvent } from "@chat-agent/chat-contract";
+import { config } from "@chat-agent/config";
 import { RequestError, safeErrorMessage } from "../errors";
 import { sessionSnapshot, type RuntimeChatSession } from "../sessions/chat-session";
 import type { SessionStore } from "../sessions/session-store";
 import type { AssistantAgentFactory } from "../agent/create-agent";
-import { presentationContext } from "../openui/presentation";
+import { presentationContext } from "../ui/presentation";
 import { extractComponentResults } from "../tools/mcp-tool-bridge.mjs";
 
 /** Runs one conversational turn. It owns no HTTP response or client event format. */
@@ -30,7 +30,7 @@ export class ChatService {
     const agent = session.agent ??= this.createAgent({ id: session.id, messages: session.agentMessages, modelId: session.modelId });
     const programId = randomUUID();
     const ui = createUISession({ programId, components: AGENT_COMPONENTS, onlyWhenRichUI: true,
-      validateInitialRender: true, failOnRenderAnomaly: true, fallbackOnError: false });
+      validateInitialRender: true, failOnRenderAnomaly: true, fallbackOnError: true });
     if (Object.keys(session.componentResults).length > 0) {
       ui.setComponentResults(session.componentResults);
     }

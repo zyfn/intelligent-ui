@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createImageSearchTool } from "../src/tools/images/tools";
 import { createWikimediaClient } from "../src/tools/images/client";
-import { loadConfig, workspaceRoot } from "@open-ui-pi/config";
+import { loadConfig, workspaceRoot } from "@chat-agent/config";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseEnv } from "node:util";

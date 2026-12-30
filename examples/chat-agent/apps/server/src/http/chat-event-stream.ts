@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { ServerResponse } from "node:http";
-import type { ChatStreamEvent } from "@open-ui-pi/chat-contract";
+import type { ChatStreamEvent } from "@chat-agent/chat-contract";
 
 export type ChatStreamProtocol = "native-sse" | "ag-ui";
 

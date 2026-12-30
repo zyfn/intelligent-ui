@@ -1,4 +1,4 @@
-import type { ChatModelCatalog, ChatSession } from "@open-ui-pi/chat-contract";
+import type { ChatModelCatalog, ChatSession } from "@chat-agent/chat-contract";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, init);

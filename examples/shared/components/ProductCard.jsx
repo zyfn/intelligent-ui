@@ -1,7 +1,9 @@
 (props) => {
   const rawId = props.id !== undefined && props.id !== null ? String(props.id).trim() : "";
   const resolved = useComponentResult(rawId);
-  const localeIsZh = Boolean(locale && locale.value && String(locale.value).toLowerCase().startsWith("zh"));
+  const { locale } = useHostContext();
+  const dispatch = useAction();
+  const localeIsZh = Boolean(locale && String(locale).toLowerCase().startsWith("zh"));
   if (resolved.status === "pending") {
     return (
       <Card variant="default">
@@ -18,14 +20,14 @@
   const ref = resolved.state && typeof resolved.state === "object" && !Array.isArray(resolved.state) ? resolved.state : null;
   if (!ref) return null;
 
-  const resolvedTitle = ref.title !== undefined && ref.title !== null
+  const resolvedTitle = ref.title != null
     ? String(ref.title).trim()
-    : (ref.name !== undefined && ref.name !== null ? String(ref.name).trim() : "");
-  const resolvedSubtitle = ref.subtitle !== undefined ? ref.subtitle : ref.address;
+    : (ref.name != null ? String(ref.name).trim() : "");
+  const resolvedSubtitle = ref.subtitle != null ? ref.subtitle : ref.address;
   const resolvedDescription = ref.description;
   const badgeText = ref.badge ? String(ref.badge).trim() : "";
 
-  const rawImg = ref.image !== undefined ? ref.image : ref.imageUrl;
+  const rawImg = ref.image != null ? ref.image : ref.imageUrl;
   const imgObj = typeof rawImg === "string"
     ? { src: rawImg, alt: resolvedTitle }
     : (rawImg && typeof rawImg === "object"
@@ -44,9 +46,11 @@
   const hasPrice = Boolean(priceObj && priceObj.amount !== undefined && priceObj.amount !== null && String(priceObj.amount).trim() !== "");
   if (!resolvedTitle && !hasImg && !hasPrice) return null;
 
+  const isSafeUrl = (u) => Boolean(u && (/^https?:\/\//i.test(u) || (u.startsWith("/") && !u.startsWith("//") && !u.startsWith("/\\"))));
   const refActionUrl = (ref.bookingUrl || ref.url) ? String(ref.bookingUrl || ref.url).trim() : "";
   const rawAction = ref.action && typeof ref.action === "object" ? ref.action : null;
-  const actionUrl = (rawAction && rawAction.url ? String(rawAction.url).trim() : "") || refActionUrl;
+  const rawActionUrl = (rawAction && rawAction.url ? String(rawAction.url).trim() : "") || refActionUrl;
+  const actionUrl = isSafeUrl(rawActionUrl) ? rawActionUrl : "";
   const actionLabel = (rawAction && rawAction.label ? String(rawAction.label).trim() : "")
     || (actionUrl ? (isZh ? "查看详情" : "Open") : ((rawAction && rawAction.message) ? (isZh ? "详情" : "Details") : ""));
   const actionMsg = (rawAction && rawAction.message ? String(rawAction.message).trim() : "")
@@ -55,7 +59,6 @@
   const actionEnvelope = actionUrl
     ? { type: "open_url", payload: { url: actionUrl } }
     : { type: "issue_new_turn", payload: { message: actionMsg || (isZh ? ("了解更多关于 " + String(resolvedTitle || "")) : ("Tell me more about " + String(resolvedTitle || ""))) } };
-  const dispatch = useAction();
 
   const rawTags = Array.isArray(ref.tags) ? ref.tags : [];
   const tags = [];

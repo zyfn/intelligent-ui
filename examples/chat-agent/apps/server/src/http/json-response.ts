@@ -12,10 +12,16 @@ export async function readJsonBody(request: IncomingMessage): Promise<unknown> {
   for await (const chunk of request) {
     const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     length += bytes.length;
-    if (length > 100_000) throw new Error("请求内容过长");
+    if (length > 100_000) throw new RequestError(413, "请求内容过长。");
     chunks.push(bytes);
   }
-  return JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
+  const raw = Buffer.concat(chunks).toString("utf8");
+  if (!raw) return {};
+  try {
+    return JSON.parse(raw);
+  } catch {
+    throw new RequestError(400, "请求体不是有效的 JSON。");
+  }
 }
 
 export function sendRequestError(response: ServerResponse, error: unknown): void {

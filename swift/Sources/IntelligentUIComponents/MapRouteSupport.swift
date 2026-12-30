@@ -434,12 +434,16 @@ final class MapRouteResolver: ObservableObject {
     }
 
     private func insert(_ coords: [MapRouteCoord], for key: LegKey) {
+        if let existing = cache.removeValue(forKey: key) {
+            cachedVertices = max(0, cachedVertices - existing.count)
+            cacheOrder.removeAll { $0 == key }
+        }
         cache[key] = coords
         cacheOrder.append(key)
         cachedVertices += coords.count
         while cacheOrder.count > Self.maximumCachedLegs || cachedVertices > Self.maximumCachedVertices {
             if let evicted = cache.removeValue(forKey: cacheOrder.removeFirst()) {
-                cachedVertices -= evicted.count
+                cachedVertices = max(0, cachedVertices - evicted.count)
             }
         }
     }

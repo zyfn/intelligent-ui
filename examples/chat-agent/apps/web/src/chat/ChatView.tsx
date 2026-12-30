@@ -37,6 +37,9 @@ export function ChatView() {
             threadId = event.threadId;
             publishFrame(threadId, undefined);
           }
+          if (event.type === "RUN_ERROR") {
+            publishFrame(threadId, undefined);
+          }
           if (event.type === "CUSTOM" && event.name === "ui_program") {
             publishFrame(threadId, event.value.uiProgram);
           } else yield event;

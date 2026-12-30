@@ -1,4 +1,4 @@
 import { writeFileSync } from "node:fs";
-import { SYSTEM_PROMPT } from "../apps/server/src/openui/prompt.mjs";
+import { SYSTEM_PROMPT } from "../apps/server/src/ui/prompt.mjs";
 
-writeFileSync(new URL("../contracts/openui/prompt.txt", import.meta.url), SYSTEM_PROMPT + "\n");
+writeFileSync(new URL("../contracts/intelligent-ui/prompt.txt", import.meta.url), SYSTEM_PROMPT + "\n");

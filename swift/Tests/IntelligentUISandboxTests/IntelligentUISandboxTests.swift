@@ -123,7 +123,7 @@ func fixture03AsyncHydrationInJSC() async throws {
     #expect(failedMd.contains("Error: tool_failed"))
 }
 
-@Test("Fixture 04 preserves named signal state across streaming chunks and drops stale generations")
+@Test("Fixture 04 preserves keyed React state across streaming chunks and drops stale generations")
 func fixture04StreamingRecoveryInJSC() async throws {
     struct CompiledChunks: Decodable {
         let chunks: [UIProgramPayload]
@@ -142,7 +142,7 @@ func fixture04StreamingRecoveryInJSC() async throws {
     store = await controller.dispatchCallback(callbackId: cb, args: [.number(900)])
     #expect(store.exportMarkdown().contains("Limit: 900"))
 
-    // Chunk 2 inserts a new `sortBy` signal ABOVE `budget` -> `budget` stays 900!
+    // Chunk 2 inserts a new `sortBy` useState ABOVE `budget` -> `budget` stays 900!
     store = await controller.load(payload: compiled.chunks[1])
     #expect(store.exportMarkdown().contains("Limit: 900 | Sort: rating"))
 
@@ -173,8 +173,10 @@ func jscStateQuotaAndLruEviction() async {
     let sandbox = JavaScriptCoreSandbox(queueLabel: "test.quota.lru")
 
     let oversizedCode = """
-    const big = __iui.signal("x".repeat(9000), "big");
-    __iui.render(() => __iui.jsx("text", null, String(big.value.length)));
+    __iui.render(function Program() {
+      const [big] = __iui.useState("x".repeat(9000), { key: "big" });
+      return __iui.jsx("text", null, String(big.length));
+    }, "useState:big");
     """
     let quotaRes = await sandbox.mount(contextId: "ctx-oversized", code: oversizedCode)
     #expect(quotaRes.error?.code == "STATE_MAX_BYTES")
@@ -213,14 +215,17 @@ func watchdogTimeoutRecyclesWorkerVM() async {
     #expect(store.exportMarkdown() == "recovered")
 }
 
-@Test("ProgramSessionController.updateHostContext updates __iui.theme, breakpoint, and locale without resetting signals")
+@Test("ProgramSessionController.updateHostContext updates useHostContext without resetting React state")
 func updateHostContextPreservesSignals() async throws {
     let code = """
-    const count = __iui.signal(1, "count");
-    __iui.render(() => __iui.jsx("col", null,
-      __iui.jsx("text", null, "Theme=" + __iui.theme + "|BP=" + __iui.breakpoint + "|Locale=" + __iui.locale + "|Count=" + count.value),
-      __iui.jsx("button", { label: "Inc", onClick: () => count.set(count.value + 1) })
-    ));
+    __iui.render(function Program() {
+      const [count, setCount] = __iui.useState(1, { key: "count" });
+      const ctx = __iui.useHostContext();
+      return __iui.jsx("col", null,
+        __iui.jsx("text", null, "Theme=" + ctx.theme + "|BP=" + ctx.breakpoint + "|Locale=" + ctx.locale + "|Count=" + count),
+        __iui.jsx("button", { label: "Inc", onClick: () => setCount(c => c + 1) })
+      );
+    }, "useState:count");
     """
     let payload = UIProgramPayload(
         programId: "host-ctx-test",
@@ -237,7 +242,7 @@ func updateHostContextPreservesSignals() async throws {
     )
     #expect(store.exportMarkdown().contains("Theme=light|BP=compact|Locale=en-US|Count=1"))
 
-    // Mutate signal state to 2
+    // Mutate state to 2
     let btn = try #require(store.findElements(ofType: "button").first)
     let cbId = try #require(btn.props["onClick"]?.callbackId)
     store = await controller.dispatchCallback(callbackId: cbId, args: [])
@@ -248,18 +253,20 @@ func updateHostContextPreservesSignals() async throws {
     #expect(store.exportMarkdown().contains("Theme=dark|BP=regular|Locale=fr-FR|Count=2"))
 }
 
-@Test("ProgramSessionController.exportProgramState returns live updated signals and surfaces anomalies without blanking valid trees")
+@Test("ProgramSessionController.exportProgramState returns live flat programState and surfaces anomalies without blanking valid trees")
 func exportProgramStateAndAnomaliesInJSC() async throws {
     let code = """
-    const passport = __iui.signal(false, "passport");
-    const adapter = __iui.signal(false, "adapter");
-    const broken = __iui.signal(false, "broken");
-    __iui.render(() => __iui.jsx("col", null,
-      __iui.jsx("checkbox", { label: "Passport", checked: passport.value, onChange: (v) => passport.set(!!v) }),
-      __iui.jsx("checkbox", { label: "Adapter", checked: adapter.value, onChange: (v) => adapter.set(!!v) }),
-      __iui.jsx("text", null, broken.value ? "Duration: NaN hours" : "Ready"),
-      __iui.jsx("button", { label: "TriggerNaN", onClick: () => broken.set(true) })
-    ));
+    __iui.render(function Program() {
+      const [passport, setPassport] = __iui.useState(false, { key: "passport" });
+      const [adapter, setAdapter] = __iui.useState(false, { key: "adapter" });
+      const [broken, setBroken] = __iui.useState(false, { key: "broken" });
+      return __iui.jsx("col", null,
+        __iui.jsx("checkbox", { label: "Passport", checked: passport, onChange: (v) => setPassport(!!v) }),
+        __iui.jsx("checkbox", { label: "Adapter", checked: adapter, onChange: (v) => setAdapter(!!v) }),
+        __iui.jsx("text", null, broken ? "Duration: NaN hours" : "Ready"),
+        __iui.jsx("button", { label: "TriggerNaN", onClick: () => setBroken(true) })
+      );
+    }, "useState:passport,useState:adapter,useState:broken");
     """
     let payload = UIProgramPayload(
         programId: "state-loopback-test",
@@ -272,31 +279,29 @@ func exportProgramStateAndAnomaliesInJSC() async throws {
 
     var store = await controller.load(payload: payload)
     let initialSnapshot = await controller.exportProgramState()
-    let initialSignals = try #require(initialSnapshot[ProgramStateLimits.signalStorageKey]?.objectValue)
-    #expect(initialSignals["passport"] == .bool(false))
-    #expect(initialSignals["adapter"] == .bool(false))
+    #expect(initialSnapshot["passport"] == .bool(false))
+    #expect(initialSnapshot["adapter"] == .bool(false))
     #expect(await controller.lastAnomalies.isEmpty)
 
-    // Toggle first checkbox -> exportProgramState() reflects live updated signal immediately!
+    // Toggle first checkbox -> exportProgramState() reflects live updated state immediately!
     let checkboxes = store.findElements(ofType: "checkbox")
     let passportCb = try #require(checkboxes.first?.props["onChange"]?.callbackId)
     store = await controller.dispatchCallback(callbackId: passportCb, args: [.bool(true)])
 
     let updatedSnapshot = await controller.exportProgramState()
-    let updatedSignals = try #require(updatedSnapshot[ProgramStateLimits.signalStorageKey]?.objectValue)
-    #expect(updatedSignals["passport"] == .bool(true))
-    #expect(updatedSignals["adapter"] == .bool(false))
+    #expect(updatedSnapshot["passport"] == .bool(true))
+    #expect(updatedSnapshot["adapter"] == .bool(false))
 
-    // Round-trip restore into a fresh controller preserves the exported programState cleanly
+    // Round-trip restore into a fresh controller preserves the exported flat programState cleanly
     let restoredController = ProgramSessionController(
         contextId: "loopback-restored",
         sandbox: sandbox,
         initialProgramState: updatedSnapshot
     )
     _ = await restoredController.load(payload: payload)
-    let restoredSignals = try #require(await restoredController.exportProgramState()[ProgramStateLimits.signalStorageKey]?.objectValue)
-    #expect(restoredSignals["passport"] == .bool(true))
-    #expect(restoredSignals["adapter"] == .bool(false))
+    let restoredState = await restoredController.exportProgramState()
+    #expect(restoredState["passport"] == .bool(true))
+    #expect(restoredState["adapter"] == .bool(false))
 
     // Trigger NaN output -> runtime reports anomaly while preserving valid rendered tree (Stale-While-Error)!
     let btn = try #require(store.findElements(ofType: "button").first)
@@ -330,17 +335,28 @@ func sandboxHardeningAndRecoveryRegressions() async throws {
     )
     #expect(mutateProbe.succeeded == false)
 
+    // Verify __IUI_SANDBOX__ is detached from globalThis inside JSC realm
+    let bridgeHidden = await sandbox.evaluateSecurityProbe(
+        #"if (typeof globalThis.__IUI_SANDBOX__ !== "undefined") { throw new Error("bridge still exposed"); }"#
+    )
+    #expect(bridgeHidden.succeeded == true)
+
     // P1-8: Concurrent load + updateComponentResults must not drop componentResults or duplicate roots
-    let asyncCode = """
-    __iui.render(() => {
-      const d = __iui.useComponentResult("weather");
-      return __iui.jsx("text", null, d.status === "resolved" ? "Temp=" + d.state.temp : "Loading");
-    });
-    """
     let asyncPayload = UIProgramPayload(
         programId: "concurrent-async",
         generation: 1,
-        code: asyncCode,
+        code: """
+        const { WeatherReadout } = __iui.components;
+        __iui.render(() => __iui.jsx(WeatherReadout, null));
+        """,
+        definitions: [
+            "WeatherReadout": """
+            return () => {
+              const d = __iui.useComponentResult("weather");
+              return __iui.jsx("text", null, d.status === "resolved" ? "Temp=" + d.state.temp : "Loading");
+            };
+            """
+        ],
         componentResults: ["weather": .pending],
         fallbackMarkdown: "Loading"
     )
@@ -354,13 +370,16 @@ func sandboxHardeningAndRecoveryRegressions() async throws {
     #expect(finalStore.rootIds.count == 1)
     #expect(finalStore.exportMarkdown().contains("Temp=22"))
 
-    // P1-9: Evicting contextId via 32-context LRU triggers transparent auto-remount preserving saved signals!
+    // P1-9: Evicting contextId via 32-context LRU triggers transparent auto-remount preserving saved state!
     let counterCode = """
-    const count = __iui.signal(1, "count");
-    __iui.render(() => __iui.jsx("col", null,
-      __iui.jsx("text", null, "C=" + count.value + "|T=" + __iui.theme),
-      __iui.jsx("button", { label: "+", onClick: () => count.set(count.value + 1) })
-    ));
+    __iui.render(function Program() {
+      const [count, setCount] = __iui.useState(1, { key: "count" });
+      const ctx = __iui.useHostContext();
+      return __iui.jsx("col", null,
+        __iui.jsx("text", null, "C=" + count + "|T=" + ctx.theme),
+        __iui.jsx("button", { label: "+", onClick: () => setCount(c => c + 1) })
+      );
+    }, "useState:count");
     """
     let counterPayload = UIProgramPayload(
         programId: "evict-recovery",
@@ -399,7 +418,8 @@ func sandboxHardeningAndRecoveryRegressions() async throws {
             "HotelTag": """
             return (props) => {
               const d = __iui.useComponentResult(props.id);
-              return __iui.jsx("text", null, String(d.state && d.state.title) + "|" + String(d.state && d.state.bookUrl) + "|" + __iui.theme);
+              const ctx = __iui.useHostContext();
+              return __iui.jsx("text", null, String(d.state && d.state.title) + "|" + String(d.state && d.state.bookUrl) + "|" + ctx.theme);
             };
             """
         ],
@@ -437,25 +457,31 @@ func sandboxHardeningAndRecoveryRegressions() async throws {
     sepStore = await sepCtrl.updateHostContext(HostContext(theme: .dark))
     #expect(sepStore.exportMarkdown().contains("West Lake Villa|https://book.example/h1|dark"))
 
-    // Single-channel useComponentResult(id) in Apple JSC: pending -> resolved -> failed + fail-closed unknown ID
+    // Single-channel useComponentResult(id) inside trusted host definitions in Apple JSC
     let resolvedPayload = UIProgramPayload(
         programId: "swift-use-app-data",
         generation: 1,
         code: """
-        __iui.render(() => {
-          const a = __iui.useComponentResult("p-async");
-          const s = __iui.useComponentResult("h1");
-          const u = __iui.useComponentResult("unknown-id");
-          const aStr = a.status === "pending"
-            ? "P"
-            : a.status === "resolved"
-              ? "R:" + String(a.state.title) + ":" + String(a.state.url)
-              : "F:" + String(a.code);
-          const sStr = s.status === "resolved" ? String(s.state.title) : s.status;
-          const uStr = u.status + ":" + String(u.code);
-          return __iui.jsx("text", null, aStr + "|" + sStr + "|" + uStr);
-        });
+        const { StatusProbe } = __iui.components;
+        __iui.render(() => __iui.jsx(StatusProbe, null));
         """,
+        definitions: [
+            "StatusProbe": """
+            return () => {
+              const a = __iui.useComponentResult("p-async");
+              const s = __iui.useComponentResult("h1");
+              const u = __iui.useComponentResult("unknown-id");
+              const aStr = a.status === "pending"
+                ? "P"
+                : a.status === "resolved"
+                  ? "R:" + String(a.state.title) + ":" + String(a.state.url)
+                  : "F:" + String(a.code);
+              const sStr = s.status === "resolved" ? String(s.state.title) : s.status;
+              const uStr = u.status + ":" + String(u.code);
+              return __iui.jsx("text", null, aStr + "|" + sStr + "|" + uStr);
+            };
+            """
+        ],
         componentResults: [
             "p-async": .pending,
             "h1": .resolved(state: ["title": .string("Sync Hotel")])
@@ -473,8 +499,139 @@ func sandboxHardeningAndRecoveryRegressions() async throws {
     ])
     #expect(resStore.exportMarkdown() == "R:West Lake:https://guide.example/wl|Sync Hotel|failed:unavailable")
 
+    // Monotonic merge: stale pending must never downgrade resolved state
+    resStore = await resCtrl.updateComponentResults(["p-async": .pending])
+    #expect(resStore.exportMarkdown() == "R:West Lake:https://guide.example/wl|Sync Hotel|failed:unavailable")
+
     resStore = await resCtrl.updateComponentResults([
         "p-async": .failed(code: .toolFailed, retryable: true)
     ])
     #expect(resStore.exportMarkdown() == "F:tool_failed|Sync Hotel|failed:unavailable")
+
+    // Top-level LLM code cannot access useComponentResult, useEffect, createContext, ErrorBoundary, or open_url in Apple JSC
+    let llmCapRes = await sandbox.mount(
+        contextId: "swift-llm-cap",
+        code: """
+        __iui.render(() => __iui.jsx("text", null, [
+          typeof __iui.useComponentResult,
+          typeof __iui.useEffect,
+          typeof __iui.createContext,
+          typeof __iui.ErrorBoundary
+        ].join("|")));
+        """
+    )
+    #expect(llmCapRes.error == nil)
+    var capStore = VirtualNodeStore()
+    capStore.apply(llmCapRes.ops, generation: 1)
+    #expect(capStore.exportMarkdown() == "undefined|undefined|undefined|undefined")
+    #expect(await sandbox.exportProgramState(contextId: "swift-llm-cap") != nil)
+    await sandbox.unmount(contextId: "swift-llm-cap")
+    #expect(await sandbox.exportProgramState(contextId: "swift-llm-cap") == nil)
+}
+
+@Test("React 19 kernel in real Apple JavaScriptCore supports Hooks, Context, ErrorBoundary, hookSignature reorder, safe(), and EFFECT_LOOP_EXCEEDED")
+func react19KernelParityInJSC() async throws {
+    let sandbox = JavaScriptCoreSandbox(queueLabel: "test.react19.jsc")
+
+    // 1. Host component using createContext, useContext, useReducer, useEffect (+ cleanup), useMemo, useRef, ErrorBoundary
+    let hostPayload = UIProgramPayload(
+        programId: "react19-host-suite",
+        generation: 1,
+        code: """
+        const { Suite } = __iui.components;
+        __iui.render(() => __iui.jsx(Suite, null));
+        """,
+        definitions: [
+            "Suite": """
+            const { useState, useMemo, useRef, useReducer, useEffect, createContext, useContext, ErrorBoundary, jsx } = __iui;
+            const ThemeTag = createContext("default");
+            function Child() {
+              const tag = useContext(ThemeTag);
+              return jsx("text", null, "Ctx=" + tag);
+            }
+            function Bomb({ crash }) {
+              if (crash) throw new Error("boom");
+              return jsx("text", null, "Bomb=ok");
+            }
+            return function Suite() {
+              const [crash, setCrash] = useState(true);
+              const [val, dispatch] = useReducer((s, a) => s + a, 10);
+              const renders = useRef(0);
+              renders.current += 1;
+              const doubled = useMemo(() => val * 2, [val]);
+              const [effectRan, setEffectRan] = useState(0);
+              useEffect(() => {
+                setEffectRan(1);
+                return () => {};
+              }, []);
+              return jsx(ThemeTag.Provider, { value: "obsidian" },
+                jsx("col", null,
+                  jsx(Child, null),
+                  jsx("text", null, "Val=" + val + "|Doubled=" + doubled + "|Eff=" + effectRan + "|Renders=" + (renders.current >= 1)),
+                  jsx(ErrorBoundary, { resetKey: crash, fallback: jsx("text", null, "Boundary=caught") },
+                    jsx(Bomb, { crash })
+                  ),
+                  jsx("button", { label: "Add5", onClick: () => dispatch(5) }),
+                  jsx("button", { label: "Heal", onClick: () => setCrash(false) })
+                )
+              );
+            };
+            """
+        ],
+        fallbackMarkdown: "fallback"
+    )
+    let ctrl = ProgramSessionController(contextId: "react19-host", sandbox: sandbox)
+    var store = await ctrl.load(payload: hostPayload)
+    let md1 = store.exportMarkdown()
+    #expect(md1.contains("Ctx=obsidian"))
+    #expect(md1.contains("Val=10|Doubled=20|Eff=1|Renders=true"))
+    #expect(md1.contains("Boundary=caught"))
+
+    let addBtn = try #require(store.findElements(ofType: "button").first { $0.props["label"] == .string("Add5") })
+    store = await ctrl.dispatchCallback(callbackId: try #require(addBtn.props["onClick"]?.callbackId), args: [])
+    #expect(store.exportMarkdown().contains("Val=15|Doubled=30"))
+
+    let healBtn = try #require(store.findElements(ofType: "button").first { $0.props["label"] == .string("Heal") })
+    store = await ctrl.dispatchCallback(callbackId: try #require(healBtn.props["onClick"]?.callbackId), args: [])
+    #expect(store.exportMarkdown().contains("Bomb=ok"))
+    await ctrl.unmount()
+
+    // 2. Infinite useEffect loop aborts cleanly with EFFECT_LOOP_EXCEEDED without committing ops
+    let loopRes = await sandbox.mount(
+        contextId: "react19-loop",
+        code: """
+        const { Looper } = __iui.components;
+        __iui.render(() => __iui.jsx(Looper, null));
+        """,
+        definitions: [
+            "Looper": """
+            const { useState, useEffect, jsx } = __iui;
+            return function Looper() {
+              const [n, setN] = useState(0);
+              useEffect(() => { setN(v => v + 1); });
+              return jsx("text", null, String(n));
+            };
+            """
+        ]
+    )
+    #expect(loopRes.error?.code == "EFFECT_LOOP_EXCEEDED")
+    #expect(loopRes.ops.isEmpty)
+
+    // 3. __iui.safe() isolates expression errors while preserving adjacent sibling nodes
+    let safeRes = await sandbox.mount(
+        contextId: "react19-safe",
+        code: """
+        __iui.render(function Program() {
+          const bad = undefined;
+          return __iui.jsx("col", null,
+            __iui.safe(() => __iui.jsx("text", null, bad.missing.prop), null),
+            __iui.jsx("text", null, "SiblingSurvived")
+          );
+        }, "");
+        """
+    )
+    #expect(safeRes.error == nil)
+    var safeStore = VirtualNodeStore()
+    safeStore.apply(safeRes.ops, generation: 1)
+    #expect(safeStore.exportMarkdown() == "SiblingSurvived")
 }

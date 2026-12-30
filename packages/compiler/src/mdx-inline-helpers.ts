@@ -23,7 +23,7 @@ export function extractDeclaredIdentifiers(jsBlocks: readonly string[]): Set<str
     while ((m = destructRe.exec(block)) !== null) {
       const inner = m[1] ?? "";
       for (const part of inner.split(",")) {
-        const cleaned = part.trim().split(/[:=]/).pop()?.trim().replace(/^\.\.\./, "");
+        const cleaned = part.trim().split("=")[0]?.split(":").pop()?.trim().replace(/^\.\.\./, "");
         if (cleaned && /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(cleaned)) {
           ids.add(cleaned);
         }

@@ -1,5 +1,6 @@
 import { PRIMITIVE_BY_TAG } from "./primitives.js";
 import type { PatchOp, PropValue } from "./types.js";
+import { FORBIDDEN_STATE_KEYS } from "./validators.js";
 
 export interface VirtualElementNode {
   readonly kind: "element";
@@ -199,6 +200,7 @@ export class VirtualNodeStore {
         }
         case 5: {
           const [, id, propName, value] = op;
+          if (FORBIDDEN_STATE_KEYS.has(propName)) break;
           const node = this.nodes.get(id);
           if (node && node.kind === "element") {
             if (value === null) {
@@ -321,28 +323,16 @@ export class VirtualNodeStore {
         return text ? `${"#".repeat(level)} ${text}` : "";
       }
       case "text": {
-        const hasChildElements = node.children.some((c) => this.nodes.get(c)?.kind === "element");
-        if (hasChildElements) {
-          const text = node.children
-            .map((c) => {
-              const child = this.nodes.get(c);
-              if (child?.kind === "element" && child.type === "text") {
-                return this.collectPlainText(c, new Set(visited));
-              }
-              return this.renderMarkdownNode(c, visited);
-            })
-            .join("")
-            .trim();
-          if (!text) return "";
-          if (node.props.strong === true) return `**${text}**`;
-          if (node.props.italic === true) return `*${text}*`;
-          return text;
-        }
-        const text = childParts().join("").trim();
+        const text = node.children
+          .map((c) => this.renderMarkdownNode(c, visited))
+          .join("")
+          .trim();
         if (!text) return "";
-        if (node.props.strong === true) return `**${text}**`;
-        if (node.props.italic === true) return `*${text}*`;
-        return text;
+        let out = text;
+        if (node.props.lineThrough === true) out = `~~${out}~~`;
+        if (node.props.italic === true) out = `*${out}*`;
+        if (node.props.strong === true) out = `**${out}**`;
+        return out;
       }
       case "badge": {
         const text = childParts().join("").trim();
@@ -353,8 +343,8 @@ export class VirtualNodeStore {
         return (propText || childParts().join("")).trim();
       }
       case "label_omit_decorative": {
-        const label = typeof node.props.label === "string" ? node.props.label : childParts().join("");
-        return label.trim();
+        const rawLabel = typeof node.props.label === "string" ? node.props.label.trim() : "";
+        return rawLabel || childParts().join(" ").trim();
       }
       case "input_value": {
         const val =
@@ -412,7 +402,9 @@ export class VirtualNodeStore {
           }))
           .filter((c) => c.key.length > 0);
         if (parsedCols.length === 0) return "";
-        const header = `| ${parsedCols.map((c) => c.label).join(" | ")} |`;
+        const escapeCell = (raw: string): string =>
+          raw.replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
+        const header = `| ${parsedCols.map((c) => escapeCell(c.label)).join(" | ")} |`;
         const sep = `| ${parsedCols.map(() => "---").join(" | ")} |`;
         const lines = [header, sep];
         for (const row of rows) {
@@ -420,16 +412,24 @@ export class VirtualNodeStore {
             const rec = row as Record<string, PropValue>;
             const cells = parsedCols.map((c) => {
               const v = rec[c.key];
-              return v === null || v === undefined ? "" : String(v);
+              return v === null || v === undefined ? "" : escapeCell(String(v));
             });
             lines.push(`| ${cells.join(" | ")} |`);
           }
+        }
+        if (lines.length === 2 && typeof node.props.emptyLabel === "string" && node.props.emptyLabel.trim()) {
+          return `${lines.join("\n")}\n\n${node.props.emptyLabel.trim()}`;
         }
         return lines.join("\n");
       }
       case "image_alt": {
         const alt = typeof node.props.alt === "string" ? node.props.alt.trim() : "";
-        return alt ? `![${alt}]` : "";
+        if (alt) return `![${alt}]`;
+        if (node.type === "svg") {
+          const svgText = this.collectPlainText(id, new Set()).trim();
+          if (svgText) return svgText;
+        }
+        return "";
       }
       case "chart_summary": {
         const series = Array.isArray(node.props.series) ? node.props.series : [];

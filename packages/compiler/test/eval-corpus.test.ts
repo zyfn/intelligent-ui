@@ -78,7 +78,7 @@ const EVAL_COMPOSITES: ComponentRegistry = {
 interface Interaction {
   tag: string;
   value?: string | number | boolean;
-  signals: Record<string, unknown>;
+  state: Record<string, unknown>;
   copy: string;
   actions?: ActionEnvelope[];
 }
@@ -146,7 +146,7 @@ const VALID_CASES: readonly GoldenCase[] = [
     copy: "### Book\n\nContinue",
     nodes: { button: 1 },
     interactions: [{
-      tag: "button", signals: {}, copy: "### Book\n\nContinue",
+      tag: "button", state: {}, copy: "### Book\n\nContinue",
       actions: [{ type: "issue_new_turn", payload: { message: "Check availability" } }],
     }],
   },
@@ -156,7 +156,7 @@ const VALID_CASES: readonly GoldenCase[] = [
     copy: "Tap me",
     nodes: { pressable: 1, card: 1 },
     interactions: [{
-      tag: "pressable", signals: {}, copy: "Tap me",
+      tag: "pressable", state: {}, copy: "Tap me",
       actions: [{ type: "issue_new_turn", payload: { message: "More" } }],
     }],
   },
@@ -195,14 +195,14 @@ const VALID_CASES: readonly GoldenCase[] = [
   {
     id: "11-composite-inlining",
     mdx: '## Top Pick\n\n<OfferCard title="Tea House" subtitle="West Lake" amount={680} original={820} id="tea" />',
-    copy: "## Top Pick\n\n### Tea House\n\nWest Lake\n\n¥680 ¥820 View",
+    copy: "## Top Pick\n\n### Tea House\n\nWest Lake\n\n¥680 ~~¥820~~ View",
     nodes: {
-      card: [{ variant: "clear" }, { variant: "default" }],
+      card: [{ variant: "default" }],
       button: 1,
     },
     componentResults: OFFERS,
     interactions: [{
-      tag: "button", signals: {}, copy: "## Top Pick\n\n### Tea House\n\nWest Lake\n\n¥680 ¥820 View",
+      tag: "button", state: {}, copy: "## Top Pick\n\n### Tea House\n\nWest Lake\n\n¥680 ~~¥820~~ View",
       actions: [{ type: "open_url", payload: { url: "/api/redir/tea" } }],
     }],
   },
@@ -218,7 +218,7 @@ const VALID_CASES: readonly GoldenCase[] = [
     copy: "Done.\n\nFilter under 500 Show trains",
     nodes: { button: 2 },
     interactions: [{
-      tag: "button", signals: {}, copy: "Done.\n\nFilter under 500 Show trains",
+      tag: "button", state: {}, copy: "Done.\n\nFilter under 500 Show trains",
       actions: [{ type: "issue_new_turn", payload: { message: "Filter under 500" } }],
     }],
   },
@@ -308,7 +308,7 @@ const VALID_CASES: readonly GoldenCase[] = [
     copy: "Copy Plan",
     nodes: { button: 1, icon: [{ name: "copy" }] },
     interactions: [{
-      tag: "button", signals: {}, copy: "Copy Plan",
+      tag: "button", state: {}, copy: "Copy Plan",
       actions: [{ type: "copy", payload: { text: "Plan" } }],
     }],
   },
@@ -328,7 +328,7 @@ const VALID_CASES: readonly GoldenCase[] = [
     id: "28-unicode-chinese-mixed-mdx",
     mdx: '## 杭州周末推荐\n\n先看**核心优选**，下方附备选。\n\n<OfferCard title="满觉陇 · 桂雨山房" subtitle="西湖区" amount={650} />\n\n---\n\n> 价格仅供参考',
     copy: "## 杭州周末推荐\n\n先看**核心优选**，下方附备选。\n\n### 满觉陇 · 桂雨山房\n\n西湖区\n\n¥650\n\n> 价格仅供参考",
-    nodes: { title: 2, card: 2, divider: 1, markdown: 2 },
+    nodes: { title: 2, card: 1, divider: 1, markdown: 2 },
   },
   {
     id: "29-all-badge-colors",
@@ -346,77 +346,77 @@ const VALID_CASES: readonly GoldenCase[] = [
     nodes: { slider: [{ min: 0, max: 100, defaultValue: 50, marks: [0, 50, 100] }] },
   },
 
-  // 31-40: Interactive signals, computed(), forms, multi-control reactive filtering
+  // 31-40: Interactive React useState, derived values, forms, multi-control reactive filtering
   {
-    id: "31-signal-slider-filter",
-    mdx: 'export const maxP = signal(500);\nconst data = [{ t: "A", p: 300 }, { t: "B", p: 700 }];\nconst hits = computed(() => data.filter((x) => x.p <= maxP.value));\n## Filter\n<Slider min={100} max={1000} step={50} value={maxP.value} marks={[100, 500, 1000]} onChange={(v) => maxP.set(v)} />\n{hits.value.map((x, i) => <OfferCard key={String(i)} title={x.t} amount={x.p} />)}',
+    id: "31-usestate-slider-filter",
+    mdx: 'const [maxP, setMaxP] = useState(500);\nconst data = [{ t: "A", p: 300 }, { t: "B", p: 700 }];\nconst hits = data.filter((x) => x.p <= maxP);\n## Filter\n<Slider min={100} max={1000} step={50} value={maxP} marks={[100, 500, 1000]} onChange={setMaxP} />\n{hits.map((x, i) => <OfferCard key={String(i)} title={x.t} amount={x.p} />)}',
     copy: "## Filter\n\n500\n\n### A\n\n¥300",
-    nodes: { slider: 1, card: 2 },
+    nodes: { slider: 1, card: 1 },
     interactions: [
-      { tag: "slider", value: 700, signals: { maxP: 700 }, copy: "## Filter\n\n700\n\n### A\n\n¥300\n\n### B\n\n¥700" },
-      { tag: "slider", value: 200, signals: { maxP: 200 }, copy: "## Filter\n\n200" },
+      { tag: "slider", value: 700, state: { maxP: 700 }, copy: "## Filter\n\n700\n\n### A\n\n¥300\n\n### B\n\n¥700" },
+      { tag: "slider", value: 200, state: { maxP: 200 }, copy: "## Filter\n\n200" },
     ],
   },
   {
     id: "32-checkbox-tax-recalc",
-    mdx: 'export const tax = signal(true);\n<Card><Checkbox checked={tax.value} label="Include tax" onChange={(v) => tax.set(v)} /><Text>{"Total: " + (tax.value ? 106 : 100)}</Text></Card>',
+    mdx: 'const [tax, setTax] = useState(true);\n<Card><Checkbox checked={tax} label="Include tax" onChange={setTax} /><Text>{"Total: " + (tax ? 106 : 100)}</Text></Card>',
     copy: "- [x] Include tax\n\nTotal: 106",
     nodes: { checkbox: 1, text: 1 },
-    interactions: [{ tag: "checkbox", value: false, signals: { tax: false }, copy: "- [ ] Include tax\n\nTotal: 100" }],
+    interactions: [{ tag: "checkbox", value: false, state: { tax: false }, copy: "- [ ] Include tax\n\nTotal: 100" }],
   },
   {
     id: "33-segmented-control-switcher",
-    mdx: 'export const tab = signal("train");\n<Card><SegmentedControl options={[{ value: "train", label: "Train" }, { value: "flight", label: "Flight" }]} value={tab.value} onChange={(v) => tab.set(v)} /><Text>{tab.value === "train" ? "G44" : "CA1234"}</Text></Card>',
+    mdx: 'const [tab, setTab] = useState("train");\n<Card><SegmentedControl options={[{ value: "train", label: "Train" }, { value: "flight", label: "Flight" }]} value={tab} onChange={setTab} /><Text>{tab === "train" ? "G44" : "CA1234"}</Text></Card>',
     copy: "Train\n\nG44",
     nodes: { "segmented-control": 1, text: 1 },
-    interactions: [{ tag: "segmented-control", value: "flight", signals: { tab: "flight" }, copy: "Flight\n\nCA1234" }],
+    interactions: [{ tag: "segmented-control", value: "flight", state: { tab: "flight" }, copy: "Flight\n\nCA1234" }],
   },
   {
     id: "34-radio-group-choice",
-    mdx: 'export const pace = signal("relaxed");\n<Card><RadioGroup options={[{ value: "relaxed", label: "Relaxed" }, { value: "packed", label: "Packed" }]} value={pace.value} onChange={(v) => pace.set(v)} /><Text>{pace.value}</Text></Card>',
+    mdx: 'const [pace, setPace] = useState("relaxed");\n<Card><RadioGroup options={[{ value: "relaxed", label: "Relaxed" }, { value: "packed", label: "Packed" }]} value={pace} onChange={setPace} /><Text>{pace}</Text></Card>',
     copy: "Relaxed\n\nrelaxed",
     nodes: { "radio-group": 1, text: 1 },
-    interactions: [{ tag: "radio-group", value: "packed", signals: { pace: "packed" }, copy: "Packed\n\npacked" }],
+    interactions: [{ tag: "radio-group", value: "packed", state: { pace: "packed" }, copy: "Packed\n\npacked" }],
   },
   {
     id: "35-select-dropdown",
-    mdx: 'export const city = signal("hz");\n<Card><Select options={[{ value: "hz", label: "Hangzhou" }, { value: "sh", label: "Shanghai" }]} value={city.value} onChange={(v) => city.set(v)} /><Text>{city.value}</Text></Card>',
+    mdx: 'const [city, setCity] = useState("hz");\n<Card><Select options={[{ value: "hz", label: "Hangzhou" }, { value: "sh", label: "Shanghai" }]} value={city} onChange={setCity} /><Text>{city}</Text></Card>',
     copy: "Hangzhou\n\nhz",
     nodes: { select: 1, text: 1 },
-    interactions: [{ tag: "select", value: "sh", signals: { city: "sh" }, copy: "Shanghai\n\nsh" }],
+    interactions: [{ tag: "select", value: "sh", state: { city: "sh" }, copy: "Shanghai\n\nsh" }],
   },
   {
     id: "36-input-textarea-form",
-    mdx: 'export const name = signal("Guest");\nexport const note = signal("");\n<Card><Input value={name.value} onChange={(v) => name.set(v)} /><Textarea value={note.value} rows={2} onChange={(v) => note.set(v)} /><Text>{name.value}</Text></Card>',
+    mdx: 'const [name, setName] = useState("Guest");\nconst [note, setNote] = useState("");\n<Card><Input value={name} onChange={setName} /><Textarea value={note} rows={2} onChange={setNote} /><Text>{name}</Text></Card>',
     copy: "Guest\n\nGuest",
     nodes: { input: 1, textarea: 1, text: 1 },
     interactions: [
-      { tag: "input", value: "Ada", signals: { name: "Ada", note: "" }, copy: "Ada\n\nAda" },
-      { tag: "textarea", value: "Tea", signals: { name: "Ada", note: "Tea" }, copy: "Ada\n\nTea\n\nAda" },
+      { tag: "input", value: "Ada", state: { name: "Ada", note: "" }, copy: "Ada\n\nAda" },
+      { tag: "textarea", value: "Tea", state: { name: "Ada", note: "Tea" }, copy: "Ada\n\nTea\n\nAda" },
     ],
   },
   {
-    id: "37-date-picker-signal",
-    mdx: 'export const day = signal("2026-12-26");\n<Card><DatePicker value={day.value} onChange={(v) => day.set(v)} /><Text>{day.value}</Text></Card>',
+    id: "37-date-picker-state",
+    mdx: 'const [day, setDay] = useState("2026-12-26");\n<Card><DatePicker value={day} onChange={setDay} /><Text>{day}</Text></Card>',
     copy: "2026-12-26\n\n2026-12-26",
     nodes: { "date-picker": 1, text: 1 },
     interactions: [{
-      tag: "date-picker", value: "2027-01-02", signals: { day: "2027-01-02" }, copy: "2027-01-02\n\n2027-01-02",
+      tag: "date-picker", value: "2027-01-02", state: { day: "2027-01-02" }, copy: "2027-01-02\n\n2027-01-02",
     }],
   },
   {
-    id: "38-batch-multi-signal-reset",
-    mdx: 'export const a = signal(10);\nexport const b = signal(20);\n<Card><Text>{a.value + b.value}</Text><Button label="Reset" onClick={() => batch(() => { a.set(1); b.set(2); })} /></Card>',
+    id: "38-batch-multi-state-reset",
+    mdx: 'const [a, setA] = useState(10);\nconst [b, setB] = useState(20);\n<Card><Text>{a + b}</Text><Button label="Reset" onClick={() => { setA(1); setB(2); }} /></Card>',
     copy: "30\n\nReset",
     nodes: { button: 1, text: 1 },
-    interactions: [{ tag: "button", signals: { a: 1, b: 2 }, copy: "3\n\nReset" }],
+    interactions: [{ tag: "button", state: { a: 1, b: 2 }, copy: "3\n\nReset" }],
   },
   {
-    id: "39-computed-chain-helper",
-    mdx: 'export const nights = signal(2);\nconst base = 420;\nconst calc = (n) => n * base;\nconst total = computed(() => calc(nights.value));\n<Card><Text>{"Sum " + total.value}</Text><Button label="Add night" onClick={() => nights.set(nights.value + 1)} /></Card>',
+    id: "39-derived-chain-helper",
+    mdx: 'const [nights, setNights] = useState(2);\nconst base = 420;\nconst calc = (n) => n * base;\nconst total = calc(nights);\n<Card><Text>{"Sum " + total}</Text><Button label="Add night" onClick={() => setNights(prev => prev + 1)} /></Card>',
     copy: "Sum 840\n\nAdd night",
     nodes: { button: 1, text: 1 },
-    interactions: [{ tag: "button", signals: { nights: 3 }, copy: "Sum 1260\n\nAdd night" }],
+    interactions: [{ tag: "button", state: { nights: 3 }, copy: "Sum 1260\n\nAdd night" }],
   },
   {
     id: "40-use-action-hook",
@@ -424,7 +424,7 @@ const VALID_CASES: readonly GoldenCase[] = [
     copy: "Go",
     nodes: { button: 1 },
     interactions: [{
-      tag: "button", signals: {}, copy: "Go",
+      tag: "button", state: {}, copy: "Go",
       actions: [{ type: "issue_new_turn", payload: { message: "Next step" } }],
     }],
   },
@@ -528,13 +528,13 @@ for (const tc of VALID_CASES) {
       }));
       assert.deepEqual(segments, tc.segments);
     }
-    for (const { tag, value, signals, copy, actions } of tc.interactions ?? []) {
+    for (const { tag, value, state, copy, actions } of tc.interactions ?? []) {
       const prop = tag === "button" || tag === "pressable" ? "onClick" : "onChange";
       const callback = store.findElementsByType(tag)[0]?.props[prop];
       assert.ok(isCallbackHandle(callback), tag + "." + prop);
       const step = host.dispatchCallback(programId, callback.$cb, value === undefined ? [] : [value], true);
       applyStep(store, generation, step, copy, actions);
-      assert.deepEqual(step.programState, { "mdx-signals": signals });
+      assert.deepEqual(step.programState, state);
       if (value !== undefined) {
         const boundProp = tag === "checkbox" ? "checked" : "value";
         assert.equal(store.findElementsByType(tag)[0]?.props[boundProp], value);
@@ -557,7 +557,7 @@ for (const { id, mdx, code } of REJECTIONS) {
   });
 }
 
-test("streamed macro holds the previous frame until required props arrive, then recovers", (t) => {
+test("streamed host component holds the previous frame until required props arrive, then recovers", (t) => {
   const ui = createUISession({
     programId: "eval-stream",
     throttleMs: 0,

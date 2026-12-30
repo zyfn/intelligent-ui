@@ -6,14 +6,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AddressInfo } from "node:net";
 import type { Agent, AgentEvent } from "@earendil-works/pi-agent-core";
-import type { ChatSession } from "@open-ui-pi/chat-contract";
+import type { ChatSession } from "@chat-agent/chat-contract";
 import { ChatService } from "../src/chat/chat-service";
 import { SessionStore } from "../src/sessions/session-store";
 import { createChatRoutes } from "../src/http/chat-routes";
 
 /** Controlled Pi boundary: these tests exercise HTTP, cancellation and durable session behavior, without model calls. */
 async function fixture(t: { after: (fn: () => Promise<void>) => void }, paused = false) {
-  const directory = await mkdtemp(join(tmpdir(), "openui-chat-http-"));
+  const directory = await mkdtemp(join(tmpdir(), "iui-chat-http-"));
   const sessions = new SessionStore(directory);
   await sessions.load();
   let started!: () => void;
@@ -106,6 +106,16 @@ test("invalid input returns JSON before opening either event stream", async t =>
     assert.deepEqual(await response.json(), { error: "请输入有效的消息。" });
   }
   assert.equal(f.sessions.get(session.id)?.busy, false);
+
+  const malformed = await fetch(`${f.base}/api/sessions/${session.id}/messages`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: "{not-json",
+  });
+  assert.equal(malformed.status, 400);
+
+  const oversized = await fetch(`${f.base}/api/sessions/${session.id}/messages`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ content: "x".repeat(105_000) }),
+  });
+  assert.equal(oversized.status, 413);
 });
 
 test("disconnect aborts Pi, keeps the submitted user input and releases the session", async t => {

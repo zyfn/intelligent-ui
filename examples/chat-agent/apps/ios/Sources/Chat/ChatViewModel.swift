@@ -91,7 +91,8 @@ final class ChatViewModel: ObservableObject {
                 active = created
             }
             guard let id = active?.id else { return false }
-            try await api.sendMessage(sessionID: id, content: text, context: context) { [self] event in
+            let presentation = Self.currentPresentation()
+            try await api.sendMessage(sessionID: id, content: text, context: context, presentation: presentation) { [self] event in
                 switch event.type {
                 case "start":
                     if let user = event.user, let assistant = event.assistant { active?.messages.append(contentsOf: [user, assistant]) }
@@ -102,7 +103,7 @@ final class ChatViewModel: ObservableObject {
                        active?.messages[index].role == "assistant" {
                         let existing = active?.messages[index].uiProgram
                         if existing?.programId != program.programId || program.generation >= (existing?.generation ?? -1) {
-                            active?.messages[index].uiProgram = program
+                            active?.messages[index].uiProgram = Self.mergeStreamingProgram(existing: existing, incoming: program)
                         }
                     }
                 case "done":
@@ -129,7 +130,12 @@ final class ChatViewModel: ObservableObject {
         sessions.sort { $0.updatedAt > $1.updatedAt }
     }
 
-    func handle(_ action: ActionEnvelope) {
+    func handle(_ action: ActionEnvelope, sourceMessage: ChatMessage? = nil) {
+        handle(action, sourceMessage: sourceMessage, depth: 0)
+    }
+
+    private func handle(_ action: ActionEnvelope, sourceMessage: ChatMessage?, depth: Int) {
+        guard depth <= ActionValidator.maxFallbackDepth else { return }
         switch action.standardAction {
         case let .issueNewTurn(message, context):
             Task { _ = await send(message, context: context) }
@@ -139,11 +145,128 @@ final class ChatViewModel: ObservableObject {
             open(src)
         case let .copy(text):
             UIPasteboard.general.string = text
+        case let .share(title, text, rawURL):
+            var items: [Any] = []
+            if let title, !title.isEmpty { items.append(title) }
+            if let text, !text.isEmpty { items.append(text) }
+            if let rawURL, ActionValidator.isAllowedActionURL(rawURL),
+               let url = URL(string: rawURL, relativeTo: baseURL)?.absoluteURL,
+               let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme) {
+                items.append(url)
+            }
+            if !items.isEmpty, presentShareSheet(items: items) {
+                return
+            }
+            if let fallback = action.fallbackAction { handle(fallback, sourceMessage: sourceMessage, depth: depth + 1) }
         case let .custom(type, payload) where type == "open_citation":
-            if let raw = payload?["url"]?.stringValue { open(raw) }
+            if let raw = payload?["url"]?.stringValue {
+                open(raw)
+                return
+            }
+            if let indexStr = payload?["ref"]?.stringValue ?? payload?["index"]?.stringValue,
+               let target = Int(indexStr.split(separator: ",").first ?? ""),
+               let cited = resolveCitationURL(index: target, in: sourceMessage) {
+                open(cited)
+                return
+            }
+            if let fallback = action.fallbackAction { handle(fallback, sourceMessage: sourceMessage, depth: depth + 1) }
         default:
-            if let fallback = action.fallbackAction { handle(fallback) }
+            if let fallback = action.fallbackAction { handle(fallback, sourceMessage: sourceMessage, depth: depth + 1) }
         }
+    }
+
+    private static func currentPresentation() -> ChatPresentation {
+        let windowScene = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .first { $0.activationState == .foregroundActive }
+            ?? UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let screenWidth = Double(windowScene?.screen.bounds.width ?? 390)
+        let contentWidth = min(1600, max(240, screenWidth - 58))
+        let bodyFont = Double(UIFont.preferredFont(forTextStyle: .body).pointSize)
+        let secondaryFont = Double(UIFont.preferredFont(forTextStyle: .subheadline).pointSize)
+        return ChatPresentation(
+            contentWidth: contentWidth.rounded(),
+            bodyFontSize: min(40, max(12, bodyFont)),
+            secondaryFontSize: min(40, max(12, secondaryFont))
+        )
+    }
+
+    private static func mergeStreamingProgram(existing: UIProgramPayload?, incoming: UIProgramPayload) -> UIProgramPayload {
+        guard let existing, existing.programId == incoming.programId else { return incoming }
+        let mergedDefs: [String: String]? = {
+            if existing.definitions == nil && incoming.definitions == nil { return nil }
+            var merged = existing.definitions ?? [:]
+            if let next = incoming.definitions {
+                for (k, v) in next { merged[k] = v }
+            }
+            return merged
+        }()
+        let mergedResults: [String: ComponentResultEnvelope]? = {
+            if existing.componentResults == nil && incoming.componentResults == nil { return nil }
+            var merged = existing.componentResults ?? [:]
+            if let next = incoming.componentResults {
+                for (k, v) in next {
+                    // Never downgrade an already-resolved or failed entry back to pending during streaming.
+                    if case .pending = v, let existingResult = merged[k], existingResult != .pending { continue }
+                    merged[k] = v
+                }
+            }
+            return merged
+        }()
+        return UIProgramPayload(
+            version: incoming.version,
+            programId: incoming.programId,
+            generation: incoming.generation,
+            code: incoming.code,
+            definitions: mergedDefs,
+            componentResults: mergedResults,
+            requiredPrimitives: incoming.requiredPrimitives ?? existing.requiredPrimitives,
+            fallbackMarkdown: incoming.fallbackMarkdown.isEmpty ? existing.fallbackMarkdown : incoming.fallbackMarkdown
+        )
+    }
+
+    private func presentShareSheet(items: [Any]) -> Bool {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        guard let root = scenes.flatMap(\.windows).first(where: \.isKeyWindow)?.rootViewController else {
+            return false
+        }
+        var presenter = root
+        while let presented = presenter.presentedViewController { presenter = presented }
+        let controller = UIActivityViewController(activityItems: items, applicationActivities: nil)
+        if let popover = controller.popoverPresentationController {
+            popover.sourceView = presenter.view
+            popover.sourceRect = CGRect(x: presenter.view.bounds.midX, y: presenter.view.bounds.midY, width: 1, height: 1)
+            popover.permittedArrowDirections = []
+        }
+        presenter.present(controller, animated: true)
+        return true
+    }
+
+    private func resolveCitationURL(index: Int, in sourceMessage: ChatMessage?) -> String? {
+        guard index >= 1 else { return nil }
+        let candidates: [ChatMessage] = if let sourceMessage {
+            [sourceMessage]
+        } else {
+            (active?.messages ?? []).reversed().filter { $0.role == "assistant" }
+        }
+        let pattern = #"https?://[^\s)\]>"]+"#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
+        for message in candidates {
+            let text = message.uiProgram?.fallbackMarkdown.isEmpty == false
+                ? (message.uiProgram?.fallbackMarkdown ?? message.content)
+                : message.content
+            let ns = text as NSString
+            let matches = regex.matches(in: text, range: NSRange(location: 0, length: ns.length))
+            var unique: [String] = []
+            for m in matches {
+                let candidate = ns.substring(with: m.range)
+                if !unique.contains(candidate) { unique.append(candidate) }
+            }
+            if index <= unique.count {
+                return unique[index - 1]
+            }
+        }
+        return nil
     }
 
     private func open(_ raw: String) {

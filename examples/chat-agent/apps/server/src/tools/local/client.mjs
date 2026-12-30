@@ -57,7 +57,7 @@ export function formatOpenMeteoForecast(place, forecast) {
         low: Math.round(Number(daily.temperature_2m_min?.[i] ?? 0)) || 0,
         high: Math.round(Number(daily.temperature_2m_max?.[i] ?? 0)) || 0,
         rainProb:
-          daily.precipitation_probability_max?.[i] !== undefined
+          daily.precipitation_probability_max?.[i] != null
             ? `${daily.precipitation_probability_max[i]}%`
             : undefined,
       }))
@@ -249,6 +249,16 @@ export function projectWeatherCallToolResult(rawResult, options = {}) {
           })),
         }
       : {}),
+    ...(daily.length <= 1 && hourly.length > 0
+      ? {
+          hourlySummary: hourly.slice(0, 8).map((h) => ({
+            time: h.time,
+            tempC: h.tempC,
+            condition: h.condition,
+            ...(h.rainProb ? { rainProb: h.rainProb } : {}),
+          })),
+        }
+      : {}),
   };
 
   return createCallToolResult({
@@ -261,38 +271,50 @@ export function projectWeatherCallToolResult(rawResult, options = {}) {
   });
 }
 
-/** Projects a normalized image-search result into a standard MCP `CallToolResult`. */
-export function projectImagesCallToolResult(rawResult, options = {}) {
-  if (!rawResult || typeof rawResult !== "object" || rawResult.ok === false || !Array.isArray(rawResult.images)) {
+/** Projects a normalized place-search result into a standard MCP `CallToolResult` with `pl` map marker IDs. */
+export function projectPlacesCallToolResult(rawResult, options = {}) {
+  if (!rawResult || typeof rawResult !== "object" || rawResult.ok === false) {
     return createCallToolResult({
       content: rawResult && typeof rawResult === "object" ? rawResult : { ok: false },
-      isError: rawResult?.ok === false,
+      isError: true,
     });
   }
+  const rawPlaces = Array.isArray(rawResult.places) ? rawResult.places : [];
+  const validPlaces = rawPlaces.filter((item) => {
+    if (!item || typeof item !== "object") return false;
+    const lat = Number(item.lat);
+    const lng = Number(item.lng);
+    return Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
+  });
   const allocateIds = resolveIdAllocator(options);
-  const ids = allocateIds("img", rawResult.images.length);
+  const ids = allocateIds("pl", validPlaces.length);
   const componentResults = {};
-  const compactImages = rawResult.images.map((img, idx) => {
+  const places = validPlaces.map((item, idx) => {
     const id = ids[idx];
-    const resolvedUrl = img.imageUrl || img.url || "";
-    const compact = {
+    const lat = Number(item.lat);
+    const lng = Number(item.lng);
+    const title = String(item.title || rawResult.query || id).trim();
+    const subtitle = typeof item.subtitle === "string" ? item.subtitle.trim() : "";
+    const record = {
       id,
-      title: img.title || "",
-      ...(img.attribution ? { attribution: img.attribution } : {}),
+      title,
+      ...(subtitle ? { subtitle } : {}),
+      lat,
+      lng,
+      crs: "wgs84",
     };
     componentResults[id] = {
       status: "resolved",
-      state: {
-        ...compact,
-        ...(resolvedUrl ? { imageUrl: resolvedUrl } : {}),
-        ...(img.pageUrl ? { url: img.pageUrl } : {}),
-        ...(img.attribution ? { subtitle: img.attribution } : {}),
-      },
+      state: record,
     };
-    return compact;
+    return record;
   });
   return createCallToolResult({
-    content: { ok: true, query: rawResult.query, images: compactImages },
-    structuredContent: { componentResults },
+    content: { ok: true, query: rawResult.query, places },
+    structuredContent: {
+      query: rawResult.query,
+      places,
+      ...(Object.keys(componentResults).length > 0 ? { componentResults } : {}),
+    },
   });
 }

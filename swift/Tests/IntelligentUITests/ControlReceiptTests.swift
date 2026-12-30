@@ -10,10 +10,12 @@ func realEditReceipts() async throws {
     let payload = UIProgramPayload(
         programId: "confirm", generation: 1,
         code: """
-        const n=__iui.signal(10,"n");
-        __iui.render(()=>__iui.jsx("slider", {
-            min:0, max:50, value:n.value, onChange: i=>n.set(Math.min(i,30))
-        }));
+        __iui.render(function Program() {
+          const [n, setN] = __iui.useState(10, { key: "n" });
+          return __iui.jsx("slider", {
+            min:0, max:50, value:n, onChange: i=>setN(Math.min(i,30))
+          });
+        }, "useState:n");
         """, fallbackMarkdown: "10"
     )
     runtime.apply(payload: payload, hostContext: HostContext())
@@ -60,8 +62,10 @@ func receiptAfterEviction() async throws {
     let host = JavaScriptCoreSandbox(queueLabel: "test.recovered-receipt")
     let session = ProgramSessionController(contextId: "receipt", sandbox: host)
     let original = await session.load(payload: .init(programId: "receipt", generation: 1, code: """
-        const n=__iui.signal(10,"n");
-        __iui.render(()=>__iui.jsx("slider",{min:0,max:50,value:n.value,onChange:i=>n.set(i)}));
+        __iui.render(function Program() {
+          const [n, setN] = __iui.useState(10, { key: "n" });
+          return __iui.jsx("slider",{min:0,max:50,value:n,onChange:i=>setN(i)});
+        }, "useState:n");
         """, fallbackMarkdown: ""))
     let slider = try #require(original.findElements(ofType: "slider").first)
     let id = try #require(slider.props["onChange"]?.callbackId)

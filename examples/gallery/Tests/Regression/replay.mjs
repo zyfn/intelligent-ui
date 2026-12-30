@@ -5,7 +5,7 @@ import { renderStoreToVNode } from "@intelligent-ui/web";
 import { STANDARD_COMPONENTS } from "../../scripts/gallery-components.mjs";
 import { observe } from "../../../shared/observe-tree.mjs";
 
-const macroNames = Object.keys(STANDARD_COMPONENTS);
+const componentNames = Object.keys(STANDARD_COMPONENTS);
 
 export function replay(c) {
   const result = { errors: [] };
@@ -14,7 +14,7 @@ export function replay(c) {
   try {
     const output = compileMdx(c.mdx, {
       programId: "evaluation-" + c.id, generation: 1, fallbackMarkdown: "EVAL FALLBACK " + c.id,
-      components: c.tier === "macro" ? STANDARD_COMPONENTS : {},
+      components: c.tier === "component" ? STANDARD_COMPONENTS : {},
       componentResults: c.componentResults, stripDisallowedProps: false,
     });
     result.diagnostics = output.diagnostics ?? [];
@@ -28,7 +28,7 @@ export function replay(c) {
     if (step.nodeErrors?.length) throw new Error(JSON.stringify(step.nodeErrors));
     const store = new VirtualNodeStore();
     if (!store.apply(step.ops, payload.generation)) throw new Error("Rejected initial generation");
-    Object.assign(result, observe(store, c.expect, macroNames));
+    Object.assign(result, observe(store, c.expect, componentNames));
     // Exercise the public Web adapter without pretending a VNode is a screenshot.
     phase = "web-vnode";
     const vnode = renderStoreToVNode(store, (tag, props, ...children) => ({ tag, props, children }));
@@ -43,7 +43,7 @@ export function replay(c) {
       const next = host.dispatchCallback(c.id, callbacks[0], args, true);
       if (next.error) throw new Error(next.error.message);
       if (!next.ops.length || !store.apply(next.ops, payload.generation)) throw new Error("No visible state update");
-      const after = observe(store, { tags: [], text }, macroNames);
+      const after = observe(store, { tags: [], text }, componentNames);
       result.after = { markdown: after.markdown, opCount: next.ops.length };
       result.errors.push(...after.errors.map(s => "After " + event + ": " + s));
     }

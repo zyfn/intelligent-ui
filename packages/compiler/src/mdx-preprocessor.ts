@@ -1,7 +1,7 @@
 /**
  * Stage 2 Two-Stage Sentinel + CommonMark/GFM AST Fusion Preprocessor (modeled 1:1 after DIL's `ukeM` + `aEi0`):
  *
- * 1. Extracts genuine top-level JS/ESM declarations (`export const x = signal(...)`, `const data = [...]`,
+ * 1. Extracts genuine top-level JS/ESM declarations (`const [x, setX] = useState(...)`, `const data = [...]`,
  *    helper functions, and explicit security-sensitive statements) without misidentifying math equations
  *    like `p(h) = p_0 \exp(...)` as JS calls.
  * 2. Replaces embedded JSX elements (`<Card />`, `<HostComponent />`, `<Badge>`, etc.),
@@ -792,7 +792,7 @@ export function preprocessRestrictedMdx(source: string): MdxPreprocessResult {
 
   const hasMdRegions = rawRegions.some((r) => r.kind === "md");
   if (!hasMdRegions) {
-    // Pure JS+JSX document: return normalized JS+JSX without wrapping in extra `<Card variant="clear">`
+    // Pure JS+JSX document: return normalized JS+JSX directly (compiler wraps top-level roots in Fragment).
     if (rawRegions.length === 0) {
       return { code: normalizeJsxInJsSource(source), hadMarkdownProse: false };
     }
@@ -827,7 +827,7 @@ export function preprocessRestrictedMdx(source: string): MdxPreprocessResult {
   const body =
     dedupedUiBlocks.length === 1 && !dedupedUiBlocks[0]!.trimStart().startsWith("{")
       ? dedupedUiBlocks[0]!
-      : `<Card variant="clear">\n${dedupedUiBlocks.join("\n")}\n</Card>`;
+      : `<>\n${dedupedUiBlocks.join("\n")}\n</>`;
 
   return {
     code: `${preamble}${body}`,

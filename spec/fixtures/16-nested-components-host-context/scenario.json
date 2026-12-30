@@ -1,5 +1,5 @@
 {
-  "programId": "fixture-16-nested-macros-host-context",
+  "programId": "fixture-16-nested-components-host-context",
   "generation": 1,
   "expectedNodeTypes": [
     "card",

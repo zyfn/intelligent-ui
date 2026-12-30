@@ -26,8 +26,8 @@ AgentTool.execute
 
 除系统内置 `read` 外，全部 9 个业务与外部工具（FlyAI 4 项、天气、地点、网页搜索、网页读取、图片搜索）均通过工具适配器统一返回标准 MCP `CallToolResult`（`content` + `structuredContent` + 可选 `_meta` / `isError`），由 `tools/define-tool.ts` 桥接到 Pi：
 
-- **`content`**：模型可见的精简文本 JSON。对于绑定专用 UI 卡或媒体水合的工具（酒店、景点、机票、火车、天气、图片搜索），`content` 只含核心决策事实和短 ID，不含图片/预订外链或大数组。
-- **`structuredContent`**：宿主与程序调用方消费的结构化 JSON，仅挂在 Pi `AgentToolResult.structuredContent` 顶层，不再镜像到 `details.structuredContent`。需要数据/UI 分离的工具将其放入 `structuredContent.componentResults`（由 `ProductCard`、`TransportCard`、`WeatherCard`、`<Map>`、`<Image>` 自动水合），纯查询工具（`search_places`、`web_search`、`web_fetch`）则提供对应结构化结果。
+- **`content`**：模型可见的精简文本 JSON。对于绑定专用 UI 卡、地图或媒体水合的工具（酒店、景点、机票、火车、天气、地点、图片搜索），`content` 只含核心决策事实和短 ID，不含图片/预订外链或大数组。
+- **`structuredContent`**：宿主与程序调用方消费的结构化 JSON，仅挂在 Pi `AgentToolResult.structuredContent` 顶层，不再镜像到 `details.structuredContent`。需要数据/UI 分离的工具将其放入 `structuredContent.componentResults`（由 `ProductCard`、`TransportCard`、`WeatherCard`、`<Map>`、`<Image>` 自动水合；其中 `search_places` 分配 `pl` 前缀短 ID 供 `<Map>` 坐标水合），纯文本查询工具（`web_search`、`web_fetch`）则提供对应结构化结果。
 - **`details`**：仅保留 `{ tool, _meta?, rawResult }`；其中 `details.rawResult` 保留未修改的上游原始响应，用于审计和会话落盘，不发给模型。
 
 ### 会话级 `componentResults` 独立持久化与回放

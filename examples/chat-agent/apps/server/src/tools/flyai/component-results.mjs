@@ -18,27 +18,75 @@ function splitTimeAndDate(raw) {
   return { time: s };
 }
 
+function computeDayOffset(depDate, arrDate) {
+  if (!depDate || !arrDate || depDate === arrDate) return 0;
+  const depMs = Date.parse(`${depDate}T00:00:00Z`);
+  const arrMs = Date.parse(`${arrDate}T00:00:00Z`);
+  if (!Number.isFinite(depMs) || !Number.isFinite(arrMs)) return 0;
+  const diff = Math.round((arrMs - depMs) / 86_400_000);
+  return diff > 0 ? diff : 0;
+}
+
+function makePriceObject(amount, unit) {
+  if (amount === null || amount === undefined || amount === "") return undefined;
+  const bareNumeric = typeof amount === "number" || /^-?\d/.test(String(amount).trim());
+  return {
+    amount,
+    ...(bareNumeric ? { currency: "¥" } : {}),
+    ...(unit ? { unit } : {}),
+  };
+}
+
+function mapJourneyTag(journeyType, hasStops, isTransfer) {
+  if (isTransfer) return "transfer";
+  if (hasStops) return "stopover";
+  const raw = String(journeyType ?? "").trim().toLowerCase();
+  if (raw === "1" || raw === "outbound" || raw === "go") return "outbound";
+  if (raw === "2" || raw === "return" || raw === "back") return "return";
+  return undefined;
+}
+
 function normalizeFlyaiTransportSegments(item, mode) {
   const journeys = Array.isArray(item.journeys) ? item.journeys : [];
   const out = [];
   for (const journey of journeys) {
     const segs = Array.isArray(journey?.segments) ? journey.segments : [];
+    const isTransfer = segs.length > 1;
     for (const seg of segs) {
       const dep = splitTimeAndDate(seg.depDateTime);
       const arr = splitTimeAndDate(seg.arrDateTime);
+      const dayOffset = computeDayOffset(dep.date, arr.date);
       const fromName = [seg.depStationName || seg.depCityName || "", seg.depTerm || ""].filter(Boolean).join(" ");
       const toName = [seg.arrStationName || seg.arrCityName || "", seg.arrTerm || ""].filter(Boolean).join(" ");
-      const details = [seg.marketingTransportNo, seg.marketingTransportName, seg.seatClassName]
+      const stopInfos = Array.isArray(seg.stopInfos) ? seg.stopInfos : [];
+      const stopNames = stopInfos.map((s) => s?.cityName || s?.stationName).filter(Boolean);
+      const details = [
+        seg.marketingTransportNo,
+        seg.marketingTransportName,
+        seg.seatClassName,
+        stopNames.length > 0 ? `经停 ${stopNames.join("/")}` : "",
+      ]
         .filter(Boolean)
         .join(" · ");
+      const tag = mapJourneyTag(journey?.journeyType, stopInfos.length > 0, isTransfer);
       out.push({
         mode,
         from: { name: fromName, ...(dep.time ? { time: dep.time } : {}), ...(dep.date ? { date: dep.date } : {}) },
-        to: { name: toName, ...(arr.time ? { time: arr.time } : {}), ...(arr.date ? { date: arr.date } : {}) },
+        to: {
+          name: toName,
+          ...(arr.time ? { time: arr.time } : {}),
+          ...(arr.date ? { date: arr.date } : {}),
+          ...(dayOffset > 0 ? { dayOffset } : {}),
+        },
         ...(formatDurationMinutes(seg.duration ?? journey.totalDuration)
           ? { duration: formatDurationMinutes(seg.duration ?? journey.totalDuration) }
           : {}),
+        ...(tag ? { tag } : {}),
         ...(details ? { details } : {}),
+        ...(seg.quantity !== undefined && seg.quantity !== null ? { quantity: seg.quantity } : {}),
+        ...(stopInfos.length > 0 ? { stopInfos } : {}),
+        ...(journey?.journeyType != null ? { journeyType: journey.journeyType } : {}),
+        ...(journey?.transferDuration != null ? { transferDuration: journey.transferDuration } : {}),
       });
     }
   }
@@ -81,7 +129,7 @@ export function projectFlyaiCallToolResult(commandOrToolName, rawResult, options
     const ids = allocateIds("h", rawItems.length);
     const items = rawItems.map((item, idx) => {
       const id = ids[idx];
-      const price = item.price != null ? { amount: item.price, currency: "¥", unit: "/晚" } : undefined;
+      const price = makePriceObject(item.price, "/晚");
       const tags = [item.star, item.brandName].filter(Boolean).slice(0, 3);
       const lat = parseCoord(item.lat ?? item.latitude, -90, 90);
       const lng = parseCoord(item.lng ?? item.longitude, -180, 180);
@@ -90,7 +138,10 @@ export function projectFlyaiCallToolResult(commandOrToolName, rawResult, options
         id,
         name: item.name,
         ...(item.address ? { address: item.address } : {}),
+        ...(item.brandName ? { brandName: item.brandName } : {}),
         ...(item.star ? { star: item.star } : {}),
+        ...(item.decorationTime ? { decorationTime: item.decorationTime } : {}),
+        ...(item.interestsPoi ? { interestsPoi: item.interestsPoi } : {}),
         ...(item.price != null ? { price: item.price } : {}),
         ...(hasCoords ? { lat, lng } : {}),
         hasImage: Boolean(item.imageUrl),
@@ -102,6 +153,7 @@ export function projectFlyaiCallToolResult(commandOrToolName, rawResult, options
           id,
           title: item.name || "",
           subtitle: item.address || item.interestsPoi || "",
+          ...(item.address && item.interestsPoi ? { description: item.interestsPoi } : {}),
           ...(hasCoords ? { lat, lng } : {}),
           ...(typeof item.crs === "string" && item.crs ? { crs: item.crs } : {}),
           ...(price ? { price } : {}),
@@ -123,8 +175,8 @@ export function projectFlyaiCallToolResult(commandOrToolName, rawResult, options
     const items = rawItems.map((item, idx) => {
       const id = ids[idx];
       const rawTicketPrice = item.ticketPrice ?? item.price;
-      const price = rawTicketPrice != null ? { amount: rawTicketPrice, currency: "¥" } : undefined;
-      const tags = [item.poiLevel, item.category].filter(Boolean).slice(0, 3);
+      const price = makePriceObject(rawTicketPrice);
+      const tags = [item.poiLevel, item.category, item.ticketName].filter(Boolean).slice(0, 3);
       const lat = parseCoord(item.lat ?? item.latitude, -90, 90);
       const lng = parseCoord(item.lng ?? item.longitude, -180, 180);
       const hasCoords = lat !== undefined && lng !== undefined;
@@ -133,6 +185,9 @@ export function projectFlyaiCallToolResult(commandOrToolName, rawResult, options
         name: item.name,
         ...(item.address ? { address: item.address } : {}),
         ...(item.poiLevel ? { poiLevel: item.poiLevel } : {}),
+        ...(item.freePoiStatus ? { freePoiStatus: item.freePoiStatus } : {}),
+        ...(item.ticketName ? { ticketName: item.ticketName } : {}),
+        ...(item.priceDate ? { priceDate: item.priceDate } : {}),
         ...(rawTicketPrice != null ? { ticketPrice: rawTicketPrice } : {}),
         ...(hasCoords ? { lat, lng } : {}),
         hasImage: Boolean(item.imageUrl),
@@ -147,6 +202,9 @@ export function projectFlyaiCallToolResult(commandOrToolName, rawResult, options
           ...(hasCoords ? { lat, lng } : {}),
           ...(typeof item.crs === "string" && item.crs ? { crs: item.crs } : {}),
           ...(item.description ? { description: item.description } : {}),
+          ...(item.freePoiStatus ? { freePoiStatus: item.freePoiStatus } : {}),
+          ...(item.ticketName ? { ticketName: item.ticketName } : {}),
+          ...(item.priceDate ? { priceDate: item.priceDate } : {}),
           ...(price ? { price } : {}),
           ...(tags.length > 0 ? { tags } : {}),
           ...(item.imageUrl ? { imageUrl: item.imageUrl } : {}),
@@ -173,7 +231,7 @@ export function projectFlyaiCallToolResult(commandOrToolName, rawResult, options
       const carrierName = !isTrain && firstSeg?.marketingTransportName
         ? String(firstSeg.marketingTransportName).trim()
         : undefined;
-      const price = item.price != null ? { amount: item.price, currency: "¥" } : undefined;
+      const price = makePriceObject(item.price);
       const compact = {
         id,
         ...(carrierName ? { carrierName } : {}),

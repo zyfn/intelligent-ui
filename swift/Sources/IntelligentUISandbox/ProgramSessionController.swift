@@ -14,6 +14,8 @@ public actor ProgramSessionController {
     public private(set) var programState: [String: PropValue]?
     public private(set) var emittedActions: [ActionEnvelope] = []
     public private(set) var lastAnomalies: [RenderAnomaly] = []
+    public private(set) var isPermanentlyFailed = false
+    private var failedProgramId: String?
     private var isMounted = false
     private var callbacks = CallbackHandles()
     private var refreshNonce: UInt64 = 0
@@ -25,6 +27,21 @@ public actor ProgramSessionController {
     // Non-reentrant FIFO mutex preventing actor interleaving across `await sandbox.*` suspensions.
     private var isBusy = false
     private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    // Tail-coalescing buffers for queued streaming/context updates arriving while the actor is busy.
+    private struct QueuedLoad {
+        var payload: UIProgramPayload
+        var hostContext: HostContext
+        var ticket: UInt64
+    }
+    private var queuedLoad: QueuedLoad?
+    private var loadTicketSeq: UInt64 = 0
+    private var queuedHostContext: (context: HostContext, ticket: UInt64)?
+    private var hostContextTicketSeq: UInt64 = 0
+    private var queuedComponentResults: (results: [String: ComponentResultEnvelope], ticket: UInt64)?
+    private var componentResultsTicketSeq: UInt64 = 0
+    private var queuedProgramState: (state: [String: PropValue], ticket: UInt64)?
+    private var programStateTicketSeq: UInt64 = 0
 
     public init(
         contextId: String,
@@ -64,19 +81,23 @@ public actor ProgramSessionController {
     /// Re-mounts the last known payload onto a fresh `VirtualNodeStore` using `programState`
     /// after an LRU context eviction or watchdog VM recycle (`CONTEXT_NOT_FOUND`).
     private func remountFromCachedPayload() async -> Bool {
-        guard let cached = lastPayload else { return false }
+        guard !isPermanentlyFailed, let cached = lastPayload else { return false }
         let mergedDefs: [String: String]? = lastDefinitions.isEmpty ? cached.definitions : lastDefinitions
-        let mergedAsync = lastComponentResults.isEmpty ? cached.componentResults : lastComponentResults
+        let mergedComponentResults = lastComponentResults.isEmpty ? cached.componentResults : lastComponentResults
         let remounted = await sandbox.mount(
             contextId: contextId,
             code: cached.code,
             definitions: mergedDefs,
-            componentResults: mergedAsync,
+            componentResults: mergedComponentResults,
             programState: programState,
             hostContext: lastHostContext
         )
         guard remounted.error == nil else {
             isMounted = false
+            if remounted.error?.code == "SANDBOX_TIMEOUT" {
+                isPermanentlyFailed = true
+                failedProgramId = cached.programId
+            }
             return false
         }
         isMounted = true
@@ -86,14 +107,85 @@ public actor ProgramSessionController {
         return true
     }
 
+    private static func mergedComponentResultsDict(
+        _ base: [String: ComponentResultEnvelope]?,
+        with incoming: [String: ComponentResultEnvelope]?
+    ) -> [String: ComponentResultEnvelope]? {
+        guard let incoming else { return base }
+        var out = base ?? [:]
+        for (k, v) in incoming {
+            if case .pending = v, let existing = out[k], existing != .pending {
+                continue
+            }
+            out[k] = v
+        }
+        return out
+    }
+
+    private static func mergedDefinitionsDict(
+        _ base: [String: String]?,
+        with incoming: [String: String]?
+    ) -> [String: String]? {
+        guard let incoming else { return base }
+        var out = base ?? [:]
+        for (k, v) in incoming {
+            out[k] = v
+        }
+        return out
+    }
+
+    private func mergeComponentResults(_ incoming: [String: ComponentResultEnvelope]) {
+        for (k, v) in incoming {
+            if case .pending = v, let existing = lastComponentResults[k], existing != .pending {
+                continue
+            }
+            lastComponentResults[k] = v
+        }
+    }
+
     @discardableResult
     public func load(payload: UIProgramPayload, hostContext: HostContext = HostContext()) async -> VirtualNodeStore {
+        loadTicketSeq &+= 1
+        let myTicket = loadTicketSeq
+        if var existing = queuedLoad, existing.payload.programId == payload.programId {
+            // Coalesce queued streaming frames while preserving deduplicated definitions & componentResults.
+            let mergedDefs = Self.mergedDefinitionsDict(existing.payload.definitions, with: payload.definitions)
+            let mergedResults = Self.mergedComponentResultsDict(existing.payload.componentResults, with: payload.componentResults)
+            let winner = payload.generation >= existing.payload.generation ? payload : existing.payload
+            existing.payload = UIProgramPayload(
+                version: winner.version,
+                programId: winner.programId,
+                generation: winner.generation,
+                code: winner.code,
+                definitions: mergedDefs,
+                componentResults: mergedResults,
+                requiredPrimitives: winner.requiredPrimitives,
+                fallbackMarkdown: winner.fallbackMarkdown
+            )
+            existing.hostContext = hostContext
+            existing.ticket = myTicket
+            queuedLoad = existing
+        } else {
+            queuedLoad = QueuedLoad(payload: payload, hostContext: hostContext, ticket: myTicket)
+        }
+
         await acquireLock()
         defer { releaseLock() }
 
-        if let previous = lastPayload, previous.programId != payload.programId {
+        guard let activeLoad = queuedLoad, activeLoad.ticket == myTicket else {
+            return store
+        }
+        queuedLoad = nil
+        let effectivePayload = activeLoad.payload
+        let effectiveHostContext = activeLoad.hostContext
+
+        let switchedProgram = (lastPayload != nil && lastPayload?.programId != effectivePayload.programId)
+            || (failedProgramId != nil && failedProgramId != effectivePayload.programId)
+        if switchedProgram {
             if isMounted { await sandbox.unmount(contextId: contextId) }
             isMounted = false
+            isPermanentlyFailed = false
+            failedProgramId = nil
             callbacks = CallbackHandles()
             store = VirtualNodeStore()
             programState = nil
@@ -103,14 +195,19 @@ public actor ProgramSessionController {
             lastAnomalies.removeAll()
             lastPayload = nil
         }
-        if payload.generation < store.generation {
+        if isPermanentlyFailed {
             return store
         }
-        self.fallbackMarkdown = payload.fallbackMarkdown
-        self.lastHostContext = hostContext
+        if effectivePayload.generation < store.generation {
+            return store
+        }
+        if !store.hasValidTree {
+            self.fallbackMarkdown = effectivePayload.fallbackMarkdown
+        }
+        self.lastHostContext = effectiveHostContext
 
         let missing = PrimitiveRegistry.missingCapabilities(
-            requiredPrimitives: payload.requiredPrimitives,
+            requiredPrimitives: effectivePayload.requiredPrimitives,
             enabledExtended: enabledExtended
         )
         if !missing.isEmpty {
@@ -124,30 +221,45 @@ public actor ProgramSessionController {
             return store
         }
 
-        self.lastPayload = payload
-        if let incomingDefs = payload.definitions {
+        var candidateDefinitions = lastDefinitions
+        if let incomingDefs = effectivePayload.definitions {
             for (k, v) in incomingDefs {
-                lastDefinitions[k] = v
+                candidateDefinitions[k] = v
             }
         }
-        let mergedDefs: [String: String]? = lastDefinitions.isEmpty ? payload.definitions : lastDefinitions
-        if let incomingAsync = payload.componentResults {
-            for (k, v) in incomingAsync {
-                if case .pending = v, let existing = lastComponentResults[k], existing != .pending {
+        let mergedDefs: [String: String]? = candidateDefinitions.isEmpty ? effectivePayload.definitions : candidateDefinitions
+
+        var candidateComponentResults = lastComponentResults
+        if let incomingComponentResults = effectivePayload.componentResults {
+            for (k, v) in incomingComponentResults {
+                if case .pending = v, let existing = candidateComponentResults[k], existing != .pending {
                     continue
                 }
-                lastComponentResults[k] = v
+                candidateComponentResults[k] = v
             }
         }
-        let mergedAsync: [String: ComponentResultEnvelope]? = lastComponentResults.isEmpty ? payload.componentResults : lastComponentResults
+        let mergedComponentResults: [String: ComponentResultEnvelope]? = candidateComponentResults.isEmpty
+            ? effectivePayload.componentResults
+            : candidateComponentResults
+
+        let commitRecoveryState = {
+            self.lastPayload = effectivePayload
+            self.lastDefinitions = candidateDefinitions
+            self.lastComponentResults = candidateComponentResults
+            self.fallbackMarkdown = effectivePayload.fallbackMarkdown
+        }
 
         if isMounted {
             let result = await sandbox.updateGeneration(
-                contextId: contextId, generation: payload.generation, code: payload.code,
-                definitions: payload.definitions, hostContext: hostContext, componentResults: payload.componentResults
+                contextId: contextId, generation: effectivePayload.generation, code: effectivePayload.code,
+                definitions: effectivePayload.definitions, hostContext: effectiveHostContext,
+                componentResults: effectivePayload.componentResults
             )
             if result.error?.code != "CONTEXT_NOT_FOUND" {
-                applySandboxResult(result, generation: payload.generation)
+                if result.error == nil {
+                    commitRecoveryState()
+                }
+                applySandboxResult(result, generation: effectivePayload.generation, programId: effectivePayload.programId)
                 return store
             }
             isMounted = false
@@ -156,28 +268,43 @@ public actor ProgramSessionController {
         // handles are inert until a complete replacement is ready.
         let recovering = store.hasValidTree
         let result = await sandbox.mount(
-            contextId: contextId, code: payload.code, definitions: mergedDefs,
-            componentResults: mergedAsync, programState: programState, hostContext: hostContext
+            contextId: contextId, code: effectivePayload.code, definitions: mergedDefs,
+            componentResults: mergedComponentResults, programState: programState, hostContext: effectiveHostContext
         )
         if result.error == nil {
+            commitRecoveryState()
             callbacks = CallbackHandles()
             store = VirtualNodeStore()
             isMounted = true
         }
-        applySandboxResult(result, generation: payload.generation, allowActions: !recovering)
+        applySandboxResult(
+            result,
+            generation: effectivePayload.generation,
+            allowActions: !recovering,
+            programId: effectivePayload.programId
+        )
         return store
     }
 
     @discardableResult
     public func updateComponentResults(_ componentResults: [String: ComponentResultEnvelope]) async -> VirtualNodeStore {
+        componentResultsTicketSeq &+= 1
+        let myTicket = componentResultsTicketSeq
+        let mergedPending = Self.mergedComponentResultsDict(queuedComponentResults?.results, with: componentResults) ?? componentResults
+        queuedComponentResults = (results: mergedPending, ticket: myTicket)
+
         await acquireLock()
         defer { releaseLock() }
 
-        for (k, v) in componentResults {
-            lastComponentResults[k] = v
+        guard let activeBatch = queuedComponentResults, activeBatch.ticket == myTicket else {
+            return store
         }
+        queuedComponentResults = nil
+        guard !isPermanentlyFailed else { return store }
+
+        mergeComponentResults(activeBatch.results)
         guard isMounted else { return store }
-        let result = await sandbox.updateComponentResults(contextId: contextId, componentResults: componentResults)
+        let result = await sandbox.updateComponentResults(contextId: contextId, componentResults: activeBatch.results)
         if result.error?.code == "CONTEXT_NOT_FOUND" {
             if await remountFromCachedPayload() { return store }
         }
@@ -187,16 +314,61 @@ public actor ProgramSessionController {
 
     @discardableResult
     public func updateHostContext(_ hostContext: HostContext) async -> VirtualNodeStore {
+        hostContextTicketSeq &+= 1
+        let myTicket = hostContextTicketSeq
+        queuedHostContext = (context: hostContext, ticket: myTicket)
+
         await acquireLock()
         defer { releaseLock() }
 
-        self.lastHostContext = hostContext
+        guard let active = queuedHostContext, active.ticket == myTicket else {
+            return store
+        }
+        queuedHostContext = nil
+        guard !isPermanentlyFailed else { return store }
+
+        self.lastHostContext = active.context
         guard isMounted else { return store }
-        let result = await sandbox.updateHostContext(contextId: contextId, hostContext: hostContext)
+        let result = await sandbox.updateHostContext(contextId: contextId, hostContext: active.context)
         if result.error?.code == "CONTEXT_NOT_FOUND" {
             if await remountFromCachedPayload() {
                 return store
             }
+        }
+        applySandboxResult(result, generation: max(0, store.generation))
+        return store
+    }
+
+    /// Pushes an external `programState` snapshot into the live mounted program without remounting
+    /// the sandbox. Useful for cross-device sync or host-triggered state resets.
+    @discardableResult
+    public func updateProgramState(_ state: [String: PropValue]) async -> VirtualNodeStore {
+        programStateTicketSeq &+= 1
+        let myTicket = programStateTicketSeq
+        queuedProgramState = (state: state, ticket: myTicket)
+
+        await acquireLock()
+        defer { releaseLock() }
+
+        guard let active = queuedProgramState, active.ticket == myTicket else {
+            return store
+        }
+        queuedProgramState = nil
+        guard !isPermanentlyFailed else { return store }
+
+        guard isMounted else {
+            self.programState = active.state
+            return store
+        }
+        let result = await sandbox.updateProgramState(contextId: contextId, programState: active.state)
+        if result.error?.code == "CONTEXT_NOT_FOUND" {
+            self.programState = active.state
+            if await remountFromCachedPayload() {
+                return store
+            }
+        }
+        if result.error == nil, result.programState == nil {
+            self.programState = active.state
         }
         applySandboxResult(result, generation: max(0, store.generation))
         return store
@@ -211,7 +383,7 @@ public actor ProgramSessionController {
         await acquireLock()
         defer { releaseLock() }
 
-        guard isMounted else { return store }
+        guard !isPermanentlyFailed, isMounted else { return store }
         guard let target = callbacks.active[callbackId] else {
             // A second gesture can still reference the pre-recovery handle.
             // Retrigger only that notice without replacing other failures.
@@ -243,12 +415,16 @@ public actor ProgramSessionController {
                 allowActions = false
                 result = await sandbox.dispatchCallback(contextId: contextId, callbackId: restored.wire,
                                                        args: args, isUserInteraction: false)
+                if result.error?.code == "ACTION_GESTURE_REQUIRED" || !(result.emittedActions ?? []).isEmpty {
+                    // Discard any partial mutations from the blocked replay by remounting cleanly.
+                    _ = await remountFromCachedPayload()
+                    showControlRefresh()
+                    ControlReceipt.current?.stage(callback: callbackId, resolved: receiptHandle, from: store)
+                    return store
+                }
             }
         }
         applySandboxResult(result, generation: max(0, store.generation), allowActions: allowActions)
-        if !allowActions && (result.error?.code == "ACTION_GESTURE_REQUIRED" || !(result.emittedActions ?? []).isEmpty) {
-            showControlRefresh()
-        }
         ControlReceipt.current?.stage(callback: callbackId, resolved: receiptHandle, from: store)
         return store
     }
@@ -259,14 +435,12 @@ public actor ProgramSessionController {
         store.recordError(SandboxError(code: "CONTROL_REFRESHED", message: "A fresh interaction is required after recovery"))
     }
 
-    /// Returns a clean, bounded copy of persisted `mdx-signals` program state for host persistence.
+    /// Returns a clean, bounded copy of persisted flat `programState` for host persistence.
     public func exportProgramState() async -> [String: PropValue] {
         await acquireLock()
         defer { releaseLock() }
 
-        if isMounted,
-           let liveState = await sandbox.exportProgramState(contextId: contextId),
-           !liveState.isEmpty {
+        if isMounted, let liveState = await sandbox.exportProgramState(contextId: contextId) {
             self.programState = liveState
             return liveState
         }
@@ -274,6 +448,10 @@ public actor ProgramSessionController {
     }
 
     public func unmount() async {
+        queuedLoad = nil
+        queuedHostContext = nil
+        queuedComponentResults = nil
+        queuedProgramState = nil
         await acquireLock()
         defer { releaseLock() }
 
@@ -282,10 +460,23 @@ public actor ProgramSessionController {
             callbacks = CallbackHandles()
             isMounted = false
         }
+        isPermanentlyFailed = false
+        failedProgramId = nil
     }
 
-    private func applySandboxResult(_ result: SandboxStepResult, generation: Int, allowActions: Bool = true) {
+    private func applySandboxResult(
+        _ result: SandboxStepResult,
+        generation: Int,
+        allowActions: Bool = true,
+        programId: String? = nil
+    ) {
         if let err = result.error {
+            if err.code == "SANDBOX_TIMEOUT" {
+                isPermanentlyFailed = true
+                failedProgramId = programId ?? lastPayload?.programId ?? failedProgramId
+                isMounted = false
+                callbacks = CallbackHandles()
+            }
             let fatal = err.code == ProgramStateLimits.stepLimitErrorCode
                 || err.code == "SANDBOX_TIMEOUT"
                 || err.code == "SANDBOX_CIRCUIT_OPEN"

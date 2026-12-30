@@ -114,7 +114,7 @@ export function interruptedMarkup(markdown: string): boolean {
     .replace(/(\x60+)[^\n]*?\1/g, "");
   if (/(?:^|\n)[ \t]*\|[^\n]*\|[ \t]*\n[ \t]*\|[ \t:|-]*-[ \t:|-]*$/u.test(prose)) return true;
   if (/(?:^|\s)<\/?(?:[A-Z][A-Za-z0-9]*|message[_-]break)(?:\s+[^<>\n]*)?\/?\s*$/.test(prose)) return true;
-  if (/(?:^|\n)\s*(?:export\s+)?(?:const|let|var)\s+[\w$]+\s*=\s*(?:signal|computed|useState)\s*\(/.test(prose)) return true;
+  if (/(?:^|\n)\s*(?:export\s+)?(?:const|let|var)\s+(?:[\w$]+|\[[^\]]*\])\s*=\s*(?:useState|useId|useMemo|useCallback|useRef|useHostContext)\s*\(/.test(prose)) return true;
   for (let i=0;i<prose.length;i++) {
     if (prose[i]!=="$" && prose[i]!=="\\") continue;
     if (prose[i]==="\\" && (prose[i+1]==="\\" || prose[i+1]==="$")) { i++; continue; }

@@ -18,7 +18,6 @@ struct ButtonPrimitiveView: View {
     let store: VirtualNodeStore
     let element: VirtualElementNode
     let config: IntelligentUIRenderConfig
-    var forceBlock = false
 
     @Environment(\.iuiCardDepth) private var cardDepth
     @Environment(\.colorScheme) private var colorScheme
@@ -27,7 +26,7 @@ struct ButtonPrimitiveView: View {
         let variant = element.props["variant"]?.stringValue ?? "solid"
         let colorName = element.props["color"]?.stringValue ?? "primary"
         let pill = element.props["pill"]?.boolValue ?? true
-        let block = forceBlock || element.props["block"]?.boolValue == true
+        let block = element.props["block"]?.boolValue == true
         let parent = element.parentId.flatMap { store.element(for: $0) }
         let inline = !block && parent?.type == "row"
         let metrics = ButtonMetrics(inline: inline)
@@ -91,6 +90,10 @@ struct ButtonPrimitiveView: View {
                     }
                 }
                 .contentShape(shape)
+                .accessibilityLabel(
+                    (iconOnlyElement.props["name"]?.stringValue ?? "")
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                )
             } else if variant == "ghost" && block {
                 let ghostFontSize = CGFloat(max(13.5, config.tokens.bodySize - 0.5))
                 HStack(spacing: 10) {
@@ -235,7 +238,8 @@ struct ButtonPrimitiveView: View {
             let fgColor = explicitColor != nil
                 ? config.tokens.semanticForegroundColor(for: explicitColor)
                 : fallbackColor
-            ButtonIconGlyphView(name: name, size: defaultSize, lineWidth: lineWidth, config: config)
+            let resolvedSize = iconEl.props["size"]?.stringValue.map { IconPrimitiveView.pointSize(for: $0) } ?? defaultSize
+            ButtonIconGlyphView(name: name, size: resolvedSize, lineWidth: lineWidth, config: config)
                 .foregroundStyle(fgColor)
         }
     }

@@ -1,6 +1,6 @@
 import { detectRenderAnomalies, isAllowedActionUrl, parseUIProgramPayload, VirtualNodeStore } from "@intelligent-ui/protocol";
 import { WebProgramSessionController } from "@intelligent-ui/web";
-import { AGENT_COMPONENT_NAMES } from "../../examples/chat-agent/apps/server/src/openui/components.mjs";
+import { AGENT_COMPONENT_NAMES } from "../../examples/chat-agent/apps/server/src/ui/components.mjs";
 import { prepareLoopback, scoreLoopback } from "./loopback.mjs";
 import { elements, runProbe } from "./probes.mjs";
 

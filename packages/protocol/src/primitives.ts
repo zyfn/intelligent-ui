@@ -38,7 +38,6 @@ export interface PrimitiveSpec {
   readonly enumProps?: Readonly<Record<string, readonly (string | number)[]>>;
   readonly internalProps?: readonly string[];
   readonly internalEnumValues?: Readonly<Record<string, readonly (string | number)[]>>;
-  readonly defaultEnabled?: boolean;
 }
 
 export const FORBIDDEN_PROPS: ReadonlySet<string> = new Set([
@@ -68,6 +67,49 @@ export const SVG_ALLOWED_TAGS: ReadonlySet<string> = new Set([
   "polygon",
   "g",
   "text",
+]);
+
+export const SVG_ALLOWED_ATTRS: ReadonlySet<string> = new Set([
+  "key",
+  "d",
+  "x",
+  "y",
+  "width",
+  "height",
+  "rx",
+  "ry",
+  "cx",
+  "cy",
+  "r",
+  "x1",
+  "y1",
+  "x2",
+  "y2",
+  "points",
+  "fill",
+  "fillOpacity",
+  "fill-opacity",
+  "stroke",
+  "strokeOpacity",
+  "stroke-opacity",
+  "strokeWidth",
+  "stroke-width",
+  "strokeDasharray",
+  "stroke-dasharray",
+  "strokeLinecap",
+  "stroke-linecap",
+  "strokeLinejoin",
+  "stroke-linejoin",
+  "opacity",
+  "fontSize",
+  "font-size",
+  "fontWeight",
+  "font-weight",
+  "textAnchor",
+  "text-anchor",
+  "dominantBaseline",
+  "dominant-baseline",
+  "transform",
 ]);
 
 export const ICON_LIBRARY = "lucide" as const;

@@ -7,9 +7,9 @@ if (!values.simulator) throw new Error("Pass --simulator <UDID> to select a simu
 const cwd = resolve(import.meta.dirname, "..");
 execFileSync("npm", ["run", "configure:ios"], { cwd, stdio: "inherit" });
 execFileSync("xcodebuild", [
-  "test", "-project", "apps/ios/OpenUIPi.xcodeproj", "-scheme", "OpenUIPi",
+  "test", "-project", "apps/ios/IUIChat.xcodeproj", "-scheme", "IUIChat",
   "-destination", "platform=iOS Simulator,id=" + values.simulator,
   "-derivedDataPath", ".build/ios", "-parallel-testing-enabled", "NO",
-  "-only-testing:OpenUIPiUITests/LiveChatUITests/testWeatherThroughNativeChat",
+  "-only-testing:IUIChatUITests/LiveChatUITests/testWeatherThroughNativeChat",
   ...(values.out ? ["-resultBundlePath", resolve(values.out)] : []),
-], { cwd, stdio: "inherit", env: { ...process.env, TEST_RUNNER_OPENUI_PI_LIVE_SMOKE: "1" } });
+], { cwd, stdio: "inherit", env: { ...process.env, TEST_RUNNER_IUI_CHAT_LIVE_SMOKE: "1" } });

@@ -1,84 +1,26 @@
 import { STATE_LIMITS } from "@intelligent-ui/protocol";
 import type { AstNode } from "./ast-guard.js";
 
+function makeStepCheckCall(limit: number): AstNode {
+  return {
+    type: "CallExpression",
+    callee: { type: "Identifier", name: "__budget" },
+    arguments: [{ type: "Literal", value: limit, raw: String(limit) }],
+    optional: false,
+  };
+}
+
 function makeStepCheckStatement(limit: number): AstNode {
   return {
-    type: "IfStatement",
-    test: {
-      type: "BinaryExpression",
-      operator: ">",
-      left: {
-        type: "UpdateExpression",
-        operator: "++",
-        prefix: true,
-        argument: {
-          type: "MemberExpression",
-          object: { type: "Identifier", name: "__budget" },
-          property: { type: "Identifier", name: "steps" },
-          computed: false,
-          optional: false,
-        },
-      },
-      right: { type: "Literal", value: limit, raw: String(limit) },
-    },
-    consequent: {
-      type: "ExpressionStatement",
-      expression: {
-        type: "CallExpression",
-        callee: {
-          type: "MemberExpression",
-          object: { type: "Identifier", name: "__budget" },
-          property: { type: "Identifier", name: "abort" },
-          computed: false,
-          optional: false,
-        },
-        arguments: [],
-        optional: false,
-      },
-    },
-    alternate: null,
+    type: "ExpressionStatement",
+    expression: makeStepCheckCall(limit),
   };
 }
 
 function makeStepCheckExpression(limit: number, expr: AstNode): AstNode {
   return {
     type: "SequenceExpression",
-    expressions: [
-      {
-        type: "LogicalExpression",
-        operator: "&&",
-        left: {
-          type: "BinaryExpression",
-          operator: ">",
-          left: {
-            type: "UpdateExpression",
-            operator: "++",
-            prefix: true,
-            argument: {
-              type: "MemberExpression",
-              object: { type: "Identifier", name: "__budget" },
-              property: { type: "Identifier", name: "steps" },
-              computed: false,
-              optional: false,
-            },
-          },
-          right: { type: "Literal", value: limit, raw: String(limit) },
-        },
-        right: {
-          type: "CallExpression",
-          callee: {
-            type: "MemberExpression",
-            object: { type: "Identifier", name: "__budget" },
-            property: { type: "Identifier", name: "abort" },
-            computed: false,
-            optional: false,
-          },
-          arguments: [],
-          optional: false,
-        },
-      },
-      expr,
-    ],
+    expressions: [makeStepCheckCall(limit), expr],
   };
 }
 

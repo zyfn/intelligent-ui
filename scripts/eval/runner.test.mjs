@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { randomUUID } from "node:crypto";
 import { createUISession } from "@intelligent-ui/compiler";
-import { formatClientContext } from "../../examples/chat-agent/apps/server/src/openui/prompt.mjs";
+import { formatClientContext } from "../../examples/chat-agent/apps/server/src/ui/prompt.mjs";
 import { readTurn } from "../eval-natural.mjs";
 import { builtInCases } from "./cases.mjs";
 import { REFERENCES } from "./references.mjs";

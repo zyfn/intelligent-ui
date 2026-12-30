@@ -128,6 +128,9 @@ async function main() {
     target: "es2020",
     platform: "neutral",
     mainFields: ["module", "main"],
+    define: {
+      "process.env.NODE_ENV": '"production"',
+    },
     minify: true,
     legalComments: "none",
     outfile: OUTPUT_PATH,
@@ -154,9 +157,9 @@ async function main() {
     throw new Error(`Smoke stateless compile failed: ${JSON.stringify(staticRes)}`);
   }
 
-  // 2. Interactive signals test
+  // 2. Interactive React useState test
   const interactiveRes = JSON.parse(
-    api.compile('const n = signal(1);\n<Button label={"Count " + n.value} onClick={() => { n.value = n.value + 1; }} />', {
+    api.compile('const [n, setN] = useState(1);\n<Button label={"Count " + n} onClick={() => setN(v => v + 1)} />', {
       programId: "smoke-interactive",
     })
   );

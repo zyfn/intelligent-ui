@@ -392,11 +392,16 @@ public struct VirtualNodeStore: Sendable, Equatable {
                 let text = childParts().joined().trimmingCharacters(in: .whitespacesAndNewlines)
                 return text.isEmpty ? "" : "\(String(repeating: "#", count: level)) \(text)"
             case .text:
-                let text = childParts().joined().trimmingCharacters(in: .whitespacesAndNewlines)
+                let text = el.children
+                    .map { renderMarkdown(nodeId: $0, visited: &visited) }
+                    .joined()
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
                 if text.isEmpty { return "" }
-                if el.props["strong"]?.boolValue == true { return "**\(text)**" }
-                if el.props["italic"]?.boolValue == true { return "*\(text)*" }
-                return text
+                var out = text
+                if el.props["lineThrough"]?.boolValue == true { out = "~~\(out)~~" }
+                if el.props["italic"]?.boolValue == true { out = "*\(out)*" }
+                if el.props["strong"]?.boolValue == true { out = "**\(out)**" }
+                return out
             case .badge:
                 let text = childParts().joined().trimmingCharacters(in: .whitespacesAndNewlines)
                 return text.isEmpty ? "" : "[\(text)]"
@@ -404,8 +409,8 @@ public struct VirtualNodeStore: Sendable, Equatable {
                 let raw = el.props["children"]?.stringValue ?? childParts().joined()
                 return raw.trimmingCharacters(in: .whitespacesAndNewlines)
             case .labelOmitDecorative:
-                let label = el.props["label"]?.stringValue ?? childParts().joined()
-                return label.trimmingCharacters(in: .whitespacesAndNewlines)
+                let rawLabel = el.props["label"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                return rawLabel.isEmpty ? childParts().joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines) : rawLabel
             case .inputValue:
                 let value = el.props["value"]?.stringValue ?? el.props["defaultValue"]?.stringValue ?? ""
                 return value.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -442,23 +447,38 @@ public struct VirtualNodeStore: Sendable, Equatable {
                     return (key, label)
                 }
                 guard !parsedCols.isEmpty else { return "" }
+                func escapeCell(_ raw: String) -> String {
+                    raw.replacingOccurrences(of: "|", with: "\\|")
+                        .replacingOccurrences(of: "\r\n", with: " ")
+                        .replacingOccurrences(of: "\n", with: " ")
+                }
                 var lines: [String] = [
-                    "| " + parsedCols.map(\.label).joined(separator: " | ") + " |",
+                    "| " + parsedCols.map { escapeCell($0.label) }.joined(separator: " | ") + " |",
                     "| " + parsedCols.map { _ in "---" }.joined(separator: " | ") + " |",
                 ]
                 if let rows = el.props["rows"]?.arrayValue {
                     for row in rows {
                         guard let obj = row.objectValue else { continue }
                         let cells = parsedCols.map { col in
-                            obj[col.key]?.displayString ?? ""
+                            escapeCell(obj[col.key]?.displayString ?? "")
                         }
                         lines.append("| " + cells.joined(separator: " | ") + " |")
                     }
                 }
+                if lines.count == 2,
+                   let emptyLabel = el.props["emptyLabel"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
+                   !emptyLabel.isEmpty {
+                    return lines.joined(separator: "\n") + "\n\n" + emptyLabel
+                }
                 return lines.joined(separator: "\n")
             case .imageAlt:
                 let alt = el.props["alt"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                return alt.isEmpty ? "" : "![\(alt)]"
+                if !alt.isEmpty { return "![\(alt)]" }
+                if el.type == "svg" {
+                    let svgText = collectPlainText(nodeId: nodeId).trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !svgText.isEmpty { return svgText }
+                }
+                return ""
             case .chartSummary:
                 if let series = el.props["series"]?.arrayValue {
                     let labels = series.compactMap { s -> String? in

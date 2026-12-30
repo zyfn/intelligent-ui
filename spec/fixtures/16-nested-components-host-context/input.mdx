@@ -1,0 +1,8 @@
+const [count] = useState(2);
+const { theme, breakpoint, locale } = useHostContext();
+
+<SummaryCard
+  heading="Live Context"
+  metricLabel="Units"
+  metricValue={String(count) + " | " + theme + " | " + breakpoint + " | " + locale}
+/>

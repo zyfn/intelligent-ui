@@ -1,6 +1,6 @@
 import { detectRenderAnomalies } from "@intelligent-ui/protocol";
 
-// Assert the reachable tree, not source strings or the unexpanded macro name.
+// Assert the reachable tree, not source strings or unexpanded host component names.
 export function observe(store, expect, extraTagNames = []) {
   const counts = {};
   const strings = [];

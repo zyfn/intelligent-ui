@@ -13,16 +13,18 @@ import {
   type CompileWithRepairOutput,
 } from "./quality-guard.js";
 
-const RICH_UI_SYNTAX_RE =
-  /<[A-Z][A-Za-z0-9]*(?=[\s/>])|<(?:message_break|message-break)(?=[\s/>])|(?:^|\n)[ \t]*export\s+const\s+[A-Za-z_$][\w$]*\s*=\s*(?:signal|computed)\s*\(|\$\$[\s\S]+?\$\$|(?:^|\n)[ \t]*\|.+\|[ \t]*\n[ \t]*\|[ \t:|-]+\|/;
+const DISPLAY_MATH_OR_TABLE_RE =
+  /\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|(?:^|\n)[ \t]*\|.+\|[ \t]*\n[ \t]*\|[ \t:|-]+\|/;
 
-const INLINE_SIGNAL_RE =
-  /(?:^|\n)[ \t]*(?:export\s+)?const\s+[A-Za-z_$][\w$]*\s*=\s*(?:signal|computed)\s*\(/;
+const INLINE_STATE_RE =
+  /(?:^|\n)[ \t]*(?:export\s+)?const\s+(?:[A-Za-z_$][\w$]*|\[[^\]]*\]|\{[^}]*\})\s*=\s*(?:useState|useId|useMemo|useCallback|useRef|useHostContext)\s*\(/;
 
 const PRESERVED_NON_UI_LANG_RE =
   /^(?:python|py|swift|bash|sh|zsh|shell|json|sql|go|rust|java|kotlin|c|cpp|csharp|ruby|php|yaml|yml|toml|ini|diff|mermaid|csv|plaintext|text|css|html)$/i;
 
-const PRIMITIVE_JSX_NAMES = PRIMITIVES.flatMap((p) => [p.jsxName, ...(p.aliases ?? [])]);
+const PRIMITIVE_JSX_NAMES = [
+  ...new Set(PRIMITIVES.flatMap((p) => [p.jsxName, p.tag, ...(p.aliases ?? [])])),
+];
 
 function buildUiTagRegex(components?: ComponentRegistry): RegExp {
   const names = components
@@ -34,9 +36,24 @@ function buildUiTagRegex(components?: ComponentRegistry): RegExp {
   return new RegExp(`<(?:${escaped})(?=[\\s/>])`);
 }
 
+function stripMarkdownCodeForDetection(text: string): string {
+  return text
+    .replace(/(^|\n)[ \t]{0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:\n[ \t]{0,3}\2[ \t]*(?=\n|$)|$)/g, "$1")
+    .replace(/(`+)[^\n]*?\1/g, "");
+}
+
+function hasRichUiSyntax(text: string, uiTagRe: RegExp): boolean {
+  const unmasked = stripMarkdownCodeForDetection(text);
+  return (
+    uiTagRe.test(unmasked) ||
+    INLINE_STATE_RE.test(unmasked) ||
+    DISPLAY_MATH_OR_TABLE_RE.test(unmasked)
+  );
+}
+
 /**
  * Unwraps outer or inline ```` ```mdx / ```jsx / ```tsx ```` fences whenever their body
- * contains signals or known UI primitive / host component JSX tags, while preserving
+ * contains React state hooks or known UI primitive / host component JSX tags, while preserving
  * genuine non-UI programming snippets (Python, bash, JSON, SQL, plain JS examples, etc.).
  */
 export function unwrapMdxFences(text: string, components?: ComponentRegistry): string {
@@ -48,7 +65,7 @@ export function unwrapMdxFences(text: string, components?: ComponentRegistry): s
   let openLen = 0;
   let openLang = "";
 
-  const isUiBody = (inner: string): boolean => INLINE_SIGNAL_RE.test(inner) || uiTagRe.test(inner);
+  const isUiBody = (inner: string): boolean => INLINE_STATE_RE.test(inner) || uiTagRe.test(inner);
 
   for (let i = 0; i < lines.length; i++) {
     const match = /^[ \t]{0,3}(`{3,}|~{3,})[ \t]*(.*)$/.exec(lines[i]!);
@@ -87,9 +104,19 @@ export function unwrapMdxFences(text: string, components?: ComponentRegistry): s
 
   if (openIdx !== -1 && !PRESERVED_NON_UI_LANG_RE.test(openLang)) {
     const tail = lines.slice(openIdx + 1).join("\n");
+    const isExplicitMdxLang =
+      openLang === "mdx" || openLang === "jsx" || openLang === "tsx" || openLang === "mx";
+    const isAllowedUnclosedLang =
+      isExplicitMdxLang ||
+      ((openLang === "" ||
+        openLang === "js" ||
+        openLang === "javascript" ||
+        openLang === "ts" ||
+        openLang === "typescript") &&
+        isUiBody(tail));
     if (tail.trim().length === 0) {
       for (let k = openIdx; k < lines.length; k++) dropLines.add(k);
-    } else if (openLang === "mdx" || openLang === "jsx" || openLang === "tsx" || isUiBody(tail)) {
+    } else if (isAllowedUnclosedLang) {
       dropLines.add(openIdx);
     }
   }
@@ -134,7 +161,7 @@ export interface UISessionOptions {
   readonly unwrapFences?: boolean;
   /**
    * When `true`, returns `null` if the accumulated output contains only plain Markdown prose
-   * (no JSX tags, signals, display math, or pipe tables). Default `false` (compiles any content).
+   * (no JSX tags, state hooks, display math, or pipe tables). Default `false` (compiles any content).
    */
   readonly onlyWhenRichUI?: boolean;
   /**
@@ -231,11 +258,12 @@ export function createUISession(options: UISessionOptions): UISession {
   let previewVersion = -1;
   let previewOpen = false;
   const sentDefinitions = new Map<string, string>();
+  const uiTagRe = buildUiTagRegex(options.components);
 
   const prepareSource = (): string | null => {
     const text = shouldUnwrapFences ? unwrapMdxFences(buffer, options.components) : buffer.trim();
     if (!text) return null;
-    if (onlyWhenRichUI && !RICH_UI_SYNTAX_RE.test(text)) return null;
+    if (onlyWhenRichUI && !hasRichUiSyntax(text, uiTagRe)) return null;
     return text;
   };
 
@@ -337,16 +365,19 @@ export function createUISession(options: UISessionOptions): UISession {
           }
         }
 
-        // Lazily attach only referenced componentResults on stream (exact AST refs, fail-open on dynamic props).
+        // Lazily attach referenced componentResults on stream; fail open for zero-prop or
+        // non-literal host components whose static prop strings don't directly match result IDs.
         const refs = compiledOut.staticComponentResultRefs;
+        const hasHostComponent = Boolean(hasCompiledDefs || sentDefinitions.size > 0);
         const hasResultRef = Boolean(
-          hasCompiledDefs ||
-            sentDefinitions.size > 0 ||
-            (refs && (refs.ids.length > 0 || refs.hasDynamicProps))
+          hasHostComponent || (refs && (refs.ids.length > 0 || refs.hasDynamicProps))
         );
         if (currentComponentResults && hasResultRef) {
           const slice =
-            !pruneUnusedComponentResults || !refs || refs.hasDynamicProps
+            !pruneUnusedComponentResults ||
+            !refs ||
+            refs.hasDynamicProps ||
+            (hasHostComponent && refs.ids.length === 0)
               ? currentComponentResults
               : pruneComponentResultsByAccessedIds(currentComponentResults, refs.ids);
           if (slice && Object.keys(slice).length > 0) {
@@ -396,8 +427,9 @@ export function createUISession(options: UISessionOptions): UISession {
           componentResults: currentComponentResults,
           components: options.components,
           stripDisallowedProps,
-          validateInitialRender: validateInitialRender || needDryRunForPruning,
-          failOnRenderAnomaly,
+          validateInitialRender,
+          failOnRenderAnomaly: validateInitialRender ? failOnRenderAnomaly : false,
+          collectAccessedComponentResultIds: needDryRunForPruning,
           autoGenerateFallbackMarkdown,
           maxSteps: options.maxSteps,
         });
@@ -447,8 +479,9 @@ export function createUISession(options: UISessionOptions): UISession {
           componentResults: currentComponentResults,
           components: options.components,
           stripDisallowedProps,
-          validateInitialRender: validateInitialRender || needDryRunForPruning,
-          failOnRenderAnomaly,
+          validateInitialRender,
+          failOnRenderAnomaly: validateInitialRender ? failOnRenderAnomaly : false,
+          collectAccessedComponentResultIds: needDryRunForPruning,
           autoGenerateFallbackMarkdown,
           maxSteps: options.maxSteps,
         },

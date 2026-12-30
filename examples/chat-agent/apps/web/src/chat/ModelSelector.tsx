@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useThread, useThreadList } from "@openuidev/react-headless";
-import type { ChatModelCatalog } from "@open-ui-pi/chat-contract";
+import type { ChatModelCatalog } from "@chat-agent/chat-contract";
 import { chatApi } from "../api/chat-api";
 
 export function ModelSelector() {

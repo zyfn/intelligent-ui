@@ -10,6 +10,38 @@ struct SvgPrimitiveView: View {
 
     @Environment(\.colorScheme) private var colorScheme
 
+    private struct SvgInheritedStyle {
+        var fill: String?
+        var stroke: String?
+        var strokeWidth: CGFloat?
+        var fillOpacity: Double?
+        var strokeOpacity: Double?
+        var strokeLinecap: String?
+        var strokeLinejoin: String?
+        var strokeDasharray: String?
+        var fontSize: CGFloat?
+        var fontWeight: String?
+        var textAnchor: String?
+        var dominantBaseline: String?
+
+        func merged(with props: [String: PropValue], num: ([String: PropValue], String, String?) -> CGFloat?, str: ([String: PropValue], String, String?) -> String?) -> SvgInheritedStyle {
+            var next = self
+            if let v = str(props, "fill", nil) { next.fill = v }
+            if let v = str(props, "stroke", nil) { next.stroke = v }
+            if let v = num(props, "strokeWidth", "stroke-width") { next.strokeWidth = v }
+            if let v = num(props, "fillOpacity", "fill-opacity") { next.fillOpacity = min(1, max(0, Double(v))) }
+            if let v = num(props, "strokeOpacity", "stroke-opacity") { next.strokeOpacity = min(1, max(0, Double(v))) }
+            if let v = str(props, "strokeLinecap", "stroke-linecap") { next.strokeLinecap = v }
+            if let v = str(props, "strokeLinejoin", "stroke-linejoin") { next.strokeLinejoin = v }
+            if let v = str(props, "strokeDasharray", "stroke-dasharray") { next.strokeDasharray = v }
+            if let v = num(props, "fontSize", "font-size") { next.fontSize = v }
+            if let v = str(props, "fontWeight", "font-weight") { next.fontWeight = v }
+            if let v = str(props, "textAnchor", "text-anchor") { next.textAnchor = v }
+            if let v = str(props, "dominantBaseline", "dominant-baseline") { next.dominantBaseline = v }
+            return next
+        }
+    }
+
     var body: some View {
         let viewBoxRaw = element.props["viewBox"]?.stringValue ?? "0 0 100 100"
         let alt = element.props["alt"]?.stringValue ?? ""
@@ -24,12 +56,13 @@ struct SvgPrimitiveView: View {
                     ctx.scaleBy(x: scale, y: scale)
 
                     var boxes = LabelGuides()
+                    let rootStyle = SvgInheritedStyle()
                     for childId in element.children {
                         guard let shape = store.element(for: childId),
                               SvgSanitizer.isAllowedElementTag(shape.type) else {
                             continue
                         }
-                        drawElementNode(shape, in: &ctx, guides: &boxes)
+                        drawElementNode(shape, inherited: rootStyle, in: &ctx, guides: &boxes)
                     }
                 }
             }
@@ -39,7 +72,7 @@ struct SvgPrimitiveView: View {
         }
     }
 
-    private func svgNum(_ props: [String: PropValue], _ key: String, alt: String? = nil, default def: CGFloat = 0) -> CGFloat {
+    private func svgOptionalNum(_ props: [String: PropValue], _ key: String, alt: String? = nil) -> CGFloat? {
         for k in [key, alt].compactMap({ $0 }) {
             if let num = props[k]?.numberValue, num.isFinite { return CGFloat(num) }
             if let str = props[k]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -48,7 +81,11 @@ struct SvgPrimitiveView: View {
                 return CGFloat(parsed)
             }
         }
-        return def
+        return nil
+    }
+
+    private func svgNum(_ props: [String: PropValue], _ key: String, alt: String? = nil, default def: CGFloat = 0) -> CGFloat {
+        svgOptionalNum(props, key, alt: alt) ?? def
     }
 
     private func svgStr(_ props: [String: PropValue], _ key: String, alt: String? = nil) -> String? {
@@ -57,15 +94,43 @@ struct SvgPrimitiveView: View {
         return nil
     }
 
-    private func drawElementNode(_ el: VirtualElementNode, in ctx: inout GraphicsContext, guides: inout LabelGuides) {
+    private func parseLineCap(_ raw: String?) -> CGLineCap {
+        switch raw?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "butt": return .butt
+        case "square": return .square
+        default: return .round
+        }
+    }
+
+    private func parseLineJoin(_ raw: String?) -> CGLineJoin {
+        switch raw?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "miter": return .miter
+        case "bevel": return .bevel
+        default: return .round
+        }
+    }
+
+    private func drawElementNode(
+        _ el: VirtualElementNode,
+        inherited: SvgInheritedStyle,
+        in ctx: inout GraphicsContext,
+        guides: inout LabelGuides
+    ) {
+        let style = inherited.merged(
+            with: el.props,
+            num: { svgOptionalNum($0, $1, alt: $2) },
+            str: { svgStr($0, $1, alt: $2) }
+        )
+        let transform = SvgPathParser.parseTransform(svgStr(el.props, "transform"))
         if el.type.lowercased() == "g" {
-            let childOpacity = Double(svgNum(el.props, "opacity", default: 1.0))
+            let childOpacity = min(1, max(0, Double(svgNum(el.props, "opacity", default: 1.0))))
             ctx.drawLayer { layer in
                 layer.opacity = childOpacity
+                if let transform { layer.concatenate(transform) }
                 var local = LabelGuides()
                 for childId in el.children {
                     if let child = store.element(for: childId), SvgSanitizer.isAllowedElementTag(child.type) {
-                        drawElementNode(child, in: &layer, guides: &local)
+                        drawElementNode(child, inherited: style, in: &layer, guides: &local)
                     }
                 }
             }
@@ -74,8 +139,11 @@ struct SvgPrimitiveView: View {
         drawDictShape(
             tag: el.type,
             props: el.props,
+            style: style,
+            transform: transform,
             text: store.collectPlainText(nodeId: el.id),
-            in: &ctx, guides: &guides
+            in: &ctx,
+            guides: &guides
         )
     }
 
@@ -107,22 +175,29 @@ struct SvgPrimitiveView: View {
     private func drawDictShape(
         tag: String,
         props: [String: PropValue],
+        style: SvgInheritedStyle,
+        transform: CGAffineTransform?,
         text: String,
-        in ctx: inout GraphicsContext, guides: inout LabelGuides
+        in ctx: inout GraphicsContext,
+        guides: inout LabelGuides
     ) {
         let lowerTag = tag.lowercased()
         let fallback = config.tokens.semanticForegroundColor(for: "default")
-        let rawFill = svgStr(props, "fill")
-        let rawStroke = svgStr(props, "stroke")
+        let rawFill = style.fill
+        let rawStroke = style.stroke
         let fill: Color? = rawFill != nil
             ? resolveSvgColor(rawFill, fallback: fallback)
             : (lowerTag == "line" || lowerTag == "polyline" ? nil : fallback)
         let stroke: Color? = rawStroke != nil
             ? resolveSvgColor(rawStroke, fallback: fallback)
             : ((lowerTag == "line" || lowerTag == "polyline") ? fallback : nil)
-        let lineWidth = svgNum(props, "strokeWidth", alt: "stroke-width", default: 1.8)
-        let opacity = Double(svgNum(props, "opacity", default: 1.0))
-        let dash: [CGFloat] = (svgStr(props, "strokeDasharray", alt: "stroke-dasharray") ?? "")
+        let lineWidth = style.strokeWidth ?? 1.8
+        let opacity = min(1, max(0, Double(svgNum(props, "opacity", default: 1.0))))
+        let fillOpacity = style.fillOpacity ?? 1.0
+        let strokeOpacity = style.strokeOpacity ?? 1.0
+        let lineCap = parseLineCap(style.strokeLinecap)
+        let lineJoin = parseLineJoin(style.strokeLinejoin)
+        let dash: [CGFloat] = (style.strokeDasharray ?? "")
             .replacingOccurrences(of: ",", with: " ")
             .split(whereSeparator: { $0.isWhitespace })
             .compactMap { Double($0).map { CGFloat($0) } }
@@ -130,14 +205,15 @@ struct SvgPrimitiveView: View {
         func paint(_ path: Path) {
             ctx.drawLayer { layer in
                 layer.opacity = opacity
-                if let fill {
-                    layer.fill(path, with: .color(fill))
+                if let transform { layer.concatenate(transform) }
+                if let fill, fillOpacity > 0 {
+                    layer.fill(path, with: .color(fill.opacity(fillOpacity)))
                 }
-                if let stroke, lineWidth > 0 {
+                if let stroke, lineWidth > 0, strokeOpacity > 0 {
                     layer.stroke(
                         path,
-                        with: .color(stroke),
-                        style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round, dash: dash)
+                        with: .color(stroke.opacity(strokeOpacity)),
+                        style: StrokeStyle(lineWidth: lineWidth, lineCap: lineCap, lineJoin: lineJoin, dash: dash)
                     )
                 }
             }
@@ -156,7 +232,7 @@ struct SvgPrimitiveView: View {
             guard w > 0, h > 0 else { return }
             let rx = svgNum(props, "rx", alt: "ry")
             let rect = CGRect(x: x, y: y, width: w, height: h)
-            if opacity > 0 && (fill != nil || stroke != nil) && props["transform"] == nil {
+            if opacity > 0 && (fill != nil || stroke != nil) && transform == nil {
                 guides.register(rect)
             }
             paint(rx > 0 ? Path(roundedRect: rect, cornerRadius: rx) : Path(rect))
@@ -179,25 +255,25 @@ struct SvgPrimitiveView: View {
             if lowerTag == "polygon" { p.closeSubpath() }
             paint(p)
         case "text":
+            guard let textColor = fill, fillOpacity > 0 else { return }
             let x = svgNum(props, "x")
             let y = svgNum(props, "y")
-            let fontSize = max(8, svgNum(props, "fontSize", alt: "font-size", default: 12))
-            let weightRaw = (svgStr(props, "fontWeight", alt: "font-weight") ?? "").lowercased()
+            let fontSize = max(8, style.fontSize ?? 12)
+            let weightRaw = (style.fontWeight ?? "").lowercased()
             let weight: Font.Weight = (weightRaw == "bold" || weightRaw == "700" || weightRaw == "800")
                 ? .bold
                 : ((weightRaw == "semibold" || weightRaw == "600" || weightRaw == "medium" || weightRaw == "500") ? .semibold : .regular)
-            let anchorRaw = (svgStr(props, "textAnchor", alt: "text-anchor") ?? "start").lowercased()
+            let anchorRaw = (style.textAnchor ?? "start").lowercased()
             let hAnchor: CGFloat = anchorRaw == "middle" ? 0.5 : (anchorRaw == "end" ? 1.0 : 0.0)
-            let baseRaw = (svgStr(props, "dominantBaseline", alt: "dominant-baseline") ?? "").lowercased()
+            let baseRaw = (style.dominantBaseline ?? "").lowercased()
             let vAnchor: CGFloat = (baseRaw == "middle" || baseRaw == "central") ? 0.5 : (baseRaw == "hanging" ? 0.15 : 0.76)
-            let textColor = (rawFill != nil ? resolveSvgColor(rawFill, fallback: fallback) : nil)
-                ?? config.tokens.semanticForegroundColor(for: "default")
-            let resolved = ctx.resolve(SwiftUI.Text(text).font(.system(size: fontSize, weight: weight)).foregroundStyle(textColor))
+            let resolved = ctx.resolve(SwiftUI.Text(text).font(.system(size: fontSize, weight: weight)).foregroundStyle(textColor.opacity(fillOpacity)))
             let center = CGPoint(x: x, y: y)
             let anchor = UnitPoint(x: hAnchor, y: vAnchor)
             var drawing = ctx
-            drawing.opacity *= min(1, max(0, opacity))
-            if hAnchor == 0.5 && props["transform"] == nil,
+            drawing.opacity *= opacity
+            if let transform { drawing.concatenate(transform) }
+            if hAnchor == 0.5 && transform == nil,
                let available = guides.measure(at: center, fontSize: fontSize) {
                 let width = resolved.measure(in: CGSize(width: 1_000_000, height: 1_000_000)).width
                 if width > available, width.isFinite {

@@ -1,3 +1,5 @@
+export { SVG_ALLOWED_ATTRS } from "@intelligent-ui/protocol";
+
 export const FORBIDDEN_IDENTIFIERS: ReadonlySet<string> = new Set([
   "eval",
   "Function",
@@ -37,53 +39,22 @@ export const FORBIDDEN_IDENTIFIERS: ReadonlySet<string> = new Set([
   "location",
   "__IUI_SANDBOX__",
   "__budget",
+  "arguments",
+  "importScripts",
+  "postMessage",
+  "EventSource",
+  "BroadcastChannel",
+  "caches",
+  "top",
+  "parent",
+  "frames",
+  "opener",
 ]);
 
 export const FORBIDDEN_PROPERTIES: ReadonlySet<string> = new Set([
   "__proto__",
   "prototype",
   "constructor",
-]);
-
-export const SVG_ALLOWED_ATTRS: ReadonlySet<string> = new Set([
-  "key",
-  "d",
-  "x",
-  "y",
-  "width",
-  "height",
-  "rx",
-  "ry",
-  "cx",
-  "cy",
-  "r",
-  "x1",
-  "y1",
-  "x2",
-  "y2",
-  "points",
-  "fill",
-  "fillOpacity",
-  "fill-opacity",
-  "stroke",
-  "strokeWidth",
-  "stroke-width",
-  "strokeDasharray",
-  "stroke-dasharray",
-  "strokeLinecap",
-  "stroke-linecap",
-  "strokeLinejoin",
-  "stroke-linejoin",
-  "opacity",
-  "fontSize",
-  "font-size",
-  "fontWeight",
-  "font-weight",
-  "textAnchor",
-  "text-anchor",
-  "dominantBaseline",
-  "dominant-baseline",
-  "transform",
 ]);
 
 export const FORBIDDEN_NODE_TYPES: ReadonlySet<string> = new Set([
@@ -106,7 +77,14 @@ export const FORBIDDEN_NODE_TYPES: ReadonlySet<string> = new Set([
 
 export const INTERNAL_ACTION_TYPES: ReadonlySet<string> = new Set(["open_url"]);
 export const INTERNAL_MAP_MARKER_KEYS: ReadonlySet<string> = new Set(["image", "imageUrl", "url"]);
-export const INTERNAL_RUNTIME_IDENTIFIERS: ReadonlySet<string> = new Set(["useComponentResult"]);
+export const INTERNAL_RUNTIME_IDENTIFIERS: ReadonlySet<string> = new Set([
+  "useComponentResult",
+  "useEffect",
+  "useReducer",
+  "createContext",
+  "useContext",
+  "ErrorBoundary",
+]);
 
 interface PolicyAstNode {
   type: string;
@@ -117,8 +95,7 @@ export function extractStaticPropertyKey(prop: PolicyAstNode | null | undefined)
   if (!prop || prop.type !== "Property") return null;
   const key = prop.key as PolicyAstNode | undefined;
   if (!prop.computed && key?.type === "Identifier") return String(key.name);
-  if (key?.type === "Literal" && typeof key.value === "string") return key.value;
-  return null;
+  return extractStaticString(key);
 }
 
 export function extractStaticString(node: PolicyAstNode | null | undefined): string | null {

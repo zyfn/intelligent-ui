@@ -4,20 +4,20 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import type { Agent, AgentEvent } from "@earendil-works/pi-agent-core";
-import type { ChatStreamEvent } from "@open-ui-pi/chat-contract";
+import type { ChatStreamEvent } from "@chat-agent/chat-contract";
 import { renderStoreToHtml, WebProgramSessionController } from "@intelligent-ui/web";
 import { isCallbackHandle } from "@intelligent-ui/protocol";
 import { ChatService } from "../src/chat/chat-service";
 import { SessionStore } from "../src/sessions/session-store";
 import { createFlyaiTools } from "../src/tools/flyai/tools";
 import { extractComponentResults } from "../src/tools/mcp-tool-bridge.mjs";
-import { SYSTEM_PROMPT } from "../src/openui/prompt.mjs";
+import { SYSTEM_PROMPT } from "../src/ui/prompt.mjs";
 import { assistantSystemPrompt } from "../src/agent/system-prompt";
-import { config } from "@open-ui-pi/config";
+import { config } from "@chat-agent/config";
 import { readFileSync } from "node:fs";
 
 test("the installed SDK prompt matches the readable contract and the Pi system prompt", () => {
-  assert.equal(readFileSync(join(config.paths.openuiContract, "prompt.txt"), "utf8").trim(), SYSTEM_PROMPT);
+  assert.equal(readFileSync(join(config.paths.uiContract, "prompt.txt"), "utf8").trim(), SYSTEM_PROMPT);
   assert.ok(assistantSystemPrompt.includes(SYSTEM_PROMPT));
   assert.ok(SYSTEM_PROMPT.includes("<ProductCard>") && !SYSTEM_PROMPT.includes("<PriceDisplay>"));
 });
@@ -34,10 +34,10 @@ test("Pi stores one reply while MessageBreak bubbles share callbacks and omit em
       subscribe(fn: typeof emit) { emit = fn; return () => {}; },
       async prompt() {
         for (const delta of [
-          'export const count = signal(4);\n<MessageBreak />\n',
-          '<Slider min={2} max={10} value={count.value} onChange={v => count.set(v)} />\n',
+          'const [count, setCount] = useState(4);\n<MessageBreak />\n',
+          '<Slider min={2} max={10} value={count} onChange={v => setCount(v)} />\n',
           '<MessageBr', 'eak />\n<MessageBreak />\n',
-          '<Text>{"Total " + count.value * 85}</Text>\n<MessageBreak />',
+          '<Text>{"Total " + count * 85}</Text>\n<MessageBreak />',
         ]) {
           emit({ type: "message_update", assistantMessageEvent: { type: "text_delta", delta } } as AgentEvent);
         }

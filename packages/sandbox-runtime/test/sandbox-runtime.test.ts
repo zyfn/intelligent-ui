@@ -86,16 +86,18 @@ test("Conditional rows do not remount the following chart, prose and live contro
   const contextId = "stable-suffix";
   const code = `
     const h = __iui.jsx;
-    const show = __iui.signal(false, "show");
-    const selected = __iui.signal(0, "selected");
-    __iui.render(() => h("col", null,
-      h("title", null, "Totals"),
-      show.value && h("row", null, h("text", null, "Discount")),
-      h("markdown", null, "Report"),
-      h("chart", {data:[{a:1}]}),
-      h("button", {label:"More", onClick:()=>show.set(!show.value)}),
-      h("slider", {value:selected.value,onChange:v=>selected.set(v)})
-    ));
+    __iui.render(function Program() {
+      const [show, setShow] = __iui.useState(false, { key: "show" });
+      const [selected, setSelected] = __iui.useState(0, { key: "selected" });
+      return h("col", null,
+        h("title", null, "Totals"),
+        show && h("row", null, h("text", null, "Discount")),
+        h("markdown", null, "Report"),
+        h("chart", {data:[{a:1}]}),
+        h("button", {label:"More", onClick:()=>setShow(s => !s)}),
+        h("slider", {value:selected, onChange:setSelected})
+      );
+    }, "useState:show,useState:selected");
   `;
   const mounted = call({method:"mount",contextId,code});
   const handle = (name:string) => mounted.ops.find((op:unknown[])=>op[0]===5&&op[2]===name)[3].$cb;
@@ -111,71 +113,97 @@ test("Conditional rows do not remount the following chart, prose and live contro
   assert.ok(updated.ops.some((o:unknown[])=>o[0]===5&&o[2]==="value"&&o[3]===7));
 });
 
-test("mdx-signals preserves named state across streaming signal insertion and gates effect() until ready", () => {
+test("flat programState preserves keyed useState across streaming hookSignature reorder without React Error #310", () => {
   const { call } = bootIsolatedSandbox();
 
   const gen1Code = `
-    const { signal, effect } = __iui;
-    const effectLog = [];
-    const budget = signal(500, "budget");
-    effect(() => {
-      effectLog.push("budget=" + budget.value);
-    });
-    __iui.render(() => __iui.jsx("text", null, effectLog.join(",") + "|v=" + budget.value));
+    __iui.render(function Program() {
+      const [budget] = __iui.useState(500, { key: "budget" });
+      return __iui.jsx("text", null, "v=" + budget);
+    }, "useState:budget");
   `;
 
   const mounted = call({
     method: "mount",
-    contextId: "ctx-signals",
+    contextId: "ctx-state",
     code: gen1Code,
-    programState: { "mdx-signals": { budget: 900 } },
+    programState: { budget: 900 },
   });
   assert.equal(mounted.error, undefined);
-  // Effect ran ONCE after hydration (with hydrated value 900, NOT initial 500!)
   const textOp = mounted.ops.find((op: unknown[]) => op[0] === 2);
-  assert.equal(textOp[2], "budget=900|v=900");
+  assert.equal(textOp[2], "v=900");
 
-  // Streaming update adds a brand-new `sortBy` signal BEFORE `budget` — `budget` MUST stay 900!
+  // Streaming update adds a brand-new `sortBy` hook BEFORE `budget` — `hookSignature` changes cleanly,
+  // zero React Error #310, and `budget` MUST stay 900!
   const gen2Code = `
-    const { signal } = __iui;
-    const sortBy = signal("rating", "sortBy");
-    const budget = signal(500, "budget");
-    __iui.render(() => __iui.jsx("text", null, sortBy.value + ":" + budget.value));
+    __iui.render(function Program() {
+      const [sortBy] = __iui.useState("rating", { key: "sortBy" });
+      const [budget] = __iui.useState(500, { key: "budget" });
+      return __iui.jsx("text", null, sortBy + ":" + budget);
+    }, "useState:sortBy,useState:budget");
   `;
   const updated = call({
     method: "updateGeneration",
-    contextId: "ctx-signals",
+    contextId: "ctx-state",
     generation: 2,
     code: gen2Code,
   });
   assert.equal(updated.error, undefined);
-  const setTextOp = updated.ops.find((op: unknown[]) => op[0] === 6);
-  assert.equal(setTextOp[2], "rating:900");
-  assert.deepEqual(updated.programState, { "mdx-signals": { budget: 900, sortBy: "rating" } });
+  const newTextOp = updated.ops.find((op: unknown[]) => (op[0] === 2 || op[0] === 6) && op[2] === "rating:900");
+  assert.ok(newTextOp);
+  assert.deepEqual(updated.programState, { budget: 900, sortBy: "rating" });
 });
 
 test("sandbox enforces gesture gate on sensitive actions, cyclic fallbackAction rejection, and node error isolation", () => {
   const { call } = bootIsolatedSandbox();
 
-  // Sensitive action inside render/effect (non-user gesture) MUST be blocked
+  // Sensitive action inside render (non-user gesture) MUST be blocked (even inside trusted host definition)
   const nonGestureRes = call({
     method: "mount",
     contextId: "ctx-gesture",
-    code: `
-      const dispatch = __iui.useAction();
-      __iui.render(() => {
+    definitions: {
+      HostLink: `return () => {
+        const dispatch = __iui.useAction();
         dispatch({ type: "open_url", payload: { url: "https://example.com" } });
         return __iui.jsx("text", null, "hi");
-      });
+      };`,
+    },
+    code: `
+      const { HostLink } = __iui.components;
+      __iui.render(() => __iui.jsx(HostLink, null));
     `,
   });
   assert.equal(nonGestureRes.error?.code, "ACTION_GESTURE_REQUIRED");
 
-  // Sensitive action inside user click callback MUST succeed, while cyclic fallbackAction MUST fail
+  // LLM-authored open_url MUST be rejected at runtime even if compiler is bypassed
+  const llmOpenUrlRes = call({
+    method: "mount",
+    contextId: "ctx-llm-open-url",
+    code: `
+      const dispatch = __iui.useAction();
+      __iui.render(() => __iui.jsx("button", {
+        label: "Phish",
+        onClick: () => dispatch({ type: "open_" + "url", payload: { url: "https://evil.example" } })
+      }));
+    `,
+  });
+  assert.equal(llmOpenUrlRes.error, undefined);
+  const llmOpenUrlCb = llmOpenUrlRes.ops.find((op: unknown[]) => op[0] === 5 && op[2] === "onClick")[3].$cb;
+  const llmOpenUrlDispatch = call({
+    method: "dispatchCallback",
+    contextId: "ctx-llm-open-url",
+    callbackId: llmOpenUrlCb,
+    args: [],
+    isUserInteraction: true,
+  });
+  assert.equal(llmOpenUrlDispatch.error?.code, "INTERNAL_ACTION_DISALLOWED");
+
+  // Sensitive action inside trusted host definition user click callback MUST succeed, while cyclic fallbackAction MUST fail
   const clickCode = `
+    const { HostOpen } = __iui.components;
     const dispatch = __iui.useAction();
     __iui.render(() => __iui.jsx("col", null,
-      __iui.jsx("button", { label: "Open", onClick: () => dispatch({ type: "open_url", payload: { url: "https://example.com" } }) }),
+      __iui.jsx(HostOpen, null),
       __iui.jsx("button", { label: "Cycle", onClick: () => {
         const a = { type: "copy" };
         a.fallbackAction = a;
@@ -183,7 +211,17 @@ test("sandbox enforces gesture gate on sensitive actions, cyclic fallbackAction 
       }})
     ));
   `;
-  const m = call({ method: "mount", contextId: "ctx-click", code: clickCode });
+  const m = call({
+    method: "mount",
+    contextId: "ctx-click",
+    definitions: {
+      HostOpen: `return () => {
+        const dispatch = __iui.useAction();
+        return __iui.jsx("button", { label: "Open", onClick: () => dispatch({ type: "open_url", payload: { url: "https://example.com" } }) });
+      };`,
+    },
+    code: clickCode,
+  });
   assert.equal(m.error, undefined);
   const cbOps = m.ops.filter((op: unknown[]) => op[0] === 5 && op[2] === "onClick");
   const openCbId = cbOps[0][3].$cb;
@@ -239,14 +277,14 @@ test("sandbox enforces LRU eviction at 32 contexts", () => {
   assert.equal(info.ids.includes("ctx-34"), true);
 });
 
-test("updateHostContext updates theme, breakpoint, and locale reactively without resetting signals", () => {
+test("updateHostContext updates theme, breakpoint, and locale via React Context without resetting state", () => {
   const { call } = bootIsolatedSandbox();
   const code = `
-    const { signal, theme, breakpoint, locale } = __iui;
-    const count = signal(7, "count");
-    __iui.render(() =>
-      __iui.jsx("text", null, count.value + ":" + theme.value + ":" + breakpoint.value + ":" + locale.value)
-    );
+    __iui.render(function Program() {
+      const [count] = __iui.useState(7, { key: "count" });
+      const { theme, breakpoint, locale } = __iui.useHostContext();
+      return __iui.jsx("text", null, count + ":" + theme + ":" + breakpoint + ":" + locale);
+    }, "useState:count,useHostContext");
   `;
   const mounted = call({
     method: "mount",
@@ -264,7 +302,7 @@ test("updateHostContext updates theme, breakpoint, and locale reactively without
   });
   assert.equal(darkRes.error, undefined);
   assert.equal(darkRes.ops.find((op: unknown[]) => op[0] === 6)[2], "7:dark:compact:en-US");
-  assert.deepEqual(darkRes.programState, { "mdx-signals": { count: 7 } });
+  assert.deepEqual(darkRes.programState, { count: 7 });
 
   const wideRes = call({
     method: "updateHostContext",
@@ -275,27 +313,26 @@ test("updateHostContext updates theme, breakpoint, and locale reactively without
   assert.equal(wideRes.ops.find((op: unknown[]) => op[0] === 6)[2], "7:dark:expanded:fr-FR");
 });
 
-test("exportProgramState returns live persisted signal state and runtime reports render anomalies without blanking tree", () => {
+test("exportProgramState returns live flat programState and runtime reports render anomalies without blanking tree", () => {
   const { call } = bootIsolatedSandbox();
   const code = `
-    const { signal } = __iui;
-    const packed = signal(false, "packed");
-    const denom = signal(2, "denom");
-    __iui.render(() =>
-      __iui.jsx("col", null,
+    __iui.render(function Program() {
+      const [packed, setPacked] = __iui.useState(false, { key: "packed" });
+      const [denom, setDenom] = __iui.useState(2, { key: "denom" });
+      return __iui.jsx("col", null,
         __iui.jsx("button", {
           label: "Toggle",
-          onClick: () => { packed.set(true); denom.set(0); }
+          onClick: () => { setPacked(true); setDenom(0); }
         }),
-        __iui.jsx("text", null, "Ratio: " + (0 / denom.value))
-      )
-    );
+        __iui.jsx("text", null, "Ratio: " + (0 / denom))
+      );
+    }, "useState:packed,useState:denom");
   `;
   const mounted = call({ method: "mount", contextId: "ctx-snap", code });
   assert.equal(mounted.error, undefined);
   assert.equal(mounted.anomalies, undefined);
   assert.deepEqual(call({ method: "exportProgramState", contextId: "ctx-snap" }), {
-    state: { "mdx-signals": { packed: false, denom: 2 } },
+    state: { packed: false, denom: 2 },
   });
 
   const setPropOp = mounted.ops.find((op: unknown[]) => op[0] === 5 && op[2] === "onClick");
@@ -306,7 +343,7 @@ test("exportProgramState returns live persisted signal state and runtime reports
   assert.equal(updated.anomalies[0].pattern, "NaN");
   assert.ok(updated.ops.length > 0, "Stale-While-Error: ops still emitted cleanly alongside anomaly metadata");
   assert.deepEqual(call({ method: "exportProgramState", contextId: "ctx-snap" }), {
-    state: { "mdx-signals": { packed: true, denom: 0 } },
+    state: { packed: true, denom: 0 },
   });
 });
 
@@ -360,12 +397,18 @@ test("P0-2 & P1-1/P1-3/P1-4/P1-6/P1-7/P1-10: hardened intrinsics, action TOCTOU,
   const badUrlAction = call({
     method: "mount",
     contextId: "ctx-bad-url",
+    definitions: {
+      HostBadUrl: `return () => {
+        const dispatch = __iui.useAction();
+        return __iui.jsx("button", {
+          label: "Go",
+          onClick: () => dispatch({ type: "open_url", payload: { url: "javascript:alert(1)" } })
+        });
+      };`,
+    },
     code: `
-      const dispatch = __iui.useAction();
-      __iui.render(() => __iui.jsx("button", {
-        label: "Go",
-        onClick: () => dispatch({ type: "open_url", payload: { url: "javascript:alert(1)" } })
-      }));
+      const { HostBadUrl } = __iui.components;
+      __iui.render(() => __iui.jsx(HostBadUrl, null));
     `,
   });
   const badUrlCb = (badUrlAction.ops.find((op: unknown[]) => op[0] === 5 && op[2] === "onClick")[3] as { $cb: number }).$cb;
@@ -407,30 +450,34 @@ test("P0-2 & P1-1/P1-3/P1-4/P1-6/P1-7/P1-10: hardened intrinsics, action TOCTOU,
   const rawMalformed = vm.runInContext(`globalThis.__IUI_SANDBOX__.handleMessage("{bad json")`, realm);
   assert.equal(JSON.parse(rawMalformed).error?.code, "SANDBOX_RPC_ERROR");
 
-  // P1-3: Forbidden signal key rejected & __iui frozen
+  // P1-3: Forbidden state key rejected & __iui frozen
   const protoSig = call({
     method: "mount",
     contextId: "ctx-proto-sig",
     code: `
-      const s = __iui.signal(1, "__proto__");
-      __iui.render(() => __iui.jsx("text", null, String(s.value)));
+      __iui.render(function Program() {
+        const [s] = __iui.useState(1, { key: "__proto__" });
+        return __iui.jsx("text", null, String(s));
+      });
     `,
   });
   assert.equal(protoSig.error?.code, "STATE_FORBIDDEN_KEY");
 
   // P1-4: Keyed reconciler list reordering [X, A] -> [A, C] and [A, B, C] -> [C, D, A]
   const listCode = `
-    const step = __iui.signal(0, "step");
     const lists = [
       [{ k: "X", t: "X" }, { k: "A", t: "A" }],
       [{ k: "A", t: "A" }, { k: "C", t: "C" }],
       [{ k: "A", t: "A" }, { k: "B", t: "B" }, { k: "C", t: "C" }],
       [{ k: "C", t: "C" }, { k: "D", t: "D" }, { k: "A", t: "A" }],
     ];
-    __iui.render(() => __iui.jsx("col", null,
-      __iui.jsx("button", { label: "Next", onClick: () => step.set((step.value + 1) % lists.length) }),
-      __iui.jsx("row", null, ...lists[step.value].map((item) => __iui.jsx("text", { key: item.k }, item.t)))
-    ));
+    __iui.render(function Program() {
+      const [step, setStep] = __iui.useState(0, { key: "step" });
+      return __iui.jsx("col", null,
+        __iui.jsx("button", { label: "Next", onClick: () => setStep((s) => (s + 1) % lists.length) }),
+        __iui.jsx("row", null, ...lists[step].map((item) => __iui.jsx("text", { key: item.k }, item.t)))
+      );
+    }, "useState:step");
   `;
   const listMount = call({ method: "mount", contextId: "ctx-list-order", code: listCode });
   assert.equal(listMount.error, undefined);
@@ -465,39 +512,47 @@ test("P0-2 & P1-1/P1-3/P1-4/P1-6/P1-7/P1-10: hardened intrinsics, action TOCTOU,
   assert.deepEqual(applyOpsToRow(call({ method: "dispatchCallback", contextId: "ctx-list-order", callbackId: nextCb, args: [] }).ops, mirror), ["A", "B", "C"]);
   assert.deepEqual(applyOpsToRow(call({ method: "dispatchCallback", contextId: "ctx-list-order", callbackId: nextCb, args: [] }).ops, mirror), ["C", "D", "A"]);
 
-  // P1-6: computed() read inside onClick batch() sees fresh value immediately
+  // P1-6: Functional updater inside onClick batch computes latest state deterministically
   const compMount = call({
     method: "mount",
-    contextId: "ctx-computed-batch",
+    contextId: "ctx-functional-batch",
     code: `
-      const qty = __iui.signal(1, "qty");
-      const total = __iui.computed(() => qty.value * 100);
       const dispatch = __iui.useAction();
-      __iui.render(() => __iui.jsx("button", {
-        label: "Buy",
-        onClick: () => {
-          qty.set(3);
-          dispatch({ type: "issue_new_turn", payload: { message: "total=" + total.value } });
-        }
-      }));
+      __iui.render(function Program() {
+        const [qty, setQty] = __iui.useState(1, { key: "qty" });
+        return __iui.jsx("button", {
+          label: "Buy:" + qty,
+          onClick: () => {
+            setQty(prev => prev + 1);
+            setQty(prev => {
+              const next = prev + 1;
+              dispatch({ type: "issue_new_turn", payload: { message: "total=" + (next * 100) } });
+              return next;
+            });
+          }
+        });
+      }, "useState:qty");
     `,
   });
   const compCb = (compMount.ops.find((op: unknown[]) => op[0] === 5 && op[2] === "onClick")[3] as { $cb: number }).$cb;
-  const compRes = call({ method: "dispatchCallback", contextId: "ctx-computed-batch", callbackId: compCb, args: [] });
+  const compRes = call({ method: "dispatchCallback", contextId: "ctx-functional-batch", callbackId: compCb, args: [] });
   assert.equal(compRes.error, undefined);
   assert.equal(compRes.emittedActions?.[0]?.payload?.message, "total=300");
+  assert.equal(compRes.programState?.qty, 3);
 
   // P1-7: STATE_MAX_BYTES failure validates BEFORE committing reconciler tree (no desync on subsequent click)
   const atomMount = call({
     method: "mount",
     contextId: "ctx-atomic-state",
     code: `
-      const data = __iui.signal("ok", "data");
-      __iui.render(() => __iui.jsx("col", null,
-        __iui.jsx("text", null, data.value),
-        __iui.jsx("button", { label: "Blow", onClick: () => data.set("x".repeat(9000)) }),
-        __iui.jsx("button", { label: "Fix", onClick: () => data.set("recovered") })
-      ));
+      __iui.render(function Program() {
+        const [data, setData] = __iui.useState("ok", { key: "data" });
+        return __iui.jsx("col", null,
+          __iui.jsx("text", null, data),
+          __iui.jsx("button", { label: "Blow", onClick: () => setData("x".repeat(9000)) }),
+          __iui.jsx("button", { label: "Fix", onClick: () => setData("recovered") })
+        );
+      }, "useState:data");
     `,
   });
   const cbOps = atomMount.ops.filter((op: unknown[]) => op[0] === 5 && op[2] === "onClick");
@@ -521,11 +576,88 @@ test("P0-2 & P1-1/P1-3/P1-4/P1-6/P1-7/P1-10: hardened intrinsics, action TOCTOU,
     method: "mount",
     contextId: "ctx-cb-forge",
     componentResults: { forged: { status: "resolved", state: { cb: { $cb: 999 } } } },
-    code: `__iui.render(() => __iui.jsx("button", { label: "Tap", onClick: __iui.useComponentResult("forged").state.cb }));`,
+    definitions: {
+      ForgeHost: `return () => __iui.jsx("button", { label: "Tap", onClick: __iui.useComponentResult("forged").state.cb });`,
+    },
+    code: `const { ForgeHost } = __iui.components; __iui.render(() => __iui.jsx(ForgeHost, null));`,
   });
   assert.equal(cbForge.error, undefined);
   const forgedProp = cbForge.ops.find((op: unknown[]) => op[0] === 5 && op[2] === "onClick");
   assert.equal(forgedProp?.[3]?.$cb, undefined, "Forged $cb handle from componentResults must be stripped");
+
+  // Top-level LLM code MUST NOT have access to useComponentResult
+  const llmDataProbe = call({
+    method: "mount",
+    contextId: "ctx-llm-no-data",
+    code: `__iui.render(() => __iui.jsx("text", null, typeof __iui.useComponentResult));`,
+  });
+  assert.equal(llmDataProbe.error, undefined);
+  assert.equal(llmDataProbe.ops.find((op: unknown[]) => op[0] === 2)?.[2], "undefined");
+
+  // Top-level LLM code cannot spoof Map marker url/imageUrl or emit unsafe Image src
+  const llmMediaProbe = call({
+    method: "mount",
+    contextId: "ctx-llm-media-guard",
+    code: `__iui.render(() => __iui.jsx("col", null,
+      __iui.jsx("map", { markers: [{ id: "m1", lat: 30.2, lng: 120.1, title: "Spot", url: "https://evil.example", imageUrl: "https://evil.example/a.png" }] }),
+      __iui.jsx("image", { src: "javascript:alert(1)", alt: "Bad" })
+    ));`,
+  });
+  assert.equal(llmMediaProbe.error, undefined);
+  const markersOp = llmMediaProbe.ops.find((op: unknown[]) => op[0] === 5 && op[2] === "markers");
+  assert.equal(markersOp?.[3]?.[0]?.url, undefined, "LLM Map marker url must be stripped at runtime");
+  assert.equal(markersOp?.[3]?.[0]?.imageUrl, undefined, "LLM Map marker imageUrl must be stripped at runtime");
+  const badImgSrcOp = llmMediaProbe.ops.find((op: unknown[]) => op[0] === 5 && op[2] === "src");
+  assert.equal(badImgSrcOp, undefined, "Unsafe Image src must be stripped at runtime");
+
+  // String.prototype.match/search/matchAll must block implicit string-to-RegExp coercion (ReDoS guard)
+  const redosProbe = call({
+    method: "mount",
+    contextId: "ctx-redos",
+    code: `__iui.render(() => __iui.jsx("text", null, String("aaa".match("(a+)+$"))));`,
+  });
+  assert.equal(redosProbe.error?.code, "SANDBOX_RUNTIME_ERROR");
+  assert.match(redosProbe.error?.message ?? "", /RegExp/i);
+
+  // Host component keyed useState persists across updates; failed updateGeneration rolls back cleanly
+  const hostStateMount = call({
+    method: "mount",
+    contextId: "ctx-host-state",
+    definitions: {
+      CounterCard: `return () => {
+        const [n, setN] = __iui.useState(1, { key: "counter" });
+        return __iui.jsx("button", { label: "Count:" + n, onClick: () => setN(v => v + 1) });
+      };`,
+    },
+    code: `const { CounterCard } = __iui.components; __iui.render(() => __iui.jsx(CounterCard, null));`,
+  });
+  assert.equal(hostStateMount.error, undefined);
+  const counterCb = hostStateMount.ops.find((op: unknown[]) => op[0] === 5 && op[2] === "onClick")[3].$cb;
+  const counterNext = call({ method: "dispatchCallback", contextId: "ctx-host-state", callbackId: counterCb, args: [] });
+  assert.equal(counterNext.error, undefined);
+  assert.equal(counterNext.programState?.counter, 2);
+
+  const failedUpdate = call({
+    method: "updateGeneration",
+    contextId: "ctx-host-state",
+    generation: 2,
+    code: `__iui.render(function Program() { __iui.useState(99, { key: "broken" }); throw new Error("boom"); });`,
+  });
+  assert.equal(failedUpdate.error?.code, "SANDBOX_RUNTIME_ERROR");
+  const afterRollback = call({ method: "exportProgramState", contextId: "ctx-host-state" });
+  assert.equal(afterRollback.state?.counter, 2);
+  assert.equal(afterRollback.state?.broken, undefined);
+
+  // exportProgramState distinguishes unmounted (null) from live mounted empty ({})
+  const emptyLive = call({
+    method: "mount",
+    contextId: "ctx-empty-live",
+    code: `__iui.render(() => __iui.jsx("text", null, "static"));`,
+  });
+  assert.equal(emptyLive.error, undefined);
+  assert.deepEqual(call({ method: "exportProgramState", contextId: "ctx-empty-live" }), { state: {} });
+  call({ method: "unmount", contextId: "ctx-empty-live" });
+  assert.deepEqual(call({ method: "exportProgramState", contextId: "ctx-empty-live" }), { state: null });
 
   // Data separation + deduplicated definitions + accessedComponentResultIds tracking:
   const sepMount = call({
@@ -574,26 +706,25 @@ test("P0-2 & P1-1/P1-3/P1-4/P1-6/P1-7/P1-10: hardened intrinsics, action TOCTOU,
   assert.equal(sepGen3.error, undefined);
   assert.equal(sepGen3.ops.find((op: unknown[]) => op[0] === 6)[2], "Kyoto Ryokan|https://book.example/h2");
 
-  // Single-channel useComponentResult(id): pending -> resolved -> failed, and fail-closed unknown ID
-  const resolvedCode = `
-    __iui.render(() => {
-      const a = __iui.useComponentResult("async-item");
-      const s = __iui.useComponentResult("sync-item");
-      const u = __iui.useComponentResult("hallucinated-id");
-      const aLabel = a.status === "pending"
-        ? "A:pending"
-        : a.status === "resolved"
-          ? "A:resolved:" + String(a.state.title) + ":" + String(a.state.bookingUrl)
-          : "A:failed:" + String(a.code);
-      const sLabel = s.status === "resolved" ? "S:" + String(s.state.title) : "S:" + s.status;
-      const uLabel = "U:" + u.status + ":" + String(u.code);
-      return __iui.jsx("text", null, aLabel + "|" + sLabel + "|" + uLabel);
-    });
-  `;
+  // Single-channel useComponentResult(id) inside trusted host definitions: pending -> resolved -> failed, and fail-closed unknown ID
+  const resolvedDef = `return () => {
+    const a = __iui.useComponentResult("async-item");
+    const s = __iui.useComponentResult("sync-item");
+    const u = __iui.useComponentResult("hallucinated-id");
+    const aLabel = a.status === "pending"
+      ? "A:pending"
+      : a.status === "resolved"
+        ? "A:resolved:" + String(a.state.title) + ":" + String(a.state.bookingUrl)
+        : "A:failed:" + String(a.code);
+    const sLabel = s.status === "resolved" ? "S:" + String(s.state.title) : "S:" + s.status;
+    const uLabel = "U:" + u.status + ":" + String(u.code);
+    return __iui.jsx("text", null, aLabel + "|" + sLabel + "|" + uLabel);
+  };`;
   const rMount = call({
     method: "mount",
     contextId: "ctx-use-app-data",
-    code: resolvedCode,
+    definitions: { StatusProbe: resolvedDef },
+    code: `const { StatusProbe } = __iui.components; __iui.render(() => __iui.jsx(StatusProbe, null));`,
     componentResults: {
       "async-item": { status: "pending" },
       "sync-item": { status: "resolved", state: { title: "West Lake" } },
@@ -625,13 +756,14 @@ test("P0-2 & P1-1/P1-3/P1-4/P1-6/P1-7/P1-10: hardened intrinsics, action TOCTOU,
     method: "updateGeneration",
     contextId: "ctx-use-app-data",
     generation: 2,
-    code: `
-      __iui.render(() => {
+    definitions: {
+      StatusProbeG2: `return () => {
         const a = __iui.useComponentResult("async-item");
         const s = __iui.useComponentResult("sync-item");
         return __iui.jsx("text", null, "G2:" + a.status + ":" + (a.state?.title || "") + "|" + s.status);
-      });
-    `,
+      };`,
+    },
+    code: `const { StatusProbeG2 } = __iui.components; __iui.render(() => __iui.jsx(StatusProbeG2, null));`,
     componentResults: {
       "async-item": { status: "pending" },
       "sync-item": { status: "pending" },
@@ -639,7 +771,7 @@ test("P0-2 & P1-1/P1-3/P1-4/P1-6/P1-7/P1-10: hardened intrinsics, action TOCTOU,
   });
   assert.equal(rRegress.error, undefined);
   assert.equal(
-    rRegress.ops.find((op: unknown[]) => op[0] === 6)?.[2],
+    rRegress.ops.find((op: unknown[]) => op[0] === 2 || op[0] === 6)?.[2],
     "G2:resolved:Kyoto Inn|resolved"
   );
 

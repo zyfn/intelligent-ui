@@ -21,7 +21,6 @@ const IGNORED_PROP_KEYS: ReadonlySet<string> = new Set([
   "onClick",
   "onChange",
   "onMarkerClick",
-  "html",
   "src",
   "url",
 ]);
@@ -173,7 +172,8 @@ export function detectRenderAnomalies(
     for (const [propKey, propVal] of Object.entries(node.props)) {
       if (anomalies.length >= 32) break;
       if (IGNORED_PROP_KEYS.has(propKey)) continue;
-      scanScalarOrNested(node.id, propKey, propVal as PropValue, anomalies, false, knownTags);
+      const checkPropRawJsx = node.type === "markdown" && propKey === "children";
+      scanScalarOrNested(node.id, propKey, propVal as PropValue, anomalies, checkPropRawJsx, knownTags);
     }
     for (const childId of node.children) {
       walk(childId, isTextSurface);
@@ -201,7 +201,7 @@ export function detectPatchOpAnomalies(
       scanScalarOrNested(op[1], undefined, op[2], anomalies, true, knownTags);
     } else if (op[0] === 5) {
       if (!IGNORED_PROP_KEYS.has(op[2])) {
-        scanScalarOrNested(op[1], op[2], op[3], anomalies, false, knownTags);
+        scanScalarOrNested(op[1], op[2], op[3], anomalies, op[2] === "children", knownTags);
       }
     }
   }

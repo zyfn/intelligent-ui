@@ -221,6 +221,72 @@ enum SvgPathParser {
         return pts
     }
 
+    /// Parses standard SVG 2D `transform` lists (`translate`, `scale`, `rotate`, `matrix`, `skewX`, `skewY`).
+    nonisolated static func parseTransform(_ raw: String?) -> CGAffineTransform? {
+        guard let raw else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              let regex = try? NSRegularExpression(pattern: #"([a-zA-Z]+)\s*\(([^)]*)\)"#) else {
+            return nil
+        }
+        let ns = trimmed as NSString
+        let matches = regex.matches(in: trimmed, range: NSRange(location: 0, length: ns.length))
+        guard !matches.isEmpty else { return nil }
+
+        var combined = CGAffineTransform.identity
+        var applied = false
+
+        for m in matches {
+            let fn = ns.substring(with: m.range(at: 1)).lowercased()
+            let argsStr = ns.substring(with: m.range(at: 2))
+            let nums = argsStr
+                .replacingOccurrences(of: ",", with: " ")
+                .split(whereSeparator: { $0.isWhitespace })
+                .compactMap { Double($0) }
+                .filter(\.isFinite)
+                .map { CGFloat($0) }
+            guard !nums.isEmpty else { continue }
+
+            let next: CGAffineTransform?
+            switch fn {
+            case "translate":
+                let tx = nums[0]
+                let ty = nums.count > 1 ? nums[1] : 0
+                next = CGAffineTransform(translationX: tx, y: ty)
+            case "scale":
+                let sx = nums[0]
+                let sy = nums.count > 1 ? nums[1] : sx
+                next = CGAffineTransform(scaleX: sx, y: sy)
+            case "rotate":
+                let rad = nums[0] * .pi / 180.0
+                if nums.count >= 3 {
+                    let cx = nums[1]
+                    let cy = nums[2]
+                    next = CGAffineTransform(translationX: cx, y: cy)
+                        .rotated(by: rad)
+                        .translatedBy(x: -cx, y: -cy)
+                } else {
+                    next = CGAffineTransform(rotationAngle: rad)
+                }
+            case "matrix":
+                guard nums.count >= 6 else { next = nil; break }
+                next = CGAffineTransform(a: nums[0], b: nums[1], c: nums[2], d: nums[3], tx: nums[4], ty: nums[5])
+            case "skewx":
+                next = CGAffineTransform(a: 1, b: 0, c: tan(nums[0] * .pi / 180.0), d: 1, tx: 0, ty: 0)
+            case "skewy":
+                next = CGAffineTransform(a: 1, b: tan(nums[0] * .pi / 180.0), c: 0, d: 1, tx: 0, ty: 0)
+            default:
+                next = nil
+            }
+            if let next {
+                // SVG transforms apply left-to-right to the coordinate system: C_new = next * C_old in CoreGraphics row-vector convention.
+                combined = next.concatenating(combined)
+                applied = true
+            }
+        }
+        return applied ? combined : nil
+    }
+
     struct ParsedRGBA: Equatable, Sendable {
         let r: Double
         let g: Double

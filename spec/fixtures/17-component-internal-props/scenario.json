@@ -1,5 +1,5 @@
 {
-  "programId": "fixture-17-macro-only-visibility",
+  "programId": "fixture-17-component-internal-props",
   "generation": 1,
   "internalPropRejections": [
     "<Row grow={true}><Text>A</Text></Row>",

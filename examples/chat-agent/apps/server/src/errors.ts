@@ -1,4 +1,4 @@
-import { config } from "@open-ui-pi/config";
+import { config } from "@chat-agent/config";
 
 export class RequestError extends Error {
   constructor(readonly status: number, message: string) { super(message); }

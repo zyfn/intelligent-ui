@@ -25,7 +25,7 @@ public final class IntelligentUISessionRuntime: ObservableObject {
 
     private let sandbox: JavaScriptCoreSandbox
     private let enabledExtended: Set<PrimitiveTag>
-    private let initialProgramState: [String: PropValue]?
+    private var pendingInitialProgramState: [String: PropValue]?
     private let cleanupBox = SessionCleanupBox()
     private var controller: ProgramSessionController? {
         get { cleanupBox.controller }
@@ -39,7 +39,7 @@ public final class IntelligentUISessionRuntime: ObservableObject {
     private var lastHostContext: HostContext?
     private var lastComponentResults: [String: ComponentResultEnvelope]?
     private var deliveredActionCount: Int = 0
-    private var lastReportedSignals: [String: PropValue]?
+    private var lastReportedProgramState: [String: PropValue]?
     // A StateObject outlives reconstruction of the containing SwiftUI value.
     // Keep only an identity here, never the loader or its credentials.
     private var imageScope: (program: String, type: ObjectIdentifier, id: UUID)?
@@ -57,10 +57,10 @@ public final class IntelligentUISessionRuntime: ObservableObject {
         return ViewImageLoader(wrapped: loader, imageCacheScope: id)
     }
 
-    private var loadTask: Task<Void, Never>?
-    private var sideEffectTasks: [UInt64: Task<Void, Never>] = [:]
-    private var nextTaskID: UInt64 = 0
-    var pendingEffectCount: Int { sideEffectTasks.count }
+    private var serialTail: Task<Void, Never>?
+    private var sessionEpoch: UInt64 = 0
+    private var activeOperationCount: Int = 0
+    var pendingEffectCount: Int { activeOperationCount }
 
     public var onAction: (@MainActor (ActionEnvelope) -> Void)?
     public var onProgramStateChange: (@MainActor ([String: PropValue]) -> Void)?
@@ -72,7 +72,7 @@ public final class IntelligentUISessionRuntime: ObservableObject {
     ) {
         self.sandbox = sandbox
         self.enabledExtended = enabledExtended
-        self.initialProgramState = initialProgramState
+        self.pendingInitialProgramState = initialProgramState
     }
 
     public func apply(
@@ -83,20 +83,21 @@ public final class IntelligentUISessionRuntime: ObservableObject {
         let sameProgram = mountedProgramId == payload.programId
         if sameProgram && payload.generation < appliedGeneration { return }
         if inFlightProgramId == payload.programId && payload.generation < (inFlightGeneration ?? -1) { return }
-        if fallbackMarkdown != payload.fallbackMarkdown { fallbackMarkdown = payload.fallbackMarkdown }
         if sameProgram && payload.generation <= appliedGeneration {
+            if fallbackMarkdown != payload.fallbackMarkdown { fallbackMarkdown = payload.fallbackMarkdown }
             updateHostContext(hostContext)
-            let targetAsync = componentResultsOverride ?? payload.componentResults
-            if let targetAsync, targetAsync != lastComponentResults {
-                updateComponentResults(targetAsync)
+            let targetComponentResults = componentResultsOverride ?? payload.componentResults
+            if let targetComponentResults, targetComponentResults != lastComponentResults {
+                updateComponentResults(targetComponentResults)
             }
             return
         }
         if inFlightProgramId == payload.programId && inFlightGeneration == payload.generation {
+            if fallbackMarkdown != payload.fallbackMarkdown { fallbackMarkdown = payload.fallbackMarkdown }
             updateHostContext(hostContext)
-            let targetAsync = componentResultsOverride ?? payload.componentResults
-            if let targetAsync, targetAsync != lastComponentResults {
-                updateComponentResults(targetAsync)
+            let targetComponentResults = componentResultsOverride ?? payload.componentResults
+            if let targetComponentResults, targetComponentResults != lastComponentResults {
+                updateComponentResults(targetComponentResults)
             }
             return
         }
@@ -104,16 +105,19 @@ public final class IntelligentUISessionRuntime: ObservableObject {
         if !sameProgram && inFlightProgramId != payload.programId {
             teardown()
         }
+        if fallbackMarkdown != payload.fallbackMarkdown { fallbackMarkdown = payload.fallbackMarkdown }
 
         let activeController: ProgramSessionController
         if let existing = controller {
             activeController = existing
         } else {
+            let initial = pendingInitialProgramState
+            pendingInitialProgramState = nil
             let created = ProgramSessionController(
                 contextId: "iui::\(payload.programId)::\(UUID().uuidString)",
                 sandbox: sandbox,
                 enabledExtended: enabledExtended,
-                initialProgramState: initialProgramState
+                initialProgramState: initial
             )
             controller = created
             deliveredActionCount = 0
@@ -141,15 +145,15 @@ public final class IntelligentUISessionRuntime: ObservableObject {
         lastHostContext = hostContext
         lastComponentResults = effectivePayload.componentResults
 
-        loadTask?.cancel()
-        loadTask = Task { @MainActor [weak self] in
-            guard self?.controller === activeController else { return }
+        enqueueOperation(expectedController: activeController) { [weak self] in
             let nextStore = await activeController.load(payload: effectivePayload, hostContext: hostContext)
-            guard let self, !Task.isCancelled, self.controller === activeController else { return }
-            self.inFlightProgramId = nil
-            self.inFlightGeneration = nil
+            guard let self, self.controller === activeController else { return }
+            if self.inFlightProgramId == payload.programId && self.inFlightGeneration == payload.generation {
+                self.inFlightProgramId = nil
+                self.inFlightGeneration = nil
+            }
             self.mountedProgramId = payload.programId
-            self.appliedGeneration = payload.generation
+            self.appliedGeneration = max(self.appliedGeneration, payload.generation)
             self.store = nextStore
             await self.drainSideEffects(from: activeController)
         }
@@ -159,9 +163,9 @@ public final class IntelligentUISessionRuntime: ObservableObject {
         guard hostContext != lastHostContext else { return }
         lastHostContext = hostContext
         guard let activeController = controller else { return }
-        runEffect { [weak self] in
+        enqueueOperation(expectedController: activeController) { [weak self] in
             let nextStore = await activeController.updateHostContext(hostContext)
-            guard let self, !Task.isCancelled, self.controller === activeController else { return }
+            guard let self, self.controller === activeController else { return }
             self.store = nextStore
             await self.drainSideEffects(from: activeController)
         }
@@ -171,9 +175,23 @@ public final class IntelligentUISessionRuntime: ObservableObject {
         guard componentResults != lastComponentResults else { return }
         lastComponentResults = componentResults
         guard let activeController = controller else { return }
-        runEffect { [weak self] in
+        enqueueOperation(expectedController: activeController) { [weak self] in
             let nextStore = await activeController.updateComponentResults(componentResults)
-            guard let self, !Task.isCancelled, self.controller === activeController else { return }
+            guard let self, self.controller === activeController else { return }
+            self.store = nextStore
+            await self.drainSideEffects(from: activeController)
+        }
+    }
+
+    /// Pushes an external `programState` snapshot into the live mounted program without remounting.
+    public func updateProgramState(_ programState: [String: PropValue]) {
+        guard let activeController = controller else {
+            pendingInitialProgramState = programState
+            return
+        }
+        enqueueOperation(expectedController: activeController) { [weak self] in
+            let nextStore = await activeController.updateProgramState(programState)
+            guard let self, self.controller === activeController else { return }
             self.store = nextStore
             await self.drainSideEffects(from: activeController)
         }
@@ -181,54 +199,63 @@ public final class IntelligentUISessionRuntime: ObservableObject {
 
     public func dispatchCallback(callbackId: Int, args: [PropValue]) {
         guard let activeController = controller else { return }
-        runEffect { [weak self] in
+        enqueueOperation(expectedController: activeController) { [weak self] in
             let nextStore = await activeController.dispatchCallback(
                 callbackId: callbackId,
                 args: args,
                 isUserInteraction: true
             )
-            guard let self, !Task.isCancelled, self.controller === activeController else { return }
+            guard let self, self.controller === activeController else { return }
             self.store = nextStore
             ControlReceipt.current?.publish()
             await self.drainSideEffects(from: activeController)
         }
     }
 
-    // Retain only in-flight effects. Completed tasks are not marked cancelled.
-    private func runEffect(_ operation: @escaping @MainActor () async -> Void) {
-        nextTaskID &+= 1
-        let id = nextTaskID
-        sideEffectTasks[id] = Task { @MainActor [weak self] in
-            defer { self?.sideEffectTasks[id] = nil }
-            guard !Task.isCancelled else { return }
+    /// Runs every state-mutating runtime operation in strict FIFO order on `@MainActor`
+    /// so sibling tasks can never publish an older `VirtualNodeStore` snapshot out of order.
+    private func enqueueOperation(
+        expectedController: ProgramSessionController,
+        _ operation: @escaping @MainActor () async -> Void
+    ) {
+        let epoch = sessionEpoch
+        let previous = serialTail
+        activeOperationCount += 1
+        let task = Task { @MainActor [weak self] in
+            _ = await previous?.value
+            defer {
+                if let self, self.sessionEpoch == epoch {
+                    self.activeOperationCount = max(0, self.activeOperationCount - 1)
+                }
+            }
+            guard let self, !Task.isCancelled, self.sessionEpoch == epoch, self.controller === expectedController else {
+                return
+            }
             await operation()
         }
+        serialTail = task
     }
 
     public func exportProgramState() async -> [String: PropValue] {
         guard let activeController = controller else { return [:] }
-        let raw = await activeController.exportProgramState()
-        if let signals = raw[ProgramStateLimits.signalStorageKey]?.objectValue {
-            return signals
-        }
-        return raw
+        return await activeController.exportProgramState()
     }
 
     public func teardown() {
-        loadTask?.cancel()
-        loadTask = nil
-        for task in sideEffectTasks.values {
-            task.cancel()
-        }
-        sideEffectTasks.removeAll()
+        sessionEpoch &+= 1
+        serialTail?.cancel()
+        serialTail = nil
+        activeOperationCount = 0
         inFlightProgramId = nil
         inFlightGeneration = nil
         mountedProgramId = nil
         appliedGeneration = -1
         deliveredActionCount = 0
-        lastReportedSignals = nil
+        lastReportedProgramState = nil
         lastComponentResults = nil
         lastHostContext = nil
+        store = VirtualNodeStore()
+        fallbackMarkdown = ""
         if let old = controller {
             controller = nil
             Task { await old.unmount() }
@@ -247,14 +274,13 @@ public final class IntelligentUISessionRuntime: ObservableObject {
             }
         }
         if let onProgramStateChange {
-            // Every successful patch already carries a validated state snapshot.
+            // Every successful patch already carries a validated flat state snapshot.
             // Avoid a second full RPC just to notify the observer.
-            let raw = await activeController.programState ?? [:]
+            let state = await activeController.programState ?? [:]
             guard self.controller === activeController else { return }
-            let signals = raw[ProgramStateLimits.signalStorageKey]?.objectValue ?? raw
-            if signals != lastReportedSignals {
-                lastReportedSignals = signals
-                onProgramStateChange(signals)
+            if state != lastReportedProgramState {
+                lastReportedProgramState = state
+                onProgramStateChange(state)
             }
         }
     }
@@ -334,7 +360,7 @@ public struct IntelligentUIView: View {
         )
     }
 
-    /// Observes live persisted `mdx-signals` program state whenever interactive controls update.
+    /// Observes live persisted flat `programState` whenever interactive controls update.
     public func onProgramStateChange(_ handler: @escaping @MainActor ([String: PropValue]) -> Void) -> IntelligentUIView {
         var copy = self
         copy.onProgramStateChangeHandler = handler
@@ -370,6 +396,10 @@ public struct IntelligentUIView: View {
     }
 
     public var body: some View {
+        let _ = {
+            runtime.onAction = onAction
+            runtime.onProgramStateChange = onProgramStateChangeHandler
+        }()
         let config = IntelligentUIRenderConfig(
             theme: theme,
             strings: strings,

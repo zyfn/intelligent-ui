@@ -1,4 +1,4 @@
-import type { AppConfig } from "@open-ui-pi/config";
+import type { AppConfig } from "@chat-agent/config";
 
 export function createWikimediaClient(settings: AppConfig["tools"]["images"]) {
   return async (query: string, count: number, signal?: AbortSignal): Promise<unknown> => {
@@ -11,7 +11,7 @@ export function createWikimediaClient(settings: AppConfig["tools"]["images"]) {
     }).toString();
     const timeout = AbortSignal.timeout(settings.timeoutMs);
     const response = await fetch(url, {
-      headers: { "User-Agent": "OpenUIPi/0.1 (local personal-assistant research; Wikimedia image search)", accept: "application/json" },
+      headers: { "User-Agent": "IntelligentUIChat/0.1 (local personal-assistant research; Wikimedia image search)", accept: "application/json" },
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout, redirect: "error",
     });
     if (!response.ok) throw new Error(`Wikimedia 图片查询失败（HTTP ${response.status}）。`);

@@ -1,0 +1,1 @@
+The public Restricted MDX contract is generated from the local compiler and the same host registry used at runtime. Run `npm run contract:export` in the Pi workspace to refresh the read-only Skill reference.

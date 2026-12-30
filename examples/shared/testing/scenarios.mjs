@@ -54,24 +54,24 @@ $$
 
 - 等时长取算术平均
 - 等距离时先算各段时间`;
-const tool = `export const people = signal(3);
-export const mode = signal("all");
+const tool = `const [people, setPeople] = useState(3);
+const [mode, setMode] = useState("all");
 
 <Title level={2}>周末练习室</Title>
 
-<SegmentedControl value={mode.value} options={[{value:"all",label:"全部"},{value:"single",label:"按人付"},{value:"room",label:"包场"}]} onChange={m=>mode.set(m)} />
+<SegmentedControl value={mode} options={[{value:"all",label:"全部"},{value:"single",label:"按人付"},{value:"room",label:"包场"}]} onChange={setMode} />
 
 <Row justify="between" align="baseline">
-  <Text>参加人数</Text><Text variant="number-md" tabularNums>{people.value + " 人"}</Text>
+  <Text>参加人数</Text><Text variant="number-md" tabularNums>{people + " 人"}</Text>
 </Row>
 
-<Slider min={1} max={12} step={1} value={people.value} onChange={n=>people.set(n)} />
+<Slider min={1} max={12} step={1} value={people} onChange={setPeople} />
 
-{mode.value !== "room" && <Row justify="between"><Text>按人付</Text><Text weight="semibold" tabularNums>{"¥" + people.value * 60}</Text></Row>}
+{mode !== "room" && <Row justify="between"><Text>按人付</Text><Text weight="semibold" tabularNums>{"¥" + people * 60}</Text></Row>}
 
-{mode.value !== "single" && <Row justify="between"><Text>整场固定价</Text><Text weight="semibold" tabularNums>¥240</Text></Row>}
+{mode !== "single" && <Row justify="between"><Text>整场固定价</Text><Text weight="semibold" tabularNums>¥240</Text></Row>}
 
-<Text weight="semibold">{people.value === 4 ? "两种价格相同" : people.value > 4 ? "包场省 " + (people.value * 60 - 240) + " 元" : "按人付省 " + (240 - people.value * 60) + " 元"}</Text>`;
+<Text weight="semibold">{people === 4 ? "两种价格相同" : people > 4 ? "包场省 " + (people * 60 - 240) + " 元" : "按人付省 " + (240 - people * 60) + " 元"}</Text>`;
 
 export const fixtures = [
   {id:"stay",label:"长酒店名与含税房价",mdx:'<ProductCard id="room" />',componentResults:{room:stay}},
@@ -91,13 +91,13 @@ export const fixtures = [
   {id:"ledger",label:"宽表与跨月分析",mdx:"## 十一月开支\n\n本月交通支出增加了 **¥202.50**。餐饮少了 ¥115.50，学习支出不变。\n\n"+table+"\n\n三项合计比上月多 ¥87.00。",stream:true},
   {id:"chart",label:"图例与数值",mdx:"## 一季度预算\n\n一月高于计划，二、三月都有结余。\n\n"+chart+"\n\n**三个月合计**，实际花费为 ¥324，计划 ¥328。",stream:true},
   {id:"tool",label:"实时人数与筛选",mdx:tool,stream:true},
-  {id:"tasks",label:"行前清单",mdx:`export const packed = signal(false);
+  {id:"tasks",label:"行前清单",mdx:`const [packed, setPacked] = useState(false);
 const send = useAction();
 
 <Title level={2}>出发前的最后十分钟</Title>
 
 <Col>
-  <Checkbox label="证件和充电线放进随身包" checked={packed.value} onChange={v=>packed.set(v)} />
+  <Checkbox label="证件和充电线放进随身包" checked={packed} onChange={setPacked} />
   <Checkbox label="保温杯倒空" defaultChecked={false} />
   <Checkbox label="确认车次和检票口" defaultChecked={true} />
 </Col>
@@ -143,7 +143,7 @@ export const probes = [
   ["fence","可以照着这个例子做。\n\n```mdx\n<Card><Title>试算</Title><Text>每天 3 杯</Text></Card>\n```"],
   ["inline", "节省 **¥74.50**，折后总价为 ¥1,280/晚。\n\n路程 $d=v\\times t$，记得统一单位。"],
   ["mixed", "先看两组数字。\n\n| 分组 | 参加 |\n| --- | ---: |\n| 甲 | 12 |\n| 乙 | 14 |\n\n<MessageBreak />\n\n<Title>变化</Title>"],
-  ["declaration","export const n = signal(2);\n\n<Title>两人出行</Title>\n\n<Text>{n.value + ' 张票'}</Text>"],
+  ["declaration","const [n] = useState(2);\n\n<Title>两人出行</Title>\n\n<Text>{n + ' 张票'}</Text>"],
 ].map(([id,mdx])=>({id,mdx,stream:true}));
 
 // Supplementary same-input visual controls. These never enter the original

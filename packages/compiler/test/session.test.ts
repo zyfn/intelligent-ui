@@ -511,3 +511,96 @@ test("Map auto-hydrates marker coordinates, title, photo and url from componentR
   assert.equal(imgEl?.props.src, "https://upload.wikimedia.org/arch.jpg");
   assert.equal(imgEl?.props.alt, "Stone Arch Bridge");
 });
+
+test("Compiler & session edges: stream-closer (comparisons, fragments, comments, empty button), callback assignments, multiline Math, and onlyWhenRichUI code masking", () => {
+  // 1. Callback block assignment inside JSX prop must NOT be rewritten to object colon syntax
+  const callbackAssign = compileMdx(
+    `const [count, setCount] = useState(0);\n<Button label={"Count " + count} onClick={() => { let total = count; total = total + 1; setCount(total); }} />`,
+    { programId: "cb-assign", fallbackMarkdown: "Count" }
+  );
+  const host = createSandboxHost({ maxContexts: 2 });
+  const mounted = host.mount("cb-assign", callbackAssign.payload.code);
+  assert.equal(mounted.error, undefined);
+  const cbOp = mounted.ops.find((op) => op[0] === 5 && op[2] === "onClick");
+  assert.ok(cbOp && typeof (cbOp[3] as { $cb?: number }).$cb === "number");
+  const clicked = host.dispatchCallback("cb-assign", (cbOp[3] as { $cb: number }).$cb, []);
+  assert.equal(clicked.error, undefined);
+  assert.equal(clicked.programState?.count, 1);
+
+  // 2. Multiline $$...$$ display math preserves real newlines instead of literal \n
+  const multiMath = compileMdx(
+    "$$\n\\begin{aligned}\na &= 1 \\\\\nb &= 2\n\\end{aligned}\n$$",
+    { programId: "multi-math", fallbackMarkdown: "math" }
+  );
+  const mathMount = host.mount("multi-math", multiMath.payload.code);
+  assert.equal(mathMount.error, undefined);
+  const mathStore = new VirtualNodeStore();
+  mathStore.apply(mathMount.ops, 1);
+  const mathVal = String(mathStore.findElementsByType("math")[0]?.props.value ?? "");
+  assert.equal(mathVal, "\\begin{aligned}\na &= 1 \\\\\nb &= 2\n\\end{aligned}");
+
+  // 3. onlyWhenRichUI ignores tags inside non-UI fenced/inline code, recognizes \[...\] and non-exported state hooks
+  const codeOnlySession = createUISession({
+    programId: "code-only-prose",
+    onlyWhenRichUI: true,
+    throttleMs: 0,
+  });
+  codeOnlySession.push("Use `<Card>` in docs:\n\n```html\n<Card><Text>demo</Text></Card>\n```");
+  assert.equal(codeOnlySession.finish(), null);
+
+  const bracketMathSession = createUISession({
+    programId: "bracket-math",
+    onlyWhenRichUI: true,
+    throttleMs: 0,
+  });
+  bracketMathSession.push("Formula:\n\n\\[E = mc^2\\]");
+  assert.ok(bracketMathSession.finish());
+
+  // 4. Zero-prop host component still receives componentResults during streaming (fail-open)
+  const ZeroPropWeather = defineComponent({
+    props: {},
+    source: `() => {
+      const r = useComponentResult("w0");
+      return <Text>{r.status === "resolved" ? String(r.state.temp) : "Loading"}</Text>;
+    }`,
+  });
+  const zeroPropSession = createUISession({
+    programId: "zero-prop-stream",
+    throttleMs: 0,
+    components: { ZeroPropWeather },
+    componentResults: { w0: { status: "resolved", state: { temp: "21C" } } },
+  });
+  const streamFrame = zeroPropSession.push("<ZeroPropWeather />");
+  assert.ok(streamFrame?.componentResults?.w0, "Zero-prop host component must receive componentResults on stream");
+
+  // 5. validateInitialRender: false + pruneUnusedComponentResults: true still prunes without anomaly failure
+  const noValSession = createUISession({
+    programId: "prune-no-validate",
+    throttleMs: 0,
+    validateInitialRender: false,
+    pruneUnusedComponentResults: true,
+    components: { ZeroPropWeather },
+    componentResults: {
+      w0: { status: "resolved", state: { temp: "21C" } },
+      unused: { status: "resolved", state: { temp: "99C" } },
+    },
+  });
+  noValSession.push('<Col><Text>{"NaN"}</Text><ZeroPropWeather /></Col>');
+  const noValFinal = noValSession.finish();
+  assert.ok(noValFinal);
+  assert.deepEqual(Object.keys(noValFinal.componentResults ?? {}), ["w0"]);
+
+  // 6. AST guard rejects arguments, Image javascript: src, and non-SVG elements inside <Svg>
+  assert.throws(
+    () => compileMdx("const f = function() { return arguments.length; };\n<Text>{String(f())}</Text>", { programId: "arg-block", fallbackMarkdown: "x" }),
+    (err: unknown) => err instanceof CompilerError && err.code === "FORBIDDEN_IDENTIFIER"
+  );
+  assert.throws(
+    () => compileMdx('<Image src="javascript:alert(1)" alt="bad" />', { programId: "img-js", fallbackMarkdown: "x" }),
+    (err: unknown) => err instanceof CompilerError && err.code === "UNSAFE_URL"
+  );
+  assert.throws(
+    () => compileMdx('<Svg viewBox="0 0 10 10"><Card><Text>no</Text></Card></Svg>', { programId: "svg-child", fallbackMarkdown: "x" }),
+    (err: unknown) => err instanceof CompilerError && err.code === "UNKNOWN_PRIMITIVE"
+  );
+});

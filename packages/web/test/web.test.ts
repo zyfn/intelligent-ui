@@ -123,9 +123,9 @@ test("@intelligent-ui/web renders all 32 primitives safely through unified sandb
   assert.deepEqual(previewCalls, [["https://cdn.example.com/kyoto.jpg", "Kyoto Garden"]]);
   assert.equal(lightboxActions.length, 1, "Explicit onImagePreview must not double-emit open_image_lightbox");
 
-  // Interactive signal program runs through WebProgramSessionController
+  // Interactive React useState program runs through WebProgramSessionController
   const { payload: interactive } = compileMdx(
-    'export const n = signal(1);\n<Card><Text>{"Val " + n.value}</Text><Button label="Inc" onClick={() => n.set(n.value + 1)} /></Card>',
+    'const [n, setN] = useState(1);\n<Card><Text>{"Val " + n}</Text><Button label="Inc" onClick={() => setN(v => v + 1)} /></Card>',
     { programId: "web-int-1", fallbackMarkdown: "Val 1" }
   );
   assert.ok(interactive.code.length > 0);
@@ -137,7 +137,7 @@ test("@intelligent-ui/web renders all 32 primitives safely through unified sandb
   await ctrl2.dispatchCallback(cbId, []);
   assert.match(renderStoreToHtml(ctrl2.store), /Val 2/);
   const snapshot = await ctrl2.exportProgramState();
-  assert.deepEqual(snapshot, { "mdx-signals": { n: 2 } });
+  assert.deepEqual(snapshot, { n: 2 });
   await ctrl2.unmount();
 
   // Horizontal stacked bar chart, scatter plot, and Table/Chart expand toggles render cleanly on Web
@@ -158,7 +158,7 @@ test("@intelligent-ui/web renders all 32 primitives safely through unified sandb
   assert.ok(!vizHtml.includes('data-iui-expand="chart"'));
   assert.ok(!vizHtml.includes('data-iui-expand="table"'));
 
-  // Scrollable row macro-only prop renders cleanly on Web
+  // Scrollable row internal prop renders cleanly on Web
   const { payload: weatherMiniPayload } = compileMdx(`<StripDemo />`, {
     programId: "web-weather-mini",
     fallbackMarkdown: "Weather",
@@ -178,7 +178,7 @@ test("@intelligent-ui/web renders all 32 primitives safely through unified sandb
   const weatherMiniHtml = renderStoreToHtml(weatherMiniCtrl.store);
   assert.ok(weatherMiniHtml.includes('data-scrollable="true"'));
 
-  // Orthogonal macro-only primitive props compile cleanly inside a host macro and render on Web
+  // Internal primitive layout props compile cleanly inside a host component and render on Web
   const { payload: orthogonalPayload } = compileMdx(
     '<ActionRow title="Step 1" cta="Continue" />',
     {
@@ -306,7 +306,7 @@ test("P0-4 & P1-12: Web SVG/HTML XSS sanitization, CSS injection guard, protocol
 
   // P1-12: WebProgramSessionController auto-remounts transparently after CONTEXT_NOT_FOUND (LRU eviction)
   const { payload } = compileMdx(
-    `const n = signal(1, "n");\n<Col><Text>{"V=" + n.value}</Text><Button label="Inc" onClick={() => n.set(n.value + 1)} /></Col>`,
+    `const [n, setN] = useState(1);\n<Col><Text>{"V=" + n}</Text><Button label="Inc" onClick={() => setN(v => v + 1)} /></Col>`,
     { programId: "web-remount-test", fallbackMarkdown: "V=1" }
   );
   const remountHost = new EmbeddedWebSandboxHost();
@@ -328,20 +328,20 @@ test("P0-4 & P1-12: Web SVG/HTML XSS sanitization, CSS injection guard, protocol
 
   // MessageBreak: 1 payload + 1 sandbox sharing state/callbacks across multiple host-wrapped segments
   const { payload: multiBubblePayload } = compileMdx(
-    `const chosen = signal("A");
+    `const [chosen, setChosen] = useState("A");
 
 推荐以下两家酒店。
 
 <message_break/>
 
 <Row>
-  <Button label="选 A" onClick={() => chosen.set("A")} />
-  <Button label="选 B" onClick={() => chosen.set("B")} />
+  <Button label="选 A" onClick={() => setChosen("A")} />
+  <Button label="选 B" onClick={() => setChosen("B")} />
 </Row>
 
 <MessageBreak />
 
-<Text>{"当前选择：" + chosen.value}</Text>`,
+<Text>{"当前选择：" + chosen}</Text>`,
     { programId: "web-msg-break", fallbackMarkdown: "hotels" }
   );
   const mbCtrl = new WebProgramSessionController("web-msg-break");
@@ -481,7 +481,7 @@ test("Production Web Icon (full Lucide library), LaTeX Math typesetter, Vector M
 
   // 3. Vector Map renders SVG canvas, dashed walking polyline, numbered pins, and dispatches onMarkerClick
   const { payload: mapPayload } = compileMdx(
-    `export const active = signal("none");
+    `const [active, setActive] = useState("none");
 <Col>
   <Map
     crs="wgs84"
@@ -490,9 +490,9 @@ test("Production Web Icon (full Lucide library), LaTeX Math typesetter, Vector M
       { id: "pontocho", lat: 35.0063, lng: 135.7711, title: "Pontocho", subtitle: "18:00" },
     ]}
     routes={[{ mode: "walking", points: [[34.9949, 135.7850], [35.0063, 135.7711]] }]}
-    onMarkerClick={(id) => active.set(id)}
+    onMarkerClick={setActive}
   />
-  <Text>{"Selected:" + active.value}</Text>
+  <Text>{"Selected:" + active}</Text>
 </Col>`,
     { programId: "web-map-prod", fallbackMarkdown: "Kyoto Map" }
   );

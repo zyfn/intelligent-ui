@@ -7,8 +7,10 @@ import Testing
 func boundedCallbackLifetime() async throws {
     let rt = IntelligentUISessionRuntime(sandbox: JavaScriptCoreSandbox(queueLabel: "lifetime"))
     let code = """
-      const n = __iui.signal(0, "n");
-      __iui.render(() => __iui.jsx("button", { label: String(n.value), onClick: () => n.set(n.value + 1) }));
+      __iui.render(function Program() {
+        const [n, setN] = __iui.useState(0, { key: "n" });
+        return __iui.jsx("button", { label: String(n), onClick: () => setN(v => v + 1) });
+      }, "useState:n");
       """
     let current = UIProgramPayload(programId: "active", generation: 2, code: code, fallbackMarkdown: "Current")
     var last = [String: PropValue]()

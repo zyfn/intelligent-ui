@@ -39,7 +39,7 @@ const SECTIONS = [
   { id: "layout", titleZh: "布局与容器", titleEn: "Layout & Surfaces" },
   { id: "typography-media", titleZh: "排版、Markdown 与媒体", titleEn: "Typography, Markdown & Media" },
   { id: "data-extended", titleZh: "数据与扩展原语", titleEn: "Data & Extended Primitives" },
-  { id: "interactive", titleZh: "交互控件与响应式信号", titleEn: "Interactive Controls & Signals" },
+  { id: "interactive", titleZh: "交互控件与响应式状态", titleEn: "Interactive Controls & State" },
   { id: "host-components", titleZh: "Tier-2 宿主组件", titleEn: "Tier-2 Host Components" },
   { id: "architecture", titleZh: "上下文与能力兜底", titleEn: "Context & Resilience" },
 ];
@@ -520,31 +520,31 @@ const { payload } = compileMdx(source, { programId: "brief-1", fallbackMarkdown:
   {
     id: "10-reactive-calculator",
     sectionId: "interactive",
-    titleZh: "响应式信号与实时估算器",
-    titleEn: "Reactive Signals & Live Calculator",
-    subtitleZh: "signal / computed 驱动 Slider、Checkbox 与 SegmentedControl 实时联动 Text、Table 与 Chart",
-    subtitleEn: "Live signal/computed calculator coupling Slider, Checkbox & SegmentedControl to Text, Table & Chart",
+    titleZh: "响应式状态与实时估算器",
+    titleEn: "Reactive State & Live Calculator",
+    subtitleZh: "React useState 驱动 Slider、Checkbox 与 SegmentedControl 实时联动 Text、Table 与 Chart",
+    subtitleEn: "Live React useState calculator coupling Slider, Checkbox & SegmentedControl to Text, Table & Chart",
     mdx: `
-const seats = signal(18);
-const annual = signal("annual");
-const includeSso = signal(true);
-const includeAudit = signal(false);
+const [seats, setSeats] = useState(18);
+const [annual, setAnnual] = useState("annual");
+const [includeSso, setIncludeSso] = useState(true);
+const [includeAudit, setIncludeAudit] = useState(false);
 
-const unitPrice = computed(() => (annual.value === "annual" ? 24 : 30));
-const baseCost = computed(() => seats.value * unitPrice.value);
-const addonCost = computed(() => (includeSso.value ? 120 : 0) + (includeAudit.value ? 85 : 0));
-const monthlyTotal = computed(() => baseCost.value + addonCost.value);
-const annualSavings = computed(() => (annual.value === "annual" ? seats.value * 6 * 12 : 0));
+const unitPrice = annual === "annual" ? 24 : 30;
+const baseCost = seats * unitPrice;
+const addonCost = (includeSso ? 120 : 0) + (includeAudit ? 85 : 0);
+const monthlyTotal = baseCost + addonCost;
+const annualSavings = annual === "annual" ? seats * 6 * 12 : 0;
 
 <Card variant="default">
   <Row justify="between" align="center">
     <Title level={2}>Team Capacity Estimator</Title>
-    <Badge color="secondary" pill={true}>Live Signals</Badge>
+    <Badge color="secondary" pill={true}>Live State</Badge>
   </Row>
   <SegmentedControl
     block={true}
-    value={annual.value}
-    onChange={(v) => { annual.value = v; }}
+    value={annual}
+    onChange={setAnnual}
     options={[
       { value: "monthly", label: "Monthly" },
       { value: "annual", label: "Annual (-20%)" }
@@ -553,14 +553,14 @@ const annualSavings = computed(() => (annual.value === "annual" ? seats.value * 
   <Col>
     <Row justify="between" align="center">
       <Text weight="medium">Active Seats</Text>
-      <Text variant="number-sm" color="default" weight="semibold" tabularNums={true}>{seats.value} seats</Text>
+      <Text variant="number-sm" color="default" weight="semibold" tabularNums={true}>{seats} seats</Text>
     </Row>
     <Slider
       min={5}
       max={50}
       step={1}
-      value={seats.value}
-      onChange={(v) => { seats.value = v; }}
+      value={seats}
+      onChange={setSeats}
       marks={[
         { value: 5, label: "5" },
         { value: 20, label: "20" },
@@ -571,13 +571,13 @@ const annualSavings = computed(() => (annual.value === "annual" ? seats.value * 
   </Col>
   <Col>
     <Checkbox
-      checked={includeSso.value}
-      onChange={(v) => { includeSso.value = v; }}
+      checked={includeSso}
+      onChange={setIncludeSso}
       label="SAML SSO & SCIM Directory (+$120/mo)"
     />
     <Checkbox
-      checked={includeAudit.value}
-      onChange={(v) => { includeAudit.value = v; }}
+      checked={includeAudit}
+      onChange={setIncludeAudit}
       label="Extended Audit Retention (+$85/mo)"
     />
   </Col>
@@ -585,10 +585,10 @@ const annualSavings = computed(() => (annual.value === "annual" ? seats.value * 
   <Row justify="between" align="baseline">
     <Col>
       <Text variant="caption" color="secondary">Estimated Monthly Total</Text>
-      <Text variant="number-lg" color="default" tabularNums={true}>{"$" + monthlyTotal.value}</Text>
+      <Text variant="number-lg" color="default" tabularNums={true}>{"$" + monthlyTotal}</Text>
     </Col>
-    <Badge color={annualSavings.value > 0 ? "success" : "secondary"} pill={true}>
-      {annualSavings.value > 0 ? ("Save $" + annualSavings.value + "/yr") : "Standard rate"}
+    <Badge color={annualSavings > 0 ? "success" : "secondary"} pill={true}>
+      {annualSavings > 0 ? ("Save $" + annualSavings + "/yr") : "Standard rate"}
     </Badge>
   </Row>
   <Table
@@ -599,8 +599,8 @@ const annualSavings = computed(() => (annual.value === "annual" ? seats.value * 
       { key: "cost", label: "Monthly", align: "end" }
     ]}
     rows={[
-      { line: "Core Workspace Seats", qty: seats.value + " × $" + unitPrice.value, cost: "$" + baseCost.value },
-      { line: "Security Add-ons", qty: (includeSso.value ? 1 : 0) + (includeAudit.value ? 1 : 0) + " active", cost: "$" + addonCost.value }
+      { line: "Core Workspace Seats", qty: seats + " × $" + unitPrice, cost: "$" + baseCost },
+      { line: "Security Add-ons", qty: (includeSso ? 1 : 0) + (includeAudit ? 1 : 0) + " active", cost: "$" + addonCost }
     ]}
   />
   <Chart
@@ -608,9 +608,9 @@ const annualSavings = computed(() => (annual.value === "annual" ? seats.value * 
     valuePrefix="$"
     showValueLabels={true}
     data={[
-      { bucket: "Seats", amount: baseCost.value },
-      { bucket: "Add-ons", amount: addonCost.value },
-      { bucket: "Total", amount: monthlyTotal.value }
+      { bucket: "Seats", amount: baseCost },
+      { bucket: "Add-ons", amount: addonCost },
+      { bucket: "Total", amount: monthlyTotal }
     ]}
     series={[
       { type: "bar", dataKey: "amount", label: "Monthly ($)", color: "#6B7280" }
@@ -629,33 +629,33 @@ const annualSavings = computed(() => (annual.value === "annual" ? seats.value * 
     subtitleZh: "Input、Textarea、Select、DatePicker、RadioGroup、Checkbox、Pressable 与 Button 状态矩阵",
     subtitleEn: "Flat native form controls: Input, Textarea, Select, DatePicker, RadioGroup, Checkbox, Pressable & Buttons",
     mdx: `
-const project = signal("Design System Q4");
-const email = signal("studio@example.org");
-const budget = signal("0");
-const invalidBudget = computed(() => !(Number(budget.value) >= 1));
-const notes = signal("Verify adaptive surface contrast across Light and Dark themes.");
-const region = signal("eu-central");
-const launchDate = signal("2026-11-15");
-const tier = signal("pro");
-const doneCheck = signal(true);
-const quickPreset = signal("Standard");
+const [project, setProject] = useState("Design System Q4");
+const [email, setEmail] = useState("studio@example.org");
+const [budget, setBudget] = useState("0");
+const invalidBudget = !(Number(budget) >= 1);
+const [notes, setNotes] = useState("Verify adaptive surface contrast across Light and Dark themes.");
+const [region, setRegion] = useState("eu-central");
+const [launchDate, setLaunchDate] = useState("2026-11-15");
+const [tier, setTier] = useState("pro");
+const [doneCheck, setDoneCheck] = useState(true);
+const [quickPreset, setQuickPreset] = useState("Standard");
 
 <Col>
   <Title level={2}>Release Configuration</Title>
   <Col>
     <Text variant="caption" color="secondary" weight="medium">Project Name (text)</Text>
-    <Input value={project.value} onChange={(v) => { project.value = v; }} placeholder="Project name" inputType="text" />
+    <Input value={project} onChange={setProject} placeholder="Project name" inputType="text" />
     <Text variant="caption" color="secondary" weight="medium">Owner email</Text>
-    <Input value={email.value} onChange={(v) => { email.value = v; }} placeholder="name@domain.org" inputType="email" />
+    <Input value={email} onChange={setEmail} placeholder="name@domain.org" inputType="email" />
     <Col>
       <Text variant="caption" color="secondary" weight="medium">Daily budget (USD)</Text>
-      <Input value={budget.value} onChange={v => budget.set(v)} placeholder="Daily budget" inputType="number" invalid={invalidBudget.value} />
-      {invalidBudget.value ? <Text variant="caption" color="danger">Enter at least $1 to set a daily limit.</Text> : null}
+      <Input value={budget} onChange={setBudget} placeholder="Daily budget" inputType="number" invalid={invalidBudget} />
+      {invalidBudget ? <Text variant="caption" color="danger">Enter at least $1 to set a daily limit.</Text> : null}
     </Col>
     <Text variant="caption" color="secondary" weight="medium">Release Notes (autoResize Textarea)</Text>
     <Textarea
-      value={notes.value}
-      onChange={(v) => { notes.value = v; }}
+      value={notes}
+      onChange={setNotes}
       placeholder="Describe changes..."
       rows={2}
       maxRows={4}
@@ -663,8 +663,8 @@ const quickPreset = signal("Standard");
     />
     <Text variant="caption" color="secondary" weight="medium">Target Region (searchable & clearable Select)</Text>
     <Select
-      value={region.value}
-      onChange={(v) => { region.value = v; }}
+      value={region}
+      onChange={setRegion}
       placeholder="Select deployment region"
       searchable={true}
       clearable={true}
@@ -676,8 +676,8 @@ const quickPreset = signal("Standard");
     />
     <Text variant="caption" color="secondary" weight="medium">Target Launch Date (bounded DatePicker)</Text>
     <DatePicker
-      value={launchDate.value}
-      onChange={(v) => { launchDate.value = v; }}
+      value={launchDate}
+      onChange={setLaunchDate}
       min="2026-01-01"
       max="2027-12-31"
       placeholder="Launch date"
@@ -686,8 +686,8 @@ const quickPreset = signal("Standard");
     <Text variant="caption" color="secondary" weight="medium">Rollout Cadence (RadioGroup)</Text>
     <RadioGroup
       direction="row"
-      value={tier.value}
-      onChange={(v) => { tier.value = v; }}
+      value={tier}
+      onChange={setTier}
       options={[
         { value: "canary", label: "Canary 5%" },
         { value: "pro", label: "Staged 25%" },
@@ -695,18 +695,18 @@ const quickPreset = signal("Standard");
       ]}
     />
     <Checkbox
-      checked={doneCheck.value}
-      onChange={(v) => { doneCheck.value = v; }}
+      checked={doneCheck}
+      onChange={setDoneCheck}
       label="Architecture verification gate passed"
     />
     <Pressable
       ariaLabel="Cycle deployment preset"
-      onClick={() => { quickPreset.value = quickPreset.value === "Standard" ? "Strict" : "Standard"; }}
+      onClick={() => setQuickPreset(prev => prev === "Standard" ? "Strict" : "Standard")}
     >
       <Card variant="soft">
         <Row justify="between" align="center">
           <Text variant="caption" weight="semibold">Pressable Preset Toggle</Text>
-          <Badge color="secondary" pill={true}>{quickPreset.value}</Badge>
+          <Badge color="secondary" pill={true}>{quickPreset}</Badge>
         </Row>
       </Card>
     </Pressable>
@@ -729,13 +729,13 @@ const quickPreset = signal("Standard");
   {
     id: "12-tabs-inspector",
     sectionId: "interactive",
-    titleZh: "分段选择器与信号折叠面板",
-    titleEn: "Segmented Control & Signal Disclosure",
-    subtitleZh: "SegmentedControl 分段切换 + 零冗余信号展开/收起面板",
-    subtitleEn: "Flat SegmentedControl with lightweight signal-driven detail disclosure",
+    titleZh: "分段选择器与状态折叠面板",
+    titleEn: "Segmented Control & Disclosure",
+    subtitleZh: "SegmentedControl 分段切换 + 零冗余状态展开/收起面板",
+    subtitleEn: "Flat SegmentedControl with lightweight state-driven detail disclosure",
     mdx: `
-const activeTab = signal("overview");
-const showLimits = signal(false);
+const [activeTab, setActiveTab] = useState("overview");
+const [showLimits, setShowLimits] = useState(false);
 
 <Col>
   <Row justify="between" align="center">
@@ -744,13 +744,13 @@ const showLimits = signal(false);
       variant="soft"
       color="secondary"
       pill={true}
-      onClick={() => { showLimits.value = !showLimits.value; }}
+      onClick={() => setShowLimits(v => !v)}
     >
       <Icon name="info" />
-      {showLimits.value ? "Hide Limits" : "Show Limits"}
+      {showLimits ? "Hide Limits" : "Show Limits"}
     </Button>
   </Row>
-  {showLimits.value ? (
+  {showLimits ? (
     <Card variant="soft">
       <Title level={3}>Sandbox Guardrails</Title>
       <Text variant="caption" color="secondary">Max state: 8 KB · depth 8 · 128 keys</Text>
@@ -759,22 +759,22 @@ const showLimits = signal(false);
   ) : null}
   <SegmentedControl
     block={true}
-    value={activeTab.value}
-    onChange={(v) => { activeTab.value = v; }}
+    value={activeTab}
+    onChange={setActiveTab}
     options={[
       { value: "overview", label: "Overview" },
       { value: "security", label: "Security" },
       { value: "tokens", label: "Tokens" }
     ]}
   />
-  {activeTab.value === "overview" ? (
+  {activeTab === "overview" ? (
     <Card variant="soft">
       <Text weight="semibold">Single Hardened Runtime</Text>
       <Text variant="caption" color="secondary">
         All interactive programs share one frozen ES2020 realm bundle verified byte-for-byte with SHA-256 across TypeScript and Swift.
       </Text>
     </Card>
-  ) : activeTab.value === "security" ? (
+  ) : activeTab === "security" ? (
     <Card variant="soft">
       <Text weight="semibold">Zero-Escape Hardening</Text>
       <Text variant="caption" color="secondary">
@@ -987,7 +987,7 @@ const showLimits = signal(false);
     ]}
   />
   <WeatherCard id="zurich-weather" />
-  <FollowUp value="Explain how incremental Tree Diff preserves local signals across streaming frames" />
+  <FollowUp value="Explain how incremental Tree Diff preserves React state across streaming frames" />
   <Divider />
   <FollowUp value="Show how server-side components update UI with zero client releases" />
 </Col>
@@ -1000,57 +1000,58 @@ const showLimits = signal(false);
     sectionId: "architecture",
     titleZh: "HostContext 实时响应与状态保活",
     titleEn: "Live HostContext & State Preservation",
-    subtitleZh: "切换 Light/Dark 时通过 updateHostContext 实时更新 theme/breakpoint/locale 且不重置 signal 状态",
-    subtitleEn: "Flat HostContext monitor with updateHostContext updating theme, breakpoint & locale while preserving live signals",
+    subtitleZh: "切换 Light/Dark 时通过 updateHostContext 实时更新 theme/breakpoint/locale 且不重置状态",
+    subtitleEn: "Flat HostContext monitor with updateHostContext updating theme, breakpoint & locale while preserving live state",
     mdx: `
-const count = signal(3);
-const showDetail = signal(true);
+const [count, setCount] = useState(3);
+const [showDetail, setShowDetail] = useState(true);
+const { theme, breakpoint, locale } = useHostContext();
 
 <Col>
   <Row justify="between" align="center">
     <Title level={2}>Live Host Context</Title>
     <Badge color="secondary" pill={true}>
-      {theme.value === "dark" ? "Dark Mode" : "Light Mode"}
+      {theme === "dark" ? "Dark Mode" : "Light Mode"}
     </Badge>
   </Row>
   <Text variant="caption" color="secondary">
-    Toggle appearance in the top bar: theme.value updates in-place via updateHostContext without resetting the counter below.
+    Toggle appearance in the top bar: useHostContext() updates in-place via updateHostContext without resetting the counter below.
   </Text>
   <Grid columns="sm">
     <Card variant="soft">
       <Text variant="micro" color="tertiary">theme</Text>
-      <Text weight="semibold">{theme.value}</Text>
+      <Text weight="semibold">{theme}</Text>
     </Card>
     <Card variant="soft">
       <Text variant="micro" color="tertiary">breakpoint</Text>
-      <Text weight="semibold">{breakpoint.value}</Text>
+      <Text weight="semibold">{breakpoint}</Text>
     </Card>
     <Card variant="soft">
       <Text variant="micro" color="tertiary">locale</Text>
-      <Text weight="semibold">{locale.value}</Text>
+      <Text weight="semibold">{locale}</Text>
     </Card>
   </Grid>
   <Divider />
   <Row justify="between" align="center">
     <Col>
       <Text variant="caption" color="secondary">Preserved Sandbox Counter</Text>
-      <Text variant="number-lg" color="default" tabularNums={true}>{count.value}</Text>
+      <Text variant="number-lg" color="default" tabularNums={true}>{count}</Text>
     </Col>
     <Row align="center">
-      <Button variant="outline" color="secondary" pill={true} label="−1" onClick={() => { count.value = Math.max(0, count.value - 1); }} />
-      <Button variant="solid" color="primary" pill={true} label="+1" onClick={() => { count.value = count.value + 1; }} />
-      <Button variant="ghost" color="secondary" pill={true} label="Reset" onClick={() => { count.value = 3; }} />
+      <Button variant="outline" color="secondary" pill={true} label="−1" onClick={() => setCount(c => Math.max(0, c - 1))} />
+      <Button variant="solid" color="primary" pill={true} label="+1" onClick={() => setCount(c => c + 1)} />
+      <Button variant="ghost" color="secondary" pill={true} label="Reset" onClick={() => setCount(3)} />
     </Row>
   </Row>
   <Checkbox
-    checked={showDetail.value}
-    onChange={(v) => { showDetail.value = v; }}
+    checked={showDetail}
+    onChange={setShowDetail}
     label="Show live contrast status"
   />
-  {showDetail.value ? (
+  {showDetail ? (
     <Card variant="soft">
       <Text variant="caption" color="secondary">
-        {theme.value === "dark"
+        {theme === "dark"
           ? "Active palette: Dark surface (#1C1C1E) with WCAG AA neutral contrast."
           : "Active palette: Light surface (#FFFFFF) with crisp hairline elevation."}
       </Text>

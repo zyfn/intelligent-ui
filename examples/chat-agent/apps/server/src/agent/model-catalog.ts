@@ -1,5 +1,5 @@
-import type { AppConfig } from "@open-ui-pi/config";
-import type { ChatModelCatalog } from "@open-ui-pi/chat-contract";
+import type { AppConfig } from "@chat-agent/config";
+import type { ChatModelCatalog } from "@chat-agent/chat-contract";
 
 /** Expose selection and readiness without leaking provider configuration. */
 export function publicModelCatalog(config: AppConfig): ChatModelCatalog {

@@ -8,7 +8,7 @@
 | --- | --- |
 | Chat session | 应用会话，包含可见消息和完整 Agent transcript；API 使用既有 `/api/sessions` 路径 |
 | Pi Agent | 每个会话的执行实例，负责模型与工具循环 |
-| ChatStreamEvent | 应用层的 start/delta/tool_start/tool_end/ui_program/done/error 事件，属于聊天传输，不是 OpenUI 语法 |
+| ChatStreamEvent | 应用层的 start/delta/tool_start/tool_end/ui_program/done/error 事件，属于聊天传输协议 |
 | Intelligent UI component contract | 从当前协议和实际注册的 JSX 组件生成的 SDK 提示词 |
 
 ## 依赖关系
@@ -41,12 +41,12 @@ flowchart TB
 | --- | --- |
 | `src/main.ts` | 组装依赖并启动监听，保持为单一入口 |
 | `config/models.json` | 可版本管理的模型策略：清单、默认模型、思考级别和缺失元数据 |
-| `packages/config`（`@open-ui-pi/config`） | 统一加载模型策略与环境变量、解析服务商凭据并校验；服务端、Vite 与构建脚本直接导入，仅供 Node 使用 |
+| `packages/config`（`@chat-agent/config`） | 统一加载模型策略与环境变量、解析服务商凭据并校验；服务端、Vite 与构建脚本直接导入，仅供 Node 使用 |
 | `src/agent/create-agent.ts` | 根据传入的模型设置、system prompt 和工具列表创建 Pi Agent，不导入具体工具实现 |
 | `src/chat/chat-service.ts` | 一轮对话的执行、取消、消息聚合、异常恢复和保存 |
 | `src/agent/system-prompt.ts` | 助理定位、日期、Skill 元数据及完整 SDK 契约 |
 | `src/agent/skills.ts` | Pi 官方项目 Skill 发现与目录格式化；不预读正文或 references |
-| `src/openui/component-contract.ts` | 读取实时代码生成的组件契约并计算摘要 |
+| `src/ui/component-contract.ts` | 读取实时代码生成的组件契约并计算摘要 |
 | `src/tools/registry.ts` | 显式组装工具与外部客户端，传入配置；检查工具名唯一 |
 | `src/tools/<family>/tools.ts` | 工具名称、描述、参数 Schema 和 execute 绑定 |
 | `src/tools/<family>/client.ts` | 对应外部服务的 HTTP / CLI 调用，不依赖 Agent |
@@ -66,13 +66,13 @@ iOS 的 `ChatView` 负责页面，`ChatSidebar` 负责左侧会话栏及助理�
 
 Pi 返回的文字增量同时交给 ChatService 和每轮独立的 createUISession。编译器生成的 ui_program 由 HTTP 层映射为原生事件或 AG-UI CUSTOM。两个客户端分别通过 Swift SDK 和 Web Worker 渲染。完成时保存包含 definitions 和运行时实际读取的 componentResults 的自包含 uiProgram。用户追问通过 context 字段传回，客户端可见文本和 Pi 输入分开。
 
-Pi 的 read 工具只读项目 Skill 和 SDK 参考文件。Skill 元数据及完整 SDK 组件契约常驻系统提示词，正文和组合指引按需加载。系统从 packages/compiler 和共享组件动态生成契约，npm run openui:export 更新只读参考副本。开发者无需为聊天应用手写第二份组件列表。
+Pi 的 read 工具只读项目 Skill 和 SDK 参考文件。Skill 元数据及完整 SDK 组件契约常驻系统提示词，正文和组合指引按需加载。系统从 packages/compiler 和共享组件动态生成契约，npm run contract:export 更新只读参考副本。开发者无需为聊天应用手写第二份组件列表。
 
 ## 命名与修改入口
 
-- npm 应用包使用 `@open-ui-pi/server` 和 `@open-ui-pi/web`；共用公开类型包使用 `@open-ui-pi/chat-contract`。
+- npm 应用包使用 `@chat-agent/server` 和 `@chat-agent/web`；共用公开类型包使用 `@chat-agent/chat-contract`。
 - TypeScript 业务模块使用职责明确的 kebab-case 文件名，React 组件与文件使用 PascalCase；Swift 类型与文件使用 PascalCase。
-- 调整助理行为：修改 `agent/system-prompt.ts`。新增工具家族：在 `tools/<family>/` 实现工具、客户端及实际需要的结果适配，在 `tools/registry.ts` 注册并传入配置；不修改 Agent 创建或聊天流程。调整组件能力：修改 examples/shared/components 的组件注册，再执行 `npm run openui:export`。
+- 调整助理行为：修改 `agent/system-prompt.ts`。新增工具家族：在 `tools/<family>/` 实现工具、客户端及实际需要的结果适配，在 `tools/registry.ts` 注册并传入配置；不修改 Agent 创建或聊天流程。调整组件能力：修改 examples/shared/components 的组件注册，再执行 `npm run contract:export`。
 - 保留官方组件名、参数顺序、动作和语法。应用层只负责输入准备、模型原文交付与 SDK 接入。
 - HTTP 字段、既有会话文件结构和 bundle ID 保持稳定；命名整理不要求迁移用户历史。
 

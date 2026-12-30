@@ -1,9 +1,9 @@
 # Architecture
 
-`intelligent-ui` is a cross-platform declarative generative UI infrastructure built around a **strict two-tier component model**:
+`intelligent-ui` is a cross-platform declarative generative UI infrastructure built around **two layers**:
 
-1. **Tier 1 — 32 Pure Native Semantic Primitives (`28 Core + 4 Extended`)**: domain-agnostic native primitives with renderer-owned contextual spacing, adaptive Light & Dark tokens, zero WebViews, and zero client-side business logic or AST heuristics.
-2. **Tier 2 — Server-Compiled Host Components (`defineComponent`)**: vertical domain components (product cards, transit tickets, weather views, timelines, follow-up suggestions, interactive calculators) authored once on the server as real `.jsx` compositions over the 32 primitives—compiled into deduplicated `UIProgramPayload.definitions` alongside the flat step-guarded ES2020 `code` so clients only ever receive pure native primitives via incremental Tree Diff.
+1. **Built-in Primitives (`28 Core + 4 Extended = 32`)**: domain-agnostic native primitives with renderer-owned contextual spacing, adaptive Light & Dark tokens, zero WebViews, and zero client-side business logic or AST heuristics.
+2. **Host Components (`defineComponent`)**: vertical domain components (product cards, transit tickets, weather views, timelines, follow-up suggestions, interactive calculators) authored once on the server as real `.jsx` compositions over the 32 primitives—compiled into deduplicated `UIProgramPayload.definitions` alongside the flat step-guarded ES2020 `code` so clients only ever receive pure native primitives via incremental Tree Diff.
 
 ---
 
@@ -46,7 +46,7 @@ Every client target enforces identical compile-time import boundaries (verified 
 
 ---
 
-## 2. Tier 1: The 32 Pure Native Semantic Primitives
+## 2. Built-in Primitives (32 Pure Native Primitives)
 
 The complete contract lives in `spec/schema/primitives.schema.json` and is mechanically synchronized across TypeScript (`packages/protocol/src/primitives.ts`), Swift Core (`PrimitiveRegistry.swift`), and Swift Components (`PrimitiveRenderer.swift`).
 
@@ -63,7 +63,7 @@ The complete contract lives in `spec/schema/primitives.schema.json` and is mecha
 Restricted MDX is the **compile-time authoring format**, whereas `markdown` is a **runtime virtual-tree target primitive**. Keeping `markdown` in the 32-primitive set solves three concrete architectural problems cleanly:
 
 1. **Zero-redundancy inline & prose consolidation**: Rather than shipping 10+ separate primitives for inline and prose formatting (`bold`, `italic`, `underline`, `strikethrough`, `code`, `blockquote`, `list`, `list-item`, `link`, `text-only-markdown`), the MDX preprocessor fuses CommonMark/GFM prose—including headings, bullet/ordered lists, standard `>` blockquotes, links, clickable `[1] [2]` citation badges, inline code, and fenced code blocks—into native `markdown` virtual nodes.
-2. **Dynamic runtime strings inside interactive programs**: A reactive program or Tier-2 host component can render dynamic Markdown strings coming from `componentResults` or computed signals (`<Markdown>{summary.value}</Markdown>`) without re-invoking the server MDX compiler.
+2. **Dynamic runtime strings inside interactive programs**: A reactive program or host component can render dynamic Markdown strings coming from `componentResults` or derived React state (`<Markdown>{summary}</Markdown>`) without re-invoking the server MDX compiler.
 3. **Nested rich copy inside structured containers**: Cards and tab panels can host rich formatted copy while preserving native text selection, links, citations, and live `exportMarkdown()` copy semantics.
 
 ---
@@ -72,7 +72,7 @@ Restricted MDX is the **compile-time authoring format**, whereas `markdown` is a
 
 Exposing raw spacing (`gap`, `padding`, `margin`, `width`, `height`, `fontSize`, `style`, `className`) to language models produces inconsistent layouts. Those 15 props are globally forbidden (`FORBIDDEN_PROPS`).
 
-At the same time, host engineers writing audited Tier-2 components need a small set of orthogonal layout primitives to craft dense domain cards (such as leading-thumbnail product cards, dashed multi-leg transit tracks, scrollable weather strips, and hairline follow-up rows). `intelligent-ui` solves this with **two-level compiler visibility**:
+At the same time, host engineers writing audited host components need a small set of orthogonal layout props to craft dense domain cards (such as leading-thumbnail product cards, dashed multi-leg transit tracks, scrollable weather strips, and hairline follow-up rows). `intelligent-ui` solves this with **two-level compiler visibility**:
 
 | Primitive | Internal Surface | Purpose Inside Host Components |
 | --- | --- | --- |
@@ -109,9 +109,10 @@ All updates between the sandbox reconciler and the native UI layer flow through 
 
 ### Streaming & Stale-While-Error Resilience
 
-- **Code-fence-aware streaming closer**: `closePartialMdx()` tracks triple-backtick code fences, JSX tag stacks, and string/expression delimiters so incomplete streaming chunks compile cleanly without truncating valid markdown blocks.
+- **Code-fence-aware streaming closer**: `closeStreamingMdx()` tracks triple-backtick code fences, JSX tag stacks, and string/expression delimiters so incomplete streaming chunks compile cleanly without truncating valid markdown blocks.
 - **Monotonic generations**: `VirtualNodeStore` rejects out-of-order payloads with `generation < currentGeneration`.
-- **Named signal preservation (`mdx-signals`)**: Top-level `signal(...)` declarations are automatically keyed by variable name in a single state dictionary so adding new signals during streaming never corrupts hook indices, and `effect()` is gated behind a `ready` flag until state restoration completes.
+- **Named React state persistence (flat `programState`)**: Top-level `const [x, setX] = useState(init)` declarations compile to `useState(init, { key: "x" })` backed by `React.useSyncExternalStore` over a flat `programState` dictionary (`{ x: ... }`), while `<ProgramRoot key={hookSignature} />` prevents React hook-order errors when streaming inserts or reorders hooks without losing persisted state.
+- **Precision node error isolation (`__iui.safe`)**: Dynamic LLM expressions and elements are wrapped with `__iui.safe(() => expr, fallback)` so a single faulty formula degrades only that node instead of blanking the whole surface, while fatal sandbox errors (`STEP_LIMIT_EXCEEDED`, `EFFECT_LOOP_EXCEEDED`, `STATE_*`, security blocks) still abort immediately.
 - **Stale-While-Error**: Transient streaming compile/runtime errors preserve the last valid rendered tree; full `fallbackMarkdown` degradation triggers only when no valid tree exists or a fatal capability/budget/timeout error occurs.
 
 ---
@@ -121,11 +122,12 @@ All updates between the sandbox reconciler and the native UI layer flow through 
 All safety bounds are codified in `spec/schema/state-limits.json`, `spec/schema/actions.schema.json`, and `spec/schema/sandbox-rpc.schema.json`:
 
 1. **Byte-Exact Shared Runtime**: `packages/sandbox-runtime/dist/sandbox-runtime.js` is bundled once as pure ES2020 and verified byte-for-byte via SHA-256 against `swift/Sources/IntelligentUISandbox/Resources/sandbox-runtime.js`.
-2. **Realm Hardening**: Before any untrusted code runs, the runtime blocks all **4** dynamic function constructors (`Function`, `AsyncFunction`, `GeneratorFunction`, `AsyncGeneratorFunction`), blocks `eval`, and freezes all **33** built-in constructors and prototypes.
-3. **Deterministic Step Budget + Watchdog Recycling**: Because Apple `JavaScriptCore` exposes no public API to safely terminate synchronous infinite loops on a thread, the compiler instruments every loop and function entry with `if (++__budget.steps > 50000) __budget.abort();` (`STEP_LIMIT_EXCEEDED`). As defense in depth, `JavaScriptCoreSandbox` enforces a watchdog timer and recycles its worker VM cleanly on timeout.
-4. **Bounded State Persistence**: Program state snapshots are strictly bounded to **<= 8,192 UTF-8 bytes**, **depth <= 8**, **<= 128 keys**, plain objects/arrays only (no accessors/getters, no `NaN`/`Infinity`, no lone UTF-16 surrogates), with 32-context LRU eviction.
-5. **Action & Media Hygiene**:
-   - `ActionValidator` rejects cyclic or overly deep (`> 8`) `fallbackAction` chains and enforces user-gesture gating (`isUserInteraction`) on sensitive actions (`open_url`, `share`).
+2. **Realm Hardening + 55-Intrinsic Whitelist Scope + Browser Isolation**: Before any untrusted code runs, the runtime blocks all **4** dynamic function constructors (`Function`, `AsyncFunction`, `GeneratorFunction`, `AsyncGeneratorFunction`), blocks `eval`, freezes all **33** built-in constructors and prototypes, and executes programs/definitions inside a read-only 55-intrinsic ES whitelist `Proxy` + `with (__scope)` wrapper so any unauthorized global (`fetch`, `XMLHttpRequest`, `WebSocket`, `window`, `document`, `navigator`, `localStorage`, `process`, etc.) throws immediately. On Web, `IframeSandboxHost` adds opaque-origin `sandbox="allow-scripts"` (without `allow-same-origin`) + strict CSP (`default-src 'none'`) + `MessageChannel` isolation.
+3. **Strict Runtime Prop Allowlist**: `sanitizeAndHydrateJsx` enforces per-primitive allowlists (`allowedProps` for host components, `allowedProps - internalProps` for LLM code, `SVG_ALLOWED_ATTRS` for SVG children) and strips all unknown props before nodes enter the virtual tree.
+4. **Deterministic Step Budget + Per-Owner Quarantine + Background-Aware Watchdog**: Because Apple `JavaScriptCore` exposes no public API to safely terminate synchronous infinite loops on a thread, the compiler instruments every loop and function entry with `__budget(50000);` (`STEP_LIMIT_EXCEEDED`). As defense in depth, `JavaScriptCoreSandbox`, `WebWorkerSandboxHost`, and `IframeSandboxHost` enforce background/visibility-aware watchdogs that pause when hidden and recycle stalled workers cleanly, while `ProgramSessionController` / `WebProgramSessionController` permanently quarantine timed-out sessions so healthy cards stay unaffected.
+5. **Bounded State Persistence + Key Collision Disambiguation**: Program state snapshots are strictly bounded to **<= 8,192 UTF-8 bytes**, **depth <= 8**, **<= 128 total entries** (counting both object keys and array elements), plain objects (`Object.prototype` or `null`) and dense plain arrays only (via `Reflect.ownKeys`, rejecting accessors, Symbol keys, sparse/expando arrays, `NaN`/`Infinity`, and lone UTF-16 surrogates), with automatic duplicate `{ key }` disambiguation (`key`, `key:2`, ...) and 32-context LRU eviction.
+6. **Action & Media Hygiene**:
+   - `ActionValidator` and runtime guards reject cyclic or overly deep (`> 8`) `fallbackAction` chains, block non-privileged-to-privileged fallback escalation (`ACTION_PRIVILEGE_ESCALATION`), and enforce a **single-use** user-gesture capability token on sensitive actions (`open_url`, `share`), paired with `WebInteractionCapabilityGate` (`isTrusted` + `userActivation` + visibility revocation) on Web.
    - `MediaUrlPolicy` blocks untrusted external media egress (`http`/`https` pixel exfiltration) unless explicitly permitted by the host.
    - `SvgPrimitiveView` renders only 8 whitelisted geometry tags natively on Canvas (zero WebViews anywhere in the renderer).
 
@@ -133,7 +135,7 @@ All safety bounds are codified in `spec/schema/state-limits.json`, `spec/schema/
 
 ## 6. Server-Side Component Compilation (Zero Client Releases)
 
-Every Tier-2 host component is registered on the server via `defineComponent(...)`, topologically validated under `allowInternalProps: true`, and shipped as deduplicated `UIProgramPayload.definitions` (cached by `(name, source)` inside the client sandbox across streaming frames):
+Every host component is registered on the server via `defineComponent(...)`, topologically validated under `allowInternalProps: true`, and shipped as deduplicated `UIProgramPayload.definitions` (cached by `(name, source)` inside the client sandbox across streaming frames):
 
 - **Zero client component store**: clients never download or version domain component registries.
 - **Zero App Store releases**: updating `ProductCard`, `TransportCard`, `WeatherCard`, or any host component on the server immediately changes the layout across all iOS, macOS, and Web clients.
@@ -141,31 +143,32 @@ Every Tier-2 host component is registered on the server via `defineComponent(...
 
 ---
 
-## 7. Visual Design System & Flat-First `<Card>` Discipline
+## 7. Visual Design System & Spacing Scale
 
-### Renderer-Owned Auto-Spacing & 4-Level Proximity Rhythm (`ThemeTokens.spacing`)
+### Renderer-Owned 5-Step Spacing Scale (`ThemeTokens.spacing`)
 
-All vertical, horizontal, card inset, and typography line spacing is governed deterministically by `ThemeTokens.spacing` (`AutoSpacingTokens` + `AutoSpacingResolver`) on a strict **4pt grid** with a **4-level proximity hierarchy** (zero scattered hardcoded magic numbers in component views):
+All vertical, horizontal, card inset, and typography line spacing is governed deterministically by `ThemeTokens.spacing` (`AutoSpacingTokens` / `WebSpacingTokens` + `AutoSpacingResolver`) on a **5-step linear spacing scale** (`xs / sm / md / lg / xl`, standard `4 / 8 / 12 / 16 / 24pt`):
 
-- **L0 · Tight intra-group (`4pt`)**: `textToText` (`4pt`), micro labels, compact scroll strip inner tiles.
-- **L1 · Intra-block rhythm (`8–12pt`)**: `headingToBodyGap` / `afterTitleToText` (`8pt`), `listItemGap` (`12pt`), `verticalDefault` (`12pt`), `afterTitleDefault` (`12pt`), `beforeTextDefault` (`12pt`), `beforeButtonDefault` (`12pt`), `buttonToButton` (`8pt`), `afterMediaInGridToTypography` (`8pt`).
-- **L2 · Paragraph & Container breathing (`16pt`)**: `paragraphGap` (`16pt`), `afterMediaDefault` (`16pt`), `aroundVerticalDivider` (`16pt`), `cardDefaultPadding` (`16pt`), `cardSoftPadding` (`12pt`), `cardClearPadding` (`0pt`).
-- **L3 · Section & Major visual block separation (`24pt`)**: `sectionGap` / `beforeTitleDefault` (`24pt`, applied before `H1`/`H2` headings and around top-level `card`, `table`, `chart`, `map`, `carousel` blocks).
-- **Unified typography line spacing**: `bodyLineSpacing` (`6pt`, driving both Markdown body copy and `<Text variant="body">` — `1.6×` on Web) and `captionLineSpacing` (`4pt`).
-- **Horizontal (`Row`)**: `horizontalDefault` (`8pt`), `controlToControl` (`6pt`), `ghostOrIconToSame` (`2pt`), `aroundHorizontalDivider` (`12pt`).
-- **Built-in density presets**: `AutoSpacingTokens.compact`, `.standard` (default), and `.relaxed` — switchable host-wide with `IntelligentUITheme.standard.withSpacing(.relaxed)` (or `withWebSpacing(DEFAULT_WEB_THEME_TOKENS, RELAXED_WEB_SPACING)` on Web).
+- **`xs` (`4pt`)**: Tight intra-group spacing (metadata rows, icon tracks, consecutive text lines).
+- **`sm` (`8pt`)**: Compact inline spacing, heading-to-body gap, button-to-button gap, grid media-to-text gap.
+- **`md` (`12pt`)**: Default vertical stack spacing, list items, soft card inset.
+- **`lg` (`16pt`)**: Paragraph breathing, divider margins, default card padding, media-to-content spacing.
+- **`xl` (`24pt`)**: Section separation before headings and around top-level `card`, `table`, `chart`, `map`, and `carousel` blocks.
+- **Typography line spacing**: `bodyLineSpacing` (`6pt`, driving both Markdown body copy and `<Text variant="body">` — `1.6×` on Web) and `captionLineSpacing` (`4pt`).
+- **Built-in density presets**: `.compact`, `.standard` (default), and `.relaxed` — switchable host-wide with `IntelligentUITheme.standard.withSpacing(.relaxed)` (or `withWebSpacing(DEFAULT_WEB_THEME_TOKENS, RELAXED_WEB_SPACING)` on Web).
 
-### Flat-First `<Card>` Usage Discipline
+### `<Card>` Usage Discipline
 
-- **Flat response canvas by default**: Conversational prose, headings, Markdown, standalone tables, charts, maps, SVG diagrams, LaTeX math, and standalone form controls render directly in `<Col>` / `<Row>` with **zero outer `<Card>`**.
+- **Unboxed canvas by default**: Conversational prose, headings, Markdown, standalone tables, charts, maps, SVG diagrams, LaTeX math, and standalone form controls render directly in `<Col>` / `<Row>` with **no outer `<Card>`**.
 - **Use `<Card>` strictly for**:
   1. **Discrete entity objects**: product cards, transit tickets, weather/timeline cards, promo items, and peer items inside `<Carousel>` or `<Grid>`.
-  2. **Bounded interactive mini-apps**: strictly **one** outer `<Card variant="default">` around a self-contained multi-control program (such as a pricing or capacity calculator).
+  2. **Bounded interactive programs**: strictly **one** outer `<Card variant="default">` around a self-contained multi-control program (such as a pricing or capacity calculator).
   3. **Recessed `Card variant="soft"`**: quiet secondary groupings such as KPI metric tiles, switched tab panel bodies, or subtle callouts.
 
-### Adaptive Theming, Localization & Optimistic Controls
+### Adaptive Theming, Localization, Optimistic Controls & Node Resilience
 
-- **Adaptive Tokens (`ThemeTokens`)**: Built-in monochrome-first `ThemeTokens.light` (`#0D0D0D` primary ink, `#FFFFFF` / `#F5F5F7` surfaces) and `ThemeTokens.dark` (`#F4F4F5` primary ink, `#262629` / `#2F2F33` surfaces) paired with WCAG AA semantic status tones (`info`, `success`, `warning`, `danger`, `discovery`) and `@ScaledMetric` Dynamic Type support.
-- **Live Host Context (`updateHostContext`)**: Host theme, breakpoint, and locale updates propagate into reactive `theme.value`, `breakpoint.value`, and `locale.value` signals **without resetting live user signals**.
+- **Adaptive Tokens (`ThemeTokens`)**: Built-in monochrome-first `ThemeTokens.light` and `ThemeTokens.dark` paired with semantic status tones (`info`, `success`, `warning`, `danger`, `discovery`) and `@ScaledMetric` Dynamic Type support.
+- **Live Host Context (`updateHostContext`)**: Host theme, breakpoint, and locale updates propagate into `useHostContext()` (`theme`, `breakpoint`, `locale`) via React Context **without resetting live user state** (skipping unchanged updates via shallow comparison).
 - **Localization (`IntelligentUIStrings`)**: Single localization source of truth with built-in `.chinese` (default), `.english`, and full host override support.
-- **Optimistic Controls (`OptimisticControlState`)**: Interactive inputs (`Slider`, `Input`, `Textarea`, `Checkbox`, `RadioGroup`, `SegmentedControl`, `Select`, `DatePicker`) apply local edits immediately and gate async sandbox echoes to eliminate slider snap-back and cursor jumps.
+- **Optimistic Controls**: Swift (`OptimisticControlState`) and Web (`WebControlEventStore`) apply local edits immediately and gate async sandbox echoes (`hasPendingEvent`) to eliminate slider snap-back and cursor jumps.
+- **Per-Node Resilience & Prewarming**: Web host rendering isolates single-node failures via `createNodeErrorBoundary` + `NodeFailureTracker`, and both `JavaScriptCoreSandbox` and Web sandbox hosts expose `prewarm()` plus queue tail coalescing for high-frequency streaming.

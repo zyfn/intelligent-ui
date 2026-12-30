@@ -29,8 +29,21 @@ export function renderFormControl<T>(
           "data-iui-cb": String(cb),
           ...(args ? { "data-iui-args": JSON.stringify(args) } : {}),
         };
+  const eventStore = html ? undefined : config.controlEventStore;
   const send = (value: PropValue) => {
-    if (!disabled && cb !== undefined) config.onCallback?.(cb, [value]);
+    if (disabled || cb === undefined) return;
+    const rev = eventStore?.begin(key, value);
+    const outcome = config.onCallback?.(cb, [value]);
+    if (eventStore && rev !== undefined) {
+      if (outcome && typeof (outcome as PromiseLike<unknown>).then === "function") {
+        Promise.resolve(outcome).then(
+          () => eventStore.complete(key, rev),
+          () => eventStore.complete(key, rev)
+        );
+      } else {
+        eventStore.complete(key, rev);
+      }
+    }
   };
   const field = {
     width: "100%",
@@ -48,15 +61,19 @@ export function renderFormControl<T>(
     opacity: disabled ? 0.5 : 1,
   };
   const common = { key, "data-iui": el.type };
-  const value = text(p.value, text(p.defaultValue));
-  const inputValue = (v: string | number) => (p.value !== undefined || html ? { value: v } : { defaultValue: v });
+  const resolvedValueProp = eventStore ? eventStore.resolveValue(key, p.value) : p.value;
+  const resolvedCheckedProp = eventStore ? eventStore.resolveValue(key, p.checked) : p.checked;
+  const hasOptimistic = Boolean(eventStore?.hasPendingEvent(key));
+  const value = text(resolvedValueProp, text(p.defaultValue));
+  const inputValue = (v: string | number) =>
+    resolvedValueProp !== undefined || hasOptimistic || html ? { value: v } : { defaultValue: v };
   const stringChange = (ev: InputEvent) => send(ev.target?.value ?? "");
   if (el.type === "slider") {
     const lower = number(p.min, 0);
     const upper = number(p.max, 100) > lower ? number(p.max, 100) : lower + 1;
     const step = number(p.step, 0);
     const between = (v: number) => Math.min(upper, Math.max(lower, v));
-    const initial = between(number(p.value, number(p.defaultValue, lower)));
+    const initial = between(number(resolvedValueProp, number(p.defaultValue, lower)));
     const given = Array.isArray(p.marks) ? p.marks : [];
     const marks = given.length ? given : p.min !== undefined && p.max !== undefined ? [lower, upper] : [];
     const range = upper - lower;
@@ -132,7 +149,7 @@ export function renderFormControl<T>(
     );
   }
   if (el.type === "checkbox") {
-    const checked = p.checked === true || (p.checked === undefined && p.defaultChecked === true);
+    const checked = resolvedCheckedProp === true || (resolvedCheckedProp === undefined && p.defaultChecked === true);
     return h(
       "label",
       {
@@ -149,7 +166,7 @@ export function renderFormControl<T>(
       h("input", {
         type: "checkbox",
         ...data(),
-        ...(p.checked !== undefined || html ? { checked } : { defaultChecked: checked }),
+        ...(resolvedCheckedProp !== undefined || hasOptimistic || html ? { checked } : { defaultChecked: checked }),
         disabled,
         style: { margin: 0, width: "19px", height: "19px", flexShrink: 0, accentColor: t.accentColor },
         onChange: (ev?: InputEvent) => send(ev?.target?.checked ?? !checked),
@@ -159,7 +176,10 @@ export function renderFormControl<T>(
   }
   if (["segmented-control", "radio-group", "select"].includes(el.type)) {
     const options = Array.isArray(p.options) ? p.options.filter(record) : [];
-    const selected = text(p.value, text(p.defaultValue, el.type === "segmented-control" ? text(options[0]?.value) : ""));
+    const selected = text(
+      resolvedValueProp,
+      text(p.defaultValue, el.type === "segmented-control" ? text(options[0]?.value) : "")
+    );
     if (el.type === "select") {
       return h(
         "select",
@@ -196,6 +216,9 @@ export function renderFormControl<T>(
       );
     }
     const segmented = el.type === "segmented-control";
+    if (segmented && options.length === 0) {
+      return h("div", { ...common, "aria-hidden": "true", style: { display: "none" } });
+    }
     const vertical = !segmented && p.direction !== "row";
     const group = {
       display: "flex",
@@ -226,8 +249,9 @@ export function renderFormControl<T>(
             disabled: locked,
             "aria-pressed": String(active),
             ...(!locked ? data([option]) : {}),
-            onClick: () => {
-              if (!locked) send(option);
+            onClick: (ev?: { stopPropagation?: () => void }) => {
+              ev?.stopPropagation?.();
+              if (!locked && !(segmented && active)) send(option);
             },
             style: {
               padding: "6px 12px",

@@ -14,9 +14,9 @@ cp -n examples/chat-agent/.env.example examples/chat-agent/.env.local
 npm run agent
 ```
 
-Web 默认使用 http://127.0.0.1:5173 ，服务端默认使用 http://127.0.0.1:8787 。在另一个终端执行 `npm run agent:ios` 构建 iOS 应用，或使用 Xcode 打开 `apps/ios/OpenUIPi.xcodeproj`。切换模型通过配置和客户端模型菜单完成。默认 GPT-6.1 Terra 使用 Pi 的 Responses Provider。没有凭据的模型不执行请求。
+Web 默认使用 http://127.0.0.1:5173 ，服务端默认使用 http://127.0.0.1:8787 。在另一个终端执行 `npm run agent:ios` 构建 iOS 应用，或使用 Xcode 打开 `apps/ios/IUIChat.xcodeproj`。切换模型通过配置和客户端模型菜单完成。默认 GPT-6.1 Terra 使用 Pi 的 Responses Provider。没有凭据的模型不执行请求。
 
-启动脚本可通过本机忽略的 `.env` 设置 `OPENUI_PI_ENV_FILE` 指向已有私有配置，环境变量覆盖该配置。不要提交凭据。两端共享单用户服务，默认本地运行，不能暴露到公网。会话文件含私有工具结果，存放在 `data/sessions`。
+启动脚本可通过本机忽略的 `.env` 设置 `CHAT_AGENT_ENV_FILE` 指向已有私有配置，环境变量覆盖该配置。不要提交凭据。两端共享单用户服务，默认本地运行，不能暴露到公网。会话文件含私有工具结果，存放在 `data/sessions`。
 
 ## 聊天气泡
 
@@ -26,7 +26,7 @@ iOS 侧栏可切换「气泡」与「无气泡」，切换时保留当前交互�
 
 ## 验证
 
-在仓库根目录运行 `npm run build`、`npm run test:agent` 和 `npm run verify`。在本目录运行 `npm run build` 做类型检查及 Web 打包。修改 SDK 组件后，在本目录运行 `npm run openui:export` 同步 Skill 可读的参考文件。测试会比对它与运行时契约。
+在仓库根目录运行 `npm run build`、`npm run test:agent` 和 `npm run verify`。在本目录运行 `npm run build` 做类型检查及 Web 打包。修改 SDK 组件后，在本目录运行 `npm run contract:export` 同步 Skill 可读的参考文件。测试会比对它与运行时契约。
 
 启动服务后可从仓库根目录运行 `npm run test:agent:ios -- --simulator <UDID>`，通过真实输入框发送天气请求。这个测试使用默认 Terra 模型，会创建会话并产生模型调用费用。
 

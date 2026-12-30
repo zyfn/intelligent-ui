@@ -13,16 +13,22 @@ struct ChatStreamEvent: Decodable {
 }
 
 private struct ChatAPIError: Decodable { let error: String }
+struct ChatPresentation: Encodable {
+    let contentWidth: Double
+    let bodyFontSize: Double
+    let secondaryFontSize: Double
+}
 private struct SendMessageBody: Encodable {
     let content: String
     let context: [String: PropValue]?
+    let presentation: ChatPresentation?
 }
 
 struct ChatAPIClient {
     let baseURL: URL?
 
     init(baseURL: URL? = nil) {
-        let configured = Bundle.main.object(forInfoDictionaryKey: "OpenUIPiAPIBaseURL") as? String
+        let configured = Bundle.main.object(forInfoDictionaryKey: "IUIChatAPIBaseURL") as? String
         self.baseURL = baseURL ?? configured.flatMap(URL.init(string:))
     }
 
@@ -49,11 +55,11 @@ struct ChatAPIClient {
         try await value(ChatSession.self, request: request("api/sessions/\(id)"))
     }
 
-    func sendMessage(sessionID: String, content: String, context: [String: PropValue]?, onEvent: @escaping @MainActor (ChatStreamEvent) -> Void) async throws {
+    func sendMessage(sessionID: String, content: String, context: [String: PropValue]?, presentation: ChatPresentation? = nil, onEvent: @escaping @MainActor (ChatStreamEvent) -> Void) async throws {
         var request = try request("api/sessions/\(sessionID)/messages", method: "POST")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
-        request.httpBody = try JSONEncoder().encode(SendMessageBody(content: content, context: context))
+        request.httpBody = try JSONEncoder().encode(SendMessageBody(content: content, context: context, presentation: presentation))
         let (bytes, response) = try await URLSession.shared.bytes(for: request)
         guard let response = response as? HTTPURLResponse, (200..<300).contains(response.statusCode) else {
             var body = ""
@@ -103,6 +109,6 @@ struct ChatAPIClient {
     }
 
     private func failure(_ message: String, code: Int) -> NSError {
-        NSError(domain: "OpenUIPi", code: code, userInfo: [NSLocalizedDescriptionKey: message])
+        NSError(domain: "IUIChat", code: code, userInfo: [NSLocalizedDescriptionKey: message])
     }
 }

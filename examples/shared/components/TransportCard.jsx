@@ -1,7 +1,9 @@
 (props) => {
   const rawId = props.id !== undefined && props.id !== null ? String(props.id).trim() : "";
   const resolved = useComponentResult(rawId);
-  const localeIsZh = Boolean(locale && locale.value && String(locale.value).toLowerCase().startsWith("zh"));
+  const { locale } = useHostContext();
+  const dispatch = useAction();
+  const localeIsZh = Boolean(locale && String(locale).toLowerCase().startsWith("zh"));
   if (resolved.status === "pending") {
     return (
       <Card variant="default">
@@ -61,15 +63,16 @@
     ? { amount: rawPriceInput }
     : (rawPriceInput && typeof rawPriceInput === "object" ? rawPriceInput : null);
   const hasPrice = Boolean(priceObj && priceObj.amount !== undefined && priceObj.amount !== null && String(priceObj.amount).trim() !== "");
+  const isSafeUrl = (u) => Boolean(u && (/^https?:\/\//i.test(u) || (u.startsWith("/") && !u.startsWith("//") && !u.startsWith("/\\"))));
   const fallbackBookingUrl = (ref.bookingUrl || ref.url) ? String(ref.bookingUrl || ref.url).trim() : "";
   const rawAction = ref.action && typeof ref.action === "object" ? ref.action : null;
-  const actionUrl = (rawAction && rawAction.url ? String(rawAction.url).trim() : "") || fallbackBookingUrl;
+  const rawActionUrl = (rawAction && rawAction.url ? String(rawAction.url).trim() : "") || fallbackBookingUrl;
+  const actionUrl = isSafeUrl(rawActionUrl) ? rawActionUrl : "";
   const actionLabel = (rawAction && rawAction.label ? String(rawAction.label).trim() : "")
     || (actionUrl ? (cardIsZh ? "查看预订" : "Book") : "");
   const actionMsg = (rawAction && rawAction.message ? String(rawAction.message).trim() : "") || (!actionUrl ? actionLabel : "");
   const hasAction = Boolean(actionLabel && (actionUrl || actionMsg));
   const hasFooter = Boolean(hasPrice || hasAction);
-  const dispatch = useAction();
 
   const rawCardTags = Array.isArray(ref.tags) ? ref.tags : [];
   const cardTags = [];

@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { createRequire } from "node:module";
 import { promisify } from "node:util";
 import { dirname, join } from "node:path";
-import type { AppConfig } from "@open-ui-pi/config";
+import type { AppConfig } from "@chat-agent/config";
 
 // Accepted by the pinned CLI 1.0.16 validator; its --help category text is stale.
 export const flyaiPoiCategories = [

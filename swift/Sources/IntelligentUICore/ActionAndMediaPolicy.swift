@@ -93,6 +93,7 @@ public enum ActionValidationError: Error, Sendable, Equatable {
     case fallbackCycleDetected
     case fallbackDepthExceeded(limit: Int)
     case userGestureRequired(actionType: String)
+    case fallbackPrivilegeEscalation(from: String, to: String)
     case unsafeURL(actionType: String)
 }
 
@@ -147,13 +148,22 @@ public enum ActionValidator {
             depth += 1
         }
 
-        // Pass 2: validate action types, user-gesture gate, and URL schemes on every link.
+        // Pass 2: validate action types, URL schemes, user-gesture gate, and privilege escalation.
+        var previousType: String?
+        var previousRequiresGesture: Bool?
+        var escalation: (from: String, to: String)?
         for node in chain {
             let trimmedType = node.type.trimmingCharacters(in: .whitespacesAndNewlines)
             if trimmedType.isEmpty {
                 throw ActionValidationError.emptyType
             }
-            if gestureRequiredTypes.contains(trimmedType) && !isUserInteraction {
+            let requiresGesture = gestureRequiredTypes.contains(trimmedType)
+            if previousRequiresGesture == false && requiresGesture && escalation == nil {
+                escalation = (previousType ?? "", trimmedType)
+            }
+            previousType = trimmedType
+            previousRequiresGesture = requiresGesture
+            if requiresGesture && !isUserInteraction {
                 throw ActionValidationError.userGestureRequired(actionType: trimmedType)
             }
             if trimmedType == "open_url" {
@@ -184,6 +194,12 @@ public enum ActionValidator {
                     throw ActionValidationError.unsafeURL(actionType: trimmedType)
                 }
             }
+        }
+        if let escalation {
+            throw ActionValidationError.fallbackPrivilegeEscalation(
+                from: escalation.from,
+                to: escalation.to
+            )
         }
     }
 }

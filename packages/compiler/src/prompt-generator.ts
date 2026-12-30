@@ -29,7 +29,7 @@ export interface PromptGeneratorOptions {
   readonly examples?: readonly PromptExample[] | false;
   /**
    * Whether to include interactive form controls (`Input`, `Textarea`, `Checkbox`, `RadioGroup`,
-   * `Select`, `Slider`, `DatePicker`) and reactive `signal()` / `computed()` / `useAction()` docs.
+   * `Select`, `Slider`, `DatePicker`) and React `useState()` / `useHostContext()` / `useAction()` docs.
    * Defaults to `true`.
    */
   readonly includeInteractiveForms?: boolean;
@@ -91,7 +91,7 @@ const STRUCTURED_PROP_SHAPES: Readonly<Record<string, string>> = {
 };
 
 /**
- * Concise OpenUI-style descriptions: state what prop types alone cannot (semantics, pairing,
+ * Concise semantic descriptions: state what prop types alone cannot (semantics, pairing,
  * Markdown shortcuts, or key constraints) without repeating the prop types.
  */
 const PRIMITIVE_DESCRIPTIONS: Readonly<Record<string, string>> = {
@@ -222,7 +222,7 @@ export function generateSystemPromptSchema(options: PromptGeneratorOptions = {})
     "Match the user's language in every visible string.",
     "",
     "## Rules",
-    "- Emit UI JSX and top-level `signal()` directly — NEVER wrap UI tags or signals in ```jsx / ```mdx code fences (use fenced code blocks only for non-UI programming snippets).",
+    "- Emit UI JSX and top-level `useState()` directly — NEVER wrap UI tags or hooks in ```jsx / ```mdx code fences (use fenced code blocks only for non-UI programming snippets).",
     `- FORBIDDEN props: ${[...FORBIDDEN_PROPS].sort().join(", ")}.`,
     "- FORBIDDEN syntax: `import`, `require`, `eval`, `Function`, `while`, `do-while`, `async/await`, raw HTML (`<div>`, `<span>`, `<font>`, `<br>`, `<b>`, `<script>`, `<style>`).",
     "- Never nest `<Card>`; `<SegmentedControl />` is self-closing (no child elements); omit unavailable optional fields instead of fabricating values."
@@ -302,7 +302,7 @@ export function generateSystemPromptSchema(options: PromptGeneratorOptions = {})
     lines.push(
       "",
       "### Interactive Controls & State",
-      "Declare top-level `export const x = signal(init);` and optional `const y = computed(() => ...);` (no `import` or `export default`). Read signals ONLY via `.value` (never on plain values); update via `.set(next)`."
+      "Declare interactive state with standard React hooks at the top level: `const [x, setX] = useState(init);` and plain derived `const y = ...;` (optional `useMemo`, `useCallback`, `useRef`, `useHostContext()` for `{ theme, breakpoint, locale }`; no `import` or `export default`). Read `x` directly and update via `setX(next)` or `setX(prev => next)`."
     );
     for (const p of formPrims) {
       lines.push(formatPrimitiveLine(p, includeInteractiveForms));
@@ -317,7 +317,7 @@ export function generateSystemPromptSchema(options: PromptGeneratorOptions = {})
   );
   if (includeInteractiveForms) {
     lines.push(
-      "- Use `onClick={() => ...}` for local `signal()` updates, and pass live signal values in `context` when calling `issue_new_turn`."
+      "- Use `onClick={() => ...}` for local `useState()` updates, and pass live state values in `context` when calling `issue_new_turn`."
     );
   }
 

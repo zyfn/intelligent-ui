@@ -4,7 +4,7 @@ import SwiftUI
 import Testing
 
 @MainActor
-@Test("IntelligentUIView and IntelligentUISessionRuntime perform incremental streaming diff, preserve signals, and report state/actions")
+@Test("IntelligentUIView and IntelligentUISessionRuntime perform incremental streaming diff, preserve React state, and report state/actions")
 func intelligentUIViewFacadeEndToEnd() async throws {
     let sandbox = JavaScriptCoreSandbox(queueLabel: "test.facade")
     let runtime = IntelligentUISessionRuntime(sandbox: sandbox)
@@ -18,12 +18,15 @@ func intelligentUIViewFacadeEndToEnd() async throws {
         programId: "facade-stream-1",
         generation: 1,
         code: """
-        const count = __iui.signal(1, "count");
         const dispatch = __iui.useAction();
-        __iui.render(() => __iui.jsx("col", null,
-          __iui.jsx("text", null, "Theme=" + __iui.theme + "|Count=" + count.value),
-          __iui.jsx("button", { label: "Bump", onClick: () => { count.set(count.value + 1); dispatch({ type: "issue_new_turn", payload: { message: "next" } }); } })
-        ));
+        __iui.render(function Program() {
+          const [count, setCount] = __iui.useState(1, { key: "count" });
+          const ctx = __iui.useHostContext();
+          return __iui.jsx("col", null,
+            __iui.jsx("text", null, "Theme=" + ctx.theme + "|Count=" + count),
+            __iui.jsx("button", { label: "Bump", onClick: () => { setCount(c => c + 1); dispatch({ type: "issue_new_turn", payload: { message: "next" } }); } })
+          );
+        }, "useState:count");
         """,
         fallbackMarkdown: "Count 1"
     )
@@ -39,7 +42,7 @@ func intelligentUIViewFacadeEndToEnd() async throws {
     }
     #expect(runtime.store.exportMarkdown().contains("Theme=light|Count=1"))
 
-    // Trigger button callback -> increments signal to 2, emits action, reports state change
+    // Trigger button callback -> increments state to 2, emits action, reports state change
     let btn = try #require(runtime.store.findElements(ofType: "button").first)
     let cbId = try #require(btn.props["onClick"]?.callbackId)
     runtime.dispatchCallback(callbackId: cbId, args: [])
@@ -52,18 +55,21 @@ func intelligentUIViewFacadeEndToEnd() async throws {
     #expect(receivedActions.first?.type == "issue_new_turn")
     #expect(reportedStates.last?["count"] == .number(2))
 
-    // Generation 2 streaming update -> runs incremental Tree Diff & preserves live signal count=2!
+    // Generation 2 streaming update -> runs incremental Tree Diff & preserves live state count=2!
     let gen2 = UIProgramPayload(
         programId: "facade-stream-1",
         generation: 2,
         code: """
-        const count = __iui.signal(1, "count");
         const dispatch = __iui.useAction();
-        __iui.render(() => __iui.jsx("col", null,
-          __iui.jsx("text", null, "Theme=" + __iui.theme + "|Count=" + count.value),
-          __iui.jsx("text", null, "Streamed footer"),
-          __iui.jsx("button", { label: "Bump", onClick: () => { count.set(count.value + 1); dispatch({ type: "issue_new_turn", payload: { message: "next" } }); } })
-        ));
+        __iui.render(function Program() {
+          const [count, setCount] = __iui.useState(1, { key: "count" });
+          const ctx = __iui.useHostContext();
+          return __iui.jsx("col", null,
+            __iui.jsx("text", null, "Theme=" + ctx.theme + "|Count=" + count),
+            __iui.jsx("text", null, "Streamed footer"),
+            __iui.jsx("button", { label: "Bump", onClick: () => { setCount(c => c + 1); dispatch({ type: "issue_new_turn", payload: { message: "next" } }); } })
+          );
+        }, "useState:count");
         """,
         fallbackMarkdown: "Count 2"
     )
@@ -102,11 +108,13 @@ func twinRuntimesWithSameProgramIdStayIsolated() async throws {
         programId: "shared-program-id",
         generation: 1,
         code: """
-        const count = __iui.signal(1, "count");
-        __iui.render(() => __iui.jsx("col", null,
-          __iui.jsx("text", null, "Count=" + count.value),
-          __iui.jsx("button", { label: "+", onClick: () => count.set(count.value + 1) })
-        ));
+        __iui.render(function Program() {
+          const [count, setCount] = __iui.useState(1, { key: "count" });
+          return __iui.jsx("col", null,
+            __iui.jsx("text", null, "Count=" + count),
+            __iui.jsx("button", { label: "+", onClick: () => setCount(c => c + 1) })
+          );
+        }, "useState:count");
         """,
         fallbackMarkdown: "Count=1"
     )
@@ -146,11 +154,13 @@ func messageBreakSharedStateAndSegments() async throws {
         programId: "mb-stream-1",
         generation: 1,
         code: """
-        const choice = __iui.signal("Hotel A", "choice");
-        __iui.render(() => __iui.jsx("card", { variant: "clear" },
-          __iui.jsx("text", null, "Picked: " + choice.value),
-          __iui.jsx("message-break", null)
-        ));
+        __iui.render(function Program() {
+          const [choice, setChoice] = __iui.useState("Hotel A", { key: "choice" });
+          return __iui.jsx("card", { variant: "clear" },
+            __iui.jsx("text", null, "Picked: " + choice),
+            __iui.jsx("message-break", null)
+          );
+        }, "useState:choice");
         """,
         fallbackMarkdown: "Fallback"
     )
@@ -160,20 +170,22 @@ func messageBreakSharedStateAndSegments() async throws {
     }
     #expect(runtime.store.messageSegments.count == 1)
 
-    // Generation 2: 3 non-empty segments sharing `choice` signal + button callback in segment 1
+    // Generation 2: 3 non-empty segments sharing `choice` state + button callback in segment 1
     let gen2 = UIProgramPayload(
         programId: "mb-stream-1",
         generation: 2,
         code: """
-        const choice = __iui.signal("Hotel A", "choice");
-        __iui.render(() => __iui.jsx("card", { variant: "clear" },
-          __iui.jsx("text", null, "Picked: " + choice.value),
-          __iui.jsx("message-break", null),
-          __iui.jsx("message-break", null),
-          __iui.jsx("button", { label: "Choose B", onClick: () => choice.set("Hotel B") }),
-          __iui.jsx("message-break", null),
-          __iui.jsx("text", null, "Summary: " + choice.value)
-        ));
+        __iui.render(function Program() {
+          const [choice, setChoice] = __iui.useState("Hotel A", { key: "choice" });
+          return __iui.jsx("card", { variant: "clear" },
+            __iui.jsx("text", null, "Picked: " + choice),
+            __iui.jsx("message-break", null),
+            __iui.jsx("message-break", null),
+            __iui.jsx("button", { label: "Choose B", onClick: () => setChoice("Hotel B") }),
+            __iui.jsx("message-break", null),
+            __iui.jsx("text", null, "Summary: " + choice)
+          );
+        }, "useState:choice");
         """,
         fallbackMarkdown: "Fallback"
     )

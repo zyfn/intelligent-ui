@@ -35,10 +35,10 @@ function bootIsolatedSandbox() {
   };
 }
 
-const SHOWCASE_MACROS: ComponentRegistry = {
+const SHOWCASE_COMPONENTS: ComponentRegistry = {
   ShowcaseCard: defineComponent({
     version: "1.2.0",
-    description: "Host card using orthogonal macro-only layout props",
+    description: "Host card using internal component layout props",
     props: {
       title: { type: "string", required: true },
       imageUrl: { type: "string", required: true },
@@ -78,7 +78,7 @@ const SHOWCASE_MACROS: ComponentRegistry = {
   }),
 };
 
-const NESTED_MACROS: ComponentRegistry = {
+const NESTED_COMPONENTS: ComponentRegistry = {
   MetricRow: defineComponent({
     version: "1.0.0",
     description: "Key-value metric row",
@@ -131,7 +131,7 @@ test("Golden conformance fixtures 06–16 compile, validate, execute, and export
       generation: sc.generation,
       fallbackMarkdown: "fallback",
       autoGenerateFallbackMarkdown: true,
-      components: sc.usesShowcaseMacro ? SHOWCASE_MACROS : undefined,
+      components: sc.usesShowcaseMacro ? SHOWCASE_COMPONENTS : undefined,
     });
     parseUIProgramPayload(payload);
     assert.ok(payload.code.length > 0, `Fixture ${dir} code`);
@@ -159,7 +159,7 @@ test("Golden conformance fixtures 06–16 compile, validate, execute, and export
   const interactiveFixtures = [
     "12-tabs-panel",
     "13-select-datepicker",
-    "16-nested-macros-host-context",
+    "16-nested-components-host-context",
   ];
 
   for (const dir of interactiveFixtures) {
@@ -171,7 +171,7 @@ test("Golden conformance fixtures 06–16 compile, validate, execute, and export
       fallbackMarkdown: "fallback",
       validateInitialRender: true,
       autoGenerateFallbackMarkdown: true,
-      components: dir === "16-nested-macros-host-context" ? NESTED_MACROS : undefined,
+      components: dir === "16-nested-components-host-context" ? NESTED_COMPONENTS : undefined,
     });
     parseUIProgramPayload(payload);
     assert.ok(payload.code.length > 0, `Fixture ${dir} expected compiled code`);
@@ -225,14 +225,14 @@ test("Golden conformance fixtures 06–16 compile, validate, execute, and export
       for (const piece of sc.updatedMarkdownContains as string[]) {
         assert.ok(ctxMd.includes(piece), `Fixture ${dir} expected post-context "${piece}", got:\n${ctxMd}`);
       }
-      assert.deepEqual(res.programState, { "mdx-signals": { count: 2 } });
+      assert.deepEqual(res.programState, { count: 2 });
     }
   }
 });
 
-test("Delta 2: two-level compiler visibility (LLM-strict rejects/strips macro-only props; host macros allow them with pinpoint line:col errors)", () => {
+test("Delta 2: two-level compiler visibility (LLM-strict rejects/strips internal props; host components allow them with pinpoint line:col errors)", () => {
   const sc17 = JSON.parse(
-    readFileSync(resolve(REPO_ROOT, "spec/fixtures/17-macro-only-visibility/scenario.json"), "utf8")
+    readFileSync(resolve(REPO_ROOT, "spec/fixtures/17-component-internal-props/scenario.json"), "utf8")
   );
   // 1. All internal props/enums MUST be rejected in LLM-authored MDX with INTERNAL_PROP_DISALLOWED or FORBIDDEN_PROP + line/col
   for (const mdx of sc17.internalPropRejections as string[]) {
@@ -260,8 +260,8 @@ test("Delta 2: two-level compiler visibility (LLM-strict rejects/strips macro-on
     assert.equal(serialized.includes('"size"'), false);
   }
 
-  // 2. Prompt generator hides all macro-only props from LLM
-  const prompt = generateSystemPromptSchema({ components: NESTED_MACROS });
+  // 2. Prompt generator hides all internal-only props from LLM
+  const prompt = generateSystemPromptSchema({ components: NESTED_COMPONENTS });
   assert.ok(!prompt.includes("iconEnd"));
   assert.ok(!prompt.includes("scrollable"));
   assert.ok(!prompt.includes("grow"));
@@ -270,18 +270,18 @@ test("Delta 2: two-level compiler visibility (LLM-strict rejects/strips macro-on
   assert.ok(prompt.includes("label: string (Metric label)"));
   assert.ok(prompt.includes("## Rules"));
 
-  // 3. Invalid enum values on both LLM MDX and host macros fail with INVALID_PROP_VALUE + pinpoint (line, col)
+  // 3. Invalid enum values on both LLM MDX and host components fail with INVALID_PROP_VALUE + pinpoint (line, col)
   assert.throws(
     () => compileMdx('<Card>\n  <Button variant="neon" label="Go" />\n</Card>', { programId: "enum-1", fallbackMarkdown: "x" }),
     (err: unknown) => err instanceof CompilerError && err.code === "INVALID_PROP_VALUE" && err.line === 2 && typeof err.column === "number"
   );
   assert.throws(
     () =>
-      compileMdx('<BrokenMacro />', {
-        programId: "broken-macro",
+      compileMdx('<BrokenComponent />', {
+        programId: "broken-component",
         fallbackMarkdown: "x",
         components: {
-          BrokenMacro: defineComponent({
+          BrokenComponent: defineComponent({
             source: `(props) => (\n  <Card>\n    <Icon name="circle" size="huge" />\n  </Card>\n)`,
           }),
         },
@@ -290,10 +290,10 @@ test("Delta 2: two-level compiler visibility (LLM-strict rejects/strips macro-on
       err instanceof CompilerError &&
       err.code === "INVALID_PROP_VALUE" &&
       err.line === 3 &&
-      err.message.includes('Component "<BrokenMacro>"')
+      err.message.includes('Component "<BrokenComponent>"')
   );
 
-  // 4. Pruned props & required macro props still enforced
+  // 4. Pruned props & required component props still enforced
   for (const mdx of [
     '<Carousel visibleItems={2}><Card><Text>A</Text></Card></Carousel>',
     '<Carousel showArrows={true}><Card><Text>A</Text></Card></Carousel>',
@@ -308,26 +308,26 @@ test("Delta 2: two-level compiler visibility (LLM-strict rejects/strips macro-on
   assert.throws(
     () =>
       compileMdx('<MetricRow label="Latency" />', {
-        programId: "missing-macro-prop",
+        programId: "missing-component-prop",
         fallbackMarkdown: "x",
-        components: NESTED_MACROS,
+        components: NESTED_COMPONENTS,
       }),
     (err: unknown) => err instanceof CompilerError && err.code === "MISSING_REQUIRED_PROP" && err.line === 1
   );
 });
 
-test("Server macro compilation inlines macros into unified sandbox payloads and protects fenced streaming code", () => {
+test("Server host component compilation emits definitions into unified sandbox payloads and protects fenced streaming code", () => {
   const mdx17 = readFileSync(
-    resolve(REPO_ROOT, "spec/fixtures/17-macro-only-visibility/input.mdx"),
+    resolve(REPO_ROOT, "spec/fixtures/17-component-internal-props/input.mdx"),
     "utf8"
   );
   const call = bootIsolatedSandbox();
 
-  // Interactive macro inlines directly into step-guarded ES2020 code with zero client macro store
+  // Interactive host component emits step-guarded ES2020 definitions with zero client component store
   const interactiveOut = compileMdx(mdx17, {
-    programId: "macro-interactive-inline",
+    programId: "component-interactive-inline",
     fallbackMarkdown: "fallback",
-    components: SHOWCASE_MACROS,
+    components: SHOWCASE_COMPONENTS,
     validateInitialRender: true,
     autoGenerateFallbackMarkdown: true,
   });
@@ -337,19 +337,19 @@ test("Server macro compilation inlines macros into unified sandbox payloads and 
 
   // Stateless component compiles cleanly through the exact same single path
   const statelessOut = compileMdx(
-    '<ShowcaseCard title="Stateless Macro" imageUrl="https://example.com/a.jpg" ctaLabel="Go" />',
+    '<ShowcaseCard title="Stateless Component" imageUrl="https://example.com/a.jpg" ctaLabel="Go" />',
     {
-      programId: "macro-stateless",
-      fallbackMarkdown: "Stateless Macro",
-      components: SHOWCASE_MACROS,
+      programId: "component-stateless",
+      fallbackMarkdown: "Stateless Component",
+      components: SHOWCASE_COMPONENTS,
     }
   );
   parseUIProgramPayload(statelessOut.payload);
   assert.ok(statelessOut.payload.definitions?.ShowcaseCard);
 
   // Host components can use semantic Row/Col gap/padding/border tokens; raw pixel numbers fail even inside components
-  const macroTokensOut = compileMdx('<TokenBox title="Compact" />', {
-    programId: "macro-layout-tokens",
+  const componentTokensOut = compileMdx('<TokenBox title="Compact" />', {
+    programId: "component-layout-tokens",
     fallbackMarkdown: "Compact",
     components: {
       TokenBox: defineComponent({
@@ -367,9 +367,9 @@ test("Server macro compilation inlines macros into unified sandbox payloads and 
   });
   const tokenMount = call({
     method: "mount",
-    contextId: "macro-layout-tokens",
-    code: macroTokensOut.payload.code,
-    definitions: macroTokensOut.payload.definitions,
+    contextId: "component-layout-tokens",
+    code: componentTokensOut.payload.code,
+    definitions: componentTokensOut.payload.definitions,
   });
   assert.equal(tokenMount.error, undefined);
   const tokenStore = new VirtualNodeStore();
@@ -379,11 +379,11 @@ test("Server macro compilation inlines macros into unified sandbox payloads and 
 
   assert.throws(
     () =>
-      compileMdx('<BadMacro />', {
-        programId: "macro-raw-px-rejected",
+      compileMdx('<BadComponent />', {
+        programId: "component-raw-px-rejected",
         fallbackMarkdown: "x",
         components: {
-          BadMacro: defineComponent({ source: `() => <Col gap={16}><Text>No</Text></Col>` }),
+          BadComponent: defineComponent({ source: `() => <Col gap={16}><Text>No</Text></Col>` }),
         },
       }),
     (err: unknown) => err instanceof CompilerError && err.code === "INVALID_PROP_VALUE"

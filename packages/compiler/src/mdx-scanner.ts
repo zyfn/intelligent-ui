@@ -217,15 +217,6 @@ export function scanJsxTagHeader(src: string, startIdx: number): ScannedTagHeade
 }
 
 /**
- * Checks whether a single line (or the start of a remaining slice) opens a multi-line JSX tag header
- * (`<Map\n  center={[...]} ... />`). Uses `remaining` instead of the single line so multi-line JSX
- * attributes with nested `{ ... }` objects on subsequent lines are scanned as one complete tag!
- */
-export function scanJsxTagHeaderAtLineStart(remaining: string, leadWs: number): ScannedTagHeader | null {
-  return scanJsxTagHeader(remaining, leadWs);
-}
-
-/**
  * Consumes one balanced JSX element or fragment starting at `src[startIdx] === '<'`,
  * normalizing benign HTML/chart aliases, escaping bare `>` / `<` inside JSX text children,
  * and auto-balancing unclosed inner tags.
@@ -369,8 +360,35 @@ export function consumeAndNormalizeJsxSubtree(
  * Consumes `{ ... }` starting at `src[startIdx] === '{'`, normalizing any nested JSX elements
  * inside ternary / `.map(...)` expressions while leaving JS `>` / `<` comparison operators intact.
  */
+function isPureObjectOrArrayLiteralExpr(expr: string): boolean {
+  const inner = expr.startsWith("{") && expr.endsWith("}") ? expr.slice(1, -1).trim() : expr.trim();
+  if (!inner.startsWith("{") && !inner.startsWith("[")) return false;
+  let i = 0;
+  const len = inner.length;
+  while (i < len) {
+    const ch = inner[i]!;
+    if (ch === "'" || ch === '"' || ch === "`") {
+      const q = ch;
+      i += 1;
+      while (i < len && inner[i] !== q) {
+        if (inner[i] === "\\") i += 2;
+        else i += 1;
+      }
+      i += 1;
+      continue;
+    }
+    if (ch === ";") return false;
+    if (ch === "=" && inner[i + 1] === ">") return false;
+    if (ch === "f" && /^function\b/.test(inner.slice(i))) return false;
+    i += 1;
+  }
+  return true;
+}
+
 function fixObjectLiteralEqualsOutsideStrings(expr: string): string {
-  // Repairs `{ amount = 650, unit = "/unit" }` -> `{ amount: 650, unit: "/unit" }` inside JSX prop expressions
+  // Only repair standalone object/array-literal prop expressions (`{{ amount = 650 }}` or
+  // `{[{ name = "A" }]}`), never callback blocks (`onClick={() => { total = total + 1; }}`).
+  if (!isPureObjectOrArrayLiteralExpr(expr)) return expr;
   let out = "";
   let i = 0;
   const len = expr.length;

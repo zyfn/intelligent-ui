@@ -135,7 +135,13 @@ private struct ProgramReply: View {
                     BubbleRow {
                         let surface = IntelligentUISurfaceView(store: store, fallbackMarkdown: payload.fallbackMarkdown,
                                                               config: config, nodeIds: segment.nodeIds)
-                        if segment.nodeIds.allSatisfy({ ["text", "markdown", "title"].contains(store.element(for: $0)?.type ?? "") }) {
+                        let isCompactText = segment.nodeIds.allSatisfy { id in
+                            switch store.node(for: id) {
+                            case .text, nil: return true
+                            case let .element(el): return ["text", "markdown", "title"].contains(el.type)
+                            }
+                        }
+                        if isCompactText {
                             ViewThatFits(in: .horizontal) {
                                 surface.fixedSize(horizontal: true, vertical: false)
                                 surface

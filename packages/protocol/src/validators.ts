@@ -11,7 +11,6 @@ export const STATE_LIMITS = {
   maxBytes: 8192,
   maxDepth: 8,
   maxKeys: 128,
-  signalStorageKey: "mdx-signals",
   maxExecutionSteps: 50000,
   stepLimitErrorCode: "STEP_LIMIT_EXCEEDED",
   maxActionFallbackDepth: 8,
@@ -103,11 +102,12 @@ export function validateStateSnapshot(value: unknown): StateValidationResult {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return { ok: false, code: "STATE_ROOT_NOT_OBJECT", message: "State snapshot root must be a plain object" };
   }
-  if (Object.getPrototypeOf(value) !== Object.prototype) {
-    return { ok: false, code: "STATE_NON_PLAIN_OBJECT", message: "State snapshot root must have Object.prototype" };
+  const rootProto = Object.getPrototypeOf(value);
+  if (rootProto !== Object.prototype && rootProto !== null) {
+    return { ok: false, code: "STATE_NON_PLAIN_OBJECT", message: "State snapshot root must be a plain object" };
   }
 
-  let totalKeys = 0;
+  let totalEntries = 0;
   const seen = new Set<object>();
 
   const walk = (node: unknown, depth: number): StateValidationResult | null => {
@@ -141,37 +141,55 @@ export function validateStateSnapshot(value: unknown): StateValidationResult {
       if (Object.getPrototypeOf(node) !== Array.prototype) {
         return { ok: false, code: "STATE_NON_PLAIN_ARRAY", message: "State array must have Array.prototype" };
       }
+      if (Reflect.ownKeys(node).length !== node.length + 1) {
+        return { ok: false, code: "STATE_NON_PLAIN_ARRAY", message: "Sparse or expando arrays are forbidden in state" };
+      }
       for (let i = 0; i < node.length; i++) {
-        const desc = Object.getOwnPropertyDescriptor(node, i);
-        if (desc && (desc.get !== undefined || desc.set !== undefined)) {
-          return { ok: false, code: "STATE_ACCESSOR_FORBIDDEN", message: "Accessor properties are forbidden in state" };
+        totalEntries += 1;
+        if (totalEntries > STATE_LIMITS.maxKeys) {
+          return { ok: false, code: "STATE_MAX_KEYS", message: `State exceeds max entry count ${STATE_LIMITS.maxKeys}` };
         }
-        const err = walk(node[i], depth + 1);
+        const desc = Object.getOwnPropertyDescriptor(node, i);
+        if (!desc || !desc.enumerable || !("value" in desc)) {
+          return {
+            ok: false,
+            code: desc && !("value" in desc) ? "STATE_ACCESSOR_FORBIDDEN" : "STATE_NON_PLAIN_ARRAY",
+            message: "Accessor or sparse array elements are forbidden in state",
+          };
+        }
+        const err = walk(desc.value, depth + 1);
         if (err) return err;
       }
       seen.delete(node);
       return null;
     }
 
-    if (Object.getPrototypeOf(node) !== Object.prototype) {
+    const proto = Object.getPrototypeOf(node);
+    if (proto !== Object.prototype && proto !== null) {
       return { ok: false, code: "STATE_NON_PLAIN_OBJECT", message: "Only plain objects are allowed in state" };
     }
 
-    const keys = Object.keys(node);
+    const keys = Reflect.ownKeys(node);
     for (const key of keys) {
+      if (typeof key !== "string") {
+        return { ok: false, code: "STATE_FORBIDDEN_KEY", message: "Symbol property keys are forbidden in state" };
+      }
       if (FORBIDDEN_STATE_KEYS.has(key)) {
         return { ok: false, code: "STATE_FORBIDDEN_KEY", message: `Forbidden property key "${key}" in state` };
       }
       if (hasLoneSurrogate(key)) {
         return { ok: false, code: "STATE_LONE_SURROGATE", message: "State key contains lone UTF-16 surrogate" };
       }
-      totalKeys += 1;
-      if (totalKeys > STATE_LIMITS.maxKeys) {
-        return { ok: false, code: "STATE_MAX_KEYS", message: `State exceeds max key count ${STATE_LIMITS.maxKeys}` };
+      totalEntries += 1;
+      if (totalEntries > STATE_LIMITS.maxKeys) {
+        return { ok: false, code: "STATE_MAX_KEYS", message: `State exceeds max entry count ${STATE_LIMITS.maxKeys}` };
       }
       const desc = Object.getOwnPropertyDescriptor(node, key);
-      if (!desc || desc.get !== undefined || desc.set !== undefined) {
+      if (!desc || !("value" in desc)) {
         return { ok: false, code: "STATE_ACCESSOR_FORBIDDEN", message: `Accessor property "${key}" is forbidden` };
+      }
+      if (!desc.enumerable) {
+        return { ok: false, code: "STATE_NON_PLAIN_OBJECT", message: `Non-enumerable property "${key}" is forbidden` };
       }
       const err = walk(desc.value, depth + 1);
       if (err) return err;
@@ -221,12 +239,19 @@ export function validateActionEnvelope(action: ActionEnvelope): { ok: boolean; c
     depth++;
   }
 
-  // Pass 2: validate action types and URL schemes on every link.
+  // Pass 2: validate action types and URL schemes on every link first, then check privilege escalation.
+  let prevRequiresGesture: boolean | null = null;
+  let escalatedType: string | null = null;
   for (const link of chain) {
     if (typeof link.type !== "string" || link.type.trim().length === 0) {
       return { ok: false, code: "ACTION_INVALID_TYPE", message: "Action type must be a non-empty string" };
     }
     const actionType = link.type.trim();
+    const requiresGesture = GESTURE_REQUIRED_ACTIONS.has(actionType);
+    if (prevRequiresGesture === false && requiresGesture && escalatedType === null) {
+      escalatedType = actionType;
+    }
+    prevRequiresGesture = requiresGesture;
     const payloadObj =
       link.payload && typeof link.payload === "object" && !Array.isArray(link.payload)
         ? (link.payload as Record<string, unknown>)
@@ -258,6 +283,13 @@ export function validateActionEnvelope(action: ActionEnvelope): { ok: boolean; c
         message: `${actionType} action url must be an http://, https://, or single-slash relative URL`,
       };
     }
+  }
+  if (escalatedType !== null) {
+    return {
+      ok: false,
+      code: "ACTION_PRIVILEGE_ESCALATION",
+      message: `Non-privileged action cannot fall back to gesture-required action "${escalatedType}"`,
+    };
   }
   return { ok: true };
 }
@@ -347,19 +379,23 @@ export function parseStandardAction(action: ActionEnvelope): StandardAction {
 function isComponentResultEnvelope(value: unknown): value is ComponentResultEnvelope {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
   const obj = value as Record<string, unknown>;
-  if (obj.status === "pending") return true;
+  const keys = Object.keys(obj);
+  if (obj.status === "pending") {
+    return keys.every((k) => k === "status");
+  }
   if (obj.status === "resolved") {
     return (
       typeof obj.state === "object" &&
       obj.state !== null &&
       !Array.isArray(obj.state) &&
-      Object.keys(obj).every((k) => k === "status" || k === "state")
+      keys.every((k) => k === "status" || k === "state")
     );
   }
   if (obj.status === "failed") {
     return (
       (obj.code === "tool_failed" || obj.code === "unavailable" || obj.code === "invalid_result") &&
-      typeof obj.retryable === "boolean"
+      typeof obj.retryable === "boolean" &&
+      keys.every((k) => k === "status" || k === "code" || k === "retryable")
     );
   }
   return false;
@@ -388,7 +424,7 @@ export function parseUIProgramPayload(raw: unknown): UIProgramPayload {
       throw new Error("UIProgramPayload.definitions must be a dictionary of compiled component sources");
     }
     for (const [k, v] of Object.entries(obj.definitions)) {
-      if (typeof v !== "string" || v.length === 0) {
+      if (FORBIDDEN_STATE_KEYS.has(k) || k.trim().length === 0 || typeof v !== "string" || v.length === 0) {
         throw new Error(`Invalid component definition source for "${k}"`);
       }
     }
@@ -399,15 +435,18 @@ export function parseUIProgramPayload(raw: unknown): UIProgramPayload {
       throw new Error("UIProgramPayload.componentResults must be a dictionary");
     }
     for (const [k, v] of Object.entries(obj.componentResults)) {
-      if (!isComponentResultEnvelope(v)) {
+      if (FORBIDDEN_STATE_KEYS.has(k) || k.trim().length === 0 || !isComponentResultEnvelope(v)) {
         throw new Error(`Invalid componentResults envelope for key "${k}"`);
       }
     }
   }
 
   if (obj.requiredPrimitives !== undefined) {
-    if (!Array.isArray(obj.requiredPrimitives) || !obj.requiredPrimitives.every((x) => typeof x === "string")) {
-      throw new Error("UIProgramPayload.requiredPrimitives must be string[]");
+    if (
+      !Array.isArray(obj.requiredPrimitives) ||
+      !obj.requiredPrimitives.every((x) => typeof x === "string" && x.trim().length > 0)
+    ) {
+      throw new Error("UIProgramPayload.requiredPrimitives must be non-empty string[]");
     }
   }
 

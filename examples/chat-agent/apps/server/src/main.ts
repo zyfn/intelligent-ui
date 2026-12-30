@@ -1,9 +1,9 @@
 import { createServer } from "node:http";
-import { config, workspaceRoot } from "@open-ui-pi/config";
+import { config, workspaceRoot } from "@chat-agent/config";
 import { createAssistantAgentFactory } from "./agent/create-agent";
 import { assistantSystemPrompt, assistantSystemPromptHash, withTurnContext } from "./agent/system-prompt";
 import { ChatService } from "./chat/chat-service";
-import { openuiContractRevision } from "./openui/component-contract";
+import { uiContractRevision } from "./ui/component-contract";
 import { SessionStore } from "./sessions/session-store";
 import { createTools } from "./tools/registry";
 import { publicModelCatalog } from "./agent/model-catalog";
@@ -20,7 +20,7 @@ const chat = new ChatService(sessions, createAssistantAgentFactory(config.model,
 const server = createServer(createChatRoutes({
   sessions, chat, models: publicModelCatalog(config),
   health: {
-    ok: true, mode: "live" as const, toolCount: tools.length, model: config.model.model, contractRevision: openuiContractRevision,
+    ok: true, mode: "live" as const, toolCount: tools.length, model: config.model.model, contractRevision: uiContractRevision,
     systemPromptHash: assistantSystemPromptHash, tools: tools.map(tool => tool.name),
   },
 }));

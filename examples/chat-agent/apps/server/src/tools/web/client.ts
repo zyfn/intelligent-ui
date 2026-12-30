@@ -1,4 +1,4 @@
-import type { AppConfig } from "@open-ui-pi/config";
+import type { AppConfig } from "@chat-agent/config";
 import { asObject } from "../json";
 
 export function createWebClient(settings: AppConfig["tools"]["web"]) {
@@ -13,11 +13,18 @@ export function createWebClient(settings: AppConfig["tools"]["web"]) {
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       redirect: "error",
     });
-    const payload: unknown = await response.json();
     if (!response.ok) {
-      const error = asObject(asObject(payload)?.error);
-      throw new Error(`DeepSeek ${path} 查询失败（HTTP ${response.status}）：${typeof error?.message === "string" ? error.message : "服务未返回有效结果"}`);
+      let detail = "服务未返回有效结果";
+      try {
+        const errorPayload: unknown = await response.json();
+        const error = asObject(asObject(errorPayload)?.error);
+        if (typeof error?.message === "string" && error.message.trim()) detail = error.message;
+      } catch {
+        // Upstream returned non-JSON error body (e.g. HTML 502/504 gateway page).
+      }
+      throw new Error(`DeepSeek ${path} 查询失败（HTTP ${response.status}）：${detail}`);
     }
+    const payload: unknown = await response.json();
     return payload;
   };
 }

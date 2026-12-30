@@ -402,6 +402,9 @@ extension ChartPrimitiveView {
         points: [DataPoint],
         dual: DualScaleConfig,
         xAxisPlan: XAxisLabelPlan,
+        showValues: Bool = false,
+        valuePrefix: String = "",
+        valueSuffix: String = "",
         fullscreen: Bool = false
     ) -> some View {
         let primaryPoints = points.filter { $0.seriesId == dual.primary.id }
@@ -410,6 +413,7 @@ extension ChartPrimitiveView {
         let orderedX = points.compactMap { seenX.insert($0.x).inserted ? $0.x : nil }
         let scale = dual.primaryCeil / max(dual.secondaryCeil, 0.0001)
         let secondaryIsBar = dual.secondary.type == "bar" && dual.primary.type != "bar"
+        let labelStride = orderedX.count > 8 ? 2 : 1
 
         return Chart {
             if let selectedX {
@@ -422,6 +426,11 @@ extension ChartPrimitiveView {
                     BarMark(x: .value(xAxis, pt.x), y: .value(dual.secondary.label, pt.y * scale))
                         .foregroundStyle(dual.secondary.color.opacity(selectedX == nil || selectedX == pt.x ? 0.78 : 0.34))
                         .cornerRadius(5)
+                        .annotation(position: .top, spacing: 4) {
+                            if showValues && (selectedX == pt.x || (orderedX.count <= 6 && pt.pointIndex % labelStride == 0)) {
+                                valueAnnotationBadge(dataLabel(pt.y, prefix: valuePrefix, suffix: valueSuffix), fontSize: 9.5)
+                            }
+                        }
                 }
                 ForEach(primaryPoints) { pt in
                     LineMark(
@@ -435,6 +444,11 @@ extension ChartPrimitiveView {
                     PointMark(x: .value(xAxis, pt.x), y: .value(dual.primary.label, pt.y))
                         .foregroundStyle(dual.primary.color)
                         .symbolSize(selectedX == pt.x ? 56 : 28)
+                        .annotation(position: .top, spacing: 5) {
+                            if showValues && (selectedX == pt.x || (orderedX.count <= 6 && pt.pointIndex % labelStride == 0)) {
+                                valueAnnotationBadge(dataLabel(pt.y, prefix: valuePrefix, suffix: valueSuffix), fontSize: 9.5)
+                            }
+                        }
                 }
             } else {
                 ForEach(primaryPoints) { pt in
@@ -443,6 +457,11 @@ extension ChartPrimitiveView {
                             .position(by: .value("Series", dual.primary.id))
                             .foregroundStyle(dual.primary.color.opacity(selectedX == nil || selectedX == pt.x ? 0.84 : 0.36))
                             .cornerRadius(5)
+                            .annotation(position: .top, spacing: 4) {
+                                if showValues && (selectedX == pt.x || (orderedX.count <= 6 && pt.pointIndex % labelStride == 0)) {
+                                    valueAnnotationBadge(dataLabel(pt.y, prefix: valuePrefix, suffix: valueSuffix), fontSize: 9.5)
+                                }
+                            }
                     } else {
                         LineMark(
                             x: .value(xAxis, pt.x),
@@ -455,6 +474,11 @@ extension ChartPrimitiveView {
                         PointMark(x: .value(xAxis, pt.x), y: .value(dual.primary.label, pt.y))
                             .foregroundStyle(dual.primary.color)
                             .symbolSize(selectedX == pt.x ? 56 : 28)
+                            .annotation(position: .top, spacing: 5) {
+                                if showValues && (selectedX == pt.x || (orderedX.count <= 6 && pt.pointIndex % labelStride == 0)) {
+                                    valueAnnotationBadge(dataLabel(pt.y, prefix: valuePrefix, suffix: valueSuffix), fontSize: 9.5)
+                                }
+                            }
                     }
                 }
                 ForEach(secondaryPoints) { pt in
@@ -464,6 +488,11 @@ extension ChartPrimitiveView {
                             .position(by: .value("Series", dual.secondary.id))
                             .foregroundStyle(dual.secondary.color.opacity(selectedX == nil || selectedX == pt.x ? 0.84 : 0.36))
                             .cornerRadius(5)
+                            .annotation(position: .top, spacing: 4) {
+                                if showValues && (selectedX == pt.x || (orderedX.count <= 6 && pt.pointIndex % labelStride == 0)) {
+                                    valueAnnotationBadge(dataLabel(pt.y, prefix: valuePrefix, suffix: valueSuffix), fontSize: 9.5)
+                                }
+                            }
                     } else {
                         LineMark(
                             x: .value(xAxis, pt.x),
@@ -476,6 +505,11 @@ extension ChartPrimitiveView {
                         PointMark(x: .value(xAxis, pt.x), y: .value(dual.secondary.label, mappedY))
                             .foregroundStyle(dual.secondary.color)
                             .symbolSize(selectedX == pt.x ? 56 : 28)
+                            .annotation(position: .top, spacing: 5) {
+                                if showValues && (selectedX == pt.x || (orderedX.count <= 6 && pt.pointIndex % labelStride == 0)) {
+                                    valueAnnotationBadge(dataLabel(pt.y, prefix: valuePrefix, suffix: valueSuffix), fontSize: 9.5)
+                                }
+                            }
                     }
                 }
             }
@@ -611,7 +645,7 @@ extension ChartPrimitiveView {
     func parseSeries() -> [SeriesSpec] {
         guard let arr = element.props["series"]?.arrayValue else { return [] }
         let palette = resolvedPaletteRGBA()
-        let defaultType = element.props["type"]?.stringValue ?? "line"
+        let defaultType = "bar"
         let distinctTypes = Set(arr.compactMap { $0.objectValue?["type"]?.stringValue ?? defaultType })
         let isMixedTwoSeries = arr.count == 2 && distinctTypes.count == 2 && distinctTypes.contains("line") && distinctTypes.contains("bar")
 
@@ -643,11 +677,15 @@ extension ChartPrimitiveView {
             return SemanticRGBA(r: rgba.r, g: rgba.g, b: rgba.b, a: rgba.a)
         }
         switch trimmed.lowercased() {
-        case "info", "blue", "primary": return SemanticRGBA(r: 0.145, g: 0.388, b: 0.922)
-        case "warning", "orange": return SemanticRGBA(r: 0.918, g: 0.443, b: 0.114)
-        case "success", "green": return SemanticRGBA(r: 0.086, g: 0.639, b: 0.290)
-        case "danger", "red": return SemanticRGBA(r: 0.863, g: 0.196, b: 0.220)
-        case "discovery", "purple": return SemanticRGBA(r: 0.486, g: 0.227, b: 0.929)
+        case "primary": return config.tokens.accentColor
+        case "info", "blue": return config.tokens.infoColor
+        case "warning", "orange": return config.tokens.warningColor
+        case "success", "green": return config.tokens.successColor
+        case "danger", "red": return config.tokens.dangerColor
+        case "discovery", "purple": return config.tokens.discoveryColor
+        case "highlight": return config.tokens.highlightColor
+        case "secondary": return config.tokens.textSecondary ?? fallback
+        case "tertiary": return config.tokens.textTertiary ?? fallback
         default: return fallback
         }
     }

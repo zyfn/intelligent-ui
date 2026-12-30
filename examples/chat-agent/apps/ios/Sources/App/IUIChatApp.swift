@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct OpenUIPiApp: App {
+struct IUIChatApp: App {
     var body: some Scene {
         WindowGroup { ChatView() }
     }

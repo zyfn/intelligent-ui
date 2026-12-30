@@ -21,7 +21,7 @@ export interface PromptExample {
   readonly requiredComponents?: readonly string[];
   /** Extended primitives referenced in `idealMdx`; built-in cases auto-filter if disabled. */
   readonly requiredExtendedPrimitives?: readonly string[];
-  /** Set true if `idealMdx` uses interactive form controls or `signal()`. */
+  /** Set true if `idealMdx` uses interactive form controls or `useState()`. */
   readonly requiresInteractiveForms?: boolean;
 }
 
@@ -61,18 +61,18 @@ export const DEFAULT_PROMPT_EXAMPLES: readonly PromptExample[] = [
     id: "interactive-calculator",
     scenario: "Interactive reactive calculator",
     userPrompt: "Build a quick monthly savings estimator.",
-    idealMdx: `export const monthly = signal(500);
-const annual = computed(() => monthly.value * 12);
+    idealMdx: `const [monthly, setMonthly] = useState(500);
+const annual = monthly * 12;
 
 <Card>
   <Row justify="between" align="baseline">
     <Text>Monthly deposit</Text>
-    <Text weight="semibold" tabularNums={true}>{"$" + monthly.value}</Text>
+    <Text weight="semibold" tabularNums={true}>{"$" + monthly}</Text>
   </Row>
-  <Slider min={100} max={2000} step={50} value={monthly.value} onChange={v => monthly.set(v)} />
+  <Slider min={100} max={2000} step={50} value={monthly} onChange={setMonthly} />
   <Row justify="between" align="baseline">
     <Text>After 12 months</Text>
-    <Text variant="number-lg" tabularNums={true}>{"$" + annual.value}</Text>
+    <Text variant="number-lg" tabularNums={true}>{"$" + annual}</Text>
   </Row>
   <Text variant="caption" color="secondary">Twelve equal deposits. Excludes interest and fees.</Text>
 </Card>`,

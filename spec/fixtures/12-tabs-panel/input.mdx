@@ -1,4 +1,4 @@
-export const activeTab = signal("overview");
+const [activeTab, setActiveTab] = useState("overview");
 
 <Card variant="default">
   <SegmentedControl
@@ -7,10 +7,10 @@ export const activeTab = signal("overview");
       { value: "overview", label: "Overview" },
       { value: "metrics", label: "Metrics" }
     ]}
-    value={activeTab.value}
-    onChange={(v) => activeTab.set(v)}
+    value={activeTab}
+    onChange={setActiveTab}
   />
-  {activeTab.value === "overview" ? (
+  {activeTab === "overview" ? (
     <Text>Overview panel content</Text>
   ) : (
     <Text>Metrics panel content</Text>

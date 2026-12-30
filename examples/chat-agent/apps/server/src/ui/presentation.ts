@@ -11,10 +11,3 @@ export function presentationContext(value: unknown): string | undefined {
     secondaryFontSize: number(input.secondaryFontSize, 14, 12, 40),
   });
 }
-export function readPresentation(text: string): Presentation | undefined {
-  if (!text.startsWith(prefix)) return;
-  try {
-    const normalized = presentationContext(JSON.parse(text.slice(prefix.length)));
-    return normalized ? JSON.parse(normalized.slice(prefix.length)) : undefined;
-  } catch { return; }
-}

@@ -21,7 +21,7 @@ const baselines = [
   ["table", "proportional-5col", "字段名与五列数值对应", "数值对齐；可以定位最后一列", "99.99%"],
   ["image", "ratios", "常见图片比例清晰呈现", "同一照片区域保留预期裁切和替代文本", null],
   ["icon", "status-list", "状态图标与文本配对", "三种图形清楚可辨，避免重复朗读状态", "Adaptive Light"],
-  ["button", "interactive-counter", "按钮能改变计数和重置", "按减号、加号和重置分别核对计数", "Live Signal Counter"],
+  ["button", "interactive-counter", "按钮能改变计数和重置", "按减号、加号和重置分别核对计数", "Live State Counter"],
   ["pressable", "action-row", "整行作为单个点击区域", "核对语义标签与发出的继续对话动作", "Explore Two-Tier Architecture"],
   ["input", "number-disabled", "数字键盘与禁用态", "第一个字段可编辑，第二个字段保持只读", "390"],
   ["textarea", "invalid-disabled", "多行输入区的错误和只读状态", "错误提示和已归档内容均可理解", "archived and read-only"],
@@ -96,7 +96,7 @@ const boundaries = [
     ["从次项起", "初始选择第二张卡", "首屏应定位到对应标题和项目", '<Carousel activeIndex={1} snap="mandatory"><Text>上午场</Text><Text>下午场</Text><Text>晚场</Text></Carousel>', ["上午场", "晚场"]],
     ["居中吸附", "大小不同卡片都可以居中", "滚到第二张卡时以该项中心吸附", `<Carousel snap="proximity" snapAlign="center">${card(text("A 区"))}${card(text("东侧靠窗第二排长座段"))}</Carousel>`, ["A 区", "第二排"]],
     ["末端吸附", "末项可完整显示并停靠右边界", "检查三张插图中的第三张在结尾可达", `<Carousel snap="mandatory" snapAlign="end">${text("图一")}${text("图二")}${text("图三")}</Carousel>`, ["图三"]],
-    ["索引同步", "滑动即更新同一条目的索引提示", "从第二项滑到第三项，确认回调索引为 2", 'const current = signal(1);\n\n<Col><Carousel activeIndex={current.value} onChange={(v) => { current.set(v); }}><Text>甲</Text><Text>乙</Text><Text>丙</Text></Carousel><Text>索引 {current.value}</Text></Col>', ["索引 1"]],
+    ["索引同步", "滑动即更新同一条目的索引提示", "从第二项滑到第三项，确认回调索引为 2", 'const [current, setCurrent] = useState(1);\n\n<Col><Carousel activeIndex={current} onChange={setCurrent}><Text>甲</Text><Text>乙</Text><Text>丙</Text></Carousel><Text>索引 {current}</Text></Col>', ["索引 1"]],
   ]],
   ["table", "表格", [
     ["空行数据", "空表仍可理解字段和原因", "确认展示自定义空态说明，列定义保持可读", table([["item", "项目"]], [], 'emptyLabel="当天无余票"'), []],
@@ -114,12 +114,12 @@ const boundaries = [
     ["长块按钮", "整宽主操作可读且触达区域合理", "确认换行后的文字、图标和点击区域", '<Button block={true} onClick={() => useAction()({type:"issue_new_turn",payload:{message:"确认使用优惠"}})}><Icon name="check" />确认使用剩余的全部优惠额度</Button>', ["确认使用剩余"]],
     ["显式禁用", "禁用态保留说明性标签", "尝试触发时事件应被禁用", button("库存不足", "加入购物车", 'disabled={true}'), ["库存不足"]],
     ["等待确认", "加载态提示操作在进行", "等待期间重复点击不会造成额外提交", button("确认票种", "购买确认", 'loading={true}'), ["确认票种"]],
-    ["回调更新", "动作后附近立即展示结果", "点击一次得到一次状态变化且文案匹配", 'const done = signal(false);\n\n<Col><Button label="确认地址" onClick={() => { done.set(true); }} /><Text>{done.value ? "已确认" : "等待确认"}</Text></Col>', ["等待确认"]],
+    ["回调更新", "动作后附近立即展示结果", "点击一次得到一次状态变化且文案匹配", 'const [done, setDone] = useState(false);\n\n<Col><Button label="确认地址" onClick={() => setDone(true)} /><Text>{done ? "已确认" : "等待确认"}</Text></Col>', ["等待确认"]],
   ]],
   ["pressable", "可点击容器", [
     ["图片和替代语义", "图像与说明组成单个操作节点", "点击图和文字都跳向相同航线，读屏朗读自定义标签", `<Pressable ariaLabel="查看海岸线" onClick={() => useAction()({type:"issue_new_turn",payload:{message:"查看海岸线"}})}>${image("coastal-wide", "海岸照片")}${text("查看航线")}</Pressable>`, ["查看航线"]],
     ["临时禁用", "条目禁用时其说明仍可读", "触发动作应被禁用，保留原因", '<Pressable disabled={true} ariaLabel="停用入口" onClick={() => useAction()({type:"issue_new_turn",payload:{message:"打开入口"}})}><Text>维护中，周二开放</Text></Pressable>', ["周二开放"]],
-    ["恢复回调选择", "整条的点击改变所选说明", "状态提示跟随所选项，同时只触发一次回调", 'const picked = signal(false);\n\n<Pressable ariaLabel="选择段落" onClick={() => { picked.set(true); }}><Text>{picked.value ? "已选择" : "可选择"}</Text></Pressable>', ["可选择"]],
+    ["恢复回调选择", "整条的点击改变所选说明", "状态提示跟随所选项，同时只触发一次回调", 'const [picked, setPicked] = useState(false);\n\n<Pressable ariaLabel="选择段落" onClick={() => setPicked(true)}><Text>{picked ? "已选择" : "可选择"}</Text></Pressable>', ["可选择"]],
     ["多同行邻居", "多条并列卡具有独立可定位动作", "点第一条和第二条，核对动作载荷与文字一致", '<Col><Pressable ariaLabel="开东门地图" onClick={() => useAction()({type:"issue_new_turn",payload:{message:"东门地图"}})}><Text>东门入口</Text></Pressable><Pressable ariaLabel="开西门地图" onClick={() => useAction()({type:"issue_new_turn",payload:{message:"西门地图"}})}><Text>西门入口</Text></Pressable></Col>', ["东门入口", "西门入口"]],
   ]],
 ].map(([primitive, name, variants]) => [name, variants.map(([variant, target, check, mdx, expected]) =>

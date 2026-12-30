@@ -2,7 +2,6 @@
   "programId": "fixture-06-markdown-blockquote",
   "generation": 1,
   "expectedNodeTypes": [
-    "card",
     "title",
     "markdown"
   ],

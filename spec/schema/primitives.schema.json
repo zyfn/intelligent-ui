@@ -565,7 +565,7 @@
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["id", "lat", "lng", "title"],
+            "required": ["id"],
             "properties": {
               "id": { "type": "string" },
               "lat": { "type": "number" },
@@ -573,7 +573,9 @@
               "title": { "type": "string" },
               "subtitle": { "type": "string" },
               "group": { "type": "string" },
+              "crs": { "type": "enum", "values": ["gcj02", "wgs84"] },
               "image": { "type": "string" },
+              "imageUrl": { "type": "string" },
               "url": { "type": "string" }
             }
           }

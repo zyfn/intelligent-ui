@@ -56,6 +56,15 @@
     },
     {
       "type": "object",
+      "required": ["method", "contextId", "programState"],
+      "properties": {
+        "method": { "const": "updateProgramState" },
+        "contextId": { "type": "string", "minLength": 1 },
+        "programState": { "type": "object" }
+      }
+    },
+    {
+      "type": "object",
       "required": ["method", "contextId", "callbackId"],
       "properties": {
         "method": { "const": "dispatchCallback" },
@@ -126,7 +135,7 @@
       "type": "object",
       "required": ["ops"],
       "properties": {
-        "ops": { "type": "array", "items": { "$ref": "./patch-ops.schema.json" } },
+        "ops": { "type": "array", "items": { "$ref": "./patch-ops.schema.json#/$defs/PatchOp" } },
         "programState": { "type": "object" },
         "accessedComponentResultIds": {
           "type": "array",

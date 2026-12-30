@@ -2,8 +2,8 @@ import { createHash } from "node:crypto";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { workspaceRoot } from "@open-ui-pi/config";
-import { openuiComponentPrompt } from "../openui/component-contract";
+import { workspaceRoot } from "@chat-agent/config";
+import { uiComponentPrompt } from "../ui/component-contract";
 import { skillsPrompt } from "./skills";
 
 const identity = `你是用户的个人助理。理解他眼下要解决的事，帮他省时间、理清取舍、把事情办到有结果。用对方的语言自然交流，具体、坦诚，不奉承。想聊聊时认真听，需要决定时给出你的首选、理由，以及什么条件会改变判断。
@@ -20,7 +20,7 @@ const identity = `你是用户的个人助理。理解他眼下要解决的事�
 
 聊天中，短答用一个气泡。两段内容适合分开发送时，在它们之间单独一行写顶层 <MessageBreak />。每个气泡表达一个完整意思，问题与对应控件、图片与图注留在一起。不要按句子机械拆分。`;
 
-export const assistantSystemPrompt = [identity, openuiComponentPrompt, skillsPrompt.trim()].filter(Boolean).join("\n\n");
+export const assistantSystemPrompt = [identity, uiComponentPrompt, skillsPrompt.trim()].filter(Boolean).join("\n\n");
 export const assistantSystemPromptHash = createHash("sha256").update(assistantSystemPrompt).digest("hex");
 
 const localTime = new Intl.DateTimeFormat("sv-SE", {

@@ -158,17 +158,18 @@ struct MapPrimitiveView: View {
         .accessibilityLabel(mapAccessibilitySummary(places: visiblePlaces, request: routeRequest))
         .onAppear {
             if selectedIndex >= visiblePlaces.count { selectedIndex = 0 }
-            fitOverview(places: visiblePlaces, explicitCenter: explicitCenter, fullscreen: false)
+            fitOverview(places: visiblePlaces, routes: visibleRoutes, explicitCenter: explicitCenter, fullscreen: false)
             routeResolver.load(routeRequest)
         }
         .onChange(of: visiblePlaces) { _, updated in
             if selectedIndex >= updated.count { selectedIndex = 0 }
-            if !inlineUserMoved { fitOverview(places: updated, explicitCenter: explicitCenter, fullscreen: false) }
-            if !fullscreenUserMoved { fitOverview(places: updated, explicitCenter: explicitCenter, fullscreen: true) }
+            if !inlineUserMoved { fitOverview(places: updated, routes: visibleRoutes, explicitCenter: explicitCenter, fullscreen: false) }
+            if !fullscreenUserMoved { fitOverview(places: updated, routes: visibleRoutes, explicitCenter: explicitCenter, fullscreen: true) }
         }
         .onChange(of: routeRequest) { _, next in
             routeResolver.load(next)
-            if visiblePlaces.isEmpty && !inlineUserMoved { fitOverview(places: [], explicitCenter: explicitCenter, fullscreen: false) }
+            if !inlineUserMoved { fitOverview(places: visiblePlaces, routes: next.routes, explicitCenter: explicitCenter, fullscreen: false) }
+            if !fullscreenUserMoved { fitOverview(places: visiblePlaces, routes: next.routes, explicitCenter: explicitCenter, fullscreen: true) }
         }
         .onDisappear {
             if !isExpanded { routeResolver.cancel() }
@@ -257,15 +258,17 @@ struct MapPrimitiveView: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             topControls(
                 places: places,
+                routes: routeRequest.routes,
                 groups: groups,
                 activeGroup: activeGroup,
                 explicitCenter: explicitCenter,
                 safeIndex: safeIndex,
                 fullscreen: fullscreen,
-                surfaceColor: surfaceColor
+                surfaceColor: surfaceColor,
+                onMarkerClick: onMarkerClick
             )
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in
-                updateViewport(places: places, explicitCenter: explicitCenter, fullscreen: fullscreen) { $0.top = h }
+                updateViewport(places: places, routes: routeRequest.routes, explicitCenter: explicitCenter, fullscreen: fullscreen) { $0.top = h }
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -295,23 +298,25 @@ struct MapPrimitiveView: View {
                 .id(activeGroup ?? "__all__")
                 .padding(.bottom, 12)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in
-                    updateViewport(places: places, explicitCenter: explicitCenter, fullscreen: fullscreen) { $0.bottom = h }
+                    updateViewport(places: places, routes: routeRequest.routes, explicitCenter: explicitCenter, fullscreen: fullscreen) { $0.bottom = h }
                 }
             }
         }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
-            updateViewport(places: places, explicitCenter: explicitCenter, fullscreen: fullscreen) { $0.size = size }
+            updateViewport(places: places, routes: routeRequest.routes, explicitCenter: explicitCenter, fullscreen: fullscreen) { $0.size = size }
         }
     }
 
     private func topControls(
         places: [MarkerPlace],
+        routes: [MapRouteSpec],
         groups: [String],
         activeGroup: String?,
         explicitCenter: CLLocationCoordinate2D?,
         safeIndex: Int,
         fullscreen: Bool,
-        surfaceColor: Color
+        surfaceColor: Color,
+        onMarkerClick: Int?
     ) -> some View {
         HStack(spacing: 4) {
             if fullscreen {
@@ -329,7 +334,7 @@ struct MapPrimitiveView: View {
                     inlineUserMoved = false
                     fullscreenUserMoved = false
                     withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) {
-                        fitOverview(places: places, explicitCenter: explicitCenter, fullscreen: fullscreen)
+                        fitOverview(places: places, routes: routes, explicitCenter: explicitCenter, fullscreen: fullscreen)
                     }
                 }
                 if fullscreen {
@@ -339,6 +344,9 @@ struct MapPrimitiveView: View {
                                 let itemLabel = "\(place.number). \(place.title)"
                                 Button {
                                     selectPlace(place, among: places)
+                                    if let onMarkerClick {
+                                        config.onCallback(onMarkerClick, [.string(place.id)])
+                                    }
                                 } label: {
                                     if place.index == safeIndex {
                                         Label(itemLabel, systemImage: "checkmark")
@@ -513,6 +521,7 @@ struct MapPrimitiveView: View {
 
     private func updateViewport(
         places: [MarkerPlace],
+        routes: [MapRouteSpec],
         explicitCenter: CLLocationCoordinate2D?,
         fullscreen: Bool,
         mutate: (inout MapViewportInsets) -> Void
@@ -523,26 +532,24 @@ struct MapPrimitiveView: View {
         guard next != old else { return }
         if fullscreen {
             fullscreenViewport = next
-            if !fullscreenUserMoved { fitOverview(places: places, explicitCenter: explicitCenter, fullscreen: true) }
+            if !fullscreenUserMoved { fitOverview(places: places, routes: routes, explicitCenter: explicitCenter, fullscreen: true) }
         } else {
             inlineViewport = next
-            if !inlineUserMoved { fitOverview(places: places, explicitCenter: explicitCenter, fullscreen: false) }
+            if !inlineUserMoved { fitOverview(places: places, routes: routes, explicitCenter: explicitCenter, fullscreen: false) }
         }
     }
 
     private func fitOverview(
         places: [MarkerPlace],
+        routes: [MapRouteSpec],
         explicitCenter: CLLocationCoordinate2D?,
         fullscreen: Bool
     ) {
         let viewport = (fullscreen ? fullscreenViewport : inlineViewport).available
+        let routeCoords = routes.flatMap { $0.direct.map(\.location) }
+        let allCoords = places.map(\.coordinate) + routeCoords
         let position: MapCameraPosition
-        if places.isEmpty, explicitCenter == nil {
-            let routes = parseRoutes(crs: element.props["crs"]?.stringValue ?? "gcj02", places: [])
-            let extent = routes.flatMap { $0.direct.map(\.location) }
-            guard let rect = MapCameraGeometry.overviewRect(for: extent, viewport: viewport, labelHeight: 0) else { return }
-            position = .rect(rect)
-        } else if places.isEmpty {
+        if allCoords.isEmpty {
             guard let center = explicitCenter else { return }
             let meters = zoomToMeters(element.props["zoom"]?.numberValue) ?? 2_400
             position = .region(MKCoordinateRegion(
@@ -550,8 +557,8 @@ struct MapPrimitiveView: View {
                 latitudinalMeters: meters,
                 longitudinalMeters: meters
             ))
-        } else if places.count == 1, let only = places.first {
-            let target = explicitCenter ?? only.coordinate
+        } else if allCoords.count == 1, let only = allCoords.first {
+            let target = explicitCenter ?? only
             let meters = zoomToMeters(element.props["zoom"]?.numberValue) ?? 1_600
             position = .region(MKCoordinateRegion(
                 center: MapCameraGeometry.projectable(target),
@@ -565,7 +572,11 @@ struct MapPrimitiveView: View {
                 latitudinalMeters: meters,
                 longitudinalMeters: meters
             ))
-        } else if let rect = MapCameraGeometry.overviewRect(for: places.map(\.coordinate), viewport: viewport, labelHeight: labelHeight) {
+        } else if let rect = MapCameraGeometry.overviewRect(
+            for: allCoords,
+            viewport: viewport,
+            labelHeight: places.isEmpty ? 0 : labelHeight
+        ) {
             position = .rect(rect)
         } else {
             position = .automatic
@@ -626,16 +637,11 @@ struct MapPrimitiveView: View {
     }
 
     private func resolveMediaURL(_ raw: String?) -> URL? {
-        guard let raw, !raw.isEmpty else { return nil }
-        if raw.hasPrefix("//") {
-            let candidate = URL(string: "https:" + raw)
-            return candidate.flatMap { config.mediaUrlPolicy.isAllowed(url: $0) ? $0 : nil }
+        guard let raw, !raw.isEmpty,
+              let url = ImagePrimitiveView.resolveMediaURL(raw, baseURL: config.baseURL),
+              config.mediaUrlPolicy.isAllowed(url: url) else {
+            return nil
         }
-        if let base = config.baseURL, raw.hasPrefix("/"),
-           let rel = URL(string: raw, relativeTo: base)?.absoluteURL {
-            return config.mediaUrlPolicy.isAllowed(url: rel) ? rel : nil
-        }
-        guard let url = URL(string: raw), config.mediaUrlPolicy.isAllowed(url: url) else { return nil }
         return url
     }
 
@@ -700,139 +706,5 @@ struct MapPrimitiveView: View {
             }
             return nil
         }
-    }
-}
-
-private struct MapBottomPlaceCarousel: View {
-    let places: [MapPrimitiveView.MarkerPlace]
-    let selectedIndex: Int
-    let surfaceColor: Color
-    let cardCornerRadius: CGFloat
-    let config: IntelligentUIRenderConfig
-    let onSelect: (Int, Bool) -> Void
-
-    @State private var scrolledIndex: Int?
-    @State private var cardHeights: [Int: CGFloat] = [:]
-
-    private let minimumCardContentHeight: CGFloat = 52
-
-    var body: some View {
-        let cardShape = RoundedRectangle(cornerRadius: cardCornerRadius, style: .continuous)
-        let minHeight = minimumCardContentHeight + 24
-
-        GeometryReader { geometry in
-            ScrollViewReader { proxy in
-                ScrollView(.horizontal) {
-                    HStack(alignment: .top, spacing: 12) {
-                        ForEach(places) { place in
-                            let cardWidth = places.count > 1
-                                ? max(200, geometry.size.width - 56)
-                                : max(1, geometry.size.width - 28)
-                            placeCardContent(place, cardWidth: cardWidth)
-                                .padding(12)
-                                .frame(width: cardWidth, alignment: .leading)
-                                .background(surfaceColor, in: cardShape)
-                                .overlay(cardShape.stroke(Color.primary.opacity(0.06), lineWidth: 0.75))
-                                .shadow(color: Color.black.opacity(0.12), radius: 10, y: 3)
-                                .contentShape(cardShape)
-                                .onTapGesture { onSelect(place.index, true) }
-                                .fixedSize(horizontal: false, vertical: true)
-                                .background(
-                                    GeometryReader { cardGeo in
-                                        Color.clear.preference(
-                                            key: MapPlaceCardHeightKey.self,
-                                            value: [place.index: cardGeo.size.height]
-                                        )
-                                    }
-                                )
-                                .id(place.index)
-                        }
-                    }
-                    .scrollTargetLayout()
-                }
-                .contentMargins(.horizontal, 14, for: .scrollContent)
-                .scrollIndicators(.hidden)
-                .scrollClipDisabled()
-                .scrollTargetBehavior(.viewAligned)
-                .scrollPosition(id: $scrolledIndex, anchor: .leading)
-                .onAppear {
-                    scrolledIndex = selectedIndex
-                    proxy.scrollTo(selectedIndex, anchor: .leading)
-                }
-                .onChange(of: selectedIndex) { _, next in
-                    if scrolledIndex != next {
-                        scrolledIndex = next
-                        withAnimation(.easeInOut(duration: 0.22)) {
-                            proxy.scrollTo(next, anchor: .leading)
-                        }
-                    }
-                }
-                .onChange(of: scrolledIndex) { _, next in
-                    if let next, next != selectedIndex {
-                        onSelect(next, false)
-                    }
-                }
-            }
-        }
-        .frame(height: min(200, max(minHeight, places.compactMap { cardHeights[$0.index] }.max() ?? minHeight)))
-        .onPreferenceChange(MapPlaceCardHeightKey.self) { cardHeights = $0 }
-    }
-
-    private func placeCardContent(_ place: MapPrimitiveView.MarkerPlace, cardWidth: CGFloat) -> some View {
-        let thumbSide = min(68, max(48, cardWidth * 0.20))
-        return HStack(spacing: 10) {
-            if let imgURL = place.imageURL {
-                let request = IUIImageCache.shared.request(
-                    for: imgURL, loader: config.imageLoader, scope: config.imageLoaderScope,
-                    size: CGSize(width: thumbSide, height: thumbSide)
-                )
-                MapCachedThumbnailView(
-                    request: request,
-                    side: thumbSide,
-                    placeholderFill: config.tokens.cardSoftSurface.swiftUIColor,
-                    imageLoader: config.imageLoader
-                )
-                .id(request)
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
-                SwiftUI.Text(verbatim: place.title)
-                    .font(config.tokens.fontForBody(size: config.tokens.bodySize, weight: .semibold))
-                    .foregroundStyle(config.tokens.semanticForegroundColor(for: "default"))
-                    .lineLimit(2)
-                if let subtitle = place.subtitle {
-                    SwiftUI.Text(verbatim: subtitle)
-                        .font(config.tokens.fontForBody(size: config.tokens.captionSize, weight: .regular))
-                        .foregroundStyle(config.tokens.semanticForegroundColor(for: "secondary"))
-                        .lineLimit(1)
-                }
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            if let rawURL = place.detailURL, ActionValidator.isAllowedActionURL(rawURL) {
-                Button {
-                    let action = ActionEnvelope(type: "open_url", payload: ["url": .string(rawURL)])
-                    if (try? ActionValidator.validate(action, isUserInteraction: true)) != nil {
-                        config.onAction(action)
-                    }
-                } label: {
-                    Image(systemName: "chevron.right")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 36, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .frame(maxWidth: .infinity, minHeight: minimumCardContentHeight)
-    }
-}
-
-private struct MapPlaceCardHeightKey: PreferenceKey {
-    static let defaultValue: [Int: CGFloat] = [:]
-    static func reduce(value: inout [Int: CGFloat], nextValue: () -> [Int: CGFloat]) {
-        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
     }
 }

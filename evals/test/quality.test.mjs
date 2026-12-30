@@ -182,8 +182,25 @@ test("Compare only reviewed original-task pairs, even when the changed task pass
 });
 
 test("Real sandbox trace preserves previous chart values, reversal, stale recommendation and return",async t=>{
-  const original=contents("../baselines/exploration-01/results.json").results.find(c=>c.id==="G04-02");
-  const mdx=original.mdx.replace(/\bshowValues\b/g,"showValueLabels");
+  const mdx=`const [cups, setCups] = useState(3);
+const count = cups * 32;
+const mix = Math.floor(count / 20) * 100 + Math.min(count % 20 * 6, 100);
+const rent = 290 + count * 2.5;
+
+## 每天多喝一杯，结论会变吗？
+
+<Col>
+  <Text weight="semibold">每天 {cups} 杯 · 八周共 {count} 杯</Text>
+  <Slider min={1} max={6} step={1} value={cups} onChange={(v) => setCups(v)} />
+  <Chart xAxis="plan" data={[{plan:"券和散买",cost:mix},{plan:"租机",cost:rent},{plan:"全散买",cost:6 * count}]} series={[{type:"bar",dataKey:"cost",label:"八周总支出"}]} valuePrefix="¥" showValueLabels={true} />
+  <Text weight="semibold">{mix === rent ? "租机和最省的到店买法同价" : (mix < rent ? "到店买省 " : "租机省 ") + Math.abs(rent - mix) + " 元"}</Text>
+</Col>
+
+### 按现在的三杯安排
+
+32 天共 96 杯。买 4 张 20 杯券，再单买 16 杯，合计 **496 元**。第 5 张券要 100 元，比散买剩下的 16 杯贵 4 元，过期不退。全散买要 576 元。
+
+租金 260 元、配送回收 30 元、粉每杯 2.50 元，共 530 元。每天一起拿只跑一次，八周约花 256 分钟。除非省下这段路值得多付 34 元再做 32 次清理，否则选杯券。`;
   const c=(await replay(t,"G04",[mdx]))[0];
   assert.equal(c.interaction.status,"replayed");
   const {before,steps}=c.interaction;
@@ -196,9 +213,9 @@ test("Real sandbox trace preserves previous chart values, reversal, stale recomm
 });
 
 test("Capture toggle states and refuse a foreign image revealed only after a tap",async t=>{
-  const text='export const show = signal(false);\n\n<Button label="开关" onClick={() => show.set(!show.value)} />\n\n';
-  const [a,b]=await replay(t,"G28",[text+'<Text>{show.value ? "已显示" : "未显示"}</Text>',
-    text+'{show.value && <Image src="https://outside.invalid/example" alt="图" />}']);
+  const text='const [show, setShow] = useState(false);\n\n<Button label="开关" onClick={() => setShow(!show)} />\n\n';
+  const [a,b]=await replay(t,"G28",[text+'<Text>{show ? "已显示" : "未显示"}</Text>',
+    text+'{show && <Image src="https://outside.invalid/example" alt="图" />}']);
   assert.equal(a.interaction.status,"replayed");
   assert.match(a.interaction.steps[0].after.markdown,/已显示/);
   assert.equal(a.interaction.before.markdown,a.interaction.steps.at(-1).after.markdown);
@@ -206,7 +223,7 @@ test("Capture toggle states and refuse a foreign image revealed only after a tap
 });
 
 test("A callback that leaves every probed state identical is not proof of interactivity",async t=>{
-  const mdx='export const hint = signal(false);\n\n<Button label="显示" onClick={() => hint.set(false)} />\n\n'+image("snow-river");
+  const mdx='const [hint, setHint] = useState(false);\n\n<Button label="显示" onClick={() => setHint(false)} />\n\n'+image("snow-river");
   const [c]=await replay(t,"G28",[mdx]);
   assert.equal(c.interaction.status,"unchanged");
   assert.match(c.violations.join(),/未改变/);

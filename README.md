@@ -24,7 +24,7 @@ Compile streaming Restricted MDX into native **SwiftUI** & **Web** UI—with **o
 
 - **Server-Side Data Separation (MCP `CallToolResult` + `componentResults` + `useComponentResult(id)`)** — Tools return standard MCP `CallToolResult` (`content` for the model, `structuredContent.componentResults` for trusted UI media, coordinates, checkout links, and forecasts). The host feeds `structuredContent.componentResults` out-of-band into `UISession.setComponentResults(...)` (and a session store such as Redis or SQL `tool_artifacts` for stateless multi-turn continuity). Models pass only a short `id` (`<Image id="img1" />`, `<Map markers={[{ id: "h1" }]} />`, `<ProductCard id="h1" />`, `<TransportCard id="t1" />`, `<WeatherCard id="w1" />`) hydrated via three-state `useComponentResult(id)` (`pending` skeleton → `resolved` → `failed`), while AST guards block model-authored `open_url` links and raw map marker URLs—eliminating URL hallucination, lazily streaming only referenced IDs, and pruning unreferenced IDs by exact runtime `accessedComponentResultIds`.
 - **Zero-Release Host Components (`defineComponent`)** — Ship 32 pure native primitives (`28 Core + 4 Extended`, zero WebViews) once on iOS/macOS/Web, and author or update reusable `.jsx` domain components (`ProductCard`, `TransportCard`, `WeatherCard`, `Timeline`, `FollowUp`, calculators) purely on the server, shipped as deduplicated `UIProgramPayload.definitions` with zero mobile releases.
-- **Unified Incremental Sandbox** — Single straight pipeline (no `static`/`interactive` split) executing in a hardened singleton `JavaScriptCore` / isolated `node:vm` / Web Worker runtime with 100% incremental 6-op Tree Diff, 60 fps local `signal()` interactivity, `programState` persistence, frozen built-ins/intrinsics, and a 50k step budget.
+- **Unified Incremental React 19 Sandbox** — Single straight pipeline (no `static`/`interactive` split) executing official React 19 (`react` + `react-reconciler`) inside a hardened singleton `JavaScriptCore` / isolated `node:vm` / opaque-origin `IframeSandboxHost` runtime with 100% incremental 6-op Tree Diff, standard React hooks (`useState`, `useMemo`, `useCallback`, `useRef`, `useHostContext`), flat `programState` persistence, 55-intrinsic whitelist scope, frozen built-ins/intrinsics, and a 50k step budget.
 
 ---
 
@@ -41,9 +41,9 @@ Historical captures from the previous `IUIChat.app` on iPhone Simulator with a l
   </tr>
   <tr>
     <td valign="top"><strong>Live Search &amp; Map</strong><br />Verified hotel photography, pricing cards, and native MapKit pins.</td>
-    <td valign="top"><strong>Local JSC Reactivity</strong><br />Triple-slider calculator running <code>signal()</code> / <code>computed()</code> locally at 60 fps.</td>
+    <td valign="top"><strong>Local JSC Reactivity</strong><br />Triple-slider calculator running React <code>useState()</code> / <code>useMemo()</code> locally at 60 fps.</td>
     <td valign="top"><strong>Real Media &amp; SegmentedControl</strong><br />Remote photography with native <code>&lt;SegmentedControl&gt;</code> and comparison tables.</td>
-    <td valign="top"><strong>Multi-Control Program</strong><br /><code>RadioGroup</code>, dual <code>Slider</code>s, and Tier-2 <code>Timeline</code> in one payload.</td>
+    <td valign="top"><strong>Multi-Control Program</strong><br /><code>RadioGroup</code>, dual <code>Slider</code>s, and host component <code>Timeline</code> in one payload.</td>
   </tr>
 </table>
 
@@ -148,9 +148,9 @@ Value-type image loaders may provide a stable `imageCacheScope` UUID to reuse de
 
 ### Presentation defaults
 
-Buttons default to a capsule shape (pass `pill={false}` for rounded `radiusMedium` corners) with a 44-point/px minimum hit area; inline row actions use a 32-point/px minimum painted height. Inline images and skeleton media are capped at 360 points or CSS pixels while keeping the full image available to the preview handler. Chart values open via the chart's context menu or accessibility action on Apple and by activating the chart on Web.
+Buttons default to a capsule shape (pass `pill={false}` for rounded `radiusMedium` corners) with a 44-point/px minimum hit area; inline row actions use a 32-point/px minimum painted height. Inline images and skeleton media are capped responsively at 260–380 points or CSS pixels while keeping the full image available to the preview handler. Chart values open via the chart's context menu or accessibility action on Apple and by activating the chart on Web.
 
-Only host-registered components may opt into the structural `Card.layout`, `Row.layout`, and `Col.layout` internal properties from [the primitive registry](spec/schema/primitives.schema.json). Typography uses the single unified `ThemeTokens` variant scale across all renderers.
+Only host-registered components may opt into the internal layout and sizing props (`Row.grow`, `Row.scrollable`, `Row/Col.gap`, `Row/Col.padding`, `Row/Col.border`, `Icon.size`, `Image.size`, `Loading.aspectRatio`, `Loading.lines`) from [the primitive registry](spec/schema/primitives.schema.json). Typography uses the single unified `ThemeTokens` variant scale across all renderers.
 
 ## Try Locally
 

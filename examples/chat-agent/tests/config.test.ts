@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { loadConfig, workspaceRoot } from "@open-ui-pi/config";
+import { loadConfig, workspaceRoot } from "@chat-agent/config";
 import { publicModelCatalog } from "../apps/server/src/agent/model-catalog";
 import { createAssistantAgentFactory } from "../apps/server/src/agent/create-agent";
 import { join } from "node:path";

@@ -63,8 +63,11 @@ public struct IntelligentUISurfaceView: View {
         .tint(activeConfig.tokens.semanticForegroundColor(for: "link"))
         .environment(\.openURL, OpenURLAction { url in
             if url.scheme == "iui-citation" {
-                let ref = url.host ?? url.lastPathComponent
-                let action = ActionEnvelope(type: "open_citation", payload: ["index": .string(ref)])
+                let ref = (url.host ?? url.lastPathComponent).trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !ref.isEmpty, ref.allSatisfy({ $0.isASCII && ($0.isNumber || $0 == ",") }) else {
+                    return .discarded
+                }
+                let action = ActionEnvelope(type: "open_citation", payload: ["ref": .string(ref), "index": .string(ref)])
                 activeConfig.onAction(action)
                 return .handled
             }

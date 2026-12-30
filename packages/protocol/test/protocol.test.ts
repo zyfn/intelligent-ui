@@ -65,11 +65,11 @@ test("VirtualNodeStore enforces monotonic generation and exports live Markdown",
 });
 
 test("validateStateSnapshot enforces hard quotas (8KB, depth 8, keys 128, lone surrogate, accessors, non-finite)", () => {
-  assert.equal(validateStateSnapshot({ "mdx-signals": { budget: 800, ok: true } }).ok, true);
+  assert.equal(validateStateSnapshot({ budget: 800, ok: true }).ok, true);
 
   // > 8192 bytes
   assert.equal(
-    validateStateSnapshot({ "mdx-signals": { big: "a".repeat(9000) } }).code,
+    validateStateSnapshot({ big: "a".repeat(9000) }).code,
     "STATE_MAX_BYTES"
   );
 
@@ -87,7 +87,7 @@ test("validateStateSnapshot enforces hard quotas (8KB, depth 8, keys 128, lone s
   assert.equal(hasLoneSurrogate("\uD800"), true);
   assert.equal(hasLoneSurrogate("😀"), false);
   assert.equal(
-    validateStateSnapshot({ "mdx-signals": { bad: "hi\uD800" } }).code,
+    validateStateSnapshot({ bad: "hi\uD800" }).code,
     "STATE_LONE_SURROGATE"
   );
 
@@ -410,4 +410,107 @@ test("MessageBreak partitions top-level segments, ignores empty groups, keeps Di
   assert.deepEqual(parsedLightbox, { type: "open_image_lightbox", src: "https://cdn.example.com/a.jpg", alt: "Hero" });
   const parsedCustom = parseStandardAction({ type: "host.pin_item", payload: { id: "h1" } });
   assert.deepEqual(parsedCustom, { type: "custom", actionType: "host.pin_item", payload: { id: "h1" } });
+});
+
+test("Protocol edge hardening: SetProp forbidden keys, Markdown export formatting/escaping, raw_jsx_leak on Markdown children, and strict envelope keys", () => {
+  // 1. VirtualNodeStore.apply ignores forbidden prototype-polluting prop keys
+  const store = new VirtualNodeStore();
+  store.apply(
+    [
+      [1, 1, "card"],
+      [5, 1, "__proto__", { polluted: true }],
+      [5, 1, "constructor", "bad"],
+      [5, 1, "variant", "default"],
+      [4, 1, 0, 0],
+    ],
+    1
+  );
+  const card = store.getNode(1);
+  assert.ok(card && card.kind === "element");
+  assert.equal(Object.prototype.hasOwnProperty.call(card.props, "__proto__"), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(card.props, "constructor"), false);
+  assert.equal(card.props.variant, "default");
+
+  // 2. exportMarkdown composes strong/italic/lineThrough, falls back on empty Button label, escapes GFM table pipes/newlines, and extracts Svg text
+  const mdStore = new VirtualNodeStore();
+  mdStore.apply(
+    [
+      [1, 1, "col"],
+      [1, 2, "text"],
+      [2, 3, "Was "],
+      [1, 4, "text"],
+      [5, 4, "lineThrough", true],
+      [2, 5, "$100"],
+      [2, 6, " now "],
+      [1, 7, "text"],
+      [5, 7, "strong", true],
+      [5, 7, "italic", true],
+      [2, 8, "$80"],
+      [1, 9, "button"],
+      [5, 9, "label", ""],
+      [2, 10, "Book Now"],
+      [1, 11, "table"],
+      [5, 11, "columns", [{ key: "k", label: "A|B" }]],
+      [5, 11, "rows", [{ k: "x|y\nz" }]],
+      [1, 12, "svg"],
+      [1, 13, "text"],
+      [2, 14, "Diagram Label"],
+      [4, 5, 4, 0],
+      [4, 8, 7, 0],
+      [4, 3, 2, 0],
+      [4, 4, 2, 1],
+      [4, 6, 2, 2],
+      [4, 7, 2, 3],
+      [4, 10, 9, 0],
+      [4, 14, 13, 0],
+      [4, 13, 12, 0],
+      [4, 2, 1, 0],
+      [4, 9, 1, 1],
+      [4, 11, 1, 2],
+      [4, 12, 1, 3],
+      [4, 1, 0, 0],
+    ],
+    1
+  );
+  const md = mdStore.exportMarkdown();
+  assert.ok(md.includes("Was ~~$100~~ now ***$80***"), `Got:\n${md}`);
+  assert.ok(md.includes("Book Now"));
+  assert.ok(md.includes("| A\\|B |"));
+  assert.ok(md.includes("| x\\|y z |"));
+  assert.ok(md.includes("Diagram Label"));
+
+  // 3. detectRenderAnomalies checks raw_jsx_leak on <Markdown children="..." /> prop
+  const leakStore = new VirtualNodeStore();
+  leakStore.apply(
+    [
+      [1, 1, "markdown"],
+      [5, 1, "children", "Look at <Card>raw tag</Card>"],
+      [4, 1, 0, 0],
+    ],
+    1
+  );
+  const leakAnomalies = detectRenderAnomalies(leakStore);
+  assert.equal(leakAnomalies.some((a) => a.pattern === "raw_jsx_leak" && a.prop === "children"), true);
+
+  // 4. parseUIProgramPayload rejects extra keys on pending/failed envelopes and forbidden definition keys
+  assert.throws(() =>
+    parseUIProgramPayload({
+      version: 1,
+      programId: "bad-pending",
+      generation: 1,
+      code: '__iui.render(() => __iui.jsx("text", null, "ok"));',
+      componentResults: { x: { status: "pending", extra: 1 } },
+      fallbackMarkdown: "ok",
+    })
+  );
+  assert.throws(() =>
+    parseUIProgramPayload({
+      version: 1,
+      programId: "bad-def-proto",
+      generation: 1,
+      code: '__iui.render(() => __iui.jsx("text", null, "ok"));',
+      definitions: JSON.parse('{"__proto__":"return () => null;"}'),
+      fallbackMarkdown: "ok",
+    })
+  );
 });

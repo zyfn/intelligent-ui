@@ -4,18 +4,18 @@ import { compileMdx } from "@intelligent-ui/compiler";
 import { CHECKLIST_ITEMS, CHECKLIST_QUESTION, prepareLoopback, scoreLoopback } from "./loopback.mjs";
 
 function checklist({
-  context = "{ packed: selected.value }",
+  context = "{ packed: selected }",
   message = CHECKLIST_QUESTION,
-  checked = "selected.value.includes(item)",
+  checked = "selected.includes(item)",
   disabled = false,
 } = {}) {
   const action = `{ type: "issue_new_turn", payload: { message: ${JSON.stringify(message)}, context: ${context} } }`;
-  const mdx = `export const selected = signal([]);
+  const mdx = `const [selected, setSelected] = useState([]);
 const items = ${JSON.stringify([...CHECKLIST_ITEMS].reverse())};
 const send = useAction();
 <Card>
   {items.map((item) => <Checkbox key={item} label={item} checked={${checked}}
-    onChange={(v) => selected.set(v ? selected.value.concat([item]) : selected.value.filter((x) => x !== item))} />)}
+    onChange={(v) => setSelected(v ? selected.concat([item]) : selected.filter((x) => x !== item))} />)}
   <Button label="检查遗漏" disabled={${disabled}} onClick={() => send(${action})} />
 </Card>`;
   return compileMdx(mdx, { programId: "checklist-test", fallbackMarkdown: "Checklist" }).payload;
@@ -35,14 +35,14 @@ test("checklist forwards the live useAction payload after independent toggles", 
 test("checklist rejects missing, inert, coupled and blocked controls", async () => {
   await assert.rejects(prepareLoopback(null), /missing first-turn/);
   await assert.rejects(prepareLoopback(checklist({ checked: "false" })), /incorrect checked state/);
-  await assert.rejects(prepareLoopback(checklist({ checked: "selected.value.length > 0" })), /incorrect checked state/);
+  await assert.rejects(prepareLoopback(checklist({ checked: "selected.length > 0" })), /incorrect checked state/);
   await assert.rejects(prepareLoopback(checklist({ disabled: true })), /enabled/);
 });
 
 test("checklist rejects missing state, guessed answers and hints in either outgoing field", async () => {
   await assert.rejects(prepareLoopback(checklist({ context: "{}" })), /missing context/);
   await assert.rejects(prepareLoopback(checklist({ context: JSON.stringify(expected.context) })), /only the selected/);
-  await assert.rejects(prepareLoopback(checklist({ context: "{ packed: selected.value, hint: items }" })), /only the selected/);
+  await assert.rejects(prepareLoopback(checklist({ context: "{ packed: selected, hint: items }" })), /only the selected/);
   await assert.rejects(prepareLoopback(checklist({ message: CHECKLIST_QUESTION + "头盔、雪袜" })), /verbatim/);
 });
 

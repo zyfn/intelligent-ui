@@ -1,4 +1,6 @@
+import "./jsc-shim.js";
 import { captureFunctionConstructor, hardenRealm } from "./harden.js";
+import { uninstallJscTimerShim } from "./jsc-shim.js";
 import {
   createSandboxHost,
   type CompiledDefinitionRunner,
@@ -11,13 +13,16 @@ const MAX_RPC_RESPONSE_BYTES = 2 * 1024 * 1024;
 /**
  * Embedded single-file bundle entry executed inside JavaScriptCore, QuickJS, Node VM, or Web Workers.
  * Order is security-critical:
- * 1. Capture private Function constructor closure for module compilation.
- * 2. Construct the singleton SandboxHost.
- * 3. Harden the entire JS realm (block 4 function constructors + freeze built-ins & hidden intrinsics).
- * 4. Expose ONLY the controlled `__IUI_SANDBOX__` RPC bridge on globalThis.
+ * 1. `jsc-shim.ts` runs first so React's `scheduler` initializes cleanly in bare JSC / Node VM.
+ * 2. Capture private Function constructor closure for module compilation.
+ * 3. Construct the singleton SandboxHost (React / Reconciler / ErrorBoundary are already initialized).
+ * 4. Remove any temporary timer shim globals from `globalThis`.
+ * 5. Harden the entire JS realm (block 4 function constructors + freeze built-ins & hidden intrinsics).
+ * 6. Expose ONLY the controlled `__IUI_SANDBOX__` RPC bridge on globalThis.
  */
 captureFunctionConstructor();
 const host = createSandboxHost();
+uninstallJscTimerShim();
 const hardenReport = hardenRealm(globalThis as unknown as Record<string, unknown>);
 
 const bridge = Object.freeze({
@@ -25,6 +30,7 @@ const bridge = Object.freeze({
   updateGeneration: host.updateGeneration,
   updateComponentResults: host.updateComponentResults,
   updateHostContext: host.updateHostContext,
+  updateProgramState: host.updateProgramState,
   dispatchCallback: host.dispatchCallback,
   unmount: host.unmount,
   getContextCount: host.getContextCount,
@@ -99,6 +105,9 @@ const bridge = Object.freeze({
         case "updateHostContext":
           result = host.updateHostContext(req.contextId ?? "", req.hostContext ?? {});
           break;
+        case "updateProgramState":
+          result = host.updateProgramState(req.contextId ?? "", req.programState ?? {});
+          break;
         case "dispatchCallback":
           result = host.dispatchCallback(
             req.contextId ?? "",
@@ -153,6 +162,6 @@ const bridge = Object.freeze({
 Object.defineProperty(globalThis, "__IUI_SANDBOX__", {
   value: bridge,
   writable: false,
-  configurable: false,
+  configurable: true,
   enumerable: false,
 });

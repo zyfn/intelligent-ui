@@ -15,18 +15,28 @@ export {
 } from "./core/index.js";
 export {
   EmbeddedWebSandboxHost,
+  IframeSandboxHost,
   IsolatedNodeVmSandboxHost,
+  VisibilityAwareWatchdog,
+  WebInteractionCapabilityGate,
   WebProgramSessionController,
   WebWorkerSandboxHost,
+  type BrowserGestureEventLike,
+  type IframeSandboxHostOptions,
+  type WebInteractionToken,
   type WebSandboxHostContract,
   type WebSandboxStepResult,
 } from "./sandbox/index.js";
 export {
+  NodeFailureTracker,
   WEB_ICON_NAMES,
   WEB_SUPPORTED_PRIMITIVES,
+  WebControlEventStore,
+  createNodeErrorBoundary,
   parseMathLatex,
   renderStoreToHtml,
   renderStoreToVNode,
   type CreateElementFn,
+  type WebNodeErrorRecord,
   type WebRenderConfig,
 } from "./components/index.js";

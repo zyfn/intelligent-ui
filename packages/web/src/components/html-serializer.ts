@@ -4,6 +4,7 @@ import {
   type VirtualElementNode,
   type VirtualNodeStore,
 } from "@intelligent-ui/protocol";
+import type { WebThemeTokens } from "../core/index.js";
 
 export interface HtmlNode {
   readonly html: string;
@@ -29,6 +30,8 @@ export const SVG_SAFE_ATTRS: ReadonlySet<string> = new Set([
   "fillOpacity",
   "fill-opacity",
   "stroke",
+  "strokeOpacity",
+  "stroke-opacity",
   "strokeWidth",
   "stroke-width",
   "strokeDasharray",
@@ -98,11 +101,20 @@ export function escapeHtml(raw: string): string {
     .replace(/'/g, "&#39;");
 }
 
+function sanitizeSvgViewBox(raw: string): string {
+  const parts = raw.trim().split(/[\s,]+/).map(Number);
+  if (parts.length === 4 && parts.every((n) => Number.isFinite(n)) && parts[2]! > 0 && parts[3]! > 0) {
+    return parts.join(" ");
+  }
+  return "0 0 100 100";
+}
+
 export function renderSvgElement<TNode>(
   el: VirtualElementNode,
   key: string,
   store: VirtualNodeStore,
-  h: (tag: string, props: Record<string, unknown> | null, ...children: (TNode | string | null | undefined)[]) => TNode
+  h: (tag: string, props: Record<string, unknown> | null, ...children: (TNode | string | null | undefined)[]) => TNode,
+  tokens?: WebThemeTokens
 ): TNode {
   const strVal = (v: PropValue | undefined, fallback = ""): string =>
     typeof v === "string" ? v : typeof v === "number" ? String(v) : fallback;
@@ -125,13 +137,21 @@ export function renderSvgElement<TNode>(
   const childElems = el.children.map((cid, idx) => renderSvgChild(cid, idx)).filter((x): x is TNode => x !== null);
   return h(
     "svg",
-    { key, "data-iui": "svg", viewBox: strVal(el.props.viewBox, "0 0 100 100"), role: "img", "aria-label": strVal(el.props.alt) },
+    {
+      key,
+      "data-iui": "svg",
+      viewBox: sanitizeSvgViewBox(strVal(el.props.viewBox, "0 0 100 100")),
+      role: "img",
+      "aria-label": strVal(el.props.alt),
+      style: { width: "100%", height: "auto", display: "block", ...(tokens ? { color: tokens.textPrimary } : {}) },
+    },
     ...childElems
   );
 }
 
 const SVG_CAMEL_TO_KEBAB: Readonly<Record<string, string>> = {
   strokeWidth: "stroke-width",
+  strokeOpacity: "stroke-opacity",
   strokeLinecap: "stroke-linecap",
   strokeLinejoin: "stroke-linejoin",
   strokeDasharray: "stroke-dasharray",

@@ -123,7 +123,7 @@ func orthogonalPrimitivesAndLiveSchemaPropsCoverage() {
     #expect(ImagePrimitiveView.resolvedSize(sizeToken: "sm", aspectRatio: 1.0, isAccessibilitySize: false) == CGSize(width: 120, height: 120))
     #expect(ImagePrimitiveView.resolvedSize(sizeToken: "full", aspectRatio: 1.5, isAccessibilitySize: false) == nil)
 
-    // Loading macro-only skeleton sizing clamps safely to prevent CLS jumps
+    // Loading internal skeleton sizing clamps safely to prevent CLS jumps
     #expect(LoadingPrimitiveView.resolvedLineCount(nil) == 2)
     #expect(LoadingPrimitiveView.resolvedLineCount(4) == 4)
     #expect(LoadingPrimitiveView.resolvedLineCount(20) == 6)
@@ -678,7 +678,7 @@ func stackPrimitiveHugsBaseContentWithoutGreedyExpansion() throws {
 @Test("Flagship visual craft tokens, hairline ghost rows, hollow xs route dot, and table column width floor")
 @MainActor
 func flagshipVisualCraftTokensAndPrimitives() throws {
-    // 1. Synced Liquid Sphere Light & Dark theme tokens + 5-step linear spacing ruler
+    // 1. Synced Light & Dark theme tokens + 5-step linear spacing scale
     let light = ThemeTokens.default
     let dark = ThemeTokens.dark
     #expect(light.bodySize == 16 && light.title1Size == 22 && light.title2Size == 20)

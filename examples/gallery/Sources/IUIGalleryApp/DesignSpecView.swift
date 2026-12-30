@@ -83,7 +83,7 @@ public struct DesignSpecView: View {
                 }
             }
 
-            specCard(title: preferences.isEnglish ? "Liquid Sphere Warm Gold Chart Palette" : "Liquid Sphere 暖金协调图表色板") {
+            specCard(title: preferences.isEnglish ? "Warm Gold Chart Palette" : "暖金协调图表色板") {
                 VStack(alignment: .leading, spacing: 10) {
                     paletteRow(label: "Light", colors: ThemeTokens.light.chartPalette)
                     paletteRow(label: "Dark", colors: ThemeTokens.dark.chartPalette)
@@ -214,7 +214,7 @@ public struct DesignSpecView: View {
             ("xl", s.xl, preferences.isEnglish ? "Section breaks & major visual blocks" : "区块分隔、独立卡片/图表/地图上下留白"),
         ]
         return VStack(alignment: .leading, spacing: 16) {
-            specCard(title: preferences.isEnglish ? "Liquid Sphere Continuous Corner Radii" : "Liquid Sphere 连续圆角规范") {
+            specCard(title: preferences.isEnglish ? "Continuous Corner Radii" : "连续圆角规范") {
                 HStack(spacing: 12) {
                     ForEach(radii, id: \.0) { name, r, usage in
                         VStack(spacing: 5) {
@@ -360,7 +360,7 @@ public struct DesignSpecView: View {
             specCard(title: preferences.isEnglish ? "Unified Single-Path Compilation Pipeline" : "统一单链路服务端编译管道") {
                 let tiers: [(String, String)] = [
                     ("1. Server Component Definitions (Zero App Releases)", preferences.isEnglish ? "Every Tier-2 host component lives on the server as a real .jsx module and ships as deduplicated UIProgramPayload.definitions over the 32 pure native primitives — visual updates take effect immediately with zero client release." : "所有 Tier-2 宿主组件以真实 .jsx 文件留在服务端，通过去重 UIProgramPayload.definitions 基于 32 个纯原生原语下发，服务端改版即刻全端生效、零发版。"),
-                    ("2. Singleton Sandbox & Incremental Tree Diff", preferences.isEnglish ? "Every streaming frame runs in the pre-warmed singleton JSC sandbox (~1 ms) and emits minimal 6-op PatchOp[] diffs against the live virtual tree — zero flicker and preserved local signals." : "每一帧流式输出都在预热单例 JSC 沙箱中执行（约 1 ms），对当前虚拟树计算最小 6-op PatchOp[] 增量补丁，零闪屏且保留本地状态。"),
+                    ("2. Singleton Sandbox & Incremental Tree Diff", preferences.isEnglish ? "Every streaming frame runs in the pre-warmed singleton JSC React 19 sandbox (~1 ms) and emits minimal 6-op PatchOp[] diffs against the live virtual tree — zero flicker and preserved React state." : "每一帧流式输出都在预热单例 JSC React 19 沙箱中执行（约 1 ms），对当前虚拟树计算最小 6-op PatchOp[] 增量补丁，零闪屏且保留本地状态。"),
                 ]
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(tiers, id: \.0) { heading, desc in

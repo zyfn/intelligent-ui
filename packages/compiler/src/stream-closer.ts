@@ -30,6 +30,7 @@ const CONTAINER_PRIMITIVE_TAGS = new Set([
   "StackItem", "stack-item",
   "Pressable", "pressable",
   "Svg", "svg",
+  "g", "text",
 ]);
 
 const ATOMIC_VOID_TAGS = new Set([
@@ -40,6 +41,7 @@ const ATOMIC_VOID_TAGS = new Set([
   "Spacer", "spacer",
   "Loading", "loading",
   "Math", "math",
+  "path", "circle", "rect", "line", "polyline", "polygon",
 ]);
 
 /** Props whose partially-streamed string values are safe to close & display progressively. */
@@ -107,6 +109,19 @@ function scanBalanced(
   let i = start;
   while (i < src.length) {
     const ch = src[i]!;
+    const next = src[i + 1] ?? "";
+    if (ch === "/" && next === "/") {
+      const nl = src.indexOf("\n", i + 2);
+      if (nl === -1) return { closed: false, end: src.length };
+      i = nl + 1;
+      continue;
+    }
+    if (ch === "/" && next === "*") {
+      const close = src.indexOf("*/", i + 2);
+      if (close === -1) return { closed: false, end: src.length };
+      i = close + 2;
+      continue;
+    }
     if (ch === "'" || ch === '"' || ch === "`") {
       const q = scanQuoted(src, i);
       i = q.end;
@@ -414,6 +429,7 @@ export function closeStreamingMdx(source: string): StreamCloseResult {
   // complete direct peers fill even the smallest tracks at phone widths.
   // Longer grids can then grow without exposing half-built items.
   let grid: { depth: number; start: number; count: number; through: number } | undefined;
+  let emptyButton: { start: number; depth: number } | undefined;
 
   let i = 0;
   while (i < source.length) {
@@ -491,8 +507,26 @@ export function closeStreamingMdx(source: string): StreamCloseResult {
       break;
     }
 
-    // Track string literals only inside JS expressions or JSX opening tags
+    // Skip JS comments & track string literals inside JS expressions or JSX opening tags
     if (braceDepth > 0 || inTag) {
+      if (ch === "/" && source[i + 1] === "/") {
+        const nl = source.indexOf("\n", i + 2);
+        if (nl === -1) {
+          i = source.length;
+          break;
+        }
+        i = nl + 1;
+        continue;
+      }
+      if (ch === "/" && source[i + 1] === "*") {
+        const close = source.indexOf("*/", i + 2);
+        if (close === -1) {
+          i = source.length;
+          break;
+        }
+        i = close + 2;
+        continue;
+      }
       if (ch === "'") {
         inSingle = true;
         i++;
@@ -524,22 +558,42 @@ export function closeStreamingMdx(source: string): StreamCloseResult {
       if (ch === ">" && braceDepth === 0) {
         const rawTag = source.slice(tagStartIdx, i + 1);
         const selfClosing = /\/\s*>$/.test(rawTag);
+        const isFragOpen = /^<\s*>$/.test(rawTag);
+        const isFragClose = /^<\s*\/\s*>$/.test(rawTag);
         const closeMatch = rawTag.match(/^<\s*\/\s*([A-Za-z][A-Za-z0-9_-]*)\s*>$/);
         const openMatch = rawTag.match(/^<\s*([A-Za-z][A-Za-z0-9_-]*)/);
         let completed = selfClosing;
-        if (closeMatch && closeMatch[1]) {
+        if (isFragClose) {
+          const idx = tagStack.lastIndexOf("");
+          if (idx !== -1) {
+            tagStack.splice(idx);
+            if (grid && idx <= grid.depth) grid = undefined;
+            if (emptyButton && idx <= emptyButton.depth) emptyButton = undefined;
+            completed = true;
+          }
+        } else if (isFragOpen) {
+          if (emptyButton) emptyButton = undefined;
+          tagStack.push("");
+        } else if (closeMatch && closeMatch[1]) {
           const closingName = closeMatch[1];
           const idx = tagStack.lastIndexOf(closingName);
           if (idx !== -1) {
             tagStack.splice(idx);
             if (grid && idx <= grid.depth) grid = undefined;
+            if (emptyButton && idx <= emptyButton.depth) emptyButton = undefined;
             completed = true;
           }
         } else if (!selfClosing && openMatch && openMatch[1] && !ATOMIC_VOID_TAGS.has(openMatch[1])) {
+          if (emptyButton) emptyButton = undefined;
           if (!grid && (openMatch[1] === "Grid" || openMatch[1] === "grid")) {
             grid = { depth: tagStack.length, start: tagStartIdx, count: 0, through: -1 };
           }
+          if ((openMatch[1] === "Button" || openMatch[1] === "button") && !/\blabel\s*=/.test(rawTag)) {
+            emptyButton = { start: tagStartIdx, depth: tagStack.length };
+          }
           tagStack.push(openMatch[1]);
+        } else if (selfClosing && emptyButton) {
+          emptyButton = undefined;
         }
         if (completed && grid && tagStack.length === grid.depth + 1) {
           grid.count += 1;
@@ -553,6 +607,7 @@ export function closeStreamingMdx(source: string): StreamCloseResult {
     }
 
     if (ch === "{") {
+      if (emptyButton) emptyButton = undefined;
       if (braceDepth === 0) exprStartIdx = i;
       braceDepth++;
       i++;
@@ -567,12 +622,16 @@ export function closeStreamingMdx(source: string): StreamCloseResult {
 
     if (braceDepth === 0 && ch === "<") {
       const rest = source.slice(i);
-      if (/^<\s*\/?\s*[A-Za-z]/.test(rest) || /^<\s*\/?\s*>/.test(rest) || /^<\s*\/?\s*$/.test(rest)) {
+      if (/^<\/?[A-Za-z]/.test(rest) || /^<\/?>/.test(rest) || /^<\/?$/.test(rest)) {
         inTag = true;
         tagStartIdx = i;
         i++;
         continue;
       }
+    }
+
+    if (emptyButton && !/\s/.test(ch)) {
+      emptyButton = undefined;
     }
 
     i++;
@@ -600,6 +659,10 @@ export function closeStreamingMdx(source: string): StreamCloseResult {
   } else if (braceDepth > 0 && exprStartIdx !== -1) {
     output = source.slice(0, exprStartIdx);
     wasAutoClosed = true;
+  } else if (emptyButton) {
+    output = source.slice(0, emptyButton.start);
+    visibleDepth = emptyButton.depth;
+    wasAutoClosed = true;
   }
 
   // Holding a partial expression, display formula or tag can itself leave
@@ -614,7 +677,8 @@ export function closeStreamingMdx(source: string): StreamCloseResult {
   if (unclosedTags.length > 0) {
     wasAutoClosed = true;
     for (let idx = visibleDepth - 1; idx >= 0; idx--) {
-      output += `</${unclosedTags[idx]}>`;
+      const tag = unclosedTags[idx]!;
+      output += tag === "" ? "</>" : `</${tag}>`;
     }
   }
 

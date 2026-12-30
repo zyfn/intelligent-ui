@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createUISession } from "@intelligent-ui/compiler";
-import { AGENT_COMPONENTS } from "../../examples/chat-agent/apps/server/src/openui/components.mjs";
-import { SYSTEM_PROMPT } from "../../examples/chat-agent/apps/server/src/openui/prompt.mjs";
+import { AGENT_COMPONENTS } from "../../examples/chat-agent/apps/server/src/ui/components.mjs";
+import { SYSTEM_PROMPT } from "../../examples/chat-agent/apps/server/src/ui/prompt.mjs";
 import { builtInCases, customCases, suiteHash } from "./cases.mjs";
 import { REFERENCES } from "./references.mjs";
 import { evaluateCase, scoreTurn } from "./score.mjs";
@@ -129,7 +129,7 @@ test("tool availability and correct grounding are independent of successful moun
 
 test("mortgage controls cannot pass by moving sliders beside a list of precomputed examples", async () => {
   const spec = full.find((s) => s.probe === "mortgage");
-  const staticText = REFERENCES[spec.id].good.replace("payment.value.toFixed(2)", '"5851.11 元，7021 元，5000 元，10000 元，11923"');
+  const staticText = REFERENCES[spec.id].good.replace("payment.toFixed(2)", '"5851.11 元，7021 元，5000 元，10000 元，11923"');
   const result = await scoreTurn(spec, fixture(staticText), {});
   assert.equal(result.compiled, true);
   assert.equal(result.passed, false);

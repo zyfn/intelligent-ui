@@ -1,5 +1,5 @@
 {
-  "name": "@open-ui-pi/server",
+  "name": "@chat-agent/server",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -13,8 +13,8 @@
     "@earendil-works/pi-ai": "1.4.0",
     "@earendil-works/pi-coding-agent": "1.4.0",
     "@fly-ai/flyai-cli": "1.0.16",
-    "@open-ui-pi/chat-contract": "0.1.0",
-    "@open-ui-pi/config": "0.1.0",
+    "@chat-agent/chat-contract": "0.1.0",
+    "@chat-agent/config": "0.1.0",
     "tsx": "4.23.15"
   }
 }

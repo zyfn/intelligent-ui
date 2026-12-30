@@ -15,8 +15,8 @@ public struct SemanticRGBA: Sendable, Equatable, Codable {
     }
 }
 
-/// Clean 5-step linear spacing ruler (`xs / sm / md / lg / xl`) plus reading line spacing,
-/// aligned with Liquid Sphere / OpenUI's single-scale design (`4 / 8 / 12 / 16 / 24pt`).
+/// Clean 5-step linear spacing scale (`xs / sm / md / lg / xl`, `4 / 8 / 12 / 16 / 24pt`)
+/// plus reading line spacing.
 public struct AutoSpacingTokens: Sendable, Equatable {
     /// Tight intra-group spacing (`4pt` standard): micro metadata, icon tracks, label-to-detail.
     public let xs: Double

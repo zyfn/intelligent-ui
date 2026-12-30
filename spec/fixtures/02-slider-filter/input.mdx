@@ -1,5 +1,5 @@
-export const maxBudget = signal(1200);
-export const includeTax = signal(false);
+const [maxBudget, setMaxBudget] = useState(1200);
+const [includeTax, setIncludeTax] = useState(false);
 
 const items = [
   { id: "a", name: "Central Studio", price: 650 },
@@ -9,25 +9,25 @@ const items = [
 ];
 
 const visible = items.filter((item) => {
-  const effective = includeTax.value ? Math.round(item.price * 1.1) : item.price;
-  return effective <= maxBudget.value;
+  const effective = includeTax ? Math.round(item.price * 1.1) : item.price;
+  return effective <= maxBudget;
 });
 
 <Card variant="default">
   <Title level={2}>Budget Filter</Title>
-  <Text color="secondary">{"Budget: " + maxBudget.value + " (" + visible.length + " options)"}</Text>
+  <Text color="secondary">{"Budget: " + maxBudget + " (" + visible.length + " options)"}</Text>
   <Slider
     min={200}
     max={2000}
     step={100}
-    value={maxBudget.value}
-    onChange={(v) => maxBudget.set(v)}
+    value={maxBudget}
+    onChange={setMaxBudget}
   />
   <Checkbox
-    checked={includeTax.value}
+    checked={includeTax}
     lineThrough={true}
     label="Include taxes"
-    onChange={(checked) => includeTax.set(checked)}
+    onChange={setIncludeTax}
   />
   <Col>
     {visible.map((item) => (

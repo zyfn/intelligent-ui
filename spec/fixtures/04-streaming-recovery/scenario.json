@@ -4,7 +4,7 @@
   "chunks": [
     {
       "generation": 1,
-      "mdx": "export const budget = signal(500);\n\n<Card variant=\"soft\">\n  <Title level={2}>Picks</Title>\n  <Text>{\"Limit: \" + budget.value}</Text>\n  <Slider min={100} max={1000} step={100} value={budget.value} onChange={(v) => budget.set(v)} />\n  <Text color=\"secondary\">Streaming item",
+      "mdx": "const [budget, setBudget] = useState(500);\n\n<Card variant=\"soft\">\n  <Title level={2}>Picks</Title>\n  <Text>{\"Limit: \" + budget}</Text>\n  <Slider min={100} max={1000} step={100} value={budget} onChange={setBudget} />\n  <Text color=\"secondary\">Streaming item",
       "expectValidCompile": true,
       "expectedTextContains": "Limit: 500"
     },
@@ -15,7 +15,7 @@
         "propName": "onChange",
         "args": [900]
       },
-      "mdx": "export const sortBy = signal(\"rating\");\nexport const budget = signal(500);\n\n<Card variant=\"soft\">\n  <Title level={2}>Picks</Title>\n  <Text>{\"Limit: \" + budget.value + \" | Sort: \" + sortBy.value}</Text>\n  <Slider min={100} max={1000} step={100} value={budget.value} onChange={(v) => budget.set(v)} />\n</Card>",
+      "mdx": "const [sortBy, setSortBy] = useState(\"rating\");\nconst [budget, setBudget] = useState(500);\n\n<Card variant=\"soft\">\n  <Title level={2}>Picks</Title>\n  <Text>{\"Limit: \" + budget + \" | Sort: \" + sortBy}</Text>\n  <Slider min={100} max={1000} step={100} value={budget} onChange={setBudget} />\n</Card>",
       "expectValidCompile": true,
       "expectedTextContains": "Limit: 900 | Sort: rating"
     }

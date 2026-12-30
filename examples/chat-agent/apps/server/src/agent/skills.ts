@@ -1,5 +1,5 @@
 import { loadSkillsFromDir, formatSkillsForPrompt } from "@earendil-works/pi-coding-agent";
-import { config } from "@open-ui-pi/config";
+import { config } from "@chat-agent/config";
 
 export const skillsDirectory = config.paths.skills;
 const discovered = loadSkillsFromDir({ dir: skillsDirectory, source: "project" });

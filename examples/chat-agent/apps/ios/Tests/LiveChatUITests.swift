@@ -5,8 +5,8 @@ import UIKit
 @MainActor
 final class LiveChatUITests: XCTestCase {
     func testWeatherThroughNativeChat() throws {
-        guard ProcessInfo.processInfo.environment["OPENUI_PI_LIVE_SMOKE"] == "1" else {
-            throw XCTSkip("Set OPENUI_PI_LIVE_SMOKE=1 for the live integration test")
+        guard ProcessInfo.processInfo.environment["IUI_CHAT_LIVE_SMOKE"] == "1" else {
+            throw XCTSkip("Set IUI_CHAT_LIVE_SMOKE=1 for the live integration test")
         }
         continueAfterFailure = false
         let app = XCUIApplication()
