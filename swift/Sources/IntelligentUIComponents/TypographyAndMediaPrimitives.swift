@@ -35,6 +35,8 @@ struct TitlePrimitiveView: View {
 }
 
 struct TextPrimitiveView: View {
+    @Environment(\.iuiCompactDetails) private var compactDetails
+    @Environment(\.iuiValueFooter) private var valueFooter
     let store: VirtualNodeStore
     let element: VirtualElementNode
     let config: IntelligentUIRenderConfig
@@ -96,8 +98,9 @@ struct TextPrimitiveView: View {
             }
         }
         .lineSpacing(lineGap)
-        .lineLimit(truncate ? (maxLines ?? 1) : (maxLines ?? (hasDisplayNumber ? 1 : nil)))
-        .minimumScaleFactor(hasDisplayNumber ? 0.65 : 1.0)
+        .lineLimit(truncate ? (maxLines ?? 1) : (maxLines ?? (hasDisplayNumber || (valueFooter && isStrikethrough) ? 1 : nil)))
+        .minimumScaleFactor(hasDisplayNumber ? (valueFooter ? 0.5 : 0.65) : 1.0)
+        .padding(.vertical, compactDetails && !valueFooter && variant == "caption" ? 1 : 0)
         .multilineTextAlignment(textAlign)
         .fixedSize(horizontal: false, vertical: true)
         // Single-line text needs a bounded line box to align in. Unspecified
@@ -160,7 +163,7 @@ struct TextPrimitiveView: View {
             let hasNestedElement = el.children.contains { store.element(for: $0) != nil }
             if !hasNestedElement {
                 let text = store.collectPlainText(nodeId: el.id)
-                let groupDigits = v.hasPrefix("number-") && precededByCurrency(el)
+                let groupDigits = !valueFooter && v.hasPrefix("number-") && precededByCurrency(el)
                 return styledLeafText(groupDigits ? ReadingTypography.groupedAmount(text) : text,
                                       variant: v, weight: w, color: c, italic: it, strikethrough: st, tabular: tab)
             }
@@ -195,7 +198,23 @@ struct TextPrimitiveView: View {
         tabular: Bool
     ) -> SwiftUI.Text {
         let size = resolvedPointSize(for: variant)
-        let font = resolvedFont(for: variant, weight: weight)
+        var font = resolvedFont(for: variant, weight: weight)
+        // Tune the system face to the narrower display metrics without
+        // stretching glyphs or overriding the host's own number face.
+        if config.tokens.displayNumberFontFamily == nil {
+            if compactDetails && variant == "number-lg" {
+                font = font.width(.init(-0.14))
+            } else if valueFooter && (variant.hasPrefix("number-") ||
+                                      (variant == "micro" && (strikethrough || weight == .bold))) {
+                let size = config.tokens.numberMdSize
+                let ratio: Double = switch variant {
+                case "number-md": 1
+                case "number-sm": 0.67
+                default: strikethrough ? 0.48 : 0.57
+                }
+                font = .system(size: CGFloat(max(10, (size * ratio).rounded())), weight: .semibold).width(.condensed)
+            }
+        }
         var text = renderedText(raw, font: font, baseSize: size)
             .font(font)
             .foregroundStyle(color)
@@ -207,8 +226,8 @@ struct TextPrimitiveView: View {
 
     private func resolvedPointSize(for variant: String) -> CGFloat {
         switch variant {
-        case "caption": return CGFloat(config.tokens.captionSize)
-        case "micro": return CGFloat(config.tokens.microSize)
+        case "caption": return CGFloat(compactDetails || valueFooter ? (config.tokens.captionSize * 13 / 14).rounded() : config.tokens.captionSize)
+        case "micro": return CGFloat(compactDetails && !valueFooter ? (config.tokens.microSize * 12 / 11).rounded() : config.tokens.microSize)
         case "number-sm": return CGFloat(config.tokens.numberSmSize)
         case "number-md": return CGFloat(config.tokens.numberMdSize)
         case "number-lg": return CGFloat(config.tokens.numberLgSize)
@@ -228,9 +247,9 @@ struct TextPrimitiveView: View {
                 fallbackWeight: weight == .bold ? .bold : .semibold
             )
         case "caption":
-            return config.tokens.fontForBody(size: config.tokens.captionSize, weight: weight)
+            return config.tokens.fontForBody(size: Double(resolvedPointSize(for: variant)), weight: weight)
         case "micro":
-            return config.tokens.fontForBody(size: config.tokens.microSize, weight: weight)
+            return config.tokens.fontForBody(size: Double(resolvedPointSize(for: variant)), weight: weight)
         default:
             return config.tokens.fontForBody(size: config.tokens.bodySize, weight: weight)
         }
@@ -246,7 +265,7 @@ struct TextPrimitiveView: View {
                 isDark: colorScheme == .dark
             )
         }
-        return SwiftUI.Text(ReadingTypography.display(raw))
+        return SwiftUI.Text(valueFooter ? raw : ReadingTypography.display(raw))
     }
 
     private func mapFontWeight(weight: String?, strong: Bool) -> Font.Weight {
@@ -322,6 +341,7 @@ private struct CachedRemoteImageView: View {
     let surfaceColor: Color
     let imageLoader: any IntelligentUIImageLoader
     let onPreview: (() -> Void)?
+    var fillsProposal = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var loaded: IUIPlatformImage?
@@ -390,7 +410,10 @@ private struct CachedRemoteImageView: View {
 
     @ViewBuilder
     private func loadedImageView(image: IUIPlatformImage, shape: RoundedRectangle) -> some View {
-        if let constrainedSize {
+        if fillsProposal {
+            Color.clear.overlay { fittedOverlayImage(image, shape: shape) }
+                .clipShape(shape).contentShape(shape)
+        } else if let constrainedSize {
             Color.clear
                 .frame(width: constrainedSize.width, height: constrainedSize.height)
                 .overlay { fittedOverlayImage(image, shape: shape) }
@@ -444,7 +467,9 @@ private struct CachedRemoteImageView: View {
             .foregroundStyle(Color.primary.opacity(0.22))
 
         Group {
-            if let constrainedSize {
+            if fillsProposal {
+                Rectangle().fill(surfaceColor).overlay(shimmerOverlay).overlay(placeholderIcon)
+            } else if let constrainedSize {
                 Rectangle()
                     .fill(surfaceColor)
                     .overlay(shimmerOverlay)
@@ -477,6 +502,7 @@ private struct CachedRemoteImageView: View {
 }
 
 struct ImagePrimitiveView: View {
+    var fillsProposal = false
     let element: VirtualElementNode
     let config: IntelligentUIRenderConfig
 
@@ -507,7 +533,7 @@ struct ImagePrimitiveView: View {
                 ? config.tokens.cornerRadius(for: element.props["radius"]?.stringValue)
                 : config.tokens.radiusMedia
         )
-        let constrainedSize = Self.resolvedSize(
+        let constrainedSize = fillsProposal ? nil : Self.resolvedSize(
             sizeToken: element.props["size"]?.stringValue,
             aspectRatio: validRatio,
             isAccessibilitySize: dynamicTypeSize.isAccessibilitySize
@@ -536,7 +562,8 @@ struct ImagePrimitiveView: View {
                             config.onAction(action)
                         }
                     }
-                }
+                },
+                fillsProposal: fillsProposal
             )
             .id(request)
         } else if !hideOnFailure {

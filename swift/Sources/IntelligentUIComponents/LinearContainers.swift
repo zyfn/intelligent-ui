@@ -28,6 +28,7 @@ private func containerInset(_ element: VirtualElementNode, store: VirtualNodeSto
 }
 
 struct RowPrimitiveView: View {
+    @Environment(\.iuiCompactDetails) private var compactDetails
     let store: VirtualNodeStore
     let element: VirtualElementNode
     let config: IntelligentUIRenderConfig
@@ -120,10 +121,28 @@ struct RowPrimitiveView: View {
                         PrimitiveNodeView(store: store, nodeId: childId, config: config)
                     }
                 }
+            } else if compactDetails, childElements.count == 3, element.children.count == 3,
+                      let columns = balancedColumns(childElements, gap: explicitGap, align: align) {
+                columns {
+                    ForEach(element.children, id: \.self) { id in
+                        PrimitiveNodeView(store: store, nodeId: id, config: config)
+                    }
+                }
+            } else if cardDepth > 0, justify == "between", element.children.count == 1,
+                      let value = childElements.first, value.type == "col" {
+                PrimitiveNodeView(store: store, nodeId: value.id, config: config)
+                    .environment(\.iuiValueFooter, true)
+            } else if cardDepth > 0, justify == "between", element.children.count == 2, childElements.count == 2,
+                      childElements[0].type == "col", childElements[1].type == "button",
+                      childElements[1].props["pill"]?.boolValue == true, childElements[1].props["action"] != nil,
+                      childElements[1].props["block"]?.boolValue != true {
+                ValueActionLayout(gap: explicitGap ?? CGFloat(config.tokens.spacing.sm)) {
+                    PrimitiveNodeView(store: store, nodeId: childElements[0].id, config: config)
+                        .environment(\.iuiValueFooter, true)
+                    PrimitiveNodeView(store: store, nodeId: childElements[1].id, config: config)
+                }
             } else if justify == "between", element.children.count == 2, childElements.count == 2,
                       childElements[1].type == "button", childElements[1].props["block"]?.boolValue != true,
-                      // Card actions share the original horizontal row with their value.
-                      !(cardDepth > 0 && childElements[1].props["pill"]?.boolValue == true && childElements[1].props["action"] != nil),
                       ["text", "col", "title"].contains(childElements[0].type) {
                 // Natural-size the value and action as a pair. When they cannot
                 // both fit, retain the value and give the action its own line.
@@ -181,6 +200,22 @@ struct RowPrimitiveView: View {
         return max(minimum, floor((viewport - (seats - 1) * gap) / seats))
     }
 
+    private func balancedColumns(_ items: [VirtualElementNode], gap: CGFloat?, align: VerticalAlignment) -> BalancedColumns? {
+        guard items[0].type == "col", items[2].type == "col",
+              items[0].props["grow"]?.boolValue == true, items[2].props["grow"]?.boolValue == true,
+              items[0].props["align"]?.stringValue == "start", items[2].props["align"]?.stringValue == "end"
+        else { return nil }
+        let middle = items[1]
+        let minimum: CGFloat?
+        if middle.type == "row", middle.props["grow"]?.boolValue == true {
+            minimum = 64
+        } else if middle.type == "col", middle.props["align"]?.stringValue == "center" {
+            minimum = middle.props["grow"]?.boolValue == true ? 72 : nil
+        } else { return nil }
+        return BalancedColumns(gap: gap ?? CGFloat(config.tokens.spacing.sm), bottomAligned: align == .bottom,
+                               connectorMinimum: minimum)
+    }
+
     private func resolveVerticalAlignment(explicit: String?, children: [VirtualElementNode]) -> VerticalAlignment {
         let hasDisplayNumberText = children.contains { child in
             child.type == "text" && ((child.props["variant"]?.stringValue ?? "").hasPrefix("number-"))
@@ -202,6 +237,8 @@ struct RowPrimitiveView: View {
 }
 
 struct ColPrimitiveView: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.iuiCompactDetails) private var compactDetails
     let store: VirtualNodeStore
     let element: VirtualElementNode
     let config: IntelligentUIRenderConfig
@@ -232,7 +269,23 @@ struct ColPrimitiveView: View {
             && childElements.count == element.children.count
             && childElements.allSatisfy { $0.type == "checkbox" }
 
-        if isPureChecklist && distribution == nil {
+        if compactDetails, typeSize.isAccessibilitySize, childElements.count == element.children.count,
+           let details = PairedDetails(childElements, store: store) {
+            VStack(alignment: .leading, spacing: CGFloat(config.tokens.spacing.sm)) {
+                ForEach(details.groups, id: \.self) { group in
+                    VStack(alignment: .leading, spacing: CGFloat(config.tokens.spacing.xs)) {
+                        ForEach(group, id: \.self) { id in
+                            if let text = store.element(for: id), text.type == "text" {
+                                TextPrimitiveView(store: store, element: leading(text), config: config)
+                            } else {
+                                PrimitiveNodeView(store: store, nodeId: id, config: config)
+                            }
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else if isPureChecklist && distribution == nil {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(element.children.enumerated()), id: \.element) { idx, childId in
                     if idx > 0 {
@@ -288,6 +341,13 @@ struct ColPrimitiveView: View {
                 }
             }
         }
+    }
+
+    private func leading(_ text: VirtualElementNode) -> VirtualElementNode {
+        var copy = text
+        copy.props["textAlign"] = .string("start")
+        copy.props["maxLines"] = nil
+        return copy
     }
 
     private func mapHorizontalAlignment(_ value: String?) -> HorizontalAlignment {

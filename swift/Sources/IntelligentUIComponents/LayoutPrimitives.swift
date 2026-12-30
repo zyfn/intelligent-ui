@@ -99,6 +99,7 @@ struct StackItemPrimitiveView: View {
 }
 
 struct CardPrimitiveView: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let store: VirtualNodeStore
     let element: VirtualElementNode
     let config: IntelligentUIRenderConfig
@@ -166,6 +167,17 @@ struct CardPrimitiveView: View {
             }
             return true
         }()
+        let paired = element.children.contains { id in
+            guard let group = store.element(for: id), group.type == "col" else { return false }
+            return group.children.contains { childID in
+                guard let child = store.element(for: childID), child.type == "col",
+                      (1...3).contains(child.children.count),
+                      let header = child.children.first.flatMap({ store.element(for: $0) }),
+                      header.type == "row", header.children.count == 3 else { return false }
+                let rows = child.children.compactMap { store.element(for: $0) }
+                return rows.count == child.children.count && PairedDetails(rows, store: store) != nil
+            }
+        }
         let hasTicketStubSplit: Bool = {
             guard surfaceMode == .elevated,
                   element.children.count >= 3,
@@ -206,45 +218,30 @@ struct CardPrimitiveView: View {
                 .frame(maxWidth: .infinity, maxHeight: alignedFooters ? .infinity : nil, alignment: .topLeading)
                 .background(surfaceFill, in: topShape)
                 .clipShape(topShape)
-                .overlay {
-                    TicketTopBorderPath(cornerRadius: ticketRadius)
-                        .stroke(borderColor, lineWidth: 0.5)
-                        .allowsHitTesting(false)
-                }
 
                 PrimitiveNodeView(store: store, nodeId: footerId, config: config)
                     .padding(.top, 14)
-                    .padding(.bottom, 12)
-                    .padding(.horizontal, padding)
+                    .environment(\.iuiValueFooter, true)
+                    .padding(.bottom, 10)
+                    .padding(.horizontal, CGFloat(config.tokens.spacing.md))
                     .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
                     .overlay(alignment: .top) {
                         DashedHorizontalLine()
                             .stroke(
-                                config.tokens.semanticForegroundColor(for: "tertiary").opacity(0.30),
+                                borderColor,
                                 style: StrokeStyle(lineWidth: 1, dash: [3, 3])
                             )
                             .frame(height: 1)
-                            .padding(.horizontal, padding)
+                            .padding(.horizontal, CGFloat(config.tokens.spacing.sm))
                             .offset(y: notchRadius - 0.5)
                             .allowsHitTesting(false)
                     }
                     .background(surfaceFill, in: stubShape)
                     .clipShape(stubShape)
-                    .overlay {
-                        TicketStubBorderPath(cornerRadius: ticketRadius, notchRadius: notchRadius)
-                            .stroke(borderColor, lineWidth: 0.5)
-                            .allowsHitTesting(false)
-                    }
             }
+            .environment(\.iuiCompactDetails, paired)
             .environment(\.iuiCardDepth, nextDepth)
             .frame(maxWidth: .infinity, maxHeight: alignedFooters ? .infinity : nil, alignment: .topLeading)
-            .compositingGroup()
-            .shadow(
-                color: Color.black.opacity(config.tokens.cardShadowOpacity),
-                radius: 6,
-                x: 0,
-                y: 1
-            )
         } else {
             Group {
                 if pendingCover {
@@ -269,6 +266,18 @@ struct CardPrimitiveView: View {
                             .padding(.bottom, padding)
                         }
                     }
+                } else if hasLeadingSideMedia, let row = store.element(for: element.children[0]),
+                          row.children.count == 2, let image = store.element(for: row.children[0]),
+                          image.props["size"]?.stringValue == "thumb",
+                          let ratio = image.props["aspectRatio"]?.numberValue, abs(ratio - 2.0 / 3.0) < 0.001,
+                          let copy = store.element(for: row.children[1]), copy.type == "col", copy.props["grow"]?.boolValue == true {
+                    AdaptiveMediaLayout(margin: mediaInset, inset: padding, gap: CGFloat(config.tokens.spacing.md),
+                                        stacked: dynamicTypeSize.isAccessibilitySize) {
+                        ImagePrimitiveView(fillsProposal: true, element: image, config: config)
+                            .frame(minWidth: 0, minHeight: 0)
+                        PrimitiveNodeView(store: store, nodeId: copy.id, config: config)
+                            .environment(\.iuiInsideStretchRow, true)
+                    }
                 } else if hasLeadingSideMedia {
                     PrimitiveNodeView(store: store, nodeId: element.children[0], config: config)
                         .padding(.top, mediaInset)
@@ -287,6 +296,7 @@ struct CardPrimitiveView: View {
                 }
             }
             .frame(maxHeight: alignedFooters ? .infinity : nil, alignment: .topLeading)
+            .environment(\.iuiCompactDetails, paired)
             .environment(\.iuiCardDepth, nextDepth)
             .frame(maxWidth: .infinity, maxHeight: alignedFooters ? .infinity : nil, alignment: .topLeading)
             .background {
@@ -560,34 +570,6 @@ private struct TicketTopSectionShape: Shape {
     }
 }
 
-private struct TicketTopBorderPath: Shape {
-    let cornerRadius: CGFloat
-
-    func path(in rect: CGRect) -> Path {
-        let inset = rect.insetBy(dx: 0.25, dy: 0)
-        let top = inset.minY + 0.25
-        let r = min(cornerRadius, inset.width / 2, max(0, inset.maxY - top))
-        return Path { path in
-            path.move(to: CGPoint(x: inset.minX, y: inset.maxY))
-            path.addLine(to: CGPoint(x: inset.minX, y: top + r))
-            path.addRelativeArc(
-                center: CGPoint(x: inset.minX + r, y: top + r),
-                radius: r,
-                startAngle: .degrees(180),
-                delta: .degrees(90)
-            )
-            path.addLine(to: CGPoint(x: inset.maxX - r, y: top))
-            path.addRelativeArc(
-                center: CGPoint(x: inset.maxX - r, y: top + r),
-                radius: r,
-                startAngle: .degrees(270),
-                delta: .degrees(90)
-            )
-            path.addLine(to: CGPoint(x: inset.maxX, y: inset.maxY))
-        }
-    }
-}
-
 private struct TicketStubBottomShape: Shape {
     let cornerRadius: CGFloat
     let notchRadius: CGFloat
@@ -626,48 +608,6 @@ private struct TicketStubBottomShape: Shape {
                 delta: .degrees(-180)
             )
             path.closeSubpath()
-        }
-    }
-}
-
-private struct TicketStubBorderPath: Shape {
-    let cornerRadius: CGFloat
-    let notchRadius: CGFloat
-
-    func path(in rect: CGRect) -> Path {
-        let inset = rect.insetBy(dx: 0.25, dy: 0)
-        let bottom = inset.maxY - 0.25
-        let n = min(notchRadius, max(0, (bottom - inset.minY) / 3))
-        let r = min(cornerRadius, inset.width / 2, max(0, bottom - inset.minY - 2 * n))
-        return Path { path in
-            path.move(to: CGPoint(x: inset.maxX, y: inset.minY))
-            path.addRelativeArc(
-                center: CGPoint(x: inset.maxX, y: inset.minY + n),
-                radius: n,
-                startAngle: .degrees(270),
-                delta: .degrees(-180)
-            )
-            path.addLine(to: CGPoint(x: inset.maxX, y: bottom - r))
-            path.addRelativeArc(
-                center: CGPoint(x: inset.maxX - r, y: bottom - r),
-                radius: r,
-                startAngle: .degrees(0),
-                delta: .degrees(90)
-            )
-            path.addLine(to: CGPoint(x: inset.minX + r, y: bottom))
-            path.addRelativeArc(
-                center: CGPoint(x: inset.minX + r, y: bottom - r),
-                radius: r,
-                startAngle: .degrees(90),
-                delta: .degrees(90)
-            )
-            path.addLine(to: CGPoint(x: inset.minX, y: inset.minY + 2 * n))
-            path.addRelativeArc(
-                center: CGPoint(x: inset.minX, y: inset.minY + n),
-                radius: n,
-                startAngle: .degrees(90),
-                delta: .degrees(-180)
-            )
         }
     }
 }

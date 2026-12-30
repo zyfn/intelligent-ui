@@ -171,6 +171,9 @@ extension IUIGallerySnapshotTests {
             if ["math","reader","tool","garden","red-eye","ledger","product","weather"].contains(id) {
                 try await save("\(id)-large", store: store, fallback: sample.payload.fallbackMarkdown, type: .xxxLarge)
             }
+            if ["train", "red-eye", "garden", "product", "lake"].contains(id) {
+                try await save("\(id)-ax", store: store, fallback: sample.payload.fallbackMarkdown, type: .accessibility2)
+            }
             store = await session.updateHostContext(HostContext(theme: .dark, breakpoint: .compact, locale: "zh-CN"))
             try await save("\(id)-320-dark", store: store, fallback: sample.payload.fallbackMarkdown, dark: true)
             if let steps = sample.steps {

@@ -289,17 +289,17 @@ ${e}
   const titleBlock = (!isLeading && badgeText) ? (
     <Row justify="between" align="start" gap="sm">
       <Col grow={true}>
-        <Title level={3} maxLines={2} truncate={true}>{String(resolvedTitle || "")}</Title>
+        <Title level={2} maxLines={1} truncate={true}>{String(resolvedTitle || "")}</Title>
       </Col>
       <Badge color="secondary" variant="soft" pill={true}>{badgeText}</Badge>
     </Row>
   ) : (
-    <Title level={3} maxLines={2} truncate={true}>{String(resolvedTitle || "")}</Title>
+    <Title level={2} maxLines={1} truncate={true}>{String(resolvedTitle || "")}</Title>
   );
 
   const infoBlock = (
     <Col gap="sm">
-      <Col gap="xs">
+      <Col gap="sm">
         {titleBlock}
         {resolvedSubtitle ? <Text variant="caption" color="secondary" maxLines={2} truncate={true}>{String(resolvedSubtitle)}</Text> : null}
         {resolvedDescription ? (
@@ -341,7 +341,6 @@ ${e}
             size="thumb"
             aspectRatio={2 / 3}
             fit="cover"
-            radius="lg"
             hideOnFailure={true}
           />
           {hasFooter ? (
@@ -365,7 +364,6 @@ ${e}
           alt={String(imgObj.alt || resolvedTitle || "")}
           aspectRatio={16 / 9}
           fit="cover"
-          radius="lg"
           hideOnFailure={true}
         />
       ) : null}

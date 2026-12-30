@@ -15,8 +15,9 @@ struct ButtonPrimitiveView: View {
         let colorName = element.props["color"]?.stringValue ?? "primary"
         let pill = element.props["pill"]?.boolValue ?? false
         let block = forceBlock || element.props["block"]?.boolValue == true
-        let cardPill = cardDepth > 0 && pill && !block && element.props["action"] != nil
-            && element.parentId.flatMap { store.element(for: $0) }?.type == "row"
+        let parent = element.parentId.flatMap { store.element(for: $0) }
+        let inlinePill = cardDepth > 0 && pill && !block && element.props["action"] != nil && parent?.type == "row"
+        let cardPill = inlinePill && parent?.props["justify"]?.stringValue == "between"
         let label = element.props["label"]?.stringValue ?? store.collectPlainText(nodeId: element.id)
         let trimmedLabel = label.trimmingCharacters(in: .whitespacesAndNewlines)
         let iconStartName = element.props["iconStart"]?.stringValue.flatMap { name in
@@ -126,18 +127,18 @@ struct ButtonPrimitiveView: View {
                     SwiftUI.Text(label)
                         .font(.system(
                             size: CGFloat(max(14, config.tokens.captionSize)),
-                            weight: variant == "solid" ? .semibold : .medium
+                            weight: variant == "solid" && !cardPill ? .semibold : .medium
                         ))
-                        .lineLimit(block ? 2 : 1)
+                        .lineLimit(block || cardPill ? 2 : 1)
                     if let iconEndName {
                         ButtonIconGlyphView(name: iconEndName, size: 14, lineWidth: 1.85, config: config)
                     }
                 }
-                .fixedSize(horizontal: !block, vertical: false)
-                .padding(.horizontal, pill ? 16 : 14)
-                .padding(.vertical, pill ? 8.5 : 7.5)
-                .frame(minWidth: block ? nil : (cardPill ? 38 : 44), maxWidth: block ? .infinity : nil,
-                       minHeight: cardPill ? 36 : 44)
+                .fixedSize(horizontal: !block && !cardPill, vertical: cardPill)
+                .padding(.horizontal, cardPill ? 12 : (pill ? 16 : 14))
+                .padding(.vertical, cardPill ? 6 : (pill ? 8.5 : 7.5))
+                .frame(minWidth: block ? nil : (inlinePill ? 38 : 44), maxWidth: block ? .infinity : nil,
+                       minHeight: cardPill ? 32 : (inlinePill ? 36 : 44))
                 .foregroundStyle(variant == "solid" ? solidForeground : nonSolidForeground)
                 .background(buttonBackground(variant: variant, colorName: colorName, solidFill: solidFill), in: shape)
                 .overlay {
@@ -147,7 +148,8 @@ struct ButtonPrimitiveView: View {
                         shape.strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
                     }
                 }
-                .contentShape(shape)
+                .frame(minWidth: cardPill ? 44 : nil, minHeight: cardPill ? 44 : nil)
+                .contentShape(Rectangle())
             }
         }
         .buttonStyle(PressFeedback())
