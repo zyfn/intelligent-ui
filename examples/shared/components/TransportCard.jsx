@@ -27,7 +27,7 @@
   const bookingDetails = Array.isArray(ref.bookingDetails)
     ? ref.bookingDetails.map((d) => String(d ?? "").trim()).filter(Boolean).slice(0, 3)
     : [];
-  const cardIsZh = segments.some((s) => {
+  const cardIsZh = localeIsZh || segments.some((s) => {
     const fn = s.from && typeof s.from === "object" ? String(s.from.name || "") : String(s.from || "");
     const tn = s.to && typeof s.to === "object" ? String(s.to.name || "") : String(s.to || "");
     return /[\u4e00-\u9fff]/.test(fn + tn + String(s.details || "") + carrierName);
@@ -67,7 +67,7 @@
   const rawAction = ref.action && typeof ref.action === "object" ? ref.action : null;
   const actionUrl = (rawAction && rawAction.url ? String(rawAction.url).trim() : "") || fallbackBookingUrl;
   const actionLabel = (rawAction && rawAction.label ? String(rawAction.label).trim() : "")
-    || (fallbackBookingUrl ? (cardIsZh ? "查看预订" : "Book") : "");
+    || (actionUrl ? (cardIsZh ? "查看预订" : "Book") : "");
   const actionMsg = (rawAction && rawAction.message ? String(rawAction.message).trim() : "") || (!actionUrl ? actionLabel : "");
   const hasAction = Boolean(actionLabel && (actionUrl || actionMsg));
   const hasFooter = Boolean(hasPrice || hasAction);
@@ -97,12 +97,12 @@
         const dayOffset = typeof to.dayOffset === "number" && to.dayOffset > 0 ? Math.floor(to.dayOffset) : 0;
         const hasTime = Boolean(from.time || to.time);
         const hasDate = Boolean(from.date || to.date);
-        const isZh = /[\u4e00-\u9fff]/.test(String(from.name || "") + String(to.name || "") + String(seg.details || "") + String(from.date || ""));
+        const isZh = localeIsZh || /[\u4e00-\u9fff]/.test(String(from.name || "") + String(to.name || "") + String(seg.details || "") + String(from.date || ""));
         const routeTag = tagLabel(seg.tag, isZh);
         const hasSummary = Boolean(seg.duration || routeTag);
         const dayLabel = dayOffset > 0 ? (isZh ? ("+" + String(dayOffset) + "天") : ("+" + String(dayOffset) + "d")) : "";
         const routeTrack = (
-          <Row layout="track" grow={true} gap="xs" align="center">
+          <Row grow={true} gap="xs" align="center">
             <Icon name="circle" size="xs" color="secondary" />
             <Divider variant="dashed" />
             <Icon name={iconForMode(seg.mode)} size="md" color={colorForMode(seg.mode)} />
@@ -149,7 +149,7 @@
                       {seg.duration ? <Text variant="caption" color="tertiary" textAlign="center">{String(seg.duration)}</Text> : null}
                       {routeTag ? <Badge color="secondary" variant="soft" pill={true}>{routeTag}</Badge> : null}
                     </Col>
-                  ) : null}
+                  ) : <Spacer />}
                   <Col grow={true} align="end" gap="none">
                     {dayLabel ? (
                       <Text variant="micro" color="warning" weight="semibold" textAlign="end">{dayLabel}</Text>
@@ -185,7 +185,7 @@
       ) : null}
       {hasFooter ? <Divider variant="dashed" /> : null}
       {hasFooter ? (
-        <Row layout="actions" justify="between" align="center">
+        <Row justify="between" align="center">
           {hasPrice ? <PriceDisplay price={priceObj} /> : <Spacer />}
           {hasAction ? (
             <Button

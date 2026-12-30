@@ -176,18 +176,27 @@ struct CardPrimitiveView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: alignedFooters ? .infinity : nil, alignment: .topLeading)
-                .background(surfaceFill, in: topShape)
                 .clipShape(topShape)
+                .background {
+                    topShape
+                        .fill(surfaceFill)
+                        .shadow(color: Color.black.opacity(config.tokens.cardShadowOpacity), radius: 6, x: 0, y: 1)
+                }
+                .overlay {
+                    TicketTopSectionShape(cornerRadius: ticketRadius, openSeam: true)
+                        .stroke(borderColor, lineWidth: 0.5)
+                        .allowsHitTesting(false)
+                }
 
                 PrimitiveNodeView(store: store, nodeId: footerId, config: config)
                     .padding(.top, 14)
                     .padding(.bottom, 10)
-                    .padding(.horizontal, CGFloat(config.tokens.spacing.md))
+                    .padding(.horizontal, padding)
                     .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
                     .overlay(alignment: .top) {
                         DashedHorizontalLine()
                             .stroke(
-                                borderColor,
+                                config.tokens.separatorColor.swiftUIColor,
                                 style: StrokeStyle(lineWidth: 1, dash: [3, 3])
                             )
                             .frame(height: 1)
@@ -195,8 +204,17 @@ struct CardPrimitiveView: View {
                             .offset(y: notchRadius - 0.5)
                             .allowsHitTesting(false)
                     }
-                    .background(surfaceFill, in: stubShape)
                     .clipShape(stubShape)
+                    .background {
+                        stubShape
+                            .fill(surfaceFill)
+                            .shadow(color: Color.black.opacity(config.tokens.cardShadowOpacity), radius: 6, x: 0, y: 1)
+                    }
+                    .overlay {
+                        TicketStubBottomShape(cornerRadius: ticketRadius, notchRadius: notchRadius, openSeam: true)
+                            .stroke(borderColor, lineWidth: 0.5)
+                            .allowsHitTesting(false)
+                    }
             }
             .environment(\.iuiCardDepth, nextDepth)
             .frame(maxWidth: .infinity, maxHeight: alignedFooters ? .infinity : nil, alignment: .topLeading)
@@ -237,6 +255,7 @@ struct CardPrimitiveView: View {
                         store: store,
                         childIds: element.children,
                         alignment: .leading,
+                        pinFooter: alignedFooters,
                         config: config
                     )
                     .frame(maxHeight: alignedFooters ? .infinity : nil, alignment: .topLeading)
@@ -246,6 +265,7 @@ struct CardPrimitiveView: View {
             .frame(maxHeight: alignedFooters ? .infinity : nil, alignment: .topLeading)
             .environment(\.iuiCardDepth, nextDepth)
             .frame(maxWidth: .infinity, maxHeight: alignedFooters ? .infinity : nil, alignment: .topLeading)
+            .clipShape(shape)
             .background {
                 switch surfaceMode {
                 case .elevated:
@@ -263,7 +283,6 @@ struct CardPrimitiveView: View {
                     EmptyView()
                 }
             }
-            .clipShape(shape)
             .overlay {
                 if surfaceMode == .elevated {
                     shape
@@ -277,6 +296,10 @@ struct CardPrimitiveView: View {
     private var hasValueFooter: Bool {
         guard let last = element.children.last, let item = store.element(for: last) else { return false }
         if item.type == "button" { return true }
+        if item.type == "row", item.props["justify"]?.stringValue == "between",
+           let trailing = item.children.last, store.element(for: trailing)?.type == "button" {
+            return true
+        }
         return item.type == "text" && (item.props["variant"]?.stringValue ?? "").hasPrefix("number-")
     }
 
@@ -492,6 +515,7 @@ private struct DashedHorizontalLine: Shape {
 
 private struct TicketTopSectionShape: Shape {
     let cornerRadius: CGFloat
+    var openSeam: Bool = false
 
     func path(in rect: CGRect) -> Path {
         let r = min(cornerRadius, rect.width / 2, rect.height)
@@ -512,7 +536,9 @@ private struct TicketTopSectionShape: Shape {
                 delta: .degrees(90)
             )
             path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
-            path.closeSubpath()
+            if !openSeam {
+                path.closeSubpath()
+            }
         }
     }
 }
@@ -520,13 +546,18 @@ private struct TicketTopSectionShape: Shape {
 private struct TicketStubBottomShape: Shape {
     let cornerRadius: CGFloat
     let notchRadius: CGFloat
+    var openSeam: Bool = false
 
     func path(in rect: CGRect) -> Path {
         let n = min(notchRadius, max(0, rect.height / 3))
         let r = min(cornerRadius, rect.width / 2, max(0, rect.height - 2 * n))
         return Path { path in
-            path.move(to: CGPoint(x: rect.minX, y: rect.minY))
-            path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+            if openSeam {
+                path.move(to: CGPoint(x: rect.maxX, y: rect.minY))
+            } else {
+                path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+                path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+            }
             path.addRelativeArc(
                 center: CGPoint(x: rect.maxX, y: rect.minY + n),
                 radius: n,
@@ -554,7 +585,9 @@ private struct TicketStubBottomShape: Shape {
                 startAngle: .degrees(90),
                 delta: .degrees(-180)
             )
-            path.closeSubpath()
+            if !openSeam {
+                path.closeSubpath()
+            }
         }
     }
 }

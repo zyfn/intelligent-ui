@@ -260,14 +260,15 @@ export function renderFormControl<T>(
   }
   const textarea = el.type === "textarea";
   const date = el.type === "date-picker";
+  const clearable = date && p.clearable === true;
   const type = date ? "date" : p.inputType === "email" || p.inputType === "number" ? p.inputType : "text";
-  return h(
+  const inputNode = h(
     textarea ? "textarea" : "input",
     {
       ...common,
       ...data(),
       disabled,
-      style: field,
+      style: clearable ? { ...field, flex: "1 1 auto" } : field,
       "aria-invalid": invalid ? "true" : undefined,
       ...(textarea ? { rows: Math.max(1, Math.floor(number(p.rows, 3))) } : { type }),
       ...(date
@@ -278,4 +279,34 @@ export function renderFormControl<T>(
     },
     textarea && html ? value : null,
   );
+  if (clearable && value && !disabled) {
+    return h(
+      "div",
+      { key: `${key}-wrap`, style: { display: "flex", alignItems: "center", gap: "6px", width: "100%" } },
+      inputNode,
+      h(
+        "button",
+        {
+          key: `${key}-clear`,
+          type: "button",
+          "aria-label": "Clear",
+          ...data([""]),
+          onClick: () => send(""),
+          style: {
+            flex: "0 0 auto",
+            minWidth: "36px",
+            minHeight: "36px",
+            borderRadius: "999px",
+            border: `1px solid ${t.separatorColor}`,
+            background: t.cardSurface,
+            color: t.textSecondary,
+            cursor: "pointer",
+            font: "inherit",
+          },
+        },
+        "×",
+      ),
+    );
+  }
+  return inputNode;
 }

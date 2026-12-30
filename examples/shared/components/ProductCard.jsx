@@ -37,7 +37,7 @@
   const hasImg = imgSrc.startsWith("https://") || imgSrc.startsWith("http://") || (imgSrc.startsWith("/") && !imgSrc.startsWith("//") && !imgSrc.startsWith("/\\"));
   const renderAs = String(ref.renderAs || (imgObj && imgObj.position) || "").trim().toLowerCase();
   const isLeading = hasImg && renderAs === "leading";
-  const isZh = /[\u4e00-\u9fff]/.test(String(resolvedTitle || "") + String(resolvedSubtitle || "") + String(resolvedDescription || ""));
+  const isZh = localeIsZh || /[\u4e00-\u9fff]/.test(String(resolvedTitle || "") + String(resolvedSubtitle || "") + String(resolvedDescription || ""));
 
   const rawPrice = ref.price;
   const priceObj = typeof rawPrice === "number" || typeof rawPrice === "string"
@@ -77,17 +77,17 @@
   const titleBlock = (!isLeading && badgeText) ? (
     <Row justify="between" align="start" gap="sm">
       <Col grow={true}>
-        <Title level={2} maxLines={1} truncate={true}>{String(resolvedTitle || "")}</Title>
+        <Title level={3} maxLines={2} truncate={true}>{String(resolvedTitle || "")}</Title>
       </Col>
       <Badge color="secondary" variant="soft" pill={true}>{badgeText}</Badge>
     </Row>
   ) : (
-    <Title level={2} maxLines={1} truncate={true}>{String(resolvedTitle || "")}</Title>
+    <Title level={3} maxLines={2} truncate={true}>{String(resolvedTitle || "")}</Title>
   );
 
   const infoBlock = (
     <Col gap="sm">
-      <Col gap="sm">
+      <Col gap="xs">
         {titleBlock}
         {resolvedSubtitle ? <Text variant="caption" color="secondary" maxLines={2} truncate={true}>{String(resolvedSubtitle)}</Text> : null}
         {resolvedDescription ? (
@@ -105,7 +105,7 @@
   );
 
   const footerRow = hasFooter ? (
-    <Row layout="actions" justify="between" align="center" gap="sm">
+    <Row justify="between" align="center" gap="sm">
       {hasPrice ? <PriceDisplay price={priceObj} /> : <Spacer />}
       {hasAction ? (
         <Button

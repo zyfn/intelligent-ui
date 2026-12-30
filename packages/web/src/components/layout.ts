@@ -50,6 +50,58 @@ export function stretchGapWrapper(node: VirtualNode | undefined): boolean {
     (node.props.surface === "subtle" || node.props.surface === "elevated");
 }
 
+export function stackItemStyle(placement: string, decorative: boolean): Record<string, unknown> {
+  const [vPos, hPos] = placement.split("-");
+  const pos: Record<string, unknown> = { position: "absolute" };
+  if (vPos === "bottom") pos.bottom = "8px";
+  else if (vPos === "center") pos.top = "50%";
+  else pos.top = "8px";
+  if (hPos === "end") pos.insetInlineEnd = "8px";
+  else if (hPos === "center") pos.left = "50%";
+  else pos.insetInlineStart = "8px";
+  const tx = hPos === "center" ? "-50%" : "0";
+  const ty = vPos === "center" ? "-50%" : "0";
+  if (tx !== "0" || ty !== "0") pos.transform = `translate(${tx}, ${ty})`;
+  if (decorative) pos.pointerEvents = "none";
+  return pos;
+}
+
+export function lineClampStyle(maxLines: PropValue | undefined, truncate: boolean, blockSingle = false): Record<string, unknown> {
+  const rawMax = typeof maxLines === "number" && Number.isFinite(maxLines) ? Math.max(1, Math.floor(maxLines)) : 0;
+  const lines = rawMax > 0 ? rawMax : truncate ? 1 : 0;
+  if (lines === 1) {
+    return {
+      maxWidth: "100%",
+      overflow: "hidden",
+      whiteSpace: "nowrap",
+      textOverflow: "ellipsis",
+      ...(blockSingle ? { display: "block" } : {}),
+    };
+  }
+  if (lines > 1) {
+    return {
+      maxWidth: "100%",
+      overflow: "hidden",
+      display: "-webkit-box",
+      WebkitLineClamp: lines,
+      WebkitBoxOrient: "vertical",
+    };
+  }
+  return {};
+}
+
+export function imageRadiusPx(radiusProp: string, tokens: WebThemeTokens): number {
+  switch (radiusProp) {
+    case "none": return 0;
+    case "sm": return tokens.radiusSmall;
+    case "md": return tokens.radiusMedium;
+    case "lg": return tokens.radiusLarge ?? 10;
+    case "xl": return tokens.radiusXL ?? 12;
+    case "full": return 999;
+    default: return tokens.radiusMedia;
+  }
+}
+
 export function containerStyle(el: VirtualElementNode, tokens: WebThemeTokens, nodeType: (id: number) => string) {
   const background = el.props.surface === "subtle" ? tokens.cardSoftSurface
     : el.props.surface === "elevated" ? tokens.cardSurface : undefined;

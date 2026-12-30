@@ -284,7 +284,7 @@ export function renderMathElement<TNode>(
   tokens: WebThemeTokens
 ): TNode {
   const raw = str(el.props.value).trim();
-  const isBlock = bool(el.props.block, true);
+  const isBlock = bool(el.props.block, false);
   const ast = parseMathLatex(raw);
   const rendered = renderMathAst(ast, isBlock, h, tokens, `${key}-m`);
   const mathFont = '"KaTeX_Main", "STIX Two Math", "Cambria Math", Georgia, serif';
@@ -388,20 +388,31 @@ export function renderMapElement<TNode>(
           const la = num(p[0], NaN);
           const ln = num(p[1], NaN);
           if (validPoint(la, ln)) pts.push([la, ln]);
+        } else if (p && typeof p === "object" && !Array.isArray(p)) {
+          const po = p as Record<string, PropValue>;
+          const la = num(po.lat ?? po.latitude, NaN);
+          const ln = num(po.lng ?? po.lon ?? po.longitude, NaN);
+          if (validPoint(la, ln)) pts.push([la, ln]);
         }
       }
-      const mode = str(r.mode, "walking");
+      const mode = str(r.mode, "line");
       const raw = str(r.color).trim();
       const color = /^#(?:[a-f0-9]{3,4}|[a-f0-9]{6}|[a-f0-9]{8})$/i.test(raw)
         ? raw
-        : tokens.chartPalette[idx % tokens.chartPalette.length] || tokens.accentColor;
+        : tokens.textPrimary;
       return { mode, color, points: pts.length === rawPts.length ? pts : [] };
     })
     .filter((r) => r.points.length >= 2);
 
+  const explicitCenter = Array.isArray(el.props.center) && el.props.center.length >= 2
+    ? [num(el.props.center[0], NaN), num(el.props.center[1], NaN)] as [number, number]
+    : null;
+  const hasCenter = Boolean(explicitCenter && validPoint(explicitCenter[0], explicitCenter[1]));
+
   const allPts: Array<[number, number]> = [
     ...markers.map((m): [number, number] => [m.lat, m.lng]),
     ...routes.flatMap((r) => r.points.map((p): [number, number] => [p[0], p[1]])),
+    ...(markers.length === 0 && routes.length === 0 && hasCenter && explicitCenter ? [explicitCenter] : []),
   ];
 
   const W = 360;

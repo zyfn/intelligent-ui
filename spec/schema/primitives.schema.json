@@ -57,7 +57,7 @@
       "copySemantics": "inline_join",
       "internalProps": ["layout", "grow", "scrollable", "gap", "padding", "border"],
       "props": {
-        "layout": { "type": "enum", "values": ["balanced", "summary", "actions", "strip", "track"] },
+        "layout": { "type": "enum", "values": ["balanced", "summary"] },
         "align": { "type": "enum", "values": ["start", "center", "end", "stretch", "baseline"] },
         "justify": { "type": "enum", "values": ["start", "center", "end", "between", "around", "evenly"] },
         "wrap": { "type": "enum", "values": ["nowrap", "wrap"] },

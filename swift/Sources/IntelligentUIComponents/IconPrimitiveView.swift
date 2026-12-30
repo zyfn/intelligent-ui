@@ -27,7 +27,6 @@ private final class BundledWeatherIconCache: @unchecked Sendable {
 }
 
 struct IconPrimitiveView: View {
-    @Environment(\.iuiConnector) private var connector
     let element: VirtualElementNode
     let config: IntelligentUIRenderConfig
 
@@ -53,10 +52,6 @@ struct IconPrimitiveView: View {
                 .resizable()
                 .scaledToFit()
                 .frame(width: artSize, height: artSize)
-        } else if connector, let symbol = Self.compactSymbol(named: name) {
-            Image(systemName: symbol).resizable().scaledToFit()
-                .frame(width: ptSize, height: ptSize)
-                .foregroundStyle(color)
         } else if Self.weatherIconNames.contains(name), let artwork = Self.bundledWeatherImage(for: name) {
             let artSize = insideTextFlow ? CGFloat(config.tokens.bodySize + 2) : Self.artworkSize(for: sizeToken)
             IUIImageCache.swiftUIImage(artwork)
@@ -77,17 +72,6 @@ struct IconPrimitiveView: View {
         } else {
             // Unknown icon safely returns empty view without error (L11).
             EmptyView()
-        }
-    }
-
-    private static func compactSymbol(named name: String) -> String? {
-        switch name {
-        case "train": "tram.fill"
-        case "plane": "airplane"
-        case "bus": "bus.fill"
-        case "car": "car.fill"
-        case "ship": "ferry.fill"
-        default: nil
         }
     }
 

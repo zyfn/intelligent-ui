@@ -182,7 +182,7 @@ public enum PrimitiveRegistry {
     public static let enumValuesByProp: [String: [String]] = [
         "card.layout": ["media", "split"],
         "col.layout": ["columns"],
-        "row.layout": ["balanced", "summary", "actions", "strip", "track"],
+        "row.layout": ["balanced", "summary"],
         "row.align": ["start", "center", "end", "stretch", "baseline"],
         "row.justify": ["start", "center", "end", "between", "around", "evenly"],
         "row.wrap": ["nowrap", "wrap"],

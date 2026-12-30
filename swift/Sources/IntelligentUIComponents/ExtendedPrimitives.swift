@@ -11,7 +11,26 @@ extension ChartPrimitiveView {
         let dataKey: String
         let label: String
         let color: Color
+        let axisColor: Color
         let axisHint: String?
+
+        init(
+            id: String,
+            type: String,
+            dataKey: String,
+            label: String,
+            color: Color,
+            axisColor: Color? = nil,
+            axisHint: String? = nil
+        ) {
+            self.id = id
+            self.type = type
+            self.dataKey = dataKey
+            self.label = label
+            self.color = color
+            self.axisColor = axisColor ?? color
+            self.axisHint = axisHint
+        }
     }
 
     struct DataPoint: Identifiable {
@@ -387,6 +406,8 @@ extension ChartPrimitiveView {
     ) -> some View {
         let primaryPoints = points.filter { $0.seriesId == dual.primary.id }
         let secondaryPoints = points.filter { $0.seriesId == dual.secondary.id }
+        var seenX = Set<String>()
+        let orderedX = points.compactMap { seenX.insert($0.x).inserted ? $0.x : nil }
         let scale = dual.primaryCeil / max(dual.secondaryCeil, 0.0001)
         let secondaryIsBar = dual.secondary.type == "bar" && dual.primary.type != "bar"
 
@@ -460,6 +481,7 @@ extension ChartPrimitiveView {
             }
         }
         .chartLegend(.hidden)
+        .chartXScale(domain: orderedX)
         .chartYScale(domain: 0...dual.primaryCeil)
         .chartYAxis {
             AxisMarks(position: .leading, values: dual.primaryTicks) { value in
@@ -469,7 +491,7 @@ extension ChartPrimitiveView {
                     if let v = value.as(Double.self) {
                         SwiftUI.Text(formatAxisTick(v))
                             .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(dual.primary.color)
+                            .foregroundStyle(dual.primary.axisColor)
                             .monospacedDigit()
                     }
                 }
@@ -480,14 +502,14 @@ extension ChartPrimitiveView {
                         let secondaryVal = v / scale
                         SwiftUI.Text(formatAxisTick(secondaryVal))
                             .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(dual.secondary.color)
+                            .foregroundStyle(dual.secondary.axisColor)
                             .monospacedDigit()
                     }
                 }
             }
         }
         .chartXAxis {
-            categoricalXAxisMarks(plan: xAxisPlan, totalCategories: xAxisPlan.ticks.count)
+            categoricalXAxisMarks(plan: xAxisPlan, totalCategories: orderedX.count)
         }
         .frame(height: fullscreen ? 360 : (xAxisPlan.angled ? 248 : 216))
     }
@@ -565,26 +587,30 @@ extension ChartPrimitiveView {
         return String(rounded)
     }
 
-    func resolvedPalette() -> [Color] {
-        let fallbackPalette: [Color] = [
-            Color(red: 0.145, green: 0.388, blue: 0.922),
-            Color(red: 0.918, green: 0.443, blue: 0.114),
-            Color(red: 0.086, green: 0.639, blue: 0.290),
-            Color(red: 0.486, green: 0.227, blue: 0.929),
-            Color(red: 0.863, green: 0.196, blue: 0.376),
-            Color(red: 0.055, green: 0.647, blue: 0.914),
+    func resolvedPaletteRGBA() -> [SemanticRGBA] {
+        let fallbackPalette: [SemanticRGBA] = [
+            SemanticRGBA(r: 0.145, g: 0.388, b: 0.922),
+            SemanticRGBA(r: 0.918, g: 0.443, b: 0.114),
+            SemanticRGBA(r: 0.086, g: 0.639, b: 0.290),
+            SemanticRGBA(r: 0.486, g: 0.227, b: 0.929),
+            SemanticRGBA(r: 0.863, g: 0.196, b: 0.376),
+            SemanticRGBA(r: 0.055, g: 0.647, b: 0.914),
         ]
         if config.tokens.chartPalette.isEmpty { return fallbackPalette }
-        var base = config.tokens.chartPalette.map(\.swiftUIColor)
+        var base = config.tokens.chartPalette
         if base.count < 6 {
             base.append(contentsOf: fallbackPalette.dropFirst(base.count))
         }
         return base
     }
 
+    func resolvedPalette() -> [Color] {
+        resolvedPaletteRGBA().map(\.swiftUIColor)
+    }
+
     func parseSeries() -> [SeriesSpec] {
         guard let arr = element.props["series"]?.arrayValue else { return [] }
-        let palette = resolvedPalette()
+        let palette = resolvedPaletteRGBA()
         let defaultType = element.props["type"]?.stringValue ?? "line"
         let distinctTypes = Set(arr.compactMap { $0.objectValue?["type"]?.stringValue ?? defaultType })
         let isMixedTwoSeries = arr.count == 2 && distinctTypes.count == 2 && distinctTypes.contains("line") && distinctTypes.contains("bar")
@@ -596,23 +622,32 @@ extension ChartPrimitiveView {
             let label = obj["label"]?.stringValue ?? dataKey
             let axisHint = (obj["yAxis"]?.stringValue ?? obj["axis"]?.stringValue)?.lowercased()
             let defaultSlot = isMixedTwoSeries ? (type == "line" ? 0 : 1) : idx
-            let color = resolveSeriesColor(obj["color"]?.stringValue, fallback: palette[defaultSlot % palette.count])
-            return SeriesSpec(id: "\(idx):\(type):\(dataKey)", type: type, dataKey: dataKey, label: label, color: color, axisHint: axisHint)
+            let rgba = resolveSeriesRGBA(obj["color"]?.stringValue, fallback: palette[defaultSlot % palette.count])
+            let axisColor = rgba.readableInk(on: config.tokens.cardSurface).swiftUIColor
+            return SeriesSpec(
+                id: "\(idx):\(type):\(dataKey)",
+                type: type,
+                dataKey: dataKey,
+                label: label,
+                color: rgba.swiftUIColor,
+                axisColor: axisColor,
+                axisHint: axisHint
+            )
         }
     }
 
-    func resolveSeriesColor(_ raw: String?, fallback: Color) -> Color {
+    func resolveSeriesRGBA(_ raw: String?, fallback: SemanticRGBA) -> SemanticRGBA {
         guard let raw, !raw.isEmpty else { return fallback }
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if let rgba = SvgPathParser.parseColorRGBA(trimmed) {
-            return Color(red: rgba.r, green: rgba.g, blue: rgba.b, opacity: rgba.a)
+            return SemanticRGBA(r: rgba.r, g: rgba.g, b: rgba.b, a: rgba.a)
         }
         switch trimmed.lowercased() {
-        case "info", "blue", "primary": return Color(red: 0.145, green: 0.388, blue: 0.922)
-        case "warning", "orange": return Color(red: 0.918, green: 0.443, blue: 0.114)
-        case "success", "green": return Color(red: 0.086, green: 0.639, blue: 0.290)
-        case "danger", "red": return Color(red: 0.863, green: 0.196, blue: 0.220)
-        case "discovery", "purple": return Color(red: 0.486, green: 0.227, blue: 0.929)
+        case "info", "blue", "primary": return SemanticRGBA(r: 0.145, g: 0.388, b: 0.922)
+        case "warning", "orange": return SemanticRGBA(r: 0.918, g: 0.443, b: 0.114)
+        case "success", "green": return SemanticRGBA(r: 0.086, g: 0.639, b: 0.290)
+        case "danger", "red": return SemanticRGBA(r: 0.863, g: 0.196, b: 0.220)
+        case "discovery", "purple": return SemanticRGBA(r: 0.486, g: 0.227, b: 0.929)
         default: return fallback
         }
     }

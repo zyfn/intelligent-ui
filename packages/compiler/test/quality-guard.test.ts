@@ -551,7 +551,7 @@ test("Adaptive host layouts remain restricted to trusted composites", () => {
       e instanceof CompilerError && e.code === "INTERNAL_PROP_DISALLOWED");
   }
   const components = { Sample: defineComponent({
-    source: '() => <Card><Row layout="actions"><Text variant="number-md">12</Text><Button label="Open" /></Row></Card>'
+    source: '() => <Card><Row layout="balanced"><Col><Text>A</Text></Col><Col><Text>B</Text></Col><Col><Text>C</Text></Col></Row></Card>'
   }) };
   const {payload}=compileMdx("<Sample />",{...options,components,validateInitialRender:true});
   assert.ok(payload.definitions?.Sample);

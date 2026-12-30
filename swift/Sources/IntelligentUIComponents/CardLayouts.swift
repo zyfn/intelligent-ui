@@ -1,10 +1,6 @@
 import IntelligentUICore
 import SwiftUI
 
-extension EnvironmentValues {
-    @Entry var iuiConnector = false
-}
-
 // Keep opposing labels symmetric even when one wraps. A connector takes a
 // third of the row, while a summary only takes its measured width.
 struct BalancedColumns: Layout {
@@ -69,7 +65,18 @@ struct ValueActionLayout: Layout {
         func fit(_ index: Int, _ size: CGSize) -> CGSize {
             size.width <= width ? size : views[index].sizeThatFits(.init(width: width, height: nil))
         }
-        let (first, last) = frames(width: width, value: fit(0, value), action: fit(1, action))
+        let fittedAction = fit(1, action)
+        var fittedValue = fit(0, value)
+        // If multi-line supporting copy pushes the left column past the button,
+        // let the left column wrap inside the remaining slot before stacking.
+        let sideSlot = width - gap - fittedAction.width
+        if fittedValue.width > sideSlot, sideSlot >= 100 {
+            let wrapped = views[0].sizeThatFits(.init(width: sideSlot, height: nil))
+            if wrapped.width <= sideSlot + 0.5 {
+                fittedValue = wrapped
+            }
+        }
+        let (first, last) = frames(width: width, value: fittedValue, action: fittedAction)
         return (width, first, last)
     }
 
@@ -148,7 +155,10 @@ struct ColumnReadingOrder {
                 let children = cell?.type == "col" ? cell?.children ?? [] : [id]
                 for child in children {
                     let item = store.element(for: child)
-                    if item?.type == "spacer" || item?.props["layout"]?.stringValue == "track" { continue }
+                    let isRouteDividerTrack = item?.type == "row" && (item?.children.contains {
+                        store.element(for: $0)?.type == "divider"
+                    } == true)
+                    if item?.type == "spacer" || isRouteDividerTrack { continue }
                     columns[index].append(child)
                 }
             }

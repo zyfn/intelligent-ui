@@ -67,8 +67,8 @@ test("ProductCard keeps price, photo and actions paired through reverse hydratio
       { type: "open_url", payload: { url: meta.bookingUrl } },
     ],
   });
-  const a = product(h10, "¥899.50/晚~~¥1299~~");
-  const b = product(h2, "¥1280/晚");
+  const a = product(h10, "¥899.50/晚~~¥1,299~~");
+  const b = product(h2, "¥1,280/晚");
   const loading = { text: "pending", actions: [] };
   const pending = { status: "pending" };
   const ui = session({ h1: { status: "resolved", state: { title: "Unused" } }, h10: pending, h2: pending, h3: pending });

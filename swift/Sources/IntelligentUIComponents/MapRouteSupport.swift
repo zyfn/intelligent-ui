@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import IntelligentUICore
 import MapKit
 import SwiftUI
 
@@ -42,8 +43,38 @@ struct MapRouteSpec: Identifiable, Equatable {
     let id: Int
     let group: String?
     let mode: MapRouteMode
+    let color: String?
     let direct: [MapRouteCoord]
     let routing: [MapRouteCoord]
+
+    init(
+        id: Int,
+        group: String?,
+        mode: MapRouteMode,
+        color: String? = nil,
+        direct: [MapRouteCoord],
+        routing: [MapRouteCoord]
+    ) {
+        self.id = id
+        self.group = group
+        self.mode = mode
+        self.color = color
+        self.direct = direct
+        self.routing = routing
+    }
+
+    func resolvedStrokeColor(tokens: ThemeTokens, fallback: Color) -> Color {
+        guard let raw = color, !raw.isEmpty else { return fallback }
+        if let rgba = SvgPathParser.parseColorRGBA(raw) {
+            return Color(red: rgba.r, green: rgba.g, blue: rgba.b, opacity: rgba.a)
+        }
+        switch raw.lowercased() {
+        case "info", "warning", "danger", "success", "discovery", "highlight", "secondary", "tertiary":
+            return tokens.semanticForegroundColor(for: raw.lowercased())
+        default:
+            return fallback
+        }
+    }
 }
 
 struct MapRouteRequest: Equatable {

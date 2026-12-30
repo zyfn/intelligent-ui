@@ -24,7 +24,7 @@ enum ReadingTypography {
         guard !source.contains("`"), !source.contains("://"), !source.contains("](") else { return source }
         guard source.utf8.contains(where: { $0 >= 48 && $0 <= 57 }) || source.contains(" · ") else { return source }
         return spaces.value(for: source) {
-            var out = source.replacingOccurrences(of: " · ", with: "\u{00A0}·\u{00A0}")
+            var out = source.replacingOccurrences(of: " · ", with: "\u{00A0}· ")
             guard let token else { return out }
             let matches = token.matches(in: out, range: NSRange(out.startIndex..., in: out))
             for match in matches.reversed() {

@@ -237,6 +237,7 @@ struct IUIElevatedCardChrome: ViewModifier {
         content
             .padding(resolvedPadding)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .clipShape(shape)
             .background {
                 shape
                     .fill(tokens.cardSurface.swiftUIColor)
@@ -247,7 +248,6 @@ struct IUIElevatedCardChrome: ViewModifier {
                         y: 1
                     )
             }
-            .clipShape(shape)
             .overlay {
                 shape
                     .strokeBorder(tokens.cardBorder.swiftUIColor, lineWidth: 0.5)

@@ -188,7 +188,8 @@ struct SelectPrimitiveView: View {
         let fill = config.tokens.cardSurface.swiftUIColor
         let borderColor = colorScheme == .dark ? Color.white.opacity(0.16) : Color.primary.opacity(0.13)
 
-        let triggerLabel = HStack {
+        let hasSelection = !optimistic.value.isEmpty
+        let triggerLabel = HStack(spacing: 8) {
             SwiftUI.Text(currentLabel)
                 .font(.system(size: CGFloat(config.tokens.bodySize - 0.5)))
                 .foregroundStyle(
@@ -196,68 +197,88 @@ struct SelectPrimitiveView: View {
                         ? config.tokens.semanticForegroundColor(for: "secondary")
                         : config.tokens.semanticForegroundColor(for: "default")
                 )
-            Spacer()
+                .lineLimit(1)
+            Spacer(minLength: 4)
             Image(systemName: searchable ? "magnifyingglass" : "chevron.up.chevron.down")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(config.tokens.semanticForegroundColor(for: "secondary"))
         }
+        .contentShape(Rectangle())
+
+        HStack(spacing: 6) {
+            Group {
+                if searchable {
+                    Button {
+                        searchQuery = ""
+                        isSearchSheetPresented = true
+                    } label: {
+                        triggerLabel
+                    }
+                    .buttonStyle(.plain)
+                    .sheet(isPresented: $isSearchSheetPresented) {
+                        searchablePickerSheet(
+                            options: options,
+                            placeholder: placeholder,
+                            clearable: clearable,
+                            onSelect: { val in
+                                optimistic.applyLocalEdit(val)
+                                if let onChangeCb { response = config.sendEdit(element.id, onChangeCb, .string(val)) }
+                                isSearchSheetPresented = false
+                            }
+                        )
+                    }
+                } else {
+                    Menu {
+                        if clearable {
+                            Button(config.strings.selectClear) {
+                                optimistic.applyLocalEdit("")
+                                if let onChangeCb { response = config.sendEdit(element.id, onChangeCb, .string("")) }
+                            }
+                        }
+                        ForEach(options) { opt in
+                            Button {
+                                optimistic.applyLocalEdit(opt.value)
+                                if let onChangeCb { response = config.sendEdit(element.id, onChangeCb, .string(opt.value)) }
+                            } label: {
+                                if optimistic.value == opt.value {
+                                    Label(opt.label, systemImage: "checkmark")
+                                } else {
+                                    SwiftUI.Text(opt.label)
+                                }
+                            }
+                            .disabled(opt.disabled)
+                        }
+                    } label: {
+                        triggerLabel
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            if clearable && hasSelection {
+                Button {
+                    optimistic.applyLocalEdit("")
+                    if let onChangeCb { response = config.sendEdit(element.id, onChangeCb, .string("")) }
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(config.tokens.semanticForegroundColor(for: "tertiary"))
+                        .frame(width: 28, height: 28)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(config.strings.selectClear)
+            }
+        }
         .padding(.horizontal, 12)
-        .padding(.vertical, 9.5)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         .background(fill, in: shape)
         .overlay {
             shape.strokeBorder(borderColor, lineWidth: 1)
         }
         .contentShape(shape)
-
-        Group {
-            if searchable {
-                Button {
-                    searchQuery = ""
-                    isSearchSheetPresented = true
-                } label: {
-                    triggerLabel
-                }
-                .buttonStyle(.plain)
-                .sheet(isPresented: $isSearchSheetPresented) {
-                    searchablePickerSheet(
-                        options: options,
-                        placeholder: placeholder,
-                        clearable: clearable,
-                        onSelect: { val in
-                            optimistic.applyLocalEdit(val)
-                            if let onChangeCb { response = config.sendEdit(element.id, onChangeCb, .string(val)) }
-                            isSearchSheetPresented = false
-                        }
-                    )
-                }
-            } else {
-                Menu {
-                    if clearable {
-                        Button(config.strings.selectClear) {
-                            optimistic.applyLocalEdit("")
-                            if let onChangeCb { response = config.sendEdit(element.id, onChangeCb, .string("")) }
-                        }
-                    }
-                    ForEach(options) { opt in
-                        Button {
-                            optimistic.applyLocalEdit(opt.value)
-                            if let onChangeCb { response = config.sendEdit(element.id, onChangeCb, .string(opt.value)) }
-                        } label: {
-                            if optimistic.value == opt.value {
-                                Label(opt.label, systemImage: "checkmark")
-                            } else {
-                                SwiftUI.Text(opt.label)
-                            }
-                        }
-                        .disabled(opt.disabled)
-                    }
-                } label: {
-                    triggerLabel
-                }
-                .buttonStyle(.plain)
-            }
-        }
         .disabled(disabled)
+        .opacity(disabled ? 0.45 : 1.0)
         .controlFeedback($optimistic, remote: controlled, response: response) { $0.stringValue }
     }
 
@@ -340,7 +361,7 @@ struct DatePickerPrimitiveView: View {
         let fmt = DateFormatter()
         fmt.calendar = Calendar(identifier: .iso8601)
         fmt.locale = Locale(identifier: "en_US_POSIX")
-        fmt.timeZone = TimeZone(secondsFromGMT: 0)
+        fmt.timeZone = .current
         fmt.dateFormat = "yyyy-MM-dd"
         return fmt
     }()
@@ -441,7 +462,7 @@ struct DatePickerPrimitiveView: View {
                     Image(systemName: "xmark")
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(config.tokens.semanticForegroundColor(for: "tertiary"))
-                        .frame(width: 22, height: 22)
+                        .frame(width: 28, height: 28)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -449,8 +470,7 @@ struct DatePickerPrimitiveView: View {
             }
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 9.5)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         .background(fill, in: shape)
         .overlay {
             shape.strokeBorder(borderColor, lineWidth: isPopoverPresented ? 1.25 : 1)

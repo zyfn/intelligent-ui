@@ -204,10 +204,11 @@ struct MapPrimitiveView: View {
             interactionModes: fullscreen ? .all : [.zoom]
         ) {
             ForEach(routeRequest.routes) { route in
+                let strokeColor = route.resolvedStrokeColor(tokens: config.tokens, fallback: routeColor)
                 let paths = routeResolver.displayPaths(for: route, request: routeRequest)
                 ForEach(paths.indices, id: \.self) { pathIdx in
                     MapPolyline(coordinates: paths[pathIdx].map(\.location))
-                        .stroke(routeColor, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+                        .stroke(strokeColor, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
                 }
             }
             if places.isEmpty {
@@ -664,6 +665,8 @@ struct MapPrimitiveView: View {
             guard let obj = item.objectValue else { return nil }
             let rawGroup = obj["group"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
             let group = (rawGroup?.isEmpty == true) ? nil : rawGroup
+            let rawColor = obj["color"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let color = (rawColor?.isEmpty == true) ? nil : rawColor
             let mode = MapRouteMode(parsing: obj["mode"]?.stringValue ?? obj["route"]?.stringValue)
 
             if let rawPts = obj["points"]?.arrayValue {
@@ -692,7 +695,7 @@ struct MapPrimitiveView: View {
                     routing.append(MapRouteCoord(MapCoordinateTransform.toRoutingWgs84(lat: lat, lng: lng, sourceCRS: crs)))
                 }
                 guard direct.count >= 2 else { return nil }
-                return MapRouteSpec(id: idx, group: group, mode: mode, direct: direct, routing: routing)
+                return MapRouteSpec(id: idx, group: group, mode: mode, color: color, direct: direct, routing: routing)
             }
 
             let scopedPlaces = group.map { g in places.filter { $0.group == g } } ?? places
@@ -701,6 +704,7 @@ struct MapPrimitiveView: View {
                     id: idx,
                     group: group,
                     mode: mode,
+                    color: color,
                     direct: scopedPlaces.map { MapRouteCoord($0.coordinate) },
                     routing: scopedPlaces.map(\.routingCoordinate)
                 )

@@ -27,6 +27,19 @@ private func containerInset(_ element: VirtualElementNode, store: VirtualNodeSto
     return CGFloat(spacing.md)
 }
 
+private struct OptionalRoundedClip: ViewModifier {
+    let enabled: Bool
+    let radius: CGFloat
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content.clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+        } else {
+            content
+        }
+    }
+}
+
 struct RowPrimitiveView: View {
     let store: VirtualNodeStore
     let element: VirtualElementNode
@@ -60,10 +73,9 @@ struct RowPrimitiveView: View {
         Group {
             if scrollable {
                 let spacing = explicitGap ?? CGFloat(config.tokens.spacing.controlToControl)
-                let readOnly = layout == "strip"
                 let rtl = direction == .rightToLeft
                 let tileWidth = Self.stripWidth(viewport: viewport, count: element.children.count, spacing: spacing,
-                                                minimum: readOnly ? 32 : 44)
+                                                minimum: 32)
                 ScrollView(.horizontal, showsIndicators: true) {
                     HStack(alignment: align, spacing: spacing) {
                         ForEach(element.children, id: \.self) { childId in
@@ -118,29 +130,12 @@ struct RowPrimitiveView: View {
                         PrimitiveNodeView(store: store, nodeId: id, config: config)
                     }
                 }
-            } else if layout == "actions", element.children.count == 2, childElements.count == 2, childElements[0].type != "spacer" {
-                ValueActionLayout(gap: explicitGap ?? CGFloat(config.tokens.spacing.sm)) {
-                    PrimitiveNodeView(store: store, nodeId: childElements[0].id, config: config)
-                    PrimitiveNodeView(store: store, nodeId: childElements[1].id, config: config)
-                }
             } else if justify == "between", element.children.count == 2, childElements.count == 2,
                       childElements[1].type == "button", childElements[1].props["block"]?.boolValue != true,
                       ["text", "col", "title"].contains(childElements[0].type) {
-                // Natural-size the value and action as a pair. When they cannot
-                // both fit, retain the value and give the action its own line.
-                let label = PrimitiveNodeView(store: store, nodeId: childElements[0].id, config: config)
-                let action = childElements[1]
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 0) {
-                        label.fixedSize(horizontal: true, vertical: true)
-                        Spacer(minLength: explicitGap ?? CGFloat(config.tokens.spacing.sm))
-                        ButtonPrimitiveView(store: store, element: action, config: config)
-                    }
-                    VStack(alignment: .leading, spacing: CGFloat(config.tokens.spacing.sm)) {
-                        label
-                        ButtonPrimitiveView(store: store, element: action, config: config, forceBlock: true)
-                    }
-                    .environment(\.iuiInsideRow, false)
+                ValueActionLayout(gap: explicitGap ?? CGFloat(config.tokens.spacing.sm)) {
+                    PrimitiveNodeView(store: store, nodeId: childElements[0].id, config: config)
+                    PrimitiveNodeView(store: store, nodeId: childElements[1].id, config: config)
                 }
             } else {
                 AutoSpacedHStack(
@@ -161,7 +156,7 @@ struct RowPrimitiveView: View {
         )
         .fixedSize(horizontal: false, vertical: isStretch)
         .background(surface)
-        .clipShape(RoundedRectangle(cornerRadius: effectiveRadius, style: .continuous))
+        .modifier(OptionalRoundedClip(enabled: clip || effectiveRadius > 0, radius: effectiveRadius))
         .overlay {
             if hasSubtleBorder {
                 RoundedRectangle(cornerRadius: effectiveRadius, style: .continuous)
@@ -169,7 +164,6 @@ struct RowPrimitiveView: View {
                     .allowsHitTesting(false)
             }
         }
-        .environment(\.iuiConnector, layout == "track")
         .environment(\.iuiInsideRow, true)
         .environment(\.iuiInsideStretchRow, isStretch)
     }
@@ -215,7 +209,9 @@ struct ColPrimitiveView: View {
     @Environment(\.iuiInsideScrollableRow) private var insideScrollableRow
 
     var body: some View {
-        let align = mapHorizontalAlignment(element.props["align"]?.stringValue)
+        let rawAlign = element.props["align"]?.stringValue
+        let isStretchAlign = rawAlign == "stretch"
+        let align = mapHorizontalAlignment(rawAlign)
         let justify = element.props["justify"]?.stringValue
         let grow = element.props["grow"]?.boolValue ?? false
         let explicitGap = resolvedLayoutToken(element.props["gap"]?.stringValue, spacing: config.tokens.spacing)
@@ -226,7 +222,7 @@ struct ColPrimitiveView: View {
         let radius = CGFloat(config.tokens.cornerRadius(for: element.props["radius"]?.stringValue))
         let clip = element.props["clip"]?.boolValue ?? false
         let effectiveRadius: CGFloat = (clip || surface != .clear || hasSubtleBorder) ? radius : 0
-        let expandsHorizontally = !insideScrollableRow && (!insideRow || grow || hasSubtleBorder || (surfaceName != nil && surfaceName != "clear"))
+        let expandsHorizontally = isStretchAlign || (!insideScrollableRow && (!insideRow || grow || hasSubtleBorder || (surfaceName != nil && surfaceName != "clear")))
         // In a regular message, a column should continue to hug its content.
         let distribution = (insideCarousel || insideStretchRow) && justify != "start" ? justify : nil
         let stretchesVertically = distribution != nil || insideStretchRow
@@ -268,7 +264,7 @@ struct ColPrimitiveView: View {
             .padding(inset ?? 0)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(surface)
-            .clipShape(RoundedRectangle(cornerRadius: effectiveRadius, style: .continuous))
+            .modifier(OptionalRoundedClip(enabled: clip || effectiveRadius > 0, radius: effectiveRadius))
             .overlay {
                 if hasSubtleBorder {
                     RoundedRectangle(cornerRadius: effectiveRadius, style: .continuous)
@@ -285,6 +281,7 @@ struct ColPrimitiveView: View {
                 alignment: align,
                 justify: distribution,
                 explicitGap: explicitGap,
+                stretchChildren: isStretchAlign,
                 config: config
             )
             .environment(\.iuiInsideRow, false)
@@ -298,7 +295,7 @@ struct ColPrimitiveView: View {
                 alignment: Alignment(horizontal: align, vertical: .top)
             )
             .background(surface)
-            .clipShape(RoundedRectangle(cornerRadius: effectiveRadius, style: .continuous))
+            .modifier(OptionalRoundedClip(enabled: clip || effectiveRadius > 0, radius: effectiveRadius))
             .overlay {
                 if hasSubtleBorder {
                     RoundedRectangle(cornerRadius: effectiveRadius, style: .continuous)

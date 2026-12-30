@@ -87,7 +87,10 @@ struct ButtonPrimitiveView: View {
                 .background(buttonBackground(variant: variant, colorName: colorName, solidFill: solidFill), in: shape)
                 .overlay {
                     if variant == "outline" {
-                        shape.strokeBorder(Color.primary.opacity(0.22), lineWidth: 0.85)
+                        shape.strokeBorder(
+                            colorName == "danger" ? nonSolidForeground.opacity(0.65) : Color.primary.opacity(0.22),
+                            lineWidth: 0.85
+                        )
                     } else if variant == "soft" {
                         shape.strokeBorder(config.tokens.cardBorder.swiftUIColor, lineWidth: 0.5)
                     }
@@ -151,9 +154,12 @@ struct ButtonPrimitiveView: View {
                 .background(buttonBackground(variant: variant, colorName: colorName, solidFill: solidFill), in: shape)
                 .overlay {
                     if variant == "outline" {
-                        shape.strokeBorder(Color.primary.opacity(0.22), lineWidth: 0.85)
+                        shape.strokeBorder(
+                            colorName == "danger" ? nonSolidForeground.opacity(0.65) : Color.primary.opacity(0.22),
+                            lineWidth: 0.85
+                        )
                     } else if variant == "soft" {
-                        shape.strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
+                        shape.strokeBorder(config.tokens.cardBorder.swiftUIColor, lineWidth: 0.5)
                     }
                 }
                 .frame(minWidth: ButtonMetrics.target, minHeight: ButtonMetrics.target)
@@ -183,11 +189,9 @@ struct ButtonPrimitiveView: View {
             return solidFill
         case "soft":
             if colorName == "danger" {
-                return config.tokens.dangerColor.swiftUIColor.opacity(0.12)
+                return config.tokens.dangerColor.swiftUIColor.opacity(0.14)
             }
-            return cardDepth == 0
-                ? config.tokens.cardSurface.swiftUIColor
-                : config.tokens.cardSoftSurface.swiftUIColor
+            return config.tokens.cardSoftSurface.swiftUIColor
         case "outline":
             return cardDepth == 0 ? config.tokens.cardSurface.swiftUIColor : .clear
         default:
@@ -219,8 +223,9 @@ struct PressablePrimitiveView: View {
 
         if insidePressable || disabled || (onClickCb == nil && declarativeAction == nil) {
             content
+                .opacity(disabled ? 0.45 : 1.0)
         } else {
-            Button {
+            let button = Button {
                 if let onClickCb {
                     config.onCallback(onClickCb, [])
                 } else if let declarativeAction,
@@ -232,7 +237,12 @@ struct PressablePrimitiveView: View {
             }
             .buttonStyle(.plain)
             .environment(\.iuiInsidePressable, true)
-            .accessibilityLabel(ariaLabel ?? "")
+
+            if let ariaLabel, !ariaLabel.isEmpty {
+                button.accessibilityLabel(ariaLabel)
+            } else {
+                button
+            }
         }
     }
 }
@@ -340,6 +350,7 @@ struct TextareaPrimitiveView: View {
     }
 
     var body: some View {
+        let placeholder = element.props["placeholder"]?.stringValue ?? ""
         let minRows = max(2, element.props["rows"]?.intValue ?? 3)
         let maxRows = element.props["maxRows"]?.intValue.map { max(minRows, $0) }
         let autoResize = element.props["autoResize"]?.boolValue ?? false
@@ -376,12 +387,22 @@ struct TextareaPrimitiveView: View {
             }
         )
 
-        TextEditor(text: binding)
-            .focused($isFocused)
-            .scrollContentBackground(.hidden)
-            .font(.system(size: CGFloat(config.tokens.bodySize)))
-            .foregroundStyle(config.tokens.semanticForegroundColor(for: "default"))
-            .invalidInput(invalid, config: config)
+        ZStack(alignment: .topLeading) {
+            if optimistic.value.isEmpty && !placeholder.isEmpty {
+                SwiftUI.Text(placeholder)
+                    .font(.system(size: CGFloat(config.tokens.bodySize)))
+                    .foregroundStyle(config.tokens.semanticForegroundColor(for: "tertiary"))
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 8)
+                    .allowsHitTesting(false)
+            }
+            TextEditor(text: binding)
+                .focused($isFocused)
+                .scrollContentBackground(.hidden)
+                .font(.system(size: CGFloat(config.tokens.bodySize)))
+                .foregroundStyle(config.tokens.semanticForegroundColor(for: "default"))
+        }
+        .invalidInput(invalid, config: config)
             .frame(minHeight: autoResize ? targetHeight : minHeight, maxHeight: maxHeight)
             .padding(8)
             .background(fill, in: shape)

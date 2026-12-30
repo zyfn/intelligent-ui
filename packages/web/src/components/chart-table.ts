@@ -1,7 +1,7 @@
 import type { WebRenderConfig } from "./index.js";
 import { contrastingLabel } from "../core/semantic-ink.js";
+import { resolveSemanticColor, type WebThemeTokens } from "../core/index.js";
 import type { PropValue, VirtualElementNode } from "@intelligent-ui/protocol";
-import type { WebThemeTokens } from "../core/index.js";
 
 export type VNodeCreateElement<TNode> = (
   tag: string,
@@ -34,9 +34,16 @@ function safeTextAlign(raw: PropValue | undefined): "left" | "center" | "right" 
 const SAFE_CSS_COLOR_RE =
   /^(?:#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})|rgba?\(\s*[\d.%\s,/]+\)|hsla?\(\s*[\d.%\s,/a-z]+\)|var\(--[a-zA-Z0-9_-]+\)|[a-z]{3,20})$/i;
 
-function safeCssColor(raw: PropValue | undefined, fallback: string): string {
+const SEMANTIC_CHART_COLORS = new Set(["danger", "warning", "success", "info", "discovery", "highlight", "secondary", "tertiary", "primary"]);
+
+function safeCssColor(raw: PropValue | undefined, fallback: string, tokens?: WebThemeTokens): string {
   const s = str(raw).trim();
-  if (!s || !SAFE_CSS_COLOR_RE.test(s)) return fallback;
+  if (!s) return fallback;
+  const lower = s.toLowerCase();
+  if (tokens && SEMANTIC_CHART_COLORS.has(lower)) {
+    return lower === "primary" ? tokens.accentColor : resolveSemanticColor(lower, tokens);
+  }
+  if (!SAFE_CSS_COLOR_RE.test(s)) return fallback;
   return s;
 }
 
@@ -168,44 +175,50 @@ function scalar(value: PropValue | undefined): number | undefined {
 function chartValues<TNode>(
   rows: Record<string, PropValue>[], series: ChartSeriesDef[], xAxis: string,
   prefix: string, suffix: string, id: number, h: VNodeCreateElement<TNode>, tokens: WebThemeTokens,
-  labels: WebRenderConfig["chartLabels"], plot: TNode,
-): TNode {
-  if (!rows.length || !series.length) return plot;
+  labels: WebRenderConfig["chartLabels"],
+): TNode | null {
+  if (!rows.length || !series.length) return null;
   const show = (labels?.view ?? "View data") + " (" + rows.length + ")";
   let missing = false;
+  const cellPad = "6px 0";
   const category = {
     position: "sticky", insetInlineStart: 0, background: tokens.cardSurface, textAlign: "start",
-    maxWidth: "8em", whiteSpace: "normal", overflowWrap: "anywhere", fontWeight: 500, paddingBlock: "6px",
+    maxWidth: "8em", whiteSpace: "normal", overflowWrap: "anywhere", fontWeight: 500, padding: cellPad,
   };
   const currency = /^\p{Sc}$/u.test(prefix);
   const body = rows.map((row, index) =>
-    h("tr", { key: index },
+    h("tr", { key: index, style: { borderTop: `0.5px solid ${tokens.tableGridColor}` } },
       h("th", { scope: "row", style: category }, str(row[xAxis], String(index + 1)) || "—"),
       ...series.map((field, offset) => {
         const value = scalar(row[field.dataKey]);
         if (value === undefined) {
           missing = true;
-          return h("td", { key: offset }, "—");
+          return h("td", { key: offset, style: { padding: cellPad } }, "—");
         }
         const digits = String(Math.abs(value));
         const amount = currency && /^\d+\.\d$/.test(digits) ? digits + "0" : digits;
-        return h("td", { key: offset }, (value < 0 ? "−" : "") + prefix + amount + suffix);
+        return h("td", { key: offset, style: { padding: cellPad } }, (value < 0 ? "−" : "") + prefix + amount + suffix);
       }),
     )
   );
   return h("details", { key: "values", "data-iui": "chart-values", "data-chart-id": String(id),
-    style: { minWidth: 0, fontSize: tokens.captionSize + "px" } },
+    style: { minWidth: 0, fontSize: `${tokens.microSize + 1}px`, color: tokens.textSecondary } },
     h("summary", {
-      title: show, "aria-label": show,
-      style: { display: "block", listStyle: "none", cursor: "pointer", minHeight: "44px" },
-    }, plot),
-    h("div", { style: { maxHeight: "20em", overflow: "auto", overscrollBehavior: "contain" },
+      style: {
+        cursor: "pointer",
+        color: tokens.textTertiary,
+        fontWeight: 500,
+        padding: "4px 0",
+        userSelect: "none",
+      },
+    }, show),
+    h("div", { style: { marginTop: "6px", maxHeight: "20em", overflow: "auto", overscrollBehavior: "contain" },
       tabIndex: 0, role: "region", "aria-label": labels?.data ?? "Chart data" },
-      h("table", { style: { borderSpacing: "10px 0", width: "100%", textAlign: "end",
+      h("table", { style: { borderCollapse: "collapse", width: "100%", textAlign: "end",
         fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", background: tokens.cardSurface } },
-        h("thead", { style: { position: "sticky", top: 0, zIndex: 1, background: tokens.cardSurface } },
-          h("tr", {}, h("th", { scope: "col", style: category }, labels?.category ?? "Category"),
-            ...series.map((field,i) => h("th", { key: i, scope: "col" }, field.label)))),
+        h("thead", { style: { position: "sticky", top: 0, zIndex: 1, background: tokens.tableHeaderSurface, borderBottom: `0.5px solid ${tokens.tableGridColor}` } },
+          h("tr", {}, h("th", { scope: "col", style: { ...category, background: tokens.tableHeaderSurface } }, labels?.category ?? "Category"),
+            ...series.map((field,i) => h("th", { key: i, scope: "col", style: { padding: "6px 0 6px 10px" } }, field.label)))),
         h("tbody", {}, ...body))),
     missing ? h("div", { style: { color: tokens.textSecondary, paddingTop: "6px" } },
       labels?.missing ?? "A dash means no value. Zeros are shown explicitly.") : null);
@@ -271,7 +284,7 @@ export function renderChartElement<TNode>(
     type: str(s.type, "bar").toLowerCase(),
     dataKey: str(s.dataKey),
     label: str(s.label, str(s.dataKey)),
-    color: safeCssColor(s.color, palette[idx % palette.length] ?? tokens.accentColor),
+    color: safeCssColor(s.color, palette[idx % palette.length] ?? tokens.accentColor, tokens),
   }));
 
   const types = series.map((s) => s.type);
@@ -814,8 +827,8 @@ export function renderChartElement<TNode>(
         gap: "8px",
       },
     },
-    chartValues(data, series, xAxis, prefix, suffix, el.id, h, tokens, labels,
-      h("div", { style: { display: "flex", flexDirection: "column", gap: "8px", minWidth: 0 } },
-        legend, ...contentNodes)),
+    legend,
+    ...contentNodes,
+    chartValues(data, series, xAxis, prefix, suffix, el.id, h, tokens, labels),
   );
 }

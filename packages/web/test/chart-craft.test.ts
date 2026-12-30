@@ -108,10 +108,12 @@ test("The expandable table preserves repeated categories, raw precision, negativ
     { x: "<label>", y: null },
     { x: "fourth", y: 1.000025, hidden: "unplotted property" },
   ]);
-  const details = html.slice(html.indexOf("<details"));
+  const detailsStart = html.indexOf("<details");
+  const svgEnd = html.indexOf("</svg>");
+  assert.ok(svgEnd > 0 && svgEnd < detailsStart, "Chart SVG must sit outside <details><summary> so interaction and a11y stay intact");
+  const details = html.slice(detailsStart);
   assert.match(details, /data-iui="chart-values"/);
-  assert.match(details, /<summary[^>]*aria-label="View data \(4\)"[^>]*><div/);
-  assert.doesNotMatch(details, />View data \(4\)</);
+  assert.match(details, /<summary[^>]*>View data \(4\)<\/summary>/);
   assert.match(details, /<\/summary>.*<table/s);
   assert.equal((details.match(/scope="row"/g) ?? []).length, 4);
   for (const ink of ["¥0", "−¥73.50", "¥1.000025", "—", "&lt;label&gt;", "A dash means no value."]) {

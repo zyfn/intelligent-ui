@@ -79,6 +79,7 @@ const STRUCTURED_PROP_SHAPES: Readonly<Record<string, string>> = {
   "radio-group.options": "options=[{ value, label, disabled? }]",
   "tabs.options": "options=[{ value, label, disabled? }]",
   "select.options": "options=[{ value, label, disabled? }]",
+  "slider.marks": "marks?: (number | string | { value, label? })[]",
   "image.aspectRatio": "aspectRatio: number",
   "icon.name": "name: string (Lucide kebab-case)",
   "date-picker.value": 'value: "YYYY-MM-DD"',
@@ -86,11 +87,11 @@ const STRUCTURED_PROP_SHAPES: Readonly<Record<string, string>> = {
   "date-picker.min": 'min: "YYYY-MM-DD"',
   "date-picker.max": 'max: "YYYY-MM-DD"',
   "chart.data": "data=[{ [xAxis]: string|number, [dataKey]: number }]",
-  "chart.series": 'series=[{ type: "line"|"bar"|"area"|"pie"|"scatter", dataKey, label?, color? }]',
+  "chart.series": 'series=[{ type: "line"|"bar"|"area"|"pie"|"scatter", dataKey, label?, color?, yAxis?: "left"|"right" }]',
   "map.markers": "markers=[{ id, lat, lng, title, subtitle?, group? }]",
-  "map.routes": 'routes=[{ points?: [[lat, lng], ...], mode?: "walking"|"driving"|"line", group?, color? }]',
+  "map.routes": 'routes=[{ points?: [[lat, lng], ...], mode?: "line"|"walking"|"driving" (default "line"), group?, color? }]',
   "map.center": "center=[lat, lng]",
-  "svg.elements": `elements (tags: ${[...SVG_ALLOWED_TAGS].join(", ")})`,
+  "svg.elements": `elements=[{ tag, ...attrs }] (tags: ${[...SVG_ALLOWED_TAGS].filter((t) => t !== "g").join(", ")}; use JSX <g> for grouping)`,
   "timeline.items": "items=[{ time?, step?, title, subtitle?, description?, tags?: string[] }]",
 };
 
@@ -102,14 +103,14 @@ const PRIMITIVE_DESCRIPTIONS: Readonly<Record<string, string>> = {
   chart: "Native chart for a pattern or trend. Use named numeric series, consistent units and real observations. Leave missing samples absent.",
   map: "Interactive map. Use supplied coordinates and CRS. Use pins alone when route geometry is unknown.",
   svg: "Script-free inline vector graphic",
-  math: "LaTeX math (inline `$...$` and display `$$...$$` also work in Markdown)",
+  math: "LaTeX math (default inline block=false; inline `$...$` and display `$$...$$` also work in Markdown)",
   timeline: "Chronological or numbered step sequence",
   grid: "Equal-width grid (sm=3 cols, md=2 cols, lg=1 col). Counts are approximate. Pair comparable items that also read well stacked.",
   carousel: "Horizontal swipeable strip of sibling cards",
   table: "Data table (Markdown pipe tables also compile to <Table>). Put row names first and right-align measures. Omit redundant prose.",
   row: "Horizontal flex layout. Best for a short label and value. Keep an amount, currency and unit together.",
   col: "Vertical flex layout. Keep an image and its caption in the same column.",
-  stack: "Overlay container (children must be <StackItem>)",
+  stack: "Overlay container (place base content first, then <StackItem> overlays)",
   "stack-item": "Positioned overlay layer inside <Stack>",
   spacer: "Flexible gap filler inside <Row>",
   card: "Bounded container surface (never nest). Reserve for an independent entity or task. Leave ordinary prose unboxed.",
@@ -156,6 +157,8 @@ function formatPrimitiveLine(p: PrimitiveSpec, includeInteractiveForms: boolean)
   const hiddenProps = new Set<string>(["key", ...(p.internalProps ?? [])]);
   if (!includeInteractiveForms) {
     hiddenProps.add("onClick");
+    hiddenProps.add("onChange");
+    hiddenProps.add("onMarkerClick");
   }
 
   const formattedProps: string[] = [];

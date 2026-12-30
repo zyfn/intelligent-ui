@@ -686,7 +686,8 @@ func flagshipVisualCraftTokensAndPrimitives() throws {
     #expect(light.numberLgSize == 28 && light.numberMdSize == 21 && light.radiusCard == 20 && light.radiusTable == 20)
     #expect([light.spacing.xs, light.spacing.sm, light.spacing.md, light.spacing.lg, light.spacing.xl] == [4, 8, 12, 16, 24])
     #expect(light.spacing.bodyLineSpacing == 6 && abs(light.cardShadowOpacity - 0.025) < 0.001)
-    #expect(abs(dark.cardSurface.r - 0.1412) < 0.002 && abs(dark.cardSoftSurface.r - 0.1216) < 0.002)
+    #expect(abs(dark.cardSurface.r - 0.1412) < 0.002 && abs(dark.cardSoftSurface.r - 0.1843) < 0.002)
+    #expect(dark.cardSoftSurface.r > dark.cardSurface.r + 0.03)
     #expect(abs(dark.tableHeaderSurface.r - 0.2000) < 0.002 && abs(dark.cardBorder.r - 0.2039) < 0.002)
 
     // 2. Hairline-separated full-width ghost link rows (FollowUp pattern) stay compact with 0 extra divider gap

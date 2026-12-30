@@ -29,7 +29,7 @@ const WEATHER_ACCENT_COLORS: Readonly<Record<string, string>> = {
 };
 
 const ICON_SIZE_PX: Readonly<Record<string, number>> = {
-  xs: 12,
+  xs: 8,
   sm: 14,
   md: 18,
   lg: 24,
@@ -134,7 +134,8 @@ export function renderIconElement<TNode>(
 ): TNode {
   const iconName = str(el.props.name).trim();
   const sizeToken = str(el.props.size, "md");
-  const sizePx = ICON_SIZE_PX[sizeToken] ?? 18;
+  const isWeatherHero = sizeToken === "lg" && Boolean(WEATHER_ACCENT_COLORS[iconName]);
+  const sizePx = isWeatherHero ? 36 : (ICON_SIZE_PX[sizeToken] ?? 18);
   const explicitColor = str(el.props.color);
   const resolvedColor =
     (!explicitColor || explicitColor === "default") && WEATHER_ACCENT_COLORS[iconName]

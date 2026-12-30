@@ -1141,7 +1141,7 @@ test("P0-5 & P1-12: model-catalog baseUrl SSRF/key-exfil guard, Playground scrip
   assert.equal(resolvedButtons[0]?.props.action?.payload?.url, "https://book.example/fs");
   assert.equal(resolvedButtons[1]?.props.action?.payload?.url, "https://book.example/mu5101");
   const resolvedMd = asyncStore.exportMarkdown();
-  assert.ok(resolvedMd.includes("西子湖四季酒店") && resolvedMd.includes("Four Seasons") && resolvedMd.includes("2680"));
+  assert.ok(resolvedMd.includes("西子湖四季酒店") && resolvedMd.includes("Four Seasons") && resolvedMd.includes("2,680"));
   assert.ok(resolvedMd.includes("东方航空") && resolvedMd.includes("含 20kg 托运行李"));
 });
 

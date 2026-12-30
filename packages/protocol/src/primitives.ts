@@ -91,7 +91,7 @@ export const PRIMITIVES: readonly PrimitiveSpec[] = [
     allowedProps: ["layout", "align", "justify", "wrap", "grow", "scrollable", "gap", "padding", "border", "surface", "radius", "clip", "key"],
     internalProps: ["layout", "grow", "scrollable", "gap", "padding", "border"],
     enumProps: {
-      layout: ["balanced", "summary", "actions", "strip", "track"],
+      layout: ["balanced", "summary"],
       align: ["start", "center", "end", "stretch", "baseline"],
       justify: ["start", "center", "end", "between", "around", "evenly"],
       wrap: ["nowrap", "wrap"],

@@ -8,6 +8,7 @@ struct AutoSpacedVStack: View {
     var justify: String? = nil
     var pinFooter: Bool = false
     var explicitGap: CGFloat? = nil
+    var stretchChildren: Bool = false
     let config: IntelligentUIRenderConfig
 
     @Environment(\.iuiInsideGrid) private var insideGrid
@@ -34,6 +35,7 @@ struct AutoSpacedVStack: View {
                 if hasFooter && idx == childIds.count - 1 {
                     Spacer(minLength: max(8, topGap))
                     PrimitiveNodeView(store: store, nodeId: childId, config: config)
+                        .frame(maxWidth: stretchChildren ? .infinity : nil, alignment: Alignment(horizontal: alignment, vertical: .center))
                         .transition(.opacity)
                 } else {
                     // Keep contextual gaps as a minimum and distribute only
@@ -43,6 +45,7 @@ struct AutoSpacedVStack: View {
                         if justify == "around" { Spacer(minLength: 0) }
                     }
                     PrimitiveNodeView(store: store, nodeId: childId, config: config)
+                        .frame(maxWidth: stretchChildren ? .infinity : nil, alignment: Alignment(horizontal: alignment, vertical: .center))
                         .padding(.top, topGap)
                         .transition(.opacity)
                 }
@@ -159,6 +162,7 @@ struct AutoSpacedHStack: View {
                     let leadingGap = gaps[idx]
                     if idx > 0 && useSpacers {
                         Spacer(minLength: leadingGap)
+                        if justify == "around" { Spacer(minLength: 0) }
                     }
                     PrimitiveNodeView(store: store, nodeId: childId, config: config)
                         .padding(.leading, useSpacers ? 0 : leadingGap)

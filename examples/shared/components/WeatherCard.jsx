@@ -139,30 +139,31 @@
   if (includeRange) summaryParts.push(shownRange);
   if (rawHumidity != null && String(rawHumidity).trim()) {
     const humidity = String(rawHumidity).trim();
-    const humidNumber = /^\d+(?:\.\d+)?%?$/.test(humidity);
-    if (!humidNumber || parseNum(humidity) <= 100) {
-      summaryParts.push(humidNumber ? (isZh ? "湿度 " : "Humidity ") + humidity.replace(/%$/, "") + "%" : humidity);
+    if (!/^-+%?$/.test(humidity)) {
+      const humidNumber = /^\d+(?:\.\d+)?%?$/.test(humidity);
+      if (!humidNumber || parseNum(humidity) <= 100) {
+        summaryParts.push(humidNumber ? (isZh ? "湿度 " : "Humidity ") + humidity.replace(/%$/, "") + "%" : humidity);
+      }
     }
   }
   if (rawWind != null && String(rawWind).trim()) {
     const wind = String(rawWind).trim();
-    summaryParts.push(ref.wind === undefined && /^\d+(?:\.\d+)?$/.test(wind)
-      ? (isZh ? "风速 " : "Wind ") + wind + " km/h" : wind);
+    if (!/^--/.test(wind)) {
+      summaryParts.push(ref.wind === undefined && /^\d+(?:\.\d+)?$/.test(wind)
+        ? (isZh ? "风速 " : "Wind ") + wind + " km/h" : wind);
+    }
   }
   const summaryLine = summaryParts.join(" · ");
   const headerDate = formatHeaderDate(rawDate);
   const heroIcon = weatherIcon(displayCondition || rawCondition, fallbackCond);
   const timeline = showHourly ? hourly : daily;
-  const hasRain = timeline.some(t => formatRainProb(t.rainProb !== undefined ? t.rainProb : t.precip));
   const forecastTitle = showHourly
     ? (isZh ? "逐小时" : "Hourly")
     : (isZh ? String(daily.length) + " 日预报" : String(daily.length) + "-day forecast");
-  const guide = [];
-  if (showDaily) guide.push(isZh ? "最高 / 最低" : "High / low");
-  if (hasRain) guide.push(isZh ? "降水 ≥20%" : "Rain ≥20%");
+  const guide = showDaily ? [isZh ? "最高 / 最低" : "High / low"] : [];
 
   const strip = showHourly || showDaily ? (
-    <Row layout="strip" scrollable={true} align="stretch" gap="xs">
+    <Row scrollable={true} align="stretch" gap="xs">
       {timeline.map((sample, idx) => {
         const title = showHourly ? shortHour(sample.time || sample.label) : shortDay(sample.day || sample.label);
         const current = sample.temp !== undefined ? sample.temp : sample.tempC;
@@ -187,10 +188,12 @@
       <Col gap="xs">
         <Row justify="between" align="center" gap="md">
           <Col grow={true} gap="xs">
-            <Row align="baseline" gap="xs" wrap="wrap">
-              <Text variant="caption" weight="semibold">{city}</Text>
-              {headerDate ? <Text variant="micro" color="secondary">{headerDate}</Text> : null}
-            </Row>
+            {(city || headerDate) ? (
+              <Row align="baseline" gap="xs" wrap="wrap">
+                {city ? <Title level={3} maxLines={1} truncate={true}>{city}</Title> : null}
+                {headerDate ? <Text variant="micro" color="secondary">{headerDate}</Text> : null}
+              </Row>
+            ) : null}
             {shownTemp ? <Text variant="number-lg" tabularNums={true}>{shownTemp}</Text> : null}
           </Col>
           <Icon name={heroIcon} size="lg" color="default" />
