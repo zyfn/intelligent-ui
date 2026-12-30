@@ -164,6 +164,11 @@ export const photographic = [
 // Stress material for second-pass inspection. Keep the original feed and
 // fourteen streaming sequences comparable across revisions.
 export const diagnostics = [
+  {id:"six-lines",label:"通用六行加载",mdx:'<Card><Loading variant="skeleton" lines={6} /></Card>'},
+  // Thirteen legs exceed the resolver budget. The route must remain
+  // comprehensible without a network request or a fabricated road.
+  {id:"unverified",label:"超出路线查询上限",mdx:'<Map crs="gcj02" routes={[{mode:"walking",points:' +
+    JSON.stringify(Array.from({length:14}, (_,i)=>[30.259-i*0.001,120.154-i*0.001])) + '}]} />'},
   {id:"route-only",label:"只有轨迹的地图",mdx:'<Map crs="gcj02" routes={[{mode:"line",points:[[30.259,120.154],[30.254,120.147],[30.245,120.146]]}]} />'},
   {id:"nearby",label:"重叠站点与分组",mdx:`## 同一栋楼，上午和下午各去一次
 

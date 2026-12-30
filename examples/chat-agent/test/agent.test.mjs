@@ -1561,3 +1561,15 @@ test("All local starters run in the right scenario and the two room photos resol
   assert.ok(html.includes('src="/media/lakeside.jpg"') && html.includes('src="/media/courtyard.jpg"'));
   assert.ok(!html.includes("gallery.intelligent-ui.local"));
 });
+
+test("Custom HTML serialization keeps field defaults and localizes accessible chart data", async () => {
+  const { renderInteractivePlaygroundHtml } = await import("../playground-renderer.mjs");
+  const { payload } = compileMdx(
+    '<Textarea defaultValue="a & b" />\n\n<Chart data={[{x:"A",v:3}]} xAxis="x" series={[{type:"bar",dataKey:"v"}]} />',
+    {programId:"html-fields", fallbackMarkdown:"", validateInitialRender:true}
+  );
+  const html = renderInteractivePlaygroundHtml(renderPayloadToStore(payload).store, false, "zh-CN");
+  assert.match(html, /<textarea[^>]*>a &amp; b<\/textarea>/);
+  assert.match(html, /查看数据 \(1\)/);
+  assert.doesNotMatch(html, /View data/);
+});
