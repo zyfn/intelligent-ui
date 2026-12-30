@@ -139,6 +139,8 @@ IntelligentUIView(payload: payload) { action in
 }
 ```
 
+Value-type image loaders may provide a stable `imageCacheScope` UUID to reuse decoded images when the host recreates views or render configurations. Choose a separate UUID for each account or credential scope. The default keeps independent value loaders isolated.
+
 ---
 
 ## Try Locally
@@ -160,6 +162,8 @@ node scripts/verify.mjs && npm run test:agent   # Cross-language gates & tests
 | [Generate and review UI](evals/README.md) from a natural-language brief | `npm run eval` |
 
 The agent running the generative evaluation authors the drafts and reviews the rendered results. The separate reference chat scripts exercise IUIChat.
+
+For opt-in performance checks, the [rendering lab](tools/lab/README.md) runs fixed streams, chat interactions and native captures in an isolated test host. Start with `npm run lab -- --node --out .derived-lab/run-a` for a simulator-free replay. Each run needs a fresh output directory.
 
 [Evaluation guide](docs/evaluation.md) · [Compiler goldens](packages/compiler/test/eval-corpus.test.ts) · [Agent cases](scripts/eval/cases.mjs) · [Paired reference answers](scripts/eval/references.mjs)
 
