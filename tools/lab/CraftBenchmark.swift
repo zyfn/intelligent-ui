@@ -53,8 +53,8 @@ struct CraftBenchmark: Encodable {
     let streamFrames: Int
     let inputEvents: Int
     let controlPublications: Int
-    let historyBody: Int
-    let liveBody: Int
+    let historyRowSubmissions: Int
+    let liveRowSubmissions: Int
     let historyPublishes: Int
     let terminalValue: Double?
     let terminalGeneration: Int
@@ -66,8 +66,18 @@ struct CraftBenchmark: Encodable {
     let frameIntervals: [Double]
 }
 
-// The production transcript stack, message rows, session model and stream-event
-// handler are shared with IUIChat. There is no network, composer or toolbar.
+/// Measure row submissions at the Equatable boundary. Descendant SwiftUI
+/// invalidations are separate and do not require patching the chat source.
+@MainActor
+private struct MeasuredRow: View, Equatable {
+    let row: ChatMessageSurfaceView
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.row == rhs.row }
+    var body: some View {
+        let _ = CraftCounters.record(row.message.id)
+        row
+    }
+}
+
 @MainActor
 private struct Transcript: View {
     @ObservedObject var model: ChatViewModel
@@ -76,8 +86,8 @@ private struct Transcript: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
                 ForEach(model.activeSession?.messages ?? []) { message in
-                    ChatMessageSurfaceView(message: message, assistantUsesBubbles: true,
-                                           viewModel: model, hostContext: context)
+                    MeasuredRow(row: ChatMessageSurfaceView(message: message, assistantUsesBubbles: true,
+                                                           viewModel: model, hostContext: context))
                         .equatable()
                         .id(message.id)
                 }
@@ -353,7 +363,7 @@ extension IUIGallerySnapshotTests {
             gapsOver33ms:sampler.intervals.filter { $0 > 33.34 }.count, maxFramesPerSecond:window.screen.maximumFramesPerSecond,
             transcriptCount:history.count+2,loadedHistory:loadedHistory,streamFrames:frames.count,inputEvents:dispatched,
             controlPublications:outcomes,
-            historyBody:CraftCounters.history,liveBody:CraftCounters.live,historyPublishes:publishes,
+            historyRowSubmissions:CraftCounters.history,liveRowSubmissions:CraftCounters.live,historyPublishes:publishes,
             terminalValue:control("slider",in:controlRuntime.store)?.props["value"]?.numberValue,
             terminalGeneration:liveRuntime.store.generation,expectedGeneration:expected,
             startRSSMiB:firstRSS,peakRSSMiB:max(peak,residentMiB()),finishRSSMiB:residentMiB(),
