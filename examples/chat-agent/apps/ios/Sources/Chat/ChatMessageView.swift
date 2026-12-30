@@ -12,52 +12,149 @@ struct ChatMessageView: View {
     @State private var sourcePreview: MessageSourcePreview?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        Group {
             if message.role == "user" {
-                HStack(alignment: .top) {
-                    Spacer(minLength: 52)
-                    Text(message.content)
-                        .font(.body).foregroundStyle(.white)
-                        .padding(.horizontal, 16).padding(.vertical, 12)
-                        .background(Color(white: 0.14), in: UnevenRoundedRectangle(
-                            topLeadingRadius: 20, bottomLeadingRadius: 20,
-                            bottomTrailingRadius: 6, topTrailingRadius: 20))
-                }
-            } else {
-                Group {
-                    if let program = message.uiProgram {
-                        IntelligentUIView(payload: program, strings: .chinese, baseURL: baseURL, onAction: action)
-                    } else {
-                        let text = streaming ? ChatStreamPreview.prefix(message.content) : message.content
-                        if text.isEmpty && streaming { Text("正在思考···").foregroundStyle(.secondary) }
-                        else { Markdown(text).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled) }
+                VStack(alignment: .trailing, spacing: 6) {
+                    if let date = (try? Date(message.createdAt, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
+                        ?? (try? Date(message.createdAt, strategy: .iso8601)) {
+                        Text(verbatim: date.formatted(.dateTime.locale(Locale(identifier: "zh_CN"))
+                            .weekday(.wide).hour(.twoDigits(amPM: .omitted)).minute(.twoDigits)))
+                            .font(.subheadline)
+                            .padding(.trailing, 20)
+                    }
+                    BubbleRow(outgoing: true) {
+                        Text(message.content)
+                            .lineSpacing(5)
+                            .foregroundStyle(.white)
+                            .textSelection(.enabled)
                     }
                 }
-                .padding(assistantUsesBubbles ? 14 : 0)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color(.secondarySystemBackground).opacity(assistantUsesBubbles ? 1 : 0), in: RoundedRectangle(cornerRadius: 16))
-            }
-            if !streaming && message.role == "assistant" && (!message.content.isEmpty || message.uiProgram != nil) {
-                HStack {
-                    Spacer()
-                    Menu {
-                        Button("复制消息", systemImage: "doc.on.doc") { UIPasteboard.general.string = displayText }
-                        Button("查看消息源码", systemImage: "chevron.left.forwardslash.chevron.right") {
-                            sourcePreview = MessageSourcePreview(source: message.content)
-                        }.disabled(message.content.isEmpty)
-                    } label: { Image(systemName: "ellipsis").padding(10).contentShape(Rectangle()) }
-                    .foregroundStyle(.secondary).accessibilityLabel("消息操作")
+            } else if let program = message.uiProgram {
+                ProgramReply(payload: program, bubbles: assistantUsesBubbles, baseURL: baseURL, action: action)
+                    .id(program.programId)
+            } else {
+                let text = streaming ? ChatStreamPreview.prefix(message.content) : message.content
+                BubbleRow(enabled: assistantUsesBubbles) {
+                    if text.isEmpty && streaming {
+                        Text("正在思考…").foregroundStyle(.secondary)
+                    } else {
+                        Markdown(text).textSelection(.enabled)
+                    }
                 }
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .contextMenu {
-            if !streaming { Button("复制消息", systemImage: "doc.on.doc") { UIPasteboard.general.string = displayText } }
+            if !streaming {
+                Button("复制消息", systemImage: "doc.on.doc") { UIPasteboard.general.string = displayText }
+                if message.role == "assistant" {
+                    Button("查看消息源码", systemImage: "chevron.left.forwardslash.chevron.right") {
+                        sourcePreview = MessageSourcePreview(source: message.content)
+                    }
+                }
+            }
         }
         .sheet(item: $sourcePreview) { preview in MessageSourceView(source: preview.source) }
     }
 
     private var displayText: String {
         message.uiProgram?.fallbackMarkdown.isEmpty == false ? (message.uiProgram?.fallbackMarkdown ?? "") : message.content
+    }
+}
+
+private struct BubbleRow<Content: View>: View {
+    var outgoing = false
+    var enabled = true
+    @ViewBuilder let content: () -> Content
+    @Environment(\.colorScheme) private var scheme
+
+    private var fill: Color {
+        if outgoing { return .black }
+        return scheme == .dark ? Color(.secondarySystemBackground) : Color(red: 0.917, green: 0.92, blue: 0.93)
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 0) {
+            if outgoing { Spacer(minLength: 58) }
+            content()
+                .padding(.horizontal, enabled ? (outgoing ? 18 : 15) : 0)
+                .padding(.vertical, enabled ? 14 : 0)
+                .background(enabled ? fill : .clear, in: RoundedRectangle(cornerRadius: 23, style: .continuous))
+                .overlay(alignment: .bottomTrailing) {
+                    if outgoing {
+                        ZStack {
+                            Circle().frame(width: 11, height: 11)
+                            Circle().frame(width: 5, height: 5).offset(x: 9, y: 9)
+                        }
+                        .foregroundStyle(.primary.opacity(0.12))
+                        .offset(x: 1, y: 11)
+                        .accessibilityHidden(true)
+                        .allowsHitTesting(false)
+                    }
+                }
+            if !outgoing && enabled { Spacer(minLength: 20) }
+        }
+    }
+}
+
+// A boundary affects only presentation. All segments observe the same tree
+// and route their events to the same runtime, including across style changes.
+private struct ProgramReply: View {
+    let payload: UIProgramPayload
+    let bubbles: Bool
+    let baseURL: URL?
+    let action: (ActionEnvelope) -> Void
+    @StateObject private var runtime = IntelligentUISessionRuntime()
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.locale) private var locale
+
+    private var host: HostContext {
+        HostContext(theme: scheme == .dark ? .dark : .light,
+                    breakpoint: sizeClass == .regular ? .regular : .compact,
+                    locale: locale.identifier.replacingOccurrences(of: "_", with: "-"))
+    }
+
+    var body: some View {
+        let store = runtime.store
+        let config = IntelligentUIRenderConfig(
+            strings: .chinese, baseURL: baseURL,
+            onCallback: { [weak runtime] id, args in
+                Task { @MainActor in runtime?.dispatchCallback(callbackId: id, args: args) }
+            },
+            onAction: { [weak runtime] value in
+                Task { @MainActor in runtime?.onAction?(value) }
+            })
+        VStack(alignment: .leading, spacing: 12) {
+            if !bubbles || store.surfaceState.shouldFallbackToMarkdown(hasValidTree: store.hasValidTree) {
+                BubbleRow(enabled: bubbles) {
+                    IntelligentUISurfaceView(store: store, fallbackMarkdown: payload.fallbackMarkdown, config: config)
+                }
+            } else {
+                ForEach(store.messageSegments) { segment in
+                    BubbleRow {
+                        let surface = IntelligentUISurfaceView(store: store, fallbackMarkdown: payload.fallbackMarkdown,
+                                                              config: config, nodeIds: segment.nodeIds)
+                        if segment.nodeIds.allSatisfy({ ["text", "markdown", "title"].contains(store.element(for: $0)?.type ?? "") }) {
+                            ViewThatFits(in: .horizontal) {
+                                surface.fixedSize(horizontal: true, vertical: false)
+                                surface
+                            }
+                        } else {
+                            surface
+                        }
+                    }
+                }
+            }
+        }
+        .onAppear { apply() }
+        .onChange(of: payload) { _, _ in apply() }
+        .onChange(of: host) { _, next in runtime.updateHostContext(next) }
+    }
+
+    private func apply() {
+        runtime.onAction = { value in action(value) }
+        runtime.apply(payload: payload, hostContext: host)
     }
 }
 
