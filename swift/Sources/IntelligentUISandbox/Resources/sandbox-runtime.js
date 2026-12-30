@@ -375,7 +375,6 @@
       category: "typography",
       copySemantics: "text",
       allowedProps: [
-        "typeRole",
         "variant",
         "color",
         "weight",
@@ -389,9 +388,7 @@
         "tabularNums",
         "key"
       ],
-      internalProps: ["typeRole"],
       enumProps: {
-        typeRole: ["detail", "annotation", "figure", "amount", "fraction", "currency", "comparison", "unit"],
         variant: ["body", "caption", "micro", "number-sm", "number-md", "number-lg"],
         color: ["default", "secondary", "tertiary", "success", "warning", "danger", "info", "highlight"],
         weight: ["normal", "medium", "semibold", "bold"],

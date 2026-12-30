@@ -1174,13 +1174,17 @@ function buildDesignSpec() {
   const sp = primitivesSchema.autoSpacing;
 
   const internalPropsPurpose = {
+    card: {
+      purposeZh: "自适应图文重排（media）与虚线票根分栏（split）",
+      purposeEn: "Adaptive leading-media reflow (`media`) and dashed ticket-stub split (`split`)",
+    },
     row: {
-      purposeZh: "主轴弹性伸展（grow）与紧凑横向滚动条带（scrollable）",
-      purposeEn: "Flexible main-axis expansion (grow) and compact horizontal scroll strips (scrollable)",
+      purposeZh: "响应布局模式（layout）、主轴弹性伸展（grow）、横向条带（scrollable）及微间距/边框",
+      purposeEn: "Adaptive row layouts (`layout`), main-axis expansion (`grow`), horizontal strips (`scrollable`), and semantic gap/padding/border",
     },
     col: {
-      purposeZh: "横向行内占满剩余宽度",
-      purposeEn: "Expand to fill remaining horizontal width inside rows",
+      purposeZh: "无障碍列优先重排（layout）、主轴伸展（grow）及微间距/边框",
+      purposeEn: "Accessibility column-major reading (`layout`), flexible expansion (`grow`), and semantic gap/padding/border",
     },
     icon: {
       purposeZh: "精确指示图标字号（xs 6pt / sm 12pt / md 16pt / lg 22pt）",

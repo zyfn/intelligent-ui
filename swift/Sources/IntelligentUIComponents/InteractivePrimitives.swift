@@ -1,13 +1,17 @@
 import IntelligentUICore
 import SwiftUI
 
-// The painted capsule and the interaction target have independent sizes.
+// The painted button and the interaction target have independent sizes.
 struct ButtonMetrics {
     static let target: CGFloat = 44
     let inline: Bool
     var visibleHeight: CGFloat { inline ? 32 : Self.target }
     var horizontalInset: CGFloat { inline ? 12 : 14 }
     var verticalInset: CGFloat { inline ? 6 : 8 }
+
+    static func cornerRadius(pill: Bool, tokens: ThemeTokens) -> CGFloat {
+        pill ? 999 : CGFloat(tokens.radiusMedium)
+    }
 }
 
 struct ButtonPrimitiveView: View {
@@ -22,6 +26,7 @@ struct ButtonPrimitiveView: View {
     var body: some View {
         let variant = element.props["variant"]?.stringValue ?? "solid"
         let colorName = element.props["color"]?.stringValue ?? "primary"
+        let pill = element.props["pill"]?.boolValue ?? true
         let block = forceBlock || element.props["block"]?.boolValue == true
         let parent = element.parentId.flatMap { store.element(for: $0) }
         let inline = !block && parent?.type == "row"
@@ -52,7 +57,10 @@ struct ButtonPrimitiveView: View {
             ? (colorScheme == .dark ? .light : .dark)
             : colorScheme
 
-        let shape = Capsule()
+        let shape = RoundedRectangle(
+            cornerRadius: ButtonMetrics.cornerRadius(pill: pill, tokens: config.tokens),
+            style: .continuous
+        )
 
         Button {
             guard !loading && !isDisabled else { return }

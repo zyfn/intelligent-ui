@@ -51,13 +51,13 @@
     return (
       <Col align="start" gap="none">
         <Row align="baseline" gap="xs">
-          <Text typeRole="amount" variant="number-md" tabularNums={true}>
-            <Text typeRole="amount" variant="number-md" weight="bold">{displayPrice}</Text>
-            {unit ? <Text typeRole="unit" variant="micro" weight="normal" color="secondary">{unit}</Text> : null}
+          <Text variant="number-md" tabularNums={true}>
+            <Text variant="number-md" weight="bold">{displayPrice}</Text>
+            {unit ? <Text variant="micro" weight="normal" color="secondary">{unit}</Text> : null}
           </Text>
         </Row>
-        {promotion ? <Text typeRole="detail" variant="caption" color="warning">{promotion}</Text> : null}
-        {subtext ? <Text typeRole="detail" variant="caption" color="secondary">{subtext}</Text> : null}
+        {promotion ? <Text variant="caption" color="warning">{promotion}</Text> : null}
+        {subtext ? <Text variant="caption" color="secondary">{subtext}</Text> : null}
       </Col>
     );
   }
@@ -81,19 +81,19 @@
   return (
     <Col align="start" gap="none">
       <Row align="baseline" gap="xs">
-        <Text typeRole="amount" variant="number-md" tabularNums={true}>
-          {isNegative ? <Text typeRole="amount" variant="number-md" weight="bold">{"-"}</Text> : null}
-          {currency ? <Text typeRole="currency" variant="micro" weight="bold">{currency}</Text> : null}
-          <Text typeRole="amount" variant="number-md" weight="bold">{whole}</Text>
-          {fraction ? <Text typeRole="fraction" variant="number-sm" weight="bold">{fraction}</Text> : null}
-          {unit ? <Text typeRole="unit" variant="micro" weight="normal" color="secondary">{unit}</Text> : null}
+        <Text variant="number-md" tabularNums={true}>
+          {isNegative ? <Text variant="number-md" weight="bold">{"-"}</Text> : null}
+          {currency ? <Text variant="micro" weight="bold">{currency}</Text> : null}
+          <Text variant="number-md" weight="bold">{whole}</Text>
+          {fraction ? <Text variant="number-sm" weight="bold">{fraction}</Text> : null}
+          {unit ? <Text variant="micro" weight="normal" color="secondary">{unit}</Text> : null}
         </Text>
         {origText ? (
-          <Text typeRole="comparison" variant="micro" color="tertiary" strikethrough={true} tabularNums={true}>{origText}</Text>
+          <Text variant="micro" color="tertiary" strikethrough={true} tabularNums={true}>{origText}</Text>
         ) : null}
       </Row>
-      {promotion ? <Text typeRole="detail" variant="caption" color="warning">{promotion}</Text> : null}
-      {subtext ? <Text typeRole="detail" variant="caption" color="secondary">{subtext}</Text> : null}
+      {promotion ? <Text variant="caption" color="warning">{promotion}</Text> : null}
+      {subtext ? <Text variant="caption" color="secondary">{subtext}</Text> : null}
     </Col>
   );
 }

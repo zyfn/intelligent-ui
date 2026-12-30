@@ -232,9 +232,7 @@
       "tier": "core",
       "category": "typography",
       "copySemantics": "text",
-      "internalProps": ["typeRole"],
       "props": {
-        "typeRole": { "type": "enum", "values": ["detail", "annotation", "figure", "amount", "fraction", "currency", "comparison", "unit"] },
         "variant": { "type": "enum", "values": ["body", "caption", "micro", "number-sm", "number-md", "number-lg"] },
         "color": { "type": "enum", "values": ["default", "secondary", "tertiary", "success", "warning", "danger", "info", "highlight"] },
         "weight": { "type": "enum", "values": ["normal", "medium", "semibold", "bold"] },

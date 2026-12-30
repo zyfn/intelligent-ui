@@ -35,7 +35,6 @@ struct TitlePrimitiveView: View {
 }
 
 struct TextPrimitiveView: View {
-    private var typeRole: String? { element.props["typeRole"]?.stringValue }
     let store: VirtualNodeStore
     let element: VirtualElementNode
     let config: IntelligentUIRenderConfig
@@ -97,9 +96,8 @@ struct TextPrimitiveView: View {
             }
         }
         .lineSpacing(lineGap)
-        .lineLimit(truncate ? (maxLines ?? 1) : (maxLines ?? (hasDisplayNumber || typeRole == "comparison" ? 1 : nil)))
-        .minimumScaleFactor(hasDisplayNumber ? (typeRole == "amount" ? 0.5 : 0.65) : 1.0)
-        .padding(.vertical, typeRole == "detail" ? 1 : 0)
+        .lineLimit(truncate ? (maxLines ?? 1) : (maxLines ?? (hasDisplayNumber ? 1 : nil)))
+        .minimumScaleFactor(hasDisplayNumber ? 0.65 : 1.0)
         .multilineTextAlignment(textAlign)
         .fixedSize(horizontal: false, vertical: true)
         // Single-line text needs a bounded line box to align in. Unspecified
@@ -162,8 +160,7 @@ struct TextPrimitiveView: View {
             let hasNestedElement = el.children.contains { store.element(for: $0) != nil }
             if !hasNestedElement {
                 let text = store.collectPlainText(nodeId: el.id)
-                return styledLeafText(text, variant: v, weight: w, color: c, italic: it, strikethrough: st,
-                                      tabular: tab, inlineRole: el.props["typeRole"]?.stringValue)
+                return styledLeafText(text, variant: v, weight: w, color: c, italic: it, strikethrough: st, tabular: tab)
             }
             var combined = SwiftUI.Text("")
             for childId in el.children {
@@ -186,21 +183,10 @@ struct TextPrimitiveView: View {
         color: Color,
         italic: Bool,
         strikethrough: Bool,
-        tabular: Bool,
-        inlineRole: String? = nil
+        tabular: Bool
     ) -> SwiftUI.Text {
-        let role = inlineRole ?? typeRole
-        let size = config.tokens.displaySize(role: role) ?? resolvedPointSize(for: variant)
-        var font = resolvedFont(for: variant, weight: weight)
-        if role == "figure" {
-            font = config.tokens.fontForDisplayNumber(size: Double(size), fallbackWeight: .bold)
-            if config.tokens.displayNumberFontFamily == nil { font = font.width(.init(-0.14)) }
-        } else if ["amount", "fraction", "currency", "comparison"].contains(role) {
-            font = config.tokens.fontForDisplayNumber(size: Double(size), fallbackWeight: .semibold)
-            if config.tokens.displayNumberFontFamily == nil { font = font.width(.condensed) }
-        } else if role != nil {
-            font = config.tokens.fontForBody(size: Double(size), weight: weight)
-        }
+        let size = resolvedPointSize(for: variant)
+        let font = resolvedFont(for: variant, weight: weight)
         var text = renderedText(raw, font: font, baseSize: size)
             .font(font)
             .foregroundStyle(color)

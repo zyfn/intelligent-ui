@@ -138,11 +138,6 @@
       ]
     }
   },
-  "componentDefaults": {
-    "button": { "shape": "capsule", "hitTarget": 44, "inlineHeight": 32, "inlineInsetX": 12, "inlineInsetY": 6 },
-    "image": { "maxHeight": 360 },
-    "typeRole": { "detail": 13, "annotation": 12, "figure": 28, "amount": 21, "fraction": 14, "currency": 12, "comparison": 10, "unit": 11 }
-  },
   "presets": {
     "light": {
       "cardShadowOpacity": 0.025,

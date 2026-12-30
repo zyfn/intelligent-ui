@@ -58,34 +58,16 @@ func mediaBudget() {
     #expect(MediaFrame.height(width: 320, ratio: 0.1) == 360)
     #expect(MediaFrame.height(width: 1024, ratio: 1) == 360)
     #expect(MediaFrame.height(width: 320, ratio: .nan) == 160)
-    #expect(ThemeTokens.light.displaySize(role: nil) == nil)
-    #expect(ThemeTokens.light.displaySize(role: "figure") == 28)
-    #expect(ThemeTokens.light.displaySize(role: "currency") == 12)
 }
 
-@Test("Constrained host roles use the documented metrics without changing ordinary numbers")
-func componentMetrics() throws {
-    let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        .deletingLastPathComponent().deletingLastPathComponent()
-    struct Schema: Decodable {
-        struct Defaults: Decodable {
-            struct Button: Decodable { let shape: String; let hitTarget, inlineHeight, inlineInsetX, inlineInsetY: CGFloat }
-            let button: Button
-            let image, typeRole: [String: CGFloat]
-        }
-        let componentDefaults: Defaults
-    }
-    let source = try Data(contentsOf: root.appendingPathComponent("spec/schema/theme-tokens.schema.json"))
-    let defaults = try JSONDecoder().decode(Schema.self, from: source).componentDefaults
+@Test("Buttons default to capsule, honor pill=false, and reserve a 44pt touch target")
+func buttonMetricsAndShape() {
     let inline = ButtonMetrics(inline: true)
-    #expect(defaults.button.shape == "capsule")
-    #expect(inline.visibleHeight == defaults.button.inlineHeight)
-    #expect(inline.horizontalInset == defaults.button.inlineInsetX)
-    #expect(inline.verticalInset == defaults.button.inlineInsetY)
-    #expect(ButtonMetrics.target == defaults.button.hitTarget)
-    #expect(defaults.image["maxHeight"] == MediaFrame.limit)
-    for (name, size) in defaults.typeRole {
-        #expect(ThemeTokens.light.displaySize(role: name) == size)
-        #expect(ThemeTokens.dark.displaySize(role: name) == size)
-    }
+    #expect(inline.visibleHeight == 32)
+    #expect(inline.horizontalInset == 12)
+    #expect(inline.verticalInset == 6)
+    #expect(ButtonMetrics.target == 44)
+    #expect(ButtonMetrics.cornerRadius(pill: true, tokens: .light) == 999)
+    #expect(ButtonMetrics.cornerRadius(pill: false, tokens: .light) == CGFloat(ThemeTokens.light.radiusMedium))
+    #expect(MediaFrame.limit == 360)
 }

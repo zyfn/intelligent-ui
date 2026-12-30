@@ -155,7 +155,7 @@ public enum PrimitiveRegistry {
         "divider": ["orientation", "variant"],
         "message-break": [],
         "title": ["level", "maxLines", "truncate", "tabularNums", "textAlign"],
-        "text": ["typeRole", "variant", "color", "weight", "strong", "italic", "strikethrough", "maxLines", "minLines", "truncate", "textAlign", "tabularNums"],
+        "text": ["variant", "color", "weight", "strong", "italic", "strikethrough", "maxLines", "minLines", "truncate", "textAlign", "tabularNums"],
         "badge": ["color", "variant", "pill"],
         "markdown": ["children"],
         "button": ["variant", "color", "pill", "block", "label", "iconStart", "iconEnd", "disabled", "loading", "action", "onClick"],
@@ -180,7 +180,6 @@ public enum PrimitiveRegistry {
 
     /// Machine-checked enum values synced 1:1 with `spec/schema/primitives.schema.json`.
     public static let enumValuesByProp: [String: [String]] = [
-        "text.typeRole": ["detail", "annotation", "figure", "amount", "fraction", "currency", "comparison", "unit"],
         "card.layout": ["media", "split"],
         "col.layout": ["columns"],
         "row.layout": ["balanced", "summary", "actions", "strip", "track"],
@@ -235,7 +234,6 @@ public enum PrimitiveRegistry {
     /// Layout micro-tuning props open to host-registered components (`allowInternalProps: true`) but hidden from LLM output.
     /// Machine-checked 1:1 with `spec/schema/primitives.schema.json`.
     public static let internalPropsByTag: [String: Set<String>] = [
-        "text": ["typeRole"],
         "card": ["layout"],
         "row": ["layout", "grow", "scrollable", "gap", "padding", "border"],
         "col": ["layout", "grow", "gap", "padding", "border"],

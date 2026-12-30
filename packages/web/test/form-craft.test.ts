@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
-import {displaySize, DEFAULT_WEB_THEME_TOKENS, DARK_WEB_THEME_TOKENS} from "../dist-ts/core/index.js";
+import { DEFAULT_WEB_THEME_TOKENS } from "../dist-ts/core/index.js";
 import { test } from "node:test";
 import { VirtualNodeStore, type PropValue, type PatchOp } from "@intelligent-ui/protocol";
 import { renderStoreToHtml, renderStoreToVNode } from "../dist-ts/index.js";
@@ -136,13 +135,7 @@ test("Delegated attributes leave VNode inputs uncontrolled and carry no textarea
   }
 });
 
-test("Button shape, hit area and type roles are independent of event binding", () => {
-  const spec = JSON.parse(readFileSync(new URL("../../../spec/schema/theme-tokens.schema.json", import.meta.url), "utf8"));
-  const {button, typeRole} = spec.componentDefaults;
-  for (const theme of [DEFAULT_WEB_THEME_TOKENS, DARK_WEB_THEME_TOKENS]) {
-    for (const [name, size] of Object.entries(typeRole)) assert.equal(displaySize(theme, name), size);
-    assert.equal(displaySize(theme, undefined), undefined);
-  }
+test("Button defaults to capsule, honors pill=false, and keeps hit area independent of binding", () => {
   const store = new VirtualNodeStore();
   store.apply([
     [1,1,"row"],[4,1,0,0],[5,1,"justify","between"],
@@ -155,21 +148,21 @@ test("Button shape, hit area and type roles are independent of event binding", (
   assert.equal(renderStoreToHtml(store),declarative);
   assert.ok(declarative.includes("font-size:28px"));
   assert.ok(declarative.includes("border-radius:999px"));
-  assert.ok(declarative.includes("min-height:"+button.hitTarget+"px"));
-  assert.ok(declarative.includes("min-height:"+button.inlineHeight+"px"));
-  store.apply([[5,4,"loading",true]],3);
+  assert.ok(declarative.includes("min-height:44px"));
+  assert.ok(declarative.includes("min-height:32px"));
+  store.apply([[5,4,"pill",false]],3);
+  assert.ok(renderStoreToHtml(store).includes(`border-radius:${DEFAULT_WEB_THEME_TOKENS.radiusMedium}px`));
+  store.apply([[5,4,"loading",true]],4);
   assert.match(renderStoreToHtml(store), /aria-busy="true"/);
 });
 
-test("Large images and their loading slots share the documented inline limit", () => {
-  const spec = JSON.parse(readFileSync(new URL("../../../spec/schema/theme-tokens.schema.json", import.meta.url), "utf8"));
-  const limit = spec.componentDefaults.image.maxHeight;
+test("Large images and their loading slots share the 360px inline limit", () => {
   for (const tag of ["image","loading"]) {
     const store = new VirtualNodeStore();
     store.apply([[1,1,tag],[4,1,0,0],[5,1,"aspectRatio",0.08]],1);
     if (tag === "image") store.apply([[5,1,"src","https://example.org/poster.jpg"]],2);
     const html = renderStoreToHtml(store);
-    assert.ok(html.includes("max-height:"+limit+"px"));
+    assert.ok(html.includes("max-height:360px"));
     if (tag === "image") assert.match(html,/object-fit:contain/);
   }
 });

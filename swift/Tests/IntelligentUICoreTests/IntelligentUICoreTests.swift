@@ -252,8 +252,7 @@ func themeTokensAndPropRegistryCoverage() {
     #expect(PrimitiveRegistry.internalProps(for: .row) == Set(["layout", "grow", "scrollable", "gap", "padding", "border"]))
     #expect(PrimitiveRegistry.internalProps(for: .col) == Set(["layout", "grow", "gap", "padding", "border"]))
     #expect(PrimitiveRegistry.internalProps(for: .card) == Set(["layout"]))
-    #expect(PrimitiveRegistry.internalProps(for: .text) == Set(["typeRole"]))
-    #expect(!PrimitiveRegistry.llmVisibleProps(for: .text).contains("typeRole"))
+    #expect(PrimitiveRegistry.internalProps(for: .text).isEmpty)
     for tag: PrimitiveTag in [.card, .row, .col] {
         #expect(!PrimitiveRegistry.llmVisibleProps(for: tag).contains("layout"))
     }

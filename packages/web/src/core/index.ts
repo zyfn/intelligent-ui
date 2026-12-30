@@ -262,19 +262,3 @@ export function resolveSemanticColor(name: string | undefined, tokens: WebThemeT
     default: return tokens.textPrimary;
   }
 }
-
-// Shared display roles used only by trusted composites. Never infer these
-// from a number's position in a generic row or its callback binding.
-export function displaySize(tokens: WebThemeTokens, role: PropValue | undefined): number | undefined {
-  switch (role) {
-    case "detail": return Math.round(tokens.captionSize * 13 / 14);
-    case "annotation": return Math.round(tokens.microSize * 12 / 11);
-    case "figure": return tokens.numberLgSize;
-    case "amount": return tokens.numberMdSize;
-    case "currency": return Math.max(11, Math.round(tokens.numberMdSize * .57));
-    case "fraction": return Math.max(12, Math.round(tokens.numberMdSize * .67));
-    case "comparison": return Math.max(10, Math.round(tokens.numberMdSize * .48));
-    case "unit": return tokens.microSize;
-    default: return undefined;
-  }
-}

@@ -10,7 +10,6 @@ import {
 } from "@intelligent-ui/protocol";
 import {
   DEFAULT_WEB_THEME_TOKENS,
-  displaySize,
   parseDeclarativeAction,
   resolvedBodyLineHeight,
   resolvedCaptionLineHeight,
@@ -433,15 +432,12 @@ export function renderStoreToVNode<TNode>(
           "number-lg": tokens.numberLgSize,
         };
         const isNum = variant.startsWith("number-");
-        const role = str(el.props.typeRole);
-        const condensed = ["amount", "fraction", "currency", "comparison"].includes(role);
         const style: Record<string, unknown> = {
           ...textAlignment(el.props.textAlign, insideRow),
           whiteSpace: isNum ? "nowrap" : undefined,
-          fontSize: `${displaySize(tokens, el.props.typeRole) ?? sizeMap[variant] ?? tokens.bodySize}px`,
-          fontFamily: isNum || condensed ? tokens.displayNumberFontFamily : tokens.bodyFontFamily,
-          fontStretch: tokens.displayNumberFontFamily ? undefined : condensed ? "condensed" : role === "figure" ? "semi-condensed" : undefined,
-          fontWeight: condensed || bool(el.props.strong) ? 600 : str(el.props.weight) === "bold" || isNum ? 700 : str(el.props.weight) === "semibold" ? 600 : str(el.props.weight) === "medium" ? 500 : 400,
+          fontSize: `${sizeMap[variant] ?? tokens.bodySize}px`,
+          fontFamily: isNum ? tokens.displayNumberFontFamily : tokens.bodyFontFamily,
+          fontWeight: bool(el.props.strong) ? 600 : str(el.props.weight) === "bold" || isNum ? 700 : str(el.props.weight) === "semibold" ? 600 : str(el.props.weight) === "medium" ? 500 : 400,
           color: resolveSemanticColor(str(el.props.color) || undefined, tokens),
           fontStyle: bool(el.props.italic) ? "italic" : undefined,
           textDecoration: bool(el.props.strikethrough) ? "line-through" : undefined,
@@ -492,6 +488,7 @@ export function renderStoreToVNode<TNode>(
         const label = str(el.props.label) || store.collectPlainText(el.id);
         const variant = str(el.props.variant, "solid");
         const colorName = str(el.props.color, "primary");
+        const pill = el.props.pill !== false;
         const iconStart = str(el.props.iconStart);
         const iconEnd = str(el.props.iconEnd);
         const tint = colorName === "danger" ? resolveSemanticColor("danger", tokens) : colorName === "secondary" ? tokens.textSecondary : tokens.accentColor;
@@ -516,7 +513,7 @@ export function renderStoreToVNode<TNode>(
           textAlign: isBlockGhost ? "left" : "center",
           gap: iconStart || iconEnd ? "8px" : undefined,
           padding: isBlockGhost ? "10px 2px" : inline ? "6px 12px" : "8px 14px",
-          borderRadius: "999px",
+          borderRadius: pill ? "999px" : `${tokens.radiusMedium}px`,
           border: variant === "outline" ? `1px solid ${tint}` : "none",
           background: variant === "solid" ? tint : variant === "soft" ? tintSurface(tint, 9) : "transparent",
           color: isBlockGhost ? tokens.textPrimary : foreground,

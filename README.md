@@ -145,9 +145,9 @@ Value-type image loaders may provide a stable `imageCacheScope` UUID to reuse de
 
 ### Presentation defaults
 
-Buttons use a capsule with a minimum hit area of 44 points or CSS pixels. Inline text actions use a 32-point minimum painted height. The existing `pill` button property remains accepted. Inline images and skeleton media are capped at 360 points or CSS pixels. The full image remains available to the preview handler. Chart values open via the chart’s context menu or accessibility action on Apple and by activating the chart on Web.
+Buttons default to a capsule shape (pass `pill={false}` for rounded `radiusMedium` corners) with a 44-point/px minimum hit area; inline row actions use a 32-point/px minimum painted height. Inline images and skeleton media are capped at 360 points or CSS pixels while keeping the full image available to the preview handler. Chart values open via the chart's context menu or accessibility action on Apple and by activating the chart on Web.
 
-Only host-registered composites may opt into `Card.layout`, `Row.layout`, `Col.layout` and `Text.typeRole`. These are semantic choices from [the primitive registry](spec/schema/primitives.schema.json). Model-authored rows, callbacks and text keep their normal sizing regardless of the surrounding tree. Match compiler, runtime and renderer versions when adopting the new optional roles.
+Only host-registered components may opt into the structural `Card.layout`, `Row.layout`, and `Col.layout` internal properties from [the primitive registry](spec/schema/primitives.schema.json). Typography uses the single unified `ThemeTokens` variant scale across all renderers.
 
 ## Try Locally
 
@@ -168,8 +168,6 @@ node scripts/verify.mjs && npm run test:agent   # Cross-language gates & tests
 | [Generate and review UI](evals/README.md) from a natural-language brief | `npm run eval` |
 
 The agent running the generative evaluation authors the drafts and reviews the rendered results. The separate reference chat scripts exercise IUIChat.
-
-For opt-in performance checks, the [rendering lab](tools/lab/README.md) runs fixed streams, chat interactions and native captures in an isolated test host. Start with `npm run lab -- --node --out .derived-lab/run-a` for a simulator-free replay. Each run needs a fresh output directory.
 
 [Evaluation guide](docs/evaluation.md) · [Compiler goldens](packages/compiler/test/eval-corpus.test.ts) · [Agent cases](scripts/eval/cases.mjs) · [Paired reference answers](scripts/eval/references.mjs)
 

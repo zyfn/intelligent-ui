@@ -76,8 +76,9 @@ At the same time, host engineers writing audited Tier-2 components need a small 
 
 | Primitive | Internal Surface | Purpose Inside Host Components |
 | --- | --- | --- |
-| `<Row>` | `grow`, `scrollable`, `gap`, `padding`, `border` | Flexible expansion, horizontal strips, semantic scale spacing/padding & hairline border |
-| `<Col>` | `grow`, `gap`, `padding`, `border` | Flexible expansion, semantic scale spacing/padding & hairline border |
+| `<Card>` | `layout` (`media\|split`) | Adaptive leading-media reflow and dashed ticket-stub split containers |
+| `<Row>` | `layout` (`balanced\|summary\|actions\|strip\|track`), `grow`, `scrollable`, `gap`, `padding`, `border` | Responsive multi-column/action rows, horizontal strips, inline route tracks, semantic scale spacing/padding & hairline border |
+| `<Col>` | `layout` (`columns`), `grow`, `gap`, `padding`, `border` | Accessibility column-major reading order, flexible expansion, semantic scale spacing/padding & hairline border |
 | `<Icon>` | `size` (`xs\|sm\|md\|lg`) | Exact optical indicator sizing (`6pt`, `12pt`, `16pt`, `22pt`) |
 | `<Image>` | `size` (`thumb\|sm\|md\|lg\|full`) | Leading thumbnails (`104×156` portrait / `88×88` square) & constrained widths |
 | `<Button>` | `iconEnd` | Trailing directional icon for follow-up rows and guided CTAs |

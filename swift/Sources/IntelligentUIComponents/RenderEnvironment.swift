@@ -302,21 +302,6 @@ extension SemanticRGBA {
 }
 
 extension ThemeTokens {
-    /// Macro-only typographic roles leave ordinary variants untouched.
-    func displaySize(role: String?) -> CGFloat? {
-        switch role {
-        case "detail": return (captionSize * 13 / 14).rounded()
-        case "annotation": return (microSize * 12 / 11).rounded()
-        case "figure": return numberLgSize
-        case "amount": return numberMdSize
-        case "currency": return max(11, (numberMdSize * 0.57).rounded())
-        case "fraction": return max(12, (numberMdSize * 0.67).rounded())
-        case "comparison": return max(10, (numberMdSize * 0.48).rounded())
-        case "unit": return microSize
-        default: return nil
-        }
-    }
-
     func semanticForegroundColor(for name: String?) -> Color {
         switch name {
         case "secondary":
