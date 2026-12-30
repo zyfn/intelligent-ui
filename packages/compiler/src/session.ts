@@ -12,6 +12,7 @@ import {
   computeSafeMarkdownEnd,
   hasRichUiSyntax,
   unwrapMdxFences,
+  unwrapMdxFencesDetailed,
   type RichUIDetectionOptions,
   type RichUIDetectionPolicy,
 } from "./stream-markdown.js";
@@ -289,25 +290,42 @@ export function createUISession(options: UISessionOptions): UISession {
       lastFellBackToMarkdown = false;
       return null;
     }
-    const scrubbed = stripResidualToolMarkup(trimmedStart);
-    const cleaned = scrubbed.diagnostics.length > 0 ? scrubbed.cleaned : trimmedStart.trimEnd();
-    const finalText = cleaned.length >= emittedMarkdown.length && cleaned.startsWith(emittedMarkdown)
+    const unwrapped = shouldUnwrapFences
+      ? unwrapMdxFencesDetailed(trimmedStart, options.components)
+      : { text: trimmedStart, unwrappedExplicitUiFence: false };
+    const candidateSource = unwrapped.unwrappedExplicitUiFence ? unwrapped.text : trimmedStart;
+    const scrubbed = stripResidualToolMarkup(candidateSource);
+    let cleaned = scrubbed.diagnostics.length > 0 ? scrubbed.cleaned : candidateSource.trimEnd();
+    let fellBack = false;
+    // If an explicit UI fence (` ```mdx ` / ` ```jsx ` / ` ```tsx `) was unwrapped without producing
+    // valid Rich UI (e.g. stream interrupted mid-declaration like `const [n,set` or broken tag),
+    // strip any incomplete JS/JSX tail so raw UI source code is never echoed to the user.
+    if (unwrapped.unwrappedExplicitUiFence) {
+      const safeProse = previewFallback(cleaned);
+      if (safeProse !== cleaned.trim()) {
+        cleaned = safeProse;
+        fellBack = true;
+      }
+    }
+    const finalText = !fellBack && cleaned.length >= emittedMarkdown.length && cleaned.startsWith(emittedMarkdown)
       ? cleaned
       : cleaned.trim();
-    if (!finalText) {
+    if (!finalText && !fellBack) {
       lastFellBackToMarkdown = false;
       return null;
     }
-    const delta = finalText.startsWith(emittedMarkdown) ? finalText.slice(emittedMarkdown.length) : "";
+    const delta = !fellBack && finalText.startsWith(emittedMarkdown)
+      ? finalText.slice(emittedMarkdown.length)
+      : "";
     emittedMarkdown = finalText;
     lastError = null;
-    lastFellBackToMarkdown = false;
+    lastFellBackToMarkdown = fellBack;
     lastDiagnostics = scrubbed.diagnostics;
     return {
       type: "markdown",
       delta,
       text: finalText,
-      fellBack: false,
+      fellBack,
       diagnostics: lastDiagnostics,
     };
   };

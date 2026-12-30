@@ -21,10 +21,12 @@ export const INLINE_STATE_RE =
   /(?:^|\n)[ \t]*(?:export\s+)?const\s+(?:[A-Za-z_$][\w$]*|\[[^\]]*\]|\{[^}]*\})\s*=\s*(?:useState|useId|useMemo|useCallback|useRef|useHostContext)\s*\(/;
 
 export const PRESERVED_NON_UI_LANG_RE =
-  /^(?:python|py|swift|bash|sh|zsh|shell|json|sql|go|rust|java|kotlin|c|cpp|csharp|ruby|php|yaml|yml|toml|ini|diff|mermaid|csv|plaintext|text|css|html)$/i;
+  /^(?:python|py|swift|bash|sh|zsh|shell|json|sql|go|rust|java|kotlin|c|cpp|csharp|ruby|php|yaml|yml|toml|ini|diff|mermaid|csv|plaintext|text|css|html|md|markdown)$/i;
 
 const EXPLICIT_UI_FENCE_LANGS = new Set(["mdx", "jsx", "tsx", "mx"]);
 const AMBIGUOUS_JS_FENCE_LANGS = new Set(["js", "javascript", "ts", "typescript"]);
+const NON_UI_PROGRAMMING_MARKER_RE =
+  /(?:^|\n)[ \t]*(?:import\s+(?:[\w*{]|\()|from\s+['"]|export\s+type\b|interface\s+[A-Z])|<\/?(?:div|span|p|section|article|header|footer|main|nav|form|ul|ol|li|h[1-6]|a|img|table|thead|tbody|tr|td|th|input|label|script|style)(?=[\s/>])|\bclassName\s*=/;
 const JS_DECL_PREFIXES = [
   "export const ",
   "export default ",
@@ -83,67 +85,172 @@ export function hasRichUiSyntax(
   );
 }
 
+function isNonUiProgrammingExample(inner: string, lang: string): boolean {
+  // Explicit `mdx` / `mx` fences are DIL-specific; `jsx`/`tsx`/`js`/`ts`/unlabeled blocks
+  // containing `import`, `className=`, or raw HTML tags (`<div>`, `<span>`, etc.) are regular code samples.
+  if (lang === "mdx" || lang === "mx") return false;
+  return NON_UI_PROGRAMMING_MARKER_RE.test(inner);
+}
+
+function isLikelyUiFenceBody(
+  inner: string,
+  uiTagRe: RegExp,
+  lang: string,
+  nestedInExplicitUiFence: boolean
+): boolean {
+  if (isNonUiProgrammingExample(inner, lang)) return false;
+  const unmasked = stripMarkdownCodeForDetection(inner);
+  if (INLINE_STATE_RE.test(unmasked) || uiTagRe.test(unmasked)) return true;
+  if (nestedInExplicitUiFence && EXPLICIT_UI_FENCE_LANGS.has(lang)) return true;
+  if (
+    (lang === "mdx" || lang === "mx") &&
+    (/<[A-Z][A-Za-z0-9]*\b/.test(unmasked) ||
+      unmasked.split("\n").some((line) => isLikelyJsStatementStart(line.trimStart())))
+  ) {
+    return true;
+  }
+  return false;
+}
+
+export interface UnwrapMdxFencesResult {
+  readonly text: string;
+  readonly unwrappedExplicitUiFence: boolean;
+}
+
+interface FenceStackFrame {
+  readonly openIdx: number;
+  readonly char: string;
+  readonly len: number;
+  readonly lang: string;
+  readonly preserved: boolean;
+}
+
 /**
- * Unwraps outer or inline ```` ```mdx / ```jsx / ```tsx ```` fences whenever their body
- * contains React state hooks or known UI primitive / host component JSX tags, while preserving
- * genuine non-UI programming snippets (Python, bash, JSON, SQL, plain JS examples, etc.).
+ * Stack-aware unwrapper for outer, inline, nested/duplicate, or unclosed UI fences
+ * (```` ```mdx / ```jsx / ```tsx ````) while preserving genuine non-UI programming snippets
+ * (`python`, `swift`, `html`, `markdown`, React/HTML tutorials with `import`/`<div>`/`className=`, etc.)
+ * and nested literal code blocks inside an outer UI fence.
  */
-export function unwrapMdxFences(text: string, components?: ComponentRegistry): string {
+export function unwrapMdxFencesDetailed(
+  text: string,
+  components?: ComponentRegistry
+): UnwrapMdxFencesResult {
   const lines = String(text || "").trim().split("\n");
   const dropLines = new Set<number>();
+  const preservedLines = new Set<number>();
   const uiTagRe = buildUiTagRegex(components);
-  let openIdx = -1;
-  let openChar = "";
-  let openLen = 0;
-  let openLang = "";
+  const stack: FenceStackFrame[] = [];
+  let unwrappedExplicitUiFence = false;
 
-  const isUiBody = (inner: string): boolean => INLINE_STATE_RE.test(inner) || uiTagRe.test(inner);
+  const collectActiveInner = (start: number, endExclusive: number): string => {
+    const out: string[] = [];
+    for (let k = start; k < endExclusive; k++) {
+      if (!dropLines.has(k) && !preservedLines.has(k)) {
+        out.push(lines[k]!);
+      }
+    }
+    return out.join("\n");
+  };
+
+  const markPreservedRange = (start: number, endInclusive: number): void => {
+    for (let k = start; k <= endInclusive; k++) preservedLines.add(k);
+  };
+
+  const hasEnclosingExplicitUiFence = (): boolean =>
+    stack.some((frame) => !frame.preserved && EXPLICIT_UI_FENCE_LANGS.has(frame.lang));
 
   for (let i = 0; i < lines.length; i++) {
     const match = /^[ \t]{0,3}(`{3,}|~{3,})[ \t]*(.*)$/.exec(lines[i]!);
     if (!match) continue;
     const marker = match[1]!;
+    const ch = marker[0]!;
+    const len = marker.length;
     const info = (match[2] ?? "").trim();
+    const lang = (info.split(/\s+/)[0] ?? "").toLowerCase();
 
-    if (openIdx === -1) {
-      openIdx = i;
-      openChar = marker[0]!;
-      openLen = marker.length;
-      openLang = (info.split(/\s+/)[0] ?? "").toLowerCase();
-    } else if (marker[0] === openChar && marker.length >= openLen && info === "") {
-      const inner = lines.slice(openIdx + 1, i).join("\n");
-      const isEmptyFence = inner.trim().length === 0;
-      const allowedLang =
-        openLang === "" ||
-        EXPLICIT_UI_FENCE_LANGS.has(openLang) ||
-        (AMBIGUOUS_JS_FENCE_LANGS.has(openLang) && isUiBody(inner));
-      if (isEmptyFence) {
-        for (let k = openIdx; k <= i; k++) dropLines.add(k);
-      } else if (allowedLang && !PRESERVED_NON_UI_LANG_RE.test(openLang) && isUiBody(inner)) {
-        dropLines.add(openIdx);
-        dropLines.add(i);
+    const top = stack.at(-1);
+
+    // Inside an explicit non-UI fence (`python`, `markdown`, `html`, ...): ignore inner fences completely.
+    if (top && top.preserved) {
+      if (ch === top.char && len >= top.len && info === "") {
+        stack.pop();
+        markPreservedRange(top.openIdx, i);
       }
-      openIdx = -1;
-      openChar = "";
-      openLen = 0;
-      openLang = "";
+      continue;
+    }
+
+    // Matching closing fence for current UI-candidate frame.
+    if (top && ch === top.char && len >= top.len && info === "") {
+      stack.pop();
+      const inner = collectActiveInner(top.openIdx + 1, i);
+      const isEmptyFence = inner.trim().length === 0 && !Array.from({ length: i - top.openIdx - 1 }, (_, d) => top.openIdx + 1 + d).some((k) => preservedLines.has(k));
+      const nestedInUi = hasEnclosingExplicitUiFence();
+      const allowedLang =
+        top.lang === "" ||
+        EXPLICIT_UI_FENCE_LANGS.has(top.lang) ||
+        AMBIGUOUS_JS_FENCE_LANGS.has(top.lang);
+
+      if (isEmptyFence) {
+        for (let k = top.openIdx; k <= i; k++) dropLines.add(k);
+        if (EXPLICIT_UI_FENCE_LANGS.has(top.lang)) unwrappedExplicitUiFence = true;
+      } else if (allowedLang && isLikelyUiFenceBody(inner, uiTagRe, top.lang, nestedInUi)) {
+        dropLines.add(top.openIdx);
+        dropLines.add(i);
+        if (EXPLICIT_UI_FENCE_LANGS.has(top.lang)) unwrappedExplicitUiFence = true;
+      } else {
+        markPreservedRange(top.openIdx, i);
+      }
+      continue;
+    }
+
+    // Opening fence (either top-level or nested inside an open UI-candidate fence).
+    stack.push({
+      openIdx: i,
+      char: ch,
+      len,
+      lang,
+      preserved: PRESERVED_NON_UI_LANG_RE.test(lang),
+    });
+  }
+
+  // Unwind any unclosed fences from innermost to outermost.
+  while (stack.length > 0) {
+    const top = stack.pop()!;
+    if (top.preserved) {
+      markPreservedRange(top.openIdx, lines.length - 1);
+      continue;
+    }
+    const tail = collectActiveInner(top.openIdx + 1, lines.length);
+    const hasPreservedChild = Array.from(
+      { length: lines.length - top.openIdx - 1 },
+      (_, d) => top.openIdx + 1 + d
+    ).some((k) => preservedLines.has(k));
+    const isExplicitMdxLang = EXPLICIT_UI_FENCE_LANGS.has(top.lang);
+    const nestedInUi = hasEnclosingExplicitUiFence();
+
+    if (tail.trim().length === 0 && !hasPreservedChild) {
+      for (let k = top.openIdx; k < lines.length; k++) dropLines.add(k);
+      if (isExplicitMdxLang) unwrappedExplicitUiFence = true;
+    } else if (
+      (isExplicitMdxLang && !isNonUiProgrammingExample(tail, top.lang)) ||
+      ((top.lang === "" || AMBIGUOUS_JS_FENCE_LANGS.has(top.lang)) &&
+        isLikelyUiFenceBody(tail, uiTagRe, top.lang, nestedInUi))
+    ) {
+      dropLines.add(top.openIdx);
+      if (isExplicitMdxLang) unwrappedExplicitUiFence = true;
+    } else {
+      markPreservedRange(top.openIdx, lines.length - 1);
     }
   }
 
-  if (openIdx !== -1 && !PRESERVED_NON_UI_LANG_RE.test(openLang)) {
-    const tail = lines.slice(openIdx + 1).join("\n");
-    const isExplicitMdxLang = EXPLICIT_UI_FENCE_LANGS.has(openLang);
-    const isAllowedUnclosedLang =
-      isExplicitMdxLang ||
-      ((openLang === "" || AMBIGUOUS_JS_FENCE_LANGS.has(openLang)) && isUiBody(tail));
-    if (tail.trim().length === 0) {
-      for (let k = openIdx; k < lines.length; k++) dropLines.add(k);
-    } else if (isAllowedUnclosedLang) {
-      dropLines.add(openIdx);
-    }
-  }
+  return {
+    text: (dropLines.size > 0 ? lines.filter((_, idx) => !dropLines.has(idx)) : lines).join("\n").trim(),
+    unwrappedExplicitUiFence,
+  };
+}
 
-  return (dropLines.size > 0 ? lines.filter((_, idx) => !dropLines.has(idx)) : lines).join("\n").trim();
+export function unwrapMdxFences(text: string, components?: ComponentRegistry): string {
+  return unwrapMdxFencesDetailed(text, components).text;
 }
 
 export interface SafeMarkdownOptions {
@@ -267,13 +374,21 @@ export function computeSafeMarkdownEnd(source: string, opts: SafeMarkdownOptions
             continue;
           }
           if (EXPLICIT_UI_FENCE_LANGS.has(lang)) {
+            const closed = findClosingFenceLineEnd(source, nl + 1, ch, run);
+            if (closed && lang !== "mdx" && lang !== "mx") {
+              const inner = source.slice(nl + 1, closed.bodyEnd);
+              if (!isLikelyUiFenceBody(inner, opts.uiTagRe, lang, false)) {
+                i = closed.afterFence;
+                continue;
+              }
+            }
             return i;
           }
           // Unlabeled or js/ts fence: check whether body is UI MDX or literal code.
           const closed = findClosingFenceLineEnd(source, nl + 1, ch, run);
           if (closed) {
             const inner = source.slice(nl + 1, closed.bodyEnd);
-            if (INLINE_STATE_RE.test(inner) || opts.uiTagRe.test(inner)) {
+            if (isLikelyUiFenceBody(inner, opts.uiTagRe, lang, false)) {
               return i;
             }
             i = closed.afterFence;

@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createUISession, defineComponent, type RichUIDetectionPolicy } from "@intelligent-ui/compiler";
+import {
+  compileMdx,
+  CompilerError,
+  createUISession,
+  defineComponent,
+  type RichUIDetectionPolicy,
+} from "@intelligent-ui/compiler";
+import { createSandboxHost } from "@intelligent-ui/sandbox-runtime";
+import { VirtualNodeStore } from "@intelligent-ui/protocol";
 
 const ItemCard = defineComponent({
   props: { id: { type: "string", required: true } },
@@ -215,5 +223,204 @@ test("finishFrame and finishFrameWithRepair handle fallbackOnError cleanly for b
     assert.equal(repairedOut.repaired, true);
     assert.equal(repairedOut.fellBack, false);
     assert.equal(repairedOut.hasRichUI, true);
+  }
+});
+
+test("nested outer mdx + inner jsx fences with a single closing fence recover into a live UI program across streaming and finishFrame", () => {
+  const nestedSample = [
+    "```mdx",
+    "# 预算滑块",
+    "```jsx",
+    "const [n,setN]=useState(2);",
+    "<Slider min={1} max={5} value={n} onChange={setN}/>",
+    "```",
+  ].join("\n");
+
+  const doubleClosedSample = `${nestedSample}\n\`\`\``;
+  const withOuterProse = `请拖动下方滑块：\n\n${nestedSample}\n\n可随时调整。`;
+
+  const chunkPlans = [
+    (s: string) => [...s], // 1-char streaming
+    (s: string) => s.match(/.{1,7}/gs) ?? [s], // arbitrary mid-token chunks
+    (s: string) => s.split("\n").map((line, i, arr) => (i < arr.length - 1 ? `${line}\n` : line)), // line-by-line
+    (s: string) => [s], // single shot
+  ];
+
+  for (const doc of [nestedSample, doubleClosedSample, withOuterProse]) {
+    for (const onlyWhenRichUI of [true, false] as const) {
+      for (const split of chunkPlans) {
+        const ui = createUISession({
+          programId: "nested-fence-repro",
+          onlyWhenRichUI,
+          throttleMs: 0,
+        });
+        let leakedSource = false;
+        for (const chunk of split(doc)) {
+          const frame = ui.pushFrame(chunk);
+          if (frame?.type === "markdown") {
+            if (/```(?:mdx|jsx)|const\s*\[n|useState|<Slider/.test(frame.text)) {
+              leakedSource = true;
+            }
+          } else if (frame?.type === "ui_program") {
+            // Live streaming frames must never wrap the UI source in a markdown code block
+            assert.doesNotMatch(frame.payload.code, /```jsx/);
+          }
+        }
+        assert.equal(leakedSource, false, `Streaming leaked UI source for onlyWhenRichUI=${onlyWhenRichUI}`);
+
+        const final = ui.finishFrame();
+        assert.equal(final?.type, "ui_program", `Expected real ui_program (not code block) for onlyWhenRichUI=${onlyWhenRichUI}`);
+        if (final?.type === "ui_program") {
+          assert.equal(final.hasRichUI, true);
+          assert.equal(final.fellBack, false);
+          assert.doesNotMatch(final.payload.code, /```jsx|```mdx/);
+
+          // Mount in real sandbox & verify interactive Slider actually works (not echoed code!)
+          const host = createSandboxHost();
+          const mounted = host.mount("nested-fence-mount", final.payload.code, final.payload.definitions);
+          assert.equal(mounted.error, undefined);
+          const store = new VirtualNodeStore();
+          store.apply(mounted.ops, final.payload.generation);
+          const sliders = store.findElementsByType("slider");
+          assert.equal(sliders.length, 1);
+          assert.equal(sliders[0]!.props.value, 2);
+          const onChange = sliders[0]!.props.onChange as { $cb: number };
+          const updated = host.dispatchCallback("nested-fence-mount", onChange.$cb, [4], true);
+          assert.equal(updated.error, undefined);
+          store.apply(updated.ops, final.payload.generation + 1);
+          assert.equal(store.findElementsByType("slider")[0]!.props.value, 4);
+          assert.match(store.exportMarkdown(), /预算滑块/);
+          assert.doesNotMatch(store.exportMarkdown(), /```jsx|const \[n/);
+        }
+      }
+    }
+  }
+});
+
+test("unrecoverable nested or unclosed UI fences fall back safely without echoing raw UI code", () => {
+  const unrecoverableCases = [
+    // Syntax-broken Slider inside nested mdx + jsx fences
+    ["```mdx", "# 预算滑块", "```jsx", "const [n,setN]=useState(2);", "<Slider min={1} max={5} broken={{{", "```"].join("\n"),
+    // Truncated mid-hook declaration inside nested mdx + jsx fences (no closing fence)
+    ["```mdx", "# 预算滑块", "```jsx", "const [n,set"].join("\n"),
+    // Closed nested mdx + jsx fences with truncated JS declaration (no useState yet)
+    ["```mdx", "# 预算滑块", "```jsx", "const [n,set", "```"].join("\n"),
+    // Closed single mdx fence with broken non-hook JS statement
+    ["```mdx", "# 预算滑块", "const [n,setN]=broken(((", "```"].join("\n"),
+  ];
+
+  for (const sample of unrecoverableCases) {
+    for (const onlyWhenRichUI of [true, false] as const) {
+      const ui = createUISession({
+        programId: "nested-fence-fallback",
+        onlyWhenRichUI,
+        fallbackOnError: true,
+        throttleMs: 0,
+      });
+      for (const ch of sample) {
+        const frame = ui.pushFrame(ch);
+        if (frame?.type === "markdown") {
+          assert.doesNotMatch(frame.text, /```|const \[n|useState|<Slider/);
+        }
+      }
+      const final = ui.finishFrame();
+      assert.ok(final);
+      assert.equal(final.fellBack, true, `Expected safe fallback for: ${sample}`);
+      const visible = final.type === "markdown" ? final.text : final.payload.fallbackMarkdown;
+      assert.match(visible, /预算滑块/);
+      assert.doesNotMatch(visible, /```|const \[n|useState|<Slider|broken/);
+    }
+  }
+
+  // Unclosed UI fence directly in compileMdx (when unwrapFences is bypassed) is caught by quality guard
+  assert.throws(
+    () =>
+      compileMdx("# 预算滑块\n```jsx\nconst [n,setN]=useState(2);\n<Slider min={1} max={5} value={n} onChange={setN}/>", {
+        programId: "direct-unclosed-ui-fence",
+        fallbackMarkdown: "预算滑块",
+        validateInitialRender: true,
+        failOnRenderAnomaly: true,
+      }),
+    (err: unknown) => err instanceof CompilerError && err.code === "RENDER_ANOMALY"
+  );
+});
+
+test("nested UI fence recovery preserves ordinary programming examples, inline code, and non-UI code blocks", () => {
+  // 1. Regular React tutorial with `import` / `<div>` / `className=` inside ```jsx stays literal Markdown
+  const reactTutorial = [
+    "这是一个标准 React 示例：",
+    "",
+    "```jsx",
+    'import { useState } from "react";',
+    "export default function Counter() {",
+    "  const [count, setCount] = useState(0);",
+    '  return <div className="counter"><button onClick={() => setCount(c => c + 1)}>{count}</button></div>;',
+    "}",
+    "```",
+  ].join("\n");
+
+  // 2. Documentation block using 4-backtick ````markdown around ```jsx UI sample stays literal Markdown
+  const markdownDocBlock = [
+    "写法参考：",
+    "",
+    "````markdown",
+    "```jsx",
+    "const [n,setN]=useState(2);",
+    "<Slider min={1} max={5} value={n} onChange={setN}/>",
+    "```",
+    "````",
+  ].join("\n");
+
+  // 3. Inline code spans and Python / HTML code blocks stay literal Markdown
+  const inlineAndPython = [
+    "请勿直接输出 `<Slider min={1} max={5} />` 或 `const [n,setN]=useState(2);`。",
+    "",
+    "```python",
+    'print("<Slider />")',
+    "```",
+    "",
+    "```html",
+    "<Card><Text>demo</Text></Card>",
+    "```",
+  ].join("\n");
+
+  for (const doc of [reactTutorial, markdownDocBlock, inlineAndPython]) {
+    const { frames, accMarkdown, final } = runCharByChar(doc, { onlyWhenRichUI: true, throttleMs: 0 });
+    assert.ok(frames.every((f) => f.type === "markdown"), `Programming example must stay markdown: ${doc.slice(0, 40)}`);
+    assert.equal(final?.type, "markdown");
+    if (final?.type === "markdown") {
+      assert.equal(final.fellBack, false);
+      assert.equal(accMarkdown + final.delta, doc);
+      assert.equal(final.text, doc);
+    }
+  }
+
+  // 4. Outer ```mdx containing a legitimate ```python snippet AND real UI <Card> preserves Python and renders <Card>
+  const outerMdxWithPython = [
+    "```mdx",
+    "# Python 示例",
+    "```python",
+    'print("<Card>")',
+    "```",
+    "<Card><Text>运行成功</Text></Card>",
+    "```",
+  ].join("\n");
+
+  const ui = createUISession({ programId: "mdx-with-python", onlyWhenRichUI: true, throttleMs: 0 });
+  for (const ch of outerMdxWithPython) ui.pushFrame(ch);
+  const final = ui.finishFrame();
+  assert.equal(final?.type, "ui_program");
+  if (final?.type === "ui_program") {
+    assert.equal(final.hasRichUI, true);
+    assert.equal(final.fellBack, false);
+    const host = createSandboxHost();
+    const mounted = host.mount("mdx-with-python", final.payload.code);
+    assert.equal(mounted.error, undefined);
+    const store = new VirtualNodeStore();
+    store.apply(mounted.ops, final.payload.generation);
+    assert.equal(store.findElementsByType("card").length, 1);
+    const md = store.exportMarkdown();
+    assert.match(md, /```python[\s\S]*print\("<Card>"\)[\s\S]*```/);
+    assert.match(md, /运行成功/);
   }
 });

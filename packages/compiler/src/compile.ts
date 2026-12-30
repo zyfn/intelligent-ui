@@ -49,6 +49,7 @@ import {
 } from "./render-scope.js";
 import { injectStepGuard } from "./step-guard.js";
 import { closeStreamingMdx } from "./stream-closer.js";
+import { hasUnclosedUiFence } from "./stream-text.js";
 import { resolveCompilerCapabilities, type CompilerCapabilities } from "./capabilities.js";
 
 export interface CompileOptions {
@@ -481,6 +482,8 @@ export function compileMdx(source: string, options: CompileOptions): CompileOutp
     const closed = closeStreamingMdx(effectiveSource);
     effectiveSource = closed.closed;
     wasAutoClosed = closed.wasAutoClosed;
+  } else if ((options.failOnRenderAnomaly ?? (options.validateInitialRender ?? false)) && hasUnclosedUiFence(effectiveSource)) {
+    throw new CompilerError("RENDER_ANOMALY", "Unclosed UI code fence remained in source");
   }
 
   const preprocessed = preprocessRestrictedMdx(effectiveSource);

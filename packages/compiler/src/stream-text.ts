@@ -105,10 +105,63 @@ export function stableInlineTail(source: string): string {
 }
 
 
+const EXPLICIT_UI_FENCE_LANG_SET = new Set(["mdx", "jsx", "tsx", "mx"]);
+const REACT_TUTORIAL_MARKER_RE =
+  /(?:^|\n)[ \t]*(?:import\s+(?:[\w*{]|\()|from\s+['"])|<\/?(?:div|span|p|form|ul|ol|li|h[1-6]|script|style)(?=[\s/>])|\bclassName\s*=/;
+
+/**
+ * Returns true when `source` leaves an explicit UI code fence (` ```mdx ` / ` ```jsx ` / ` ```tsx ` / ` ```mx `)
+ * unclosed (including mismatched nested outer+inner UI fences with only a single closing fence)
+ * whose body contains React state hooks or PascalCase JSX (not regular `import`/HTML tutorials).
+ */
+export function hasUnclosedUiFence(source: string): boolean {
+  const lines = source.split("\n");
+  const stack: Array<{ readonly char: string; readonly len: number; readonly lang: string; readonly line: number; readonly preserved: boolean }> = [];
+  for (let i = 0; i < lines.length; i++) {
+    const m = /^[ \t]{0,3}(`{3,}|~{3,})[ \t]*(.*)$/.exec(lines[i]!);
+    if (!m) continue;
+    const marker = m[1]!;
+    const ch = marker[0]!;
+    const len = marker.length;
+    const info = (m[2] ?? "").trim();
+    const lang = (info.split(/\s+/)[0] ?? "").toLowerCase();
+    const top = stack.at(-1);
+    if (top && top.preserved) {
+      if (ch === top.char && len >= top.len && info === "") stack.pop();
+      continue;
+    }
+    if (top && ch === top.char && len >= top.len && info === "") {
+      stack.pop();
+      continue;
+    }
+    stack.push({
+      char: ch,
+      len,
+      lang,
+      line: i,
+      preserved: lang.length > 0 && !EXPLICIT_UI_FENCE_LANG_SET.has(lang) && !["js", "javascript", "ts", "typescript"].includes(lang),
+    });
+  }
+  for (const frame of stack) {
+    if (frame.preserved || !EXPLICIT_UI_FENCE_LANG_SET.has(frame.lang)) continue;
+    const unclosedBody = lines.slice(frame.line + 1).join("\n");
+    if (
+      !REACT_TUTORIAL_MARKER_RE.test(unclosedBody) &&
+      (/(?:^|\n)[ \t]*(?:export\s+)?(?:const|let|var)\s+[^=\n]*=\s*(?:useState|useId|useMemo|useCallback|useRef|useHostContext)\s*\(/.test(unclosedBody) ||
+        /<[A-Z][A-Za-z0-9]*\b/.test(unclosedBody))
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // CommonMark accepts a partial tag, table separator or TeX delimiter as
 // literal prose. Validate only what survived as prose after compilation.
 // A valid table need not end with a pipe. Code samples remain literal.
 export function interruptedMarkup(markdown: string): boolean {
+  if (hasUnclosedUiFence(markdown)) return true;
+
   const prose = markdown
     .replace(/(^|\n)[ \t]*(\x60{3,}|~{3,})[^\n]*\n[\s\S]*?(?:\n[ \t]*\2[ \t]*(?=\n|$)|$)/g, "$1")
     .replace(/(\x60+)[^\n]*?\1/g, "");
