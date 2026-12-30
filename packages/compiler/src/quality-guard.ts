@@ -52,9 +52,84 @@ export function stripResidualToolMarkup(source: string): {
   };
 }
 
+const SELF_VISIBLE_PRIMITIVES: ReadonlySet<string> = new Set([
+  "image",
+  "icon",
+  "loading",
+  "map",
+  "chart",
+  "svg",
+  "math",
+  "table",
+  "input",
+  "textarea",
+  "checkbox",
+  "radio-group",
+  "segmented-control",
+  "select",
+  "slider",
+  "date-picker",
+]);
+
+/**
+ * Returns true if the mounted virtual tree contains at least one visible node:
+ * non-empty text/markdown/button label, or any self-visible media/visual/data/control primitive
+ * (e.g. `<Map>`, `<Image src=...>`, `<Svg>`, `<Chart>`, `<Icon>`, `<Loading>`, `<Slider>`).
+ * Pure empty containers (`<Col />`, `<Card />`) and separators (`<Divider />`, `<MessageBreak />`)
+ * alone do not count as visible output.
+ */
+function hasVisibleRenderedOutput(store: VirtualNodeStore): boolean {
+  const visited = new Set<number>();
+  const walk = (id: number): boolean => {
+    if (visited.has(id)) return false;
+    visited.add(id);
+    const node = store.getNode(id);
+    if (!node) return false;
+    if (node.kind === "text") {
+      return node.text.trim().length > 0;
+    }
+    if (SELF_VISIBLE_PRIMITIVES.has(node.type)) {
+      if (node.type === "math") {
+        return typeof node.props.value === "string" && node.props.value.trim().length > 0;
+      }
+      if (node.type === "icon") {
+        return typeof node.props.name === "string" && node.props.name.trim().length > 0;
+      }
+      if (node.type === "image") {
+        return (
+          (typeof node.props.src === "string" && node.props.src.trim().length > 0) ||
+          (typeof node.props.fallback === "string" && node.props.fallback.trim().length > 0)
+        );
+      }
+      return true;
+    }
+    if (node.type === "markdown") {
+      if (typeof node.props.children === "string" && node.props.children.trim().length > 0) {
+        return true;
+      }
+    }
+    if (node.type === "button") {
+      if (
+        (typeof node.props.label === "string" && node.props.label.trim().length > 0) ||
+        node.props.loading === true
+      ) {
+        return true;
+      }
+    }
+    for (const childId of node.children) {
+      if (walk(childId)) return true;
+    }
+    return false;
+  };
+  for (const rootId of store.rootIds) {
+    if (walk(rootId)) return true;
+  }
+  return false;
+}
+
 /**
  * Evaluates rendered patch ops through `VirtualNodeStore` + `detectRenderAnomalies`,
- * returning `RENDER_ANOMALY` diagnostics and optionally failing compilation cleanly.
+ * returning `RENDER_ANOMALY` / `EMPTY_RENDER_OUTPUT` diagnostics and optionally failing compilation cleanly.
  */
 export function evaluateRenderedTreeQuality(
   ops: readonly PatchOp[],
@@ -96,6 +171,18 @@ export function evaluateRenderedTreeQuality(
       "RENDER_ANOMALY",
       `Initial render produced malformed output: ${summary}`
     );
+  }
+
+  if (!hasVisibleRenderedOutput(store)) {
+    const emptyMsg = "Initial render produced no visible output (0 mounted visible nodes).";
+    diagnostics.push({
+      severity: "warning",
+      code: "EMPTY_RENDER_OUTPUT",
+      message: emptyMsg,
+    });
+    if (options.failOnRenderAnomaly) {
+      throw new CompilerError("EMPTY_RENDER_OUTPUT", emptyMsg);
+    }
   }
 
   const exportedMarkdown = options.autoGenerateFallbackMarkdown

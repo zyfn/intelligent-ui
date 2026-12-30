@@ -8,6 +8,7 @@ import {
   closeStreamingMdx,
   compileMdx,
   compileWithRepair,
+  createUISession,
   defineComponent,
   generateSystemPromptSchema,
 } from "../dist-ts/index.js";
@@ -544,4 +545,176 @@ test("Internal layout props remain restricted to trusted host components and cus
   }) };
   const {payload}=compileMdx("<Sample />",{...options,components,validateInitialRender:true});
   assert.ok(payload.definitions?.Sample);
+});
+
+test("Terminal strict validation rejects function-as-child and zero-visible-output programs while keeping streaming and non-text visuals valid", async () => {
+  // 1. Parameterized helper function with JSX is never promoted to a broken implicit root (`return __iui.jsx(Fragment, null, preset)`)
+  const fnHelperOnly = `const [n, setN] = useState(1);
+const preset = (v) => <Button label={String(v)} onClick={() => setN(v)} />;`;
+  assert.throws(
+    () =>
+      compileMdx(fnHelperOnly, {
+        programId: "fn-helper-no-root",
+        fallbackMarkdown: "",
+        validateInitialRender: true,
+        failOnRenderAnomaly: true,
+      }),
+    (err: unknown) => err instanceof CompilerError && err.code === "MISSING_JSX_ROOT"
+  );
+
+  // 2. Explicit function child, default-exported function identifier, null/empty fragment, empty container, or separator-only tree fail strict terminal validation with EMPTY_RENDER_OUTPUT
+  const emptyCases = [
+    `const [n] = useState(1);\nconst preset = () => <Text>{n}</Text>;\n<>{preset}</>`,
+    `const [n] = useState(1);\nconst preset = (v) => <Button label={String(v)} />;\nexport default preset;`,
+    `const [show] = useState(false);\n<>{show ? <Card><Text>Hi</Text></Card> : null}</>`,
+    `<Col>{false ? <Text>Hi</Text> : null}</Col>`,
+    `<MessageBreak />`,
+    `<Divider />`,
+    `<Image src="" alt="broken" />`,
+    `<Icon name="" />`,
+  ];
+  for (const mdx of emptyCases) {
+    assert.throws(
+      () =>
+        compileMdx(mdx, {
+          programId: "empty-strict",
+          fallbackMarkdown: "",
+          validateInitialRender: true,
+          failOnRenderAnomaly: true,
+        }),
+      (err: unknown) => err instanceof CompilerError && err.code === "EMPTY_RENDER_OUTPUT",
+      `Expected EMPTY_RENDER_OUTPUT for: ${mdx}`
+    );
+
+    // Streaming compilation remains compatible and does not run terminal empty-output failure
+    const streamingOut = compileMdx(mdx, {
+      programId: "empty-streaming",
+      fallbackMarkdown: "",
+      streaming: true,
+      validateInitialRender: true,
+      failOnRenderAnomaly: true,
+    });
+    assert.ok(streamingOut.payload.code.length > 0);
+
+    // Non-fatal mode surfaces structured EMPTY_RENDER_OUTPUT warning diagnostic
+    const warned = compileMdx(mdx, {
+      programId: "empty-warn",
+      fallbackMarkdown: "",
+      validateInitialRender: true,
+      failOnRenderAnomaly: false,
+    });
+    assert.ok(
+      warned.diagnostics?.some((d) => d.code === "EMPTY_RENDER_OUTPUT"),
+      `Expected EMPTY_RENDER_OUTPUT warning diagnostic for: ${mdx}`
+    );
+  }
+
+  // 3. UISession: streaming incomplete stays compatible; terminal finish/finishFrame/repair handles EMPTY_RENDER_OUTPUT deterministically
+  const emptySession = createUISession({
+    programId: "empty-session",
+    throttleMs: 0,
+    fallbackOnError: false,
+    validateInitialRender: true,
+    failOnRenderAnomaly: true,
+  });
+  // Streaming push does NOT fail on an empty conditional branch
+  assert.ok(emptySession.push(`const [show] = useState(false);\n<>{show ? <Text>Hi</Text> : null}</>`));
+  assert.equal(emptySession.finish(), null);
+  assert.equal((emptySession.lastError as CompilerError)?.code, "EMPTY_RENDER_OUTPUT");
+
+  // Streaming helper-before-root stays compatible once root JSX arrives later in the stream
+  const progressiveHelper = createUISession({
+    programId: "progressive-helper",
+    throttleMs: 0,
+    onlyWhenRichUI: true,
+    validateInitialRender: true,
+    failOnRenderAnomaly: true,
+  });
+  assert.equal(
+    progressiveHelper.pushFrame(`const [n, setN] = useState(1);\nconst preset = (v) => <Button label={String(v)} onClick={() => setN(v)} />;\n`),
+    null
+  );
+  const completedFrame = progressiveHelper.pushFrame(`<Card><Row>{preset(1)}{preset(2)}</Row></Card>`);
+  assert.equal(completedFrame?.type, "ui_program");
+  const progressiveFinal = progressiveHelper.finishFrame();
+  assert.equal(progressiveFinal?.type, "ui_program");
+  if (progressiveFinal?.type === "ui_program") {
+    assert.equal(progressiveFinal.fellBack, false);
+  }
+
+  // Default fallbackOnError: true on finishFrame marks fellBack and records EMPTY_RENDER_OUTPUT in lastError
+  const fallbackFrameSession = createUISession({
+    programId: "empty-finish-frame-fallback",
+    throttleMs: 0,
+    onlyWhenRichUI: true,
+    validateInitialRender: true,
+    failOnRenderAnomaly: true,
+  });
+  fallbackFrameSession.pushFrame(`const [n] = useState(1);\nconst preset = () => <Text>{n}</Text>;\n<>{preset}</>`);
+  const fallbackFinal = fallbackFrameSession.finishFrame();
+  assert.equal(fallbackFinal?.type, "markdown");
+  if (fallbackFinal?.type === "markdown") {
+    assert.equal(fallbackFinal.fellBack, true);
+  }
+  assert.equal((fallbackFrameSession.lastError as CompilerError)?.code, "EMPTY_RENDER_OUTPUT");
+
+  const repairSession = createUISession({
+    programId: "empty-repair",
+    throttleMs: 0,
+    onlyWhenRichUI: true,
+    validateInitialRender: true,
+    failOnRenderAnomaly: true,
+  });
+  repairSession.pushFrame(`const [n] = useState(1);\nconst preset = () => <Text>{n}</Text>;\n<>{preset}</>`);
+  let seenDiagCode = "";
+  const repaired = await repairSession.finishFrameWithRepair(async (diags) => {
+    seenDiagCode = diags[0]?.code ?? "";
+    return `const [n] = useState(1);\n<Card><Text>{"Value " + n}</Text></Card>`;
+  });
+  assert.equal(seenDiagCode, "EMPTY_RENDER_OUTPUT");
+  assert.equal(repaired?.type, "ui_program");
+  if (repaired?.type === "ui_program") {
+    assert.equal(repaired.repaired, true);
+    assert.equal(repaired.fellBack, false);
+  }
+
+  // 4. Legitimate non-text & visual-only primitives (including empty fallbackMarkdown / no alt) MUST pass strict validation
+  const LoadingCard = defineComponent({
+    props: { id: { type: "string", required: true } },
+    source: `(props) => {
+      const env = useComponentResult(props.id);
+      if (env.status === "pending") return <Loading variant="skeleton" />;
+      return <Text>{String(env.state?.title || "")}</Text>;
+    }`,
+  });
+
+  const validNonTextCases = [
+    `<Map markers={[{ id: "p1", lat: 30.25, lng: 120.15 }]} />`,
+    `<Image src="https://example.com/photo.jpg" aspectRatio={1.5} />`,
+    `<Svg viewBox="0 0 100 100"><circle cx={50} cy={50} r={40} fill="#111" /></Svg>`,
+    `<Chart xAxis="x" data={[{ x: "A", v: 10 }]} series={[{ type: "bar", dataKey: "v" }]} />`,
+    `<Icon name="sun" />`,
+    `<Slider min={1} max={5} value={3} />`,
+    `<Button><Icon name="plus" /></Button>`,
+  ];
+  for (const mdx of validNonTextCases) {
+    const ok = compileMdx(mdx, {
+      programId: "valid-non-text",
+      fallbackMarkdown: "",
+      validateInitialRender: true,
+      failOnRenderAnomaly: true,
+    });
+    assert.ok(ok.payload.code.length > 0, `Expected non-text primitive to pass: ${mdx}`);
+  }
+
+  // Pending host component rendering <Loading variant="skeleton" /> passes strict validation
+  const pendingOk = compileMdx('<LoadingCard id="h1" />', {
+    programId: "valid-pending-skeleton",
+    fallbackMarkdown: "",
+    components: { LoadingCard },
+    componentResults: { h1: { status: "pending" } },
+    validateInitialRender: true,
+    failOnRenderAnomaly: true,
+  });
+  assert.ok(pendingOk.payload.code.length > 0);
 });

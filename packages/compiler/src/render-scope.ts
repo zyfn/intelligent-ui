@@ -277,7 +277,11 @@ export function computeRenderScopedStatements(
 export function findImplicitRootExpression(bodyStmts: AstNode[]): { expr: AstNode; consumeIdx: number } | null {
   for (let i = bodyStmts.length - 1; i >= 0; i--) {
     const stmt = bodyStmts[i]!;
-    if (stmt.type === "ExpressionStatement" && astContainsJsx(stmt.expression as AstNode)) {
+    if (
+      stmt.type === "ExpressionStatement" &&
+      !isFunctionNode(stmt.expression as AstNode) &&
+      astContainsJsx(stmt.expression as AstNode)
+    ) {
       return { expr: stmt.expression as AstNode, consumeIdx: i };
     }
     if (
@@ -320,7 +324,7 @@ export function findImplicitRootExpression(bodyStmts: AstNode[]): { expr: AstNod
             consumeIdx: -1,
           };
         }
-        if (id?.type === "Identifier" && init && astContainsJsx(init)) {
+        if (id?.type === "Identifier" && init && !isFunctionNode(init) && astContainsJsx(init)) {
           return {
             expr: { type: "Identifier", name: String(id.name) },
             consumeIdx: -1,
