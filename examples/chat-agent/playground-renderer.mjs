@@ -39,7 +39,7 @@ function isSafeStyleValue(raw) {
   return !/[;{}]|url\s*\(|expression\s*\(|javascript:/i.test(String(raw));
 }
 
-export function renderInteractivePlaygroundHtml(store, isDark = false) {
+export function renderInteractivePlaygroundHtml(store, isDark = false, locale = "en") {
   const createNode = (tag, props, ...children) => {
     const safeTag = SAFE_ATTR_NAME_RE.test(tag) ? tag.toLowerCase() : "span";
     const attrs = [];
@@ -91,6 +91,8 @@ export function renderInteractivePlaygroundHtml(store, isDark = false) {
     {
       tokens: isDark ? DARK_WEB_THEME_TOKENS : DEFAULT_WEB_THEME_TOKENS,
       emitInteractiveAttributes: true,
+      htmlFormAttributes: true,
+      chartLabels: /^zh\b/i.test(locale) ? { view: "查看数据", data: "图表数据", category: "类别", missing: "横线表示缺少数据，零值按原样显示。" } : undefined,
     }
   ).html;
 }

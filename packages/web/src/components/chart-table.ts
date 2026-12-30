@@ -1,3 +1,5 @@
+import type { WebRenderConfig } from "./index.js";
+import { contrastingLabel } from "../core/semantic-ink.js";
 import type { PropValue, VirtualElementNode } from "@intelligent-ui/protocol";
 import type { WebThemeTokens } from "../core/index.js";
 
@@ -67,7 +69,7 @@ export function renderTableElement<TNode>(
     cols.length >= 3 &&
     first !== "" &&
     [str(cols[0]?.label, first), ...rows.map((r) => str(r[first]))].every(
-      (cell) => !tabularValue(cell) || cell.length <= 10,
+      (cell) => Array.from(cell).length <= 10,
     );
   function cell(col: Record<string, PropValue>, index: number, row?: Record<string, PropValue>) {
     const header = !row;
@@ -166,6 +168,7 @@ function scalar(value: PropValue | undefined): number | undefined {
 function chartValues<TNode>(
   rows: Record<string, PropValue>[], series: ChartSeriesDef[], xAxis: string,
   prefix: string, suffix: string, id: number, h: VNodeCreateElement<TNode>, tokens: WebThemeTokens,
+  labels: WebRenderConfig["chartLabels"],
 ): TNode | null {
   if (!rows.length || !series.length) return null;
   let missing = false;
@@ -192,17 +195,17 @@ function chartValues<TNode>(
   return h("details", { key: "values", "data-iui": "chart-values", "data-chart-id": String(id),
     style: { minWidth: 0, fontSize: tokens.captionSize + "px" } },
     h("summary", { style: { cursor: "pointer", minHeight: "44px", lineHeight: "44px", fontWeight: 500 } },
-      "View data (" + rows.length + ")"),
+      (labels?.view ?? "View data") + " (" + rows.length + ")"),
     h("div", { style: { maxHeight: "20em", overflow: "auto", overscrollBehavior: "contain" },
-      tabIndex: 0, role: "region", "aria-label": "Chart data" },
+      tabIndex: 0, role: "region", "aria-label": labels?.data ?? "Chart data" },
       h("table", { style: { borderSpacing: "10px 0", width: "100%", textAlign: "end",
         fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", background: tokens.cardSurface } },
         h("thead", { style: { position: "sticky", top: 0, zIndex: 1, background: tokens.cardSurface } },
-          h("tr", {}, h("th", { scope: "col", style: category }, "Category"),
+          h("tr", {}, h("th", { scope: "col", style: category }, labels?.category ?? "Category"),
             ...series.map((field,i) => h("th", { key: i, scope: "col" }, field.label)))),
         h("tbody", {}, ...body))),
     missing ? h("div", { style: { color: tokens.textSecondary, paddingTop: "6px" } },
-      "A dash means no value. Zeros are shown explicitly.") : null);
+      labels?.missing ?? "A dash means no value. Zeros are shown explicitly.") : null);
 }
 
 // Positive and negative stacks have independent baselines. A missing sample
@@ -216,8 +219,7 @@ function domain(data: Record<string, PropValue>[], series: ChartSeriesDef[], sta
   let high = 0,
     low = 0;
   for (const row of data) {
-    let pos = 0,
-      neg = 0;
+    let pos = 0, neg = 0, areaPos = 0, areaNeg = 0;
     for (const s of series) {
       const raw = scalar(row[s.dataKey]);
       if (raw === undefined) continue;
@@ -225,13 +227,16 @@ function domain(data: Record<string, PropValue>[], series: ChartSeriesDef[], sta
       if (s.type === "bar" && stacked) {
         if (v < 0) neg += v;
         else pos += v;
+      } else if (s.type === "area" && stacked) {
+        if (v < 0) areaNeg += v;
+        else areaPos += v;
       } else {
         low = Math.min(low, v);
         high = Math.max(high, v);
       }
     }
-    low = Math.min(low, neg);
-    high = Math.max(high, pos);
+    low = Math.min(low, neg, areaNeg);
+    high = Math.max(high, pos, areaPos);
   }
   if (high === low) high = low + 1;
   return { low, high, unit };
@@ -242,6 +247,7 @@ export function renderChartElement<TNode>(
   key: string,
   h: VNodeCreateElement<TNode>,
   tokens: WebThemeTokens,
+  labels?: WebRenderConfig["chartLabels"],
 ): TNode {
   const isRecord = (row: PropValue): row is Record<string, PropValue> =>
     !!row && typeof row === "object" && !Array.isArray(row);
@@ -634,7 +640,7 @@ export function renderChartElement<TNode>(
                 y: stacked ? (y(start) + y(end)) / 2 + 3 : y(v) + (v < 0 ? 12 : -5),
                 fontSize: 10,
                 textAnchor: "middle",
-                fill: stacked ? tokens.cardSurface : tokens.textSecondary,
+                fill: stacked ? contrastingLabel(s.color, tokens.textPrimary) : tokens.textSecondary,
               },
               fmt(raw),
             ),
@@ -653,10 +659,10 @@ export function renderChartElement<TNode>(
         ),
       );
     }
+    const areaStacks = data.map(() => ({ positive: 0, negative: 0 }));
     for (const s of series.filter((s) => s.type === "line" || s.type === "area")) {
-      let points: string[] = [];
-      let firstX = 0,
-        lastX = 0;
+      let points: string[] = [], lower: string[] = [];
+      let lastX = 0;
       function flush() {
         if (points.length > 1) {
           const path = "M" + points.join(" L");
@@ -664,7 +670,7 @@ export function renderChartElement<TNode>(
             marks.push(
               h("path", {
                 key: "area-" + s.dataKey + lastX,
-                d: path + " L" + lastX + " " + baseline + " L" + firstX + " " + baseline + " Z",
+                d: path + " L" + lower.reverse().join(" L") + " Z",
                 fill: s.color,
                 opacity: 0.14,
               }),
@@ -681,6 +687,7 @@ export function renderChartElement<TNode>(
           );
         }
         points = [];
+        lower = [];
       }
       for (let i = 0; i < data.length; i++) {
         const v = numeric(i, s);
@@ -689,9 +696,14 @@ export function renderChartElement<TNode>(
           continue;
         }
         const label = valueLabel(i, s, v);
-        if (!points.length) firstX = x(i);
         lastX = x(i);
-        const ordinate = y(v / unit);
+        const side = v < 0 ? "negative" : "positive";
+        const stack = stacked && s.type === "area" ? areaStacks[i] : undefined;
+        const bottom = stack?.[side] ?? 0;
+        const top = bottom + v / unit;
+        if (stack) stack[side] = top;
+        if (s.type === "area") lower.push(x(i) + " " + y(bottom));
+        const ordinate = y(top);
         points.push(x(i) + " " + ordinate);
         marks.push(
           h(
@@ -801,6 +813,6 @@ export function renderChartElement<TNode>(
     },
     legend,
     ...contentNodes,
-    chartValues(data, series, xAxis, prefix, suffix, el.id, h, tokens),
+    chartValues(data, series, xAxis, prefix, suffix, el.id, h, tokens, labels),
   );
 }

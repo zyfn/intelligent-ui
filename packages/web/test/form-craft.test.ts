@@ -109,3 +109,27 @@ test("Card actions use a compact visible capsule inside the full clickable targe
   assert.match(html, /flex-wrap:wrap/);
   assert.match(html, /padding:6px 12px/);
 });
+
+test("Delegated attributes leave VNode inputs uncontrolled and carry no textarea text children", () => {
+  for (const type of ["textarea", "select", "input", "checkbox"]) {
+    const store = new VirtualNodeStore();
+    store.apply([
+      [1, 1, type], [4, 1, 0, 0], [5, 1, "onChange", { $cb: 7 }],
+      [5, 1, "defaultValue", "draft"], [5, 1, "defaultChecked", true],
+      [5, 1, "options", [{ label: "Draft", value: "draft" }]],
+    ], 1);
+    const controls: Record<string, unknown>[] = [];
+    renderStoreToVNode(store, (name, props, ...children) => {
+      if (name === "option") assert.equal(props?.selected, undefined);
+      if (name === "textarea") assert.ok(children.every(c => c == null));
+      if (props?.["data-iui-cb"]) controls.push(props);
+      return {};
+    }, { emitInteractiveAttributes: true });
+    assert.equal(controls.length, 1);
+    assert.equal(controls[0]!["data-iui-cb"], "7");
+    assert.equal(controls[0]!.value, undefined);
+    assert.equal(controls[0]!.checked, undefined);
+    if (type === "checkbox") assert.equal(controls[0]!.defaultChecked, true);
+    else assert.equal(controls[0]!.defaultValue, "draft");
+  }
+});

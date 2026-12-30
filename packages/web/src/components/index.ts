@@ -44,6 +44,10 @@ export interface WebRenderConfig {
   readonly iconResolver?: (name: string) => unknown;
   /** When true, emits `data-iui-cb`, `data-iui-args`, and `data-iui-action` attributes directly on interactive elements. */
   readonly emitInteractiveAttributes?: boolean;
+  /** Custom HTML serializers need HTML field attributes even without event delegation. */
+  readonly htmlFormAttributes?: boolean;
+  /** Supply localized labels without changing the chart data or its accessible table. */
+  readonly chartLabels?: { view: string; data: string; category: string; missing: string };
 }
 
 export const WEB_SUPPORTED_PRIMITIVES: readonly string[] = PRIMITIVES.map((p) => p.tag);
@@ -702,7 +706,7 @@ export function renderStoreToVNode<TNode>(
         );
       }
       case "chart":
-        return renderChartElement(el, key, h, tokens);
+        return renderChartElement(el, key, h, tokens, config.chartLabels);
       case "map":
         return renderMapElement(el, key, h, tokens, config.onCallback, emitAttrs);
       case "svg":

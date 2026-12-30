@@ -127,3 +127,13 @@ test("A malformed chart observation retains its position without making the whol
   assert.match(html, />—<\/td>/);
   assert.doesNotMatch(html, /<path /);
 });
+
+test("Stacked areas accumulate independently of bars and bar labels contrast their fill", () => {
+  const rows = [{ x: "A", y: 2, z: 2 }, { x: "B", y: 2, z: 2 }];
+  const series = ["y", "z"].map(dataKey => ({ dataKey, type: "area" }));
+  const html = render("area", rows, { stacked: true, series });
+  const ordinates = [...html.matchAll(/<circle [^>]*cy="([\d.]+)"/g)].map(m => Number(m[1]));
+  assert.equal(ordinates.length, 4);
+  assert.ok(ordinates[2]! < ordinates[0]!);
+  assert.match(render("bar", rows, { stacked: true }), /<text [^>]*fill="#000000"/);
+});

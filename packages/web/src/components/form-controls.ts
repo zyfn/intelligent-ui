@@ -21,7 +21,7 @@ export function renderFormControl<T>(
   const disabled = p.disabled === true;
   const invalid = p.invalid === true;
   const cb = isCallbackHandle(p.onChange) ? p.onChange.$cb : undefined;
-  const html = Object.is(h, htmlCreateElement) || !!config.emitInteractiveAttributes;
+  const html = Object.is(h, htmlCreateElement) || config.htmlFormAttributes === true;
   const data = (args?: PropValue[]) =>
     disabled || cb === undefined || !config.emitInteractiveAttributes
       ? {}

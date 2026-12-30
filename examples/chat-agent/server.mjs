@@ -725,7 +725,7 @@ export function createAgentServer(options = {}) {
         const controller = getController(JSON.stringify([userId, uiProgram.programId]));
         const step = await previewCallbacks.render(userId, uiProgram, controller, body, controllers);
         const emittedActions = step.emittedActions ?? [];
-        const html = renderInteractivePlaygroundHtml(controller.store, body?.theme === "dark");
+        const html = renderInteractivePlaygroundHtml(controller.store, body?.theme === "dark", body?.hostContext?.locale ?? body?.locale ?? request.headers["accept-language"]);
         const widgetState = await controller.exportWidgetState();
         return sendJson(response, 200, {
           html,

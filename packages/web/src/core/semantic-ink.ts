@@ -47,3 +47,10 @@ export function readableInk(pigment: string, background: string): string {
       .join("")
   );
 }
+
+// The brighter of black and white against the actual solid series fill.
+export function contrastingLabel(background: string, fallback: string) {
+  const surface = rgb(background);
+  if (!surface) return fallback;
+  return luminance(surface) > Math.sqrt(0.0525) - 0.05 ? "#000000" : "#FFFFFF";
+}

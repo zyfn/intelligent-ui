@@ -203,6 +203,9 @@ export function renderMarkdown<T>(
           canOpen ? "button" : "span",
           {
             ...props({
+              display: "inline",
+              whiteSpace: "normal",
+              overflowWrap: "anywhere",
               padding: 0,
               margin: 0,
               font: "inherit",

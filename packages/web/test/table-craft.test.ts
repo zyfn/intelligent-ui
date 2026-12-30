@@ -41,3 +41,8 @@ test("Wide tables keep labeled axes, opaque row headers and readable numeric val
   assert.match(empty, /等待数据/);
   assert.doesNotMatch(empty, /max-height:320px/);
 });
+
+test("A long first-column description can scroll away instead of occupying a fixed strip", () => {
+  const html = specimen([{ id: "A full line of explanatory prose", a: "A", b: "B" }]);
+  assert.doesNotMatch(html, /position:sticky/);
+});
