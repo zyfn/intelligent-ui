@@ -156,17 +156,17 @@ test("Button defaults to capsule, honors pill=false, and keeps hit area independ
   assert.match(renderStoreToHtml(store), /aria-busy="true"/);
 });
 
-test("Large images and their loading slots share the 260px proportional inline limit", () => {
+test("Large images and their loading slots share the full-width 260px inline limit", () => {
   for (const tag of ["image","loading"]) {
     const store = new VirtualNodeStore();
     store.apply([[1,1,tag],[4,1,0,0],[5,1,"aspectRatio",0.08]],1);
     if (tag === "image") store.apply([[5,1,"src","https://example.org/poster.jpg"]],2);
     const html = renderStoreToHtml(store);
+    assert.ok(html.includes("width:100%"));
     assert.ok(html.includes("max-height:260px"));
-    assert.ok(html.includes("min(100%, 88px)") || html.includes("min(100%, 104px)"));
-    if (tag === "image") assert.match(html,/object-fit:contain/);
+    if (tag === "image") {
+      assert.match(html,/object-fit:contain/);
+      assert.ok(html.includes("background:"));
+    }
   }
-  const portraitStore = new VirtualNodeStore();
-  portraitStore.apply([[1,1,"image"],[4,1,0,0],[5,1,"src","https://example.org/p.jpg"],[5,1,"aspectRatio",2 / 3]],1);
-  assert.ok(renderStoreToHtml(portraitStore).includes("min(100%, 173px)"));
 });

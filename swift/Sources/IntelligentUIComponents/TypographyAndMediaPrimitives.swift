@@ -307,25 +307,14 @@ struct MediaFrame: Layout {
     static let limit: CGFloat = 260
     let ratio: CGFloat
 
-    static func size(width: CGFloat, ratio: CGFloat) -> CGSize {
-        guard width.isFinite else { return CGSize(width: 320, height: 160) }
-        let maxWidth = max(0, width)
-        guard ratio.isFinite, ratio > 0 else { return CGSize(width: maxWidth, height: 160) }
-        let rawHeight = maxWidth / ratio
-        if rawHeight <= limit {
-            return CGSize(width: maxWidth, height: rawHeight)
-        }
-        let fittedWidth = min(maxWidth, max(min(maxWidth, 88), limit * ratio))
-        return CGSize(width: fittedWidth, height: limit)
-    }
-
     static func height(width: CGFloat, ratio: CGFloat) -> CGFloat {
-        size(width: width, ratio: ratio).height
+        guard ratio.isFinite, ratio > 0, width.isFinite else { return 160 }
+        return min(limit, max(0, width) / ratio)
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.width.flatMap { $0.isFinite ? max(0, $0) : nil } ?? 320
-        return Self.size(width: width, ratio: ratio)
+        return CGSize(width: width, height: Self.height(width: width, ratio: ratio))
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
@@ -413,15 +402,16 @@ private struct CachedRemoteImageView: View {
 
     @ViewBuilder
     private func loadedImageView(image: IUIPlatformImage, shape: RoundedRectangle) -> some View {
+        let backing = useContain ? surfaceColor : Color.clear
         if let constrainedSize {
-            Color.clear
+            backing
                 .frame(width: constrainedSize.width, height: constrainedSize.height)
                 .overlay { fittedOverlayImage(image, shape: shape) }
                 .clipped()
                 .clipShape(shape)
                 .contentShape(shape)
         } else if let validRatio {
-            MediaFrame(ratio: validRatio) { Color.clear }
+            MediaFrame(ratio: validRatio) { backing }
                 .overlay { fittedOverlayImage(image, shape: shape) }
                 .clipped()
                 .clipShape(shape)

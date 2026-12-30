@@ -91,8 +91,7 @@ export function renderStoreToVNode<TNode>(
     return n.kind === "element" ? n.type : "text";
   };
 
-  const imageLimitPx = 260;
-  const imageLimit = `${imageLimitPx}px`;
+  const imageLimit = "260px";
 
   const isGhostLinkRow = (id: number): boolean => {
     const n = store.getNode(id);
@@ -643,8 +642,8 @@ export function renderStoreToVNode<TNode>(
           : sizeToken === "sm" ? "120px"
           : sizeToken === "md" ? "180px"
           : sizeToken === "lg" ? "260px"
-          : ratio && ratio > 0 ? `min(100%, ${Math.max(88, Math.round(imageLimitPx * ratio))}px)`
           : "100%";
+        const objectFit = ratio && (ratio < 0.33 || ratio > 3) ? "contain" : str(el.props.fit, "cover");
         const imgRadius = imageRadiusPx(str(el.props.radius), tokens);
         return h("img", {
           key,
@@ -675,7 +674,8 @@ export function renderStoreToVNode<TNode>(
             alignSelf: sizeToken !== "full" && insideRow ? "flex-start" : undefined,
             maxHeight: imageLimit, maxWidth: "100%",
             aspectRatio: ratio && ratio > 0 ? String(ratio) : undefined,
-            objectFit: ratio && (ratio < 0.33 || ratio > 3) ? "contain" : str(el.props.fit, "cover"),
+            objectFit,
+            background: objectFit === "contain" ? tokens.cardSoftSurface : undefined,
             borderRadius: `${imgRadius}px`,
             display: "block",
           },
@@ -736,7 +736,7 @@ export function renderStoreToVNode<TNode>(
             ? h("div", {
                 "data-iui": "skeleton-media",
                 style: {
-                  width: `min(100%, ${Math.max(88, Math.round(imageLimitPx * mediaRatio))}px)`,
+                  width: "100%",
                   aspectRatio: String(mediaRatio),
                   maxHeight: imageLimit,
                   borderRadius: `${tokens.radiusMedia}px`,
