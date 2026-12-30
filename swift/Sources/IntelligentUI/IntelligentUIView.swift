@@ -243,6 +243,17 @@ public final class IntelligentUISessionRuntime: ObservableObject {
     }
 }
 
+// A value loader has no object identity. Scope it once per view input,
+// not once per body evaluation. Explicit host scope takes precedence.
+private struct ViewImageLoader: IntelligentUIImageLoader {
+    let wrapped: any IntelligentUIImageLoader
+    let imageCacheScope: UUID? = UUID()
+
+    func loadImageData(from url: URL) async throws -> Data {
+        try await wrapped.loadImageData(from: url)
+    }
+}
+
 /// Drop-in single-line SwiftUI view rendering any server-compiled `UIProgramPayload`.
 ///
 /// Internally manages the hardened `JavaScriptCoreSandbox` session, monotonic incremental
@@ -259,6 +270,7 @@ public struct IntelligentUIView: View {
     public let theme: IntelligentUITheme
     public let strings: IntelligentUIStrings
     public let imageLoader: any IntelligentUIImageLoader
+    let renderLoader: any IntelligentUIImageLoader
     public let mediaUrlPolicy: any MediaUrlPolicy
     public let baseURL: URL?
     public let enabledExtendedPrimitives: Set<PrimitiveTag>
@@ -294,6 +306,8 @@ public struct IntelligentUIView: View {
         self.theme = theme
         self.strings = strings
         self.imageLoader = imageLoader
+        self.renderLoader = type(of: imageLoader) is AnyClass || imageLoader.imageCacheScope != nil
+            ? imageLoader : ViewImageLoader(wrapped: imageLoader)
         self.mediaUrlPolicy = mediaUrlPolicy
         self.baseURL = baseURL
         self.enabledExtendedPrimitives = enabledExtendedPrimitives
@@ -347,7 +361,7 @@ public struct IntelligentUIView: View {
         let config = IntelligentUIRenderConfig(
             theme: theme,
             strings: strings,
-            imageLoader: imageLoader,
+            imageLoader: renderLoader,
             mediaUrlPolicy: mediaUrlPolicy,
             baseURL: baseURL,
             enabledExtendedPrimitives: enabledExtendedPrimitives,

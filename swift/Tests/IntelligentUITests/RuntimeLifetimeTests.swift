@@ -30,3 +30,17 @@ func boundedCallbackLifetime() async throws {
     #expect(rt.store.element(for: 1)?.props["label"] == .string("0"))
     rt.teardown()
 }
+
+@MainActor
+@Test("A value image source keeps its scope on redraw without mixing independent message hosts")
+func viewLoaderLifetime() throws {
+    struct Loader: IntelligentUIImageLoader {
+        func loadImageData(from url: URL) async throws -> Data { Data() }
+    }
+    let payload = UIProgramPayload(programId: "view", generation: 1, code: "", fallbackMarkdown: "")
+    let first = IntelligentUIView(payload: payload, imageLoader: Loader())
+    let scope = try #require(first.renderLoader.imageCacheScope)
+    #expect(first.renderLoader.imageCacheScope == scope)
+    let second = IntelligentUIView(payload: payload, imageLoader: Loader())
+    #expect(second.renderLoader.imageCacheScope != scope)
+}

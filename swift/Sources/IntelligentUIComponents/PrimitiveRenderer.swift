@@ -57,7 +57,7 @@ public struct IntelligentUISurfaceView: View {
         }
         .overlay(alignment: .top) {
             if store.hasValidTree, store.surfaceState.lastError?.code == "CONTROL_REFRESHED" {
-                RefreshNotice(message: activeConfig.strings.controlRefreshed)
+                RefreshNotice(message: activeConfig.strings.controlRefreshed, snapshot: store)
             }
         }
         .tint(activeConfig.tokens.semanticForegroundColor(for: "link"))
@@ -95,22 +95,26 @@ public struct IntelligentUISurfaceView: View {
 
 private struct RefreshNotice: View {
     let message: String
+    let snapshot: VirtualNodeStore
     @State private var visible = true
 
     var body: some View {
-        if visible {
-            Label(message, systemImage: "arrow.clockwise")
-                .font(.callout.weight(.medium))
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 9)
-                .background(.regularMaterial, in: Capsule())
-                .allowsHitTesting(false)
-                .task {
-                    AccessibilityNotification.Announcement(message).post()
-                    do { try await Task.sleep(for: .seconds(3)) } catch { return }
-                    visible = false
-                }
+        Group {
+            if visible {
+                Label(message, systemImage: "arrow.clockwise")
+                    .font(.callout.weight(.medium))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 9)
+                    .background(.regularMaterial, in: Capsule())
+                    .allowsHitTesting(false)
+            }
+        }
+        .task(id: snapshot) {
+            visible = true
+            AccessibilityNotification.Announcement(message).post()
+            do { try await Task.sleep(for: .seconds(3)) } catch { return }
+            visible = false
         }
     }
 }
